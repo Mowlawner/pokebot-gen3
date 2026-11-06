@@ -3935,3 +3935,73 @@ class TrainingVerifyWaitTests(unittest.TestCase):
         with self.assertRaises(BotModeError):
             self._drive(rr._verify_training_loop_ready(Loop()))
         self.assertEqual(len(calls), 1)
+
+
+class TrainerProgressGuardTests(unittest.TestCase):
+    """A trainer engagement that keeps changing nothing must stop being re-selected."""
+
+    def setUp(self):
+        from modules.nuzlocke import resource_runtime as rr
+
+        self.rr = rr
+        self.state = {"location": ((0, 1), (5, 5)), "exp": 100, "hp": 20}
+        self.patches = [
+            patch.object(rr, "get_player_location", lambda: self.state["location"]),
+            patch.object(
+                rr,
+                "get_party",
+                lambda: [SimpleNamespace(total_exp=self.state["exp"], current_hp=self.state["hp"])],
+            ),
+            patch.object(rr, "print_always", lambda message: None),
+        ]
+        for item in self.patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in self.patches])
+        from modules.goals import EngageTrainer, NavigationGoal
+
+        self.goal = NavigationGoal(EngageTrainer("trainer:Woods:9"))
+
+    def test_two_engagements_that_change_nothing_exclude_the_trainer(self):
+        guard = self.rr._TrainerProgressGuard()
+        before = guard.signature()
+        guard.record(self.goal, before)
+        self.assertEqual(guard.excluded, set())
+        guard.record(self.goal, guard.signature())
+        self.assertEqual(guard.excluded, {"trainer:Woods:9"})
+
+    def test_any_observable_progress_resets_the_count(self):
+        guard = self.rr._TrainerProgressGuard()
+        guard.record(self.goal, guard.signature())  # one strike
+        before = guard.signature()
+        self.state["exp"] += 50  # a battle happened
+        guard.record(self.goal, before)
+        guard.record(self.goal, guard.signature())  # strike one again, not two
+        self.assertEqual(guard.excluded, set())
+
+    def test_movement_counts_as_progress(self):
+        guard = self.rr._TrainerProgressGuard()
+        for step in range(5):
+            before = guard.signature()
+            self.state["location"] = ((0, 1), (5 + step, 5))
+            guard.record(self.goal, before)
+        self.assertEqual(guard.excluded, set())
+
+    def test_non_trainer_goals_are_ignored(self):
+        guard = self.rr._TrainerProgressGuard()
+        guard.record(SimpleNamespace(target=SimpleNamespace(location=(1, 1))), guard.signature())
+        guard.record(SimpleNamespace(target=SimpleNamespace(location=(1, 1))), guard.signature())
+        self.assertEqual(guard.excluded, set())
+
+    def test_the_exclusion_is_threaded_through_goal_selection(self):
+        seen = []
+
+        def fake(*args, **kwargs):
+            seen.append(kwargs.get("excluded_trainer_ids"))
+            return None, RuntimeError("none")
+
+        with patch.object(self.rr, "_preparation_navigation_goal", fake):
+            self.rr._preparation_goal_for_area(
+                None, (0, 1), (), encounter_resolved=True, target_level=5,
+                excluded_trainer_ids=frozenset({"trainer:Woods:9"}),
+            )
+        self.assertTrue(seen and all(item == frozenset({"trainer:Woods:9"}) for item in seen))

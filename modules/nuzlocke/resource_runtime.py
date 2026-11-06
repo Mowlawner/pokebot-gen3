@@ -1996,6 +1996,57 @@ def _report_preparation_no_line(map_id, diagnosis: str) -> None:
     print_always(lambda: f"CAMPAIGN_PREPARATION_NO_LINE: map={map_id!r} {diagnosis}")
 
 
+class _TrainerProgressGuard:
+    """Stop re-selecting a trainer whose engagement keeps ending with nothing done.
+
+    An ``EngageTrainer`` goal can return normally without a battle (for example
+    when the goal's own check says the trainer is already cleared while the
+    candidate list still offers it). The preparation loops then re-select the
+    same trainer forever: live run 15 and run 16 re-planned the same 29-action
+    route to the same Woods trainer over 100 times without moving, pinning the
+    run. After two engagements in a row that change nothing observable (player
+    position, defeated set, party experience, party HP) the trainer is excluded
+    for the rest of this preparation.
+    """
+
+    LIMIT = 2
+
+    def __init__(self) -> None:
+        self.excluded: set[str] = set()
+        self._strikes: dict[str, int] = {}
+
+    @staticmethod
+    def signature() -> tuple:
+        party = tuple(get_party() or ())
+        return (
+            get_player_location(),
+            len(getattr(context, "campaign_defeated_trainer_ids", ()) or ()),
+            sum(int(getattr(pokemon, "total_exp", 0) or 0) for pokemon in party),
+            sum(int(getattr(pokemon, "current_hp", 0) or 0) for pokemon in party),
+        )
+
+    def record(self, goal, before: tuple) -> None:
+        """Call after an engagement goal returned normally."""
+
+        target = getattr(goal, "target", goal)
+        trainer_id = getattr(target, "trainer_id", None)
+        if trainer_id is None:
+            return
+        if self.signature() != before:
+            self._strikes[trainer_id] = 0
+            return
+        self._strikes[trainer_id] = self._strikes.get(trainer_id, 0) + 1
+        if self._strikes[trainer_id] >= self.LIMIT and trainer_id not in self.excluded:
+            self.excluded.add(trainer_id)
+            print_always(
+                lambda: (
+                    "CAMPAIGN_PREPARATION_TRAINER_EXCLUDED: "
+                    f"trainer={trainer_id!r} reason='{self.LIMIT} engagements in a row changed nothing "
+                    "(no movement, no battle); not selecting it again in this preparation'"
+                )
+            )
+
+
 def _preparation_navigation_goal(
     overworld,
     training_map,
@@ -2004,6 +2055,7 @@ def _preparation_navigation_goal(
     allow_wild: bool = True,
     target_level: int | None = None,
     trainer_mode: TrainerMode = TrainerMode.AVOID,
+    excluded_trainer_ids: frozenset = frozenset(),
 ):
     """Select a reachable grass target, or a trainer that blocks the route.
 
@@ -2210,6 +2262,8 @@ def _preparation_navigation_goal(
         )
 
     trainers = sorted(trainer_positions.items(), key=trainer_distance)
+    if excluded_trainer_ids:
+        trainers = [item for item in trainers if item[0] not in excluded_trainer_ids]
 
     # The fallback below deliberately returns an EngageTrainer goal for a
     # trainer that blocks ordinary preparation.  That is valid after the
@@ -2448,6 +2502,7 @@ def _preparation_goal_for_area(
     *,
     encounter_resolved: bool,
     target_level: int | None,
+    excluded_trainer_ids: frozenset = frozenset(),
 ):
     """Choose what to train on when preparation starts on the training map.
 
@@ -2465,15 +2520,30 @@ def _preparation_goal_for_area(
     global _last_grass_fallback_signature
     if not encounter_resolved:
         return _preparation_navigation_goal(
-            overworld, training_map, training_candidates, allow_wild=True, target_level=target_level
+            overworld,
+            training_map,
+            training_candidates,
+            allow_wild=True,
+            target_level=target_level,
+            excluded_trainer_ids=excluded_trainer_ids,
         )
     goal, trainer_error = _preparation_navigation_goal(
-        overworld, training_map, training_candidates, allow_wild=False, target_level=target_level
+        overworld,
+        training_map,
+        training_candidates,
+        allow_wild=False,
+        target_level=target_level,
+        excluded_trainer_ids=excluded_trainer_ids,
     )
     if goal is not None:
         return goal, None
     goal, grass_error = _preparation_navigation_goal(
-        overworld, training_map, training_candidates, allow_wild=True, target_level=target_level
+        overworld,
+        training_map,
+        training_candidates,
+        allow_wild=True,
+        target_level=target_level,
+        excluded_trainer_ids=excluded_trainer_ids,
     )
     if goal is not None:
         signature = (training_map, str(trainer_error))
@@ -3577,6 +3647,7 @@ def _execute_campaign_preparation(
     # a grass tile from the settled, live topology rather than assuming the
     # first ROM encounter tile is in the entry-connected component.
     navigation_attempts = 0
+    trainer_guard = _TrainerProgressGuard()
     while True:
         observation = observe_agent()
         overworld = getattr(observation, "overworld", None)
@@ -3596,6 +3667,7 @@ def _execute_campaign_preparation(
             training_candidates,
             encounter_resolved=encounter_resolved,
             target_level=target_level,
+            excluded_trainer_ids=frozenset(trainer_guard.excluded),
         )
         if navigation_goal is None:
             diagnostic_print(
@@ -3624,6 +3696,7 @@ def _execute_campaign_preparation(
             ),
             trace=True,
         )
+        progress_before = _TrainerProgressGuard.signature()
         try:
             yield from AgentControlLoop(
                 lambda: observe_agent(goal=navigation_goal),
@@ -3644,6 +3717,7 @@ def _execute_campaign_preparation(
                 ) from error
             continue
         if isinstance(navigation_goal, NavigationGoal) and isinstance(navigation_goal.target, EngageTrainer):
+            trainer_guard.record(navigation_goal, progress_before)
             # Clearing a trainer is an intermediate preparation step.  Keep
             # selecting from the live topology: if the area's encounter has
             # already been resolved this remains trainer-only, while a
@@ -3707,6 +3781,7 @@ def _execute_campaign_preparation(
     # grass for legal duplicate wild battles when a reachable training tile is
     # available. If a trainer partitions that grass component, the selector
     # still returns the trainer as an intermediate preparation step.
+    continuation_guard = _TrainerProgressGuard()
     while not target_reached():
         observation = observe_agent()
         overworld = getattr(observation, "overworld", None)
@@ -3726,6 +3801,7 @@ def _execute_campaign_preparation(
             training_candidates,
             encounter_resolved=True,
             target_level=target_level,
+            excluded_trainer_ids=frozenset(continuation_guard.excluded),
         )
         if trainer_goal is None:
             raise BotModeError(
@@ -3742,11 +3818,13 @@ def _execute_campaign_preparation(
             ),
             trace=True,
         )
+        progress_before = _TrainerProgressGuard.signature()
         yield from AgentControlLoop(
             lambda: observe_agent(goal=trainer_goal),
             goal=trainer_goal,
         ).run()
         if isinstance(trainer_goal, NavigationGoal) and isinstance(trainer_goal.target, EngageTrainer):
+            continuation_guard.record(trainer_goal, progress_before)
             continue
         # The first encounter has already been resolved. A reachable grass
         # goal is the training destination; fight wild battles for experience

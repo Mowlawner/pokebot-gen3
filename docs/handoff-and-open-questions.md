@@ -274,6 +274,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   speed, stats, move names and whether it clears the required HP ratio; a heal that does not cross that band reuses the answer; a
   result cut short by a time budget is not kept. Caveat: a cached result's text can mention HP from when it was computed. Unit tested
   only.
+- **Trainer re-selection livelock in preparation (2026-11-06; runs 15 and 16).** Both runs sat in the Woods after the Aqua Grunt fight
+  re-planning the same 29-action `EngageTrainer` route (`trainer:Petalburg Woods (24, 11):9`, found each time, ~325 ms) from the same tile
+  over 100 times with no movement and no battle (182 EngageTrainer log entries in 2,000 lines; `CAMPAIGN_CONTROLLER_STALLED`). The search
+  is not slow; the loop is. After an `EngageTrainer` goal returned, both preparation loops (`_execute_campaign_preparation` first stage
+  and continuation) `continue`d and re-selected, with no check that anything happened. Why the goal returned without a fight is not
+  established (trace-only); the controller-idle stall at the same point in run 13 may be the same boundary. `_TrainerProgressGuard`
+  now excludes a trainer after two engagements in a row that change nothing observable (player position, defeated-trainer count, party
+  experience, party HP), logs `CAMPAIGN_PREPARATION_TRAINER_EXCLUDED`, and the exclusion is threaded through
+  `_preparation_goal_for_area` / `_preparation_navigation_goal`. This breaks the loop; it does not explain it. Unit tested only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.
