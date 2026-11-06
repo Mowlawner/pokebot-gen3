@@ -1484,7 +1484,6 @@ def navigation_candidate_key(metrics: NavigationMetrics, encounter_mode: Encount
             metrics.movement_actions,
             metrics.encounter_terrain_moves,
             metrics.turns_on_encounter_terrain,
-            metrics.turns_on_non_encounter_terrain,
             candidate_id,
         )
     return (
@@ -1492,7 +1491,6 @@ def navigation_candidate_key(metrics: NavigationMetrics, encounter_mode: Encount
         metrics.movement_actions,
         metrics.encounter_terrain_moves,
         metrics.turns_on_encounter_terrain,
-        metrics.turns_on_non_encounter_terrain,
         candidate_id,
     )
 
@@ -2243,7 +2241,9 @@ def _semantic_cost_tuple(metrics: NavigationMetrics, encounter_mode: EncounterMo
         metrics.movement_actions,
         metrics.encounter_terrain_moves,
         metrics.turns_on_encounter_terrain,
-        metrics.turns_on_non_encounter_terrain,
+        # Turns off encounter terrain are not priced. The slot is kept (always 0) because
+        # the accumulated cost tuples elsewhere in portal routing have six components.
+        0,
     )
 
 
@@ -3999,7 +3999,22 @@ class GoalAwareNavigator:
         # with every traversal_cost == 1, insertion order remains the same as
         # the old FIFO queue, while positive terrain weights are minimized.
         sequence = count()
-        initial_state = (start, self.world.facing if orientation_required else None)
+        # Turns are priced where they matter. Turning in place on encounter terrain
+        # rolls for an encounter in Gen III, so an ordinary location route tracks
+        # facing on encounter tiles only; a turn anywhere else is free and its facing
+        # is irrelevant, so those states carry no direction. (Routes that need an
+        # exact final facing keep the full orientation dimension.) Previously every
+        # arrival direction was a separate state even though it changed nothing, so
+        # each tile could be expanded up to four times.
+        price_grass_turns = not emit_orientation_actions and self.world.facing is not None
+        start_tile = self.world.tiles.get(start)
+        if orientation_required:
+            initial_facing = self.world.facing
+        elif price_grass_turns and start_tile is not None and start_tile.has_encounters:
+            initial_facing = self.world.facing
+        else:
+            initial_facing = None
+        initial_state = (start, initial_facing)
         # NORMAL's objective is lexicographic: exposure first, practical
         # route cost second.  Keeping the counters in the search key makes
         # pruning use the same objective as final route selection.
@@ -4205,8 +4220,22 @@ class GoalAwareNavigator:
                 # in Gen III.  Interaction plans model that as an explicit
                 # TURN; ordinary movement plans retain the historical MOVE
                 # action contract but charge the implicit turn here.
-                next_state = (neighbour, direction)
-                turn_cost = int(executable_orientation and facing is not direction)
+                if executable_orientation:
+                    next_facing = direction
+                    turn_cost = int(facing is not direction)
+                else:
+                    # ``facing`` is only carried while standing on encounter terrain, so a
+                    # known facing here means this tile rolls encounters on a turn.
+                    # Goals that need an exact final facing (warps, interactions, trainers) keep the
+                    # arrival direction in the state even when the starting facing is unknown:
+                    # warp activation reads it.
+                    next_facing = (
+                        direction
+                        if (emit_orientation_actions or (price_grass_turns and tile is not None and tile.has_encounters))
+                        else None
+                    )
+                    turn_cost = int(price_grass_turns and facing is not None and facing is not direction)
+                next_state = (neighbour, next_facing)
                 if emit_orientation_actions and turn_cost:
                     continue
                 # Encounter generation is attached to the executed action,
@@ -4940,6 +4969,7 @@ class GoalAwareNavigator:
         # contract, but their diagnostics still account for the implicit turn
         # required before a direction-changing input.
         facing = self.world.facing
+        implicit_free_turns = 0
         if facing is not None:
             for action in actions:
                 if action.action_type is NavigationActionType.TURN:
@@ -4949,7 +4979,10 @@ class GoalAwareNavigator:
                         if self.world.tiles[action.source].has_encounters:
                             turns_on_encounter += 1
                         else:
+                            # Still reported, but not priced: turning in place off encounter
+                            # terrain cannot trigger an encounter.
                             turns_on_non_encounter += 1
+                            implicit_free_turns += 1
                     facing = action.direction
         encounter_opportunities = encounter_terrain_moves + turns_on_encounter
         ordinary_movement_steps = movement_actions - encounter_terrain_moves
@@ -4965,7 +4998,7 @@ class GoalAwareNavigator:
             if action.action_type is NavigationActionType.MOVE
         )
         total_route_cost += sum(1 for action in actions if action.action_type is NavigationActionType.WARP)
-        total_route_cost += turns_on_encounter + turns_on_non_encounter
+        total_route_cost += turns_on_encounter + turns_on_non_encounter - implicit_free_turns
         _, opportunity_cost = encounter_cost_components(encounter_mode, encounter_penalty)
         total_route_cost += encounter_opportunities * opportunity_cost
         for action in actions:

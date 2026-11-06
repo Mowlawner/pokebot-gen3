@@ -299,6 +299,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   MOSTLY_AVOID: weighted by a penalty; IGNORE/SEEK: 0). Whether the search itself minimizes turns on encounter terrain as an objective was
   not verified. Conditional traversal modeled today: an active Surf state and the elevation rule (`_elevation_allows_step`); no bike or
   dive modeling was found in `navigation.py`.
+- **Turn pricing and search states (2026-11-06, owner rule: turning in place on encounter terrain rolls an encounter; turns elsewhere must
+  not be penalized).** (1) The Dijkstra state for ordinary location goals was `(tile, arrival direction)` although direction changed no cost,
+  so each tile could be expanded up to four times. It is now `(tile, direction)` only on encounter tiles and `(tile, None)` elsewhere; a
+  known facing on a grass tile prices a turn there as an encounter opportunity, so grass routes minimize turns (from a South-facing start in
+  a 4x4 field the old search chose two grass turns, the new one chooses one). Goals that need an exact final facing (warp, interaction,
+  trainer) keep the full direction state, unchanged. (2) Implicit turns off encounter terrain are still counted in
+  `turns_on_non_encounter_terrain` for diagnostics but no longer add to `total_route_cost` or the candidate tiebreaks (the portal cost tuple
+  keeps six slots with the last fixed at 0). Explicit TURN actions that interaction goals need are unchanged. Measured on synthetic grids:
+  30x30 open ground 49 -> 13 ms, 50x50 141 -> 33 ms; with grass columns 51 -> 23 ms and 171 -> 66 ms. Unit tested (three new tests fail on the
+  old code); not yet validated live.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

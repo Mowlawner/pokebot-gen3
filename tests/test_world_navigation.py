@@ -829,7 +829,8 @@ class TestWeightedNavigation(unittest.TestCase):
         self.assertEqual(plan.metrics.turns_on_encounter_terrain, 0)
         self.assertEqual(plan.metrics.turns_on_non_encounter_terrain, 3)
         self.assertEqual(plan.metrics.encounter_opportunities, 0)
-        self.assertEqual(plan.metrics.total_route_cost, 8)
+        # Five moves; the three turns off encounter terrain are reported but no longer priced.
+        self.assertEqual(plan.metrics.total_route_cost, 5)
         self.assertTrue(all(action.destination[1] not in grass for action in plan.actions))
 
         # Isolate the competing direct branch using the same map geometry so
@@ -2179,3 +2180,54 @@ class NeighborCostTests(unittest.TestCase):
         south_tile = ((0, 1), (2, 2))
         self.assertNotIn(entry, [dest for _, dest, _ in plain.neighbors(south_tile)])
         self.assertIn(entry, [dest for _, dest, _ in with_transition.neighbors(south_tile)])
+
+
+class GrassTurnPricingTests(unittest.TestCase):
+    """Turning in place on encounter terrain rolls an encounter; turning elsewhere is free."""
+
+    MAP = (90, 1)
+
+    def _world(self, size, *, grass, facing):
+        from modules.map_path import Direction
+
+        tiles = {
+            (self.MAP, (x, y)): NavigableTile(
+                (self.MAP, (x, y)), False, frozenset(Direction), has_encounters=grass
+            )
+            for x in range(size)
+            for y in range(size)
+        }
+        return NavigationWorld(tiles=tiles, facing=facing)
+
+    def test_a_route_through_grass_takes_the_path_with_the_fewest_turns(self):
+        from modules.map_path import Direction
+
+        world = self._world(4, grass=True, facing=Direction.South)
+        plan = GoalAwareNavigator(world).plan((self.MAP, (0, 0)), ReachLocation((self.MAP, (3, 3))))
+
+        # Six moves either way; South x3 then East x3 needs a single turn (the old search, which
+        # could not price turns, picked a two-turn path from this start), a staircase needs five.
+        self.assertEqual(plan.metrics.movement_actions, 6)
+        self.assertEqual(plan.metrics.turns_on_encounter_terrain, 1)
+        self.assertEqual(plan.metrics.encounter_opportunities, 7)  # six grass steps plus one turn on grass
+
+    def test_turns_off_encounter_terrain_are_reported_but_not_priced(self):
+        from modules.map_path import Direction
+
+        world = self._world(4, grass=False, facing=Direction.East)
+        plan = GoalAwareNavigator(world).plan((self.MAP, (0, 0)), ReachLocation((self.MAP, (3, 3))))
+
+        self.assertEqual(plan.metrics.encounter_opportunities, 0)
+        self.assertGreaterEqual(plan.metrics.turns_on_non_encounter_terrain, 1)
+        self.assertEqual(plan.metrics.total_route_cost, plan.metrics.movement_actions)
+
+    def test_an_ordinary_route_expands_each_tile_at_most_once(self):
+        from modules.map_path import Direction
+
+        world = self._world(10, grass=False, facing=Direction.East)
+        # 100 tiles. The search used to key states by arrival direction and could expand a
+        # tile up to four times, so this bound fails on the old behavior.
+        plan = GoalAwareNavigator(world).plan(
+            (self.MAP, (0, 0)), ReachLocation((self.MAP, (9, 9))), max_expansions=100
+        )
+        self.assertEqual(plan.metrics.movement_actions, 18)
