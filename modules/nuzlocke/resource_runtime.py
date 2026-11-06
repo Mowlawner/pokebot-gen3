@@ -2419,6 +2419,58 @@ def _preparation_navigation_goal(
     return None, last_error
 
 
+_last_grass_fallback_signature: tuple | None = None
+
+
+def _preparation_goal_for_area(
+    overworld,
+    training_map,
+    training_candidates,
+    *,
+    encounter_resolved: bool,
+    target_level: int | None,
+):
+    """Choose what to train on when preparation starts on the training map.
+
+    While the area's first encounter is still open, grass comes first: the
+    encounter is the objective, and the picker already falls back to trainers
+    when no grass route is safe.  Once it is resolved, trainers are *preferred*
+    as an experience source but not *required*: when no trainer line is
+    acceptable, grass training is the fallback (wild battles stay training-only,
+    because capture eligibility is decided separately by the rules projection).
+    Returning only trainers here made preparation fail, and the controller retry
+    the identical failure forever, whenever a resolved area had no acceptable
+    trainer.
+    """
+
+    global _last_grass_fallback_signature
+    if not encounter_resolved:
+        return _preparation_navigation_goal(
+            overworld, training_map, training_candidates, allow_wild=True, target_level=target_level
+        )
+    goal, trainer_error = _preparation_navigation_goal(
+        overworld, training_map, training_candidates, allow_wild=False, target_level=target_level
+    )
+    if goal is not None:
+        return goal, None
+    goal, grass_error = _preparation_navigation_goal(
+        overworld, training_map, training_candidates, allow_wild=True, target_level=target_level
+    )
+    if goal is not None:
+        signature = (training_map, str(trainer_error))
+        if signature != _last_grass_fallback_signature:
+            _last_grass_fallback_signature = signature
+            print_always(
+                lambda: (
+                    "CAMPAIGN_PREPARATION_GRASS_FALLBACK: the area's first encounter is resolved and no "
+                    f"trainer line is acceptable, so preparation trains on grass map={training_map!r} "
+                    f"trainer_reason={str(trainer_error)[:300]!r}"
+                )
+            )
+        return goal, None
+    return None, RuntimeError(f"{trainer_error}; grass fallback: {grass_error}")
+
+
 def _preparation_encounter_resolved(training_map) -> bool:
     """Return whether the selected area's first encounter is no longer open.
 
@@ -3433,11 +3485,11 @@ def execute_campaign_preparation(
         if target_reached():
             return
         encounter_resolved = _preparation_encounter_resolved(training_map)
-        navigation_goal, last_error = _preparation_navigation_goal(
+        navigation_goal, last_error = _preparation_goal_for_area(
             overworld,
             training_map,
             training_candidates,
-            allow_wild=not encounter_resolved,
+            encounter_resolved=encounter_resolved,
             target_level=target_level,
         )
         if navigation_goal is None:

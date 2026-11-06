@@ -3319,9 +3319,6 @@ class TrainerCheckpointReadyCheckTests(unittest.TestCase):
                 self.assertFalse(self._check(status)[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PreparationFailureExplanationTests(unittest.TestCase):
     """A failed preparation must say which stage failed and why."""
@@ -3460,3 +3457,165 @@ class PreparationFailureExplanationTests(unittest.TestCase):
         self.assertIn("no undefeated trainer observed", str(error))
         printed.assert_called_once()
         self.assertIn("CAMPAIGN_PREPARATION_NO_LINE", printed.call_args.args[0]())
+
+
+class PreparationFirstStageSelectionTests(unittest.TestCase):
+    """What the first stage of preparation picks to train on, by the area's encounter state.
+
+    While the area's first encounter is open, grass comes first.  Once it is
+    resolved, trainers are preferred as an experience source but not required:
+    when no trainer line is acceptable, grass training is the fallback and wild
+    battles stay training-only.
+    """
+
+    MAP = (0, 16)
+
+    @staticmethod
+    def _goal(label):
+        from modules.goals import NavigationGoal, ReachLocation
+
+        return NavigationGoal(ReachLocation(((0, 16), label)))
+
+    @staticmethod
+    def _training_goals(built):
+        """The goals built for training, without the earlier map-travel goal."""
+
+        from modules.goals import ReachLocation
+
+        return [goal for goal in built if isinstance(getattr(goal, "target", None), ReachLocation)]
+
+    def _run(self, *, resolved, picker):
+        from modules.nuzlocke import resource_runtime as runtime
+
+        party = [SimpleNamespace(is_egg=False, level=1, species=SimpleNamespace(name="Lead"), total_hp=20, current_hp=20)]
+        built = []
+        logs = []
+
+        class FakeNavigationLoop:
+            def run(self):
+                return iter(())
+
+        class FakePokecenterLoop:
+            def __init__(self, **_kwargs):
+                self.battle_strategy = None
+
+            def on_battle_ended(self):
+                return None
+
+            def verify_on_start(self):
+                return None
+
+            def run(self, *, stop_condition):
+                party[0].level = 99  # training "finishes" so the capability ends
+                stop_condition()
+                return iter(())
+
+        def make_loop(_observe, goal=None, **_kwargs):
+            built.append(goal)
+            return FakeNavigationLoop()
+
+        with patch.object(runtime, "get_party", side_effect=lambda: party), patch.object(
+            runtime, "_preparation_training_location", return_value=(self.MAP, ((1, 1),))
+        ), patch.object(runtime, "AgentControlLoop", side_effect=make_loop), patch.object(
+            runtime,
+            "observe_agent",
+            return_value=SimpleNamespace(
+                overworld=SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+            ),
+        ), patch.object(runtime, "_preparation_encounter_resolved", return_value=resolved), patch.object(
+            runtime, "_preparation_navigation_goal", side_effect=picker
+        ), patch.object(
+            runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
+        ), patch.object(
+            runtime, "print_always", side_effect=lambda message: logs.append(message())
+        ):
+            try:
+                list(execute_campaign_preparation(self.MAP, target_level=9))
+                error = None
+            except Exception as caught:  # noqa: BLE001 - asserted by the callers
+                error = caught
+        return error, built, logs
+
+    def test_a_resolved_area_with_no_acceptable_trainer_falls_back_to_grass(self):
+        calls = []
+        grass = self._goal((2, 2))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            calls.append(allow_wild)
+            if allow_wild:
+                return grass, None
+            return None, RuntimeError("no available trainer has a proven safe, cap-compatible preparation line")
+
+        error, built, logs = self._run(resolved=True, picker=picker)
+
+        self.assertIsNone(error)
+        self.assertEqual(calls[:2], [False, True])  # trainers first, then grass
+        self.assertIs(self._training_goals(built)[0], grass)
+        self.assertTrue(any("CAMPAIGN_PREPARATION_GRASS_FALLBACK" in line for line in logs))
+
+    def test_a_resolved_area_prefers_an_acceptable_trainer_over_grass(self):
+        calls = []
+        trainer = self._goal((3, 3))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            calls.append(allow_wild)
+            return (self._goal((9, 9)), None) if allow_wild else (trainer, None)
+
+        error, built, logs = self._run(resolved=True, picker=picker)
+
+        self.assertIsNone(error)
+        self.assertEqual(calls[0], False)
+        self.assertNotIn(True, calls[:1])
+        self.assertIs(self._training_goals(built)[0], trainer)
+        self.assertFalse(any("GRASS_FALLBACK" in line for line in logs))
+
+    def test_a_resolved_area_with_neither_reports_both_reasons(self):
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            if allow_wild:
+                return None, RuntimeError("grass reason: no safe route to any tile")
+            return None, RuntimeError("trainer reason: none has a proven safe line")
+
+        error, built, _logs = self._run(resolved=True, picker=picker)
+
+        from modules.modes._interface import BotModeError
+
+        self.assertIsInstance(error, BotModeError)
+        self.assertIn("trainer reason", str(error))
+        self.assertIn("grass reason", str(error))
+        self.assertEqual(self._training_goals(built), [])
+
+    def test_with_the_real_picker_a_resolved_area_without_trainers_gets_a_grass_goal(self):
+        from modules.goals import ReachLocation
+        from modules.nuzlocke import resource_runtime as runtime
+
+        overworld = SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+        with patch.object(runtime.NavigationWorld, "from_overworld", return_value=object()), patch.object(
+            runtime,
+            "plan_with_world_navigation",
+            return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+        ):
+            goal, error = runtime._preparation_goal_for_area(
+                overworld, self.MAP, ((8, 8),), encounter_resolved=True, target_level=9
+            )
+
+        self.assertIsNone(error)
+        self.assertIsInstance(goal.target, ReachLocation)
+
+    def test_an_open_area_still_goes_for_grass_first_in_a_single_call(self):
+        calls = []
+        grass = self._goal((2, 2))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            calls.append(allow_wild)
+            return grass, None
+
+        error, built, logs = self._run(resolved=False, picker=picker)
+
+        self.assertIsNone(error)
+        self.assertEqual(calls[:1], [True])
+        self.assertNotIn(False, calls[:1])
+        self.assertFalse(any("GRASS_FALLBACK" in line for line in logs))
+
+
+if __name__ == "__main__":
+    unittest.main()

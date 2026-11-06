@@ -6,10 +6,9 @@ documents it links. Everything here is on branch `improved-leveling`.
 
 ## 0. Do this before you move
 
-1. **Push the branch.** When this was written, local `improved-leveling` was **14 commits ahead of
-   `origin/improved-leveling`** (through `a64051ff`), plus the documentation commit that adds this file.
-   Nothing from this checkpoint exists anywhere else until you run `git push origin improved-leveling`.
-   Check with `git status -sb`. (The agent did not push; pushing is outward-facing.)
+1. **Branch state.** When this was written the agent had not pushed (pushing is outward-facing). The owner
+   has since pushed: `origin/improved-leveling` equals local `improved-leveling` (`916cccaf`, verified
+   2026-11-05). Check with `git status -sb` and `git fetch` before relying on this.
 2. **Never commit** anything under `profiles/`, `roms/`, or save states. They are gitignored and
    must stay machine-local.
 3. **Machine-local leftovers on the Windows machine** (safe to delete, not deleted): five
@@ -89,7 +88,8 @@ W1 to W5 here to avoid clashing with those numbers.
 
 Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` unless noted.
 
-1. **Grass training is skipped once the area's first encounter counts as resolved.**
+1. **(Addressed 2026-11-05; unit-tested, not yet live.) Grass training is skipped once the area's first encounter
+   counts as resolved.** See the decision under section 4 and `_preparation_goal_for_area`.
    `execute_campaign_preparation` passes `allow_wild=not _preparation_encounter_resolved(...)` to
    `_preparation_navigation_goal`, and that function only considers grass inside `if allow_wild:`.
    The docstring of `_preparation_encounter_resolved` says the opposite ("later wild battles remain
@@ -123,10 +123,10 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
 
 ## 3. Open questions (need the owner's decision)
 
-1. **Wild grass training after the first encounter is resolved.** The docstring says it is legal; the code
-   disables it. Recommendation: allow grass training for preparation after resolution (wild battles stay
-   training only, never a new capture objective), because trainers are a limited XP source and W5 shows the
-   Woods preparation has no other line. This is the likeliest single unblocker.
+1. **(Decided, see section 4.)** Wild grass training after the first encounter is resolved: trainers preferred,
+   grass the fallback. One follow-up remains: the *continuation* stage of `execute_campaign_preparation` (after the
+   first training loop) still prefers grass and only falls back to trainers. The owner's preference is trainers
+   first, so that stage is inconsistent with it. Should the same helper drive it?
 2. **Switch eligibility.** The capture planner only switches to a bench member who can survive two worst-case
    hits (a critical counts as one), applied before the exact calculation. In W5 a Lv8 Mudkip with 23/24 HP
    was rejected against a Taillow because 2 x 12 = 24 > 23, so a 13/13 Lv2 lead fled a capture. The exact
@@ -160,6 +160,12 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   risk-free path exists, take it; a failed search is never proof. The AVOID search already uses the ROM's facing
   envelope and walk loops, so no separate "narrow" search was needed. The gap was promoting a trainer whose hazard
   area was partly a guess; now only an exact-geometry trainer with a ROM checkpoint is promoted.
+- **Preparation after the area's first encounter is resolved (2026-11-05).** Prefer trainers as an experience source
+  but do not lock to them: `_preparation_goal_for_area` tries trainers first and falls back to grass training when no
+  trainer line is acceptable (wild battles stay training-only). While the encounter is still open, grass stays first.
+  It logs `CAMPAIGN_PREPARATION_GRASS_FALLBACK` once per distinct trainer reason, and when neither works the error
+  names both reasons. Verified by unit tests only; the macOS runs 8 and 9 trained in Woods grass after a capture, so
+  the live state that triggers the failure (a resolved area when preparation starts) was seen only on Windows.
 - **Capture flee (2026-11-05).** Flee only if no safe switch can continue the capture and escape is legal with high
   or medium confidence; otherwise take the least risky plan, marked risk accepted.
 - **Lead logging (2026-11-05).** Always on, once per distinct decision.
@@ -168,8 +174,9 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
 
 ## 5. Next steps (suggested order)
 
-1. **Resolve question 1 and, with it, unblock Woods preparation.** Then run live to the Woods and read the full
-   `CAMPAIGN_PREPARATION_NO_LINE` record (needs permission).
+1. **Validate the Woods preparation fix live** (needs permission): run to the Woods and read
+   `CAMPAIGN_PREPARATION_NO_LINE` and `CAMPAIGN_PREPARATION_GRASS_FALLBACK`. Decide the continuation-stage follow-up
+   in question 1.
 2. **Preparation retry backoff and escalation.** A failed preparation should not retry identically forever;
    escalate (grass, a different training map, or a clear stop with the reason).
 3. **Promote the Woods scene trigger to `EngageTrainer` when the party is ready**, or stop planning it under AVOID
