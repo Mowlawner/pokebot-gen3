@@ -4047,6 +4047,28 @@ def _recovery_trainer_safety_error(route, navigation_goal) -> str | None:
     return None
 
 
+def describe_pc_route_failure(route) -> str:
+    """Say why a recovery route to a PC could not be used.
+
+    The bare "no safe executable route" message could not tell a search that
+    ran out of time from a missing Center or an unsafe route.
+    """
+
+    if getattr(route, "calculation_timed_out", False):
+        return "route search exceeded its time budget"
+    if not getattr(route, "observation_available", True):
+        return f"route observation unavailable ({getattr(route, 'observation_error', None)})"
+    if getattr(route, "observation_error", None):
+        return f"route search failed ({route.observation_error})"
+    if not getattr(route, "center_available", False):
+        return "no reachable Center or healing source was found"
+    if not getattr(route, "safe_to_reach_center", True):
+        return "the only route to a Center is not safe (trainer exposure)"
+    if getattr(route, "route", None) is None:
+        return "a Center was found but no executable route was produced"
+    return "unspecified"
+
+
 def execute_trainer_roster_preparation(pc_candidate_index: int) -> Iterator[object]:
     """Reach a safe PC boundary and replace the weakest party slot.
 
@@ -4073,10 +4095,24 @@ def execute_trainer_roster_preparation(pc_candidate_index: int) -> Iterator[obje
     if boxed_pokemon is None:
         raise BotModeError("selected trainer preparation Pokémon is no longer in PC storage")
 
-    route = observe_route_recovery()
-    if not route.center_available or not route.safe_to_reach_center or route.route is None:
-        raise BotModeError("no safe executable route to a PC is available for trainer roster preparation")
-    yield from execute_campaign_recovery(route)
+    # A player who is already at a PC (inside a Center) needs no route to one.
+    # Planning a recovery route from there can find nothing to route to or run
+    # past its search budget, which used to fail this whole preparation and
+    # repeat it every frame (run 11: 1,000+ identical failures while standing
+    # in the Petalburg Center).
+    at_pc = _observed_pc_trigger(observe_agent(require_overworld=True)) is not None
+    if at_pc:
+        print_always(
+            "CAMPAIGN_ROSTER_PREPARATION: already at a PC; skipping the route to a Center"
+        )
+    else:
+        route = observe_route_recovery()
+        if not route.center_available or not route.safe_to_reach_center or route.route is None:
+            raise BotModeError(
+                "no safe executable route to a PC is available for trainer roster preparation: "
+                + describe_pc_route_failure(route)
+            )
+        yield from execute_campaign_recovery(route)
 
     party = tuple(get_party())
     deposit = None

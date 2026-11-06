@@ -811,6 +811,12 @@ class CampaignController:
         self._recovery_failure_repeats = 0
         self._trainer_preparation_checkpoint_key = None
         self._trainer_preparation_last_target = None
+        # Roster preparation (a PC swap) that keeps failing must not repeat every
+        # frame: after a few consecutive failures it is set aside for a cool-down
+        # and the ordinary preparation (training) path runs instead.
+        self._roster_prep_active = False
+        self._roster_prep_failures = 0
+        self._roster_prep_suppressed_until = 0.0
         # A capability may have been selected before route analysis resolved a
         # mandatory trainer. Retain the promoted trainer goal across that
         # calculation boundary so the capability cannot remount and walk into
@@ -1248,6 +1254,36 @@ class CampaignController:
 
         objective = self.last_selection.objective if self.last_selection is not None else None
         self._publish_status_for_execution(objective, self.current_tactical_goal, intent)
+
+    _ROSTER_PREPARATION_MAX_FAILURES = 3
+    _ROSTER_PREPARATION_COOLDOWN_SECONDS = 300.0
+
+    def _note_roster_preparation_failure(self, error: BaseException) -> None:
+        """Count consecutive roster-preparation failures and back off.
+
+        Without this a failure that recurs every frame (run 11 logged more than
+        1,000 identical ones while standing in a Pokémon Center) pins the bot
+        for the rest of the run. After a few in a row, roster preparation is
+        suppressed for a cool-down so the ordinary preparation path can run.
+        """
+
+        if not self._roster_prep_active:
+            return
+        self._roster_prep_active = False
+        self._roster_prep_failures += 1
+        if self._roster_prep_failures < self._ROSTER_PREPARATION_MAX_FAILURES:
+            return
+        self._roster_prep_failures = 0
+        self._roster_prep_suppressed_until = monotonic() + self._ROSTER_PREPARATION_COOLDOWN_SECONDS
+        print_always(
+            lambda: (
+                "CAMPAIGN_ROSTER_PREPARATION_SUPPRESSED: "
+                f"{self._ROSTER_PREPARATION_MAX_FAILURES} consecutive failures; "
+                f"falling back to ordinary preparation for "
+                f"{self._ROSTER_PREPARATION_COOLDOWN_SECONDS:.0f}s; "
+                f"last error: {type(error).__name__}: {error}"
+            )
+        )
 
     def _publish_status_for_execution(self, objective, tactical_goal: Goal | None, intent: str) -> None:
         """Publish status for an execution before its tactical loop is mounted.
@@ -3691,7 +3727,10 @@ class CampaignController:
                 self._trainer_preparation_checkpoint_key = None
                 self._trainer_preparation_last_target = None
             if evaluated.readiness_decision is ReadinessDecision.PREPARE:
-                if evaluated.readiness_reason is ReadinessReason.TRAINER_ROSTER_CHANGE:
+                if (
+                    evaluated.readiness_reason is ReadinessReason.TRAINER_ROSTER_CHANGE
+                    and monotonic() >= self._roster_prep_suppressed_until
+                ):
                     pc_index = getattr(getattr(evaluated, "trainer_readiness", None), "lead_party_index", None)
                     if not isinstance(pc_index, int) or pc_index >= 0:
                         self.status = CampaignControllerStatus.UNKNOWN
@@ -3703,6 +3742,7 @@ class CampaignController:
                     from .resource_runtime import execute_trainer_roster_preparation
 
                     self._tactical_loop = execute_trainer_roster_preparation(pc_index)
+                    self._roster_prep_active = True
                     self._execution_phase = "PREPARATION"
                     self._recovery_status = None
                     self.current_objective_id = objective_id
@@ -3787,6 +3827,7 @@ class CampaignController:
                     return self.state
                 self._trainer_preparation_checkpoint_key = checkpoint_key
                 self._trainer_preparation_last_target = target_level
+                self._roster_prep_active = False
                 from .resource_runtime import (
                     execute_campaign_preparation,
                     trainer_checkpoint_ready_check,
@@ -4468,6 +4509,9 @@ class CampaignController:
                 next(self._tactical_loop)
             except StopIteration:
                 completed_loop_id = id(self._tactical_loop) if self._tactical_loop is not None else None
+                if self._roster_prep_active:
+                    self._roster_prep_active = False
+                    self._roster_prep_failures = 0
                 self._tactical_loop = None
                 self._tactical_loop_objective_id = None
                 self._execution_phase = "CAMPAIGN"
@@ -4491,6 +4535,7 @@ class CampaignController:
                 )
             except Exception as error:
                 self._tactical_loop = None
+                self._note_roster_preparation_failure(error)
                 self._tactical_loop_objective_id = None
                 # A preparation setup failure (for example a stale route or
                 # an unavailable ROM observation) says nothing about the

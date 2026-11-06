@@ -179,6 +179,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   built and approved: a cheap damage-model pre-screen for funding only, and an encounter-table-aware grass training
   plan (the bot does not read the wild table today; Pursuit and other switch punishers are unmodeled). Not yet
   live-validated.
+- **Roster-preparation spin (2026-11-06; live run 11).** The bot stood in the Petalburg Pokémon Center for ~30 minutes
+  while `execute_trainer_roster_preparation` raised "no safe executable route to a PC" more than 1,000 times, with
+  no backoff (65 background route searches also hit their 8 s budget). The exact cause was not recorded; either the
+  route planner returns no route from inside a Center or its search timed out. Now: a player already at a PC skips the
+  route to a Center (`CAMPAIGN_ROSTER_PREPARATION: already at a PC`); a failed route says why
+  (`describe_pc_route_failure`: time budget, observation unavailable, no Center, unsafe, no executable route); after 3
+  consecutive roster-preparation failures the controller sets roster preparation aside for 300 s
+  (`CAMPAIGN_ROSTER_PREPARATION_SUPPRESSED`) and the ordinary preparation path runs. Skipping the route also skips the
+  heal that normally happens on arrival; the next readiness pass covers it. Not yet live-validated.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

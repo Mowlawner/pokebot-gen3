@@ -1,0 +1,136 @@
+"""Roster preparation must not spin: at-PC shortcut, clear errors, back off."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from modules.nuzlocke import resource_runtime as rr
+from modules.nuzlocke import campaign_controller as cc
+
+
+class Sentinel(Exception):
+    pass
+
+
+def _storage():
+    slot = SimpleNamespace(slot_index=0, pokemon=SimpleNamespace(species="Mudkip", data=b"abcd"))
+    return SimpleNamespace(boxes=(SimpleNamespace(slots=(slot,)),))
+
+
+def _observation():
+    overworld = SimpleNamespace(map_id=(1, 5), player_coordinates=(3, 4), triggers=())
+    return SimpleNamespace(overworld=overworld)
+
+
+def _drive(generator):
+    while True:
+        next(generator)
+
+
+def test_already_at_a_pc_does_not_plan_a_route_to_a_center():
+    trigger = SimpleNamespace(activation_locations=((1, 5, 3, 4),), activation_requirements=())
+    calls = []
+
+    def fail_if_called(*args, **kwargs):
+        calls.append(1)
+        raise AssertionError("route recovery must not be planned when already at a PC")
+
+    class Loop:
+        def __init__(self, *args, **kwargs):
+            raise Sentinel
+
+    with (
+        patch.object(rr, "get_pokemon_storage", _storage),
+        patch.object(rr, "observe_agent", lambda **kwargs: _observation()),
+        patch.object(rr, "_observed_pc_trigger", lambda observation: trigger),
+        patch.object(rr, "observe_route_recovery", fail_if_called),
+        patch.object(rr, "get_party", lambda: ()),
+        patch.object(rr, "AgentControlLoop", Loop),
+    ):
+        with pytest.raises(Sentinel):
+            _drive(rr.execute_trainer_roster_preparation(-1))
+    assert calls == []
+
+
+def test_away_from_a_pc_still_requires_a_route_and_explains_why_it_failed():
+    recovery = SimpleNamespace(
+        center_available=True,
+        safe_to_reach_center=True,
+        route=None,
+        calculation_timed_out=True,
+        observation_available=True,
+        observation_error=None,
+    )
+    with (
+        patch.object(rr, "get_pokemon_storage", _storage),
+        patch.object(rr, "observe_agent", lambda **kwargs: _observation()),
+        patch.object(rr, "_observed_pc_trigger", lambda observation: None),
+        patch.object(rr, "observe_route_recovery", lambda: recovery),
+    ):
+        with pytest.raises(rr.BotModeError, match="time budget"):
+            _drive(rr.execute_trainer_roster_preparation(-1))
+
+
+@pytest.mark.parametrize(
+    "fields,expected",
+    [
+        ({"calculation_timed_out": True}, "time budget"),
+        ({"observation_available": False, "observation_error": "KeyError"}, "observation unavailable"),
+        ({"observation_error": "boom"}, "route search failed"),
+        ({"center_available": False}, "no reachable Center"),
+        ({"center_available": True, "safe_to_reach_center": False}, "not safe"),
+        ({"center_available": True, "route": None}, "no executable route"),
+    ],
+)
+def test_pc_route_failure_reasons_are_distinguished(fields, expected):
+    base = dict(
+        calculation_timed_out=False,
+        observation_available=True,
+        observation_error=None,
+        center_available=True,
+        safe_to_reach_center=True,
+        route=None,
+    )
+    base.update(fields)
+    assert expected in rr.describe_pc_route_failure(SimpleNamespace(**base))
+
+
+class FakeController:
+    _ROSTER_PREPARATION_MAX_FAILURES = cc.CampaignController._ROSTER_PREPARATION_MAX_FAILURES
+    _ROSTER_PREPARATION_COOLDOWN_SECONDS = cc.CampaignController._ROSTER_PREPARATION_COOLDOWN_SECONDS
+    note = cc.CampaignController._note_roster_preparation_failure
+
+    def __init__(self):
+        self._roster_prep_active = True
+        self._roster_prep_failures = 0
+        self._roster_prep_suppressed_until = 0.0
+
+    def fail(self):
+        self._roster_prep_active = True
+        self.note(RuntimeError("no safe executable route to a PC"))
+
+
+def test_repeated_roster_preparation_failures_trigger_a_cooldown():
+    records = []
+    controller = FakeController()
+    with (
+        patch.object(cc, "monotonic", lambda: 1000.0),
+        patch.object(cc, "print_always", lambda message: records.append(message() if callable(message) else message)),
+    ):
+        controller.fail()
+        controller.fail()
+        assert controller._roster_prep_suppressed_until == 0.0
+        controller.fail()
+    assert controller._roster_prep_suppressed_until == 1000.0 + controller._ROSTER_PREPARATION_COOLDOWN_SECONDS
+    assert controller._roster_prep_failures == 0
+    assert len(records) == 1 and "CAMPAIGN_ROSTER_PREPARATION_SUPPRESSED" in records[0]
+
+
+def test_a_failure_outside_roster_preparation_is_not_counted():
+    controller = FakeController()
+    controller._roster_prep_active = False
+    controller.note(RuntimeError("something else"))
+    assert controller._roster_prep_failures == 0
