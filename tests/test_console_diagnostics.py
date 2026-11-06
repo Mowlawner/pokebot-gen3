@@ -1050,3 +1050,48 @@ class TestUnencodableOutput(unittest.TestCase):
         from modules.console import _tolerate_unencodable_output
 
         _tolerate_unencodable_output(object(), None, StringIO())
+
+
+class TestTrainerRoleInPanel(unittest.TestCase):
+    """The panel must say when the planner owns a trainer as mandatory."""
+
+    def _render(self, **kwargs):
+        from modules.console import print_campaign_snapshot
+
+        output = StringIO()
+        sink = Console(file=output, force_terminal=False, width=200)
+        snapshot = SimpleNamespace(
+            frame=1,
+            player=SimpleNamespace(name="May", map_name="Route 102"),
+            party=(),
+        )
+        with patch("modules.console.console", sink):
+            print_campaign_snapshot(
+                snapshot=snapshot,
+                status=SimpleNamespace(objective="Travel", intent="Continue"),
+                **kwargs,
+            )
+        return output.getvalue()
+
+    def test_calvin_is_shown_as_mandatory_with_his_clearance_fact(self):
+        from modules.map_data import MapRSE
+        from modules.trainer_checkpoints import trainer_checkpoint_for_id
+
+        calvin = trainer_checkpoint_for_id(f"trainer:{MapRSE.ROUTE102.value}:2")
+        self.assertIsNotNone(calvin)
+        self.assertTrue(calvin.mandatory)
+        rendered = self._render(trainer_facts=(calvin,), trainer_checkpoint=calvin)
+        self.assertIn("role=mandatory", " ".join(rendered.split()))
+        self.assertIn("cleared by visited_petalburg", " ".join(rendered.split()))
+
+    def test_a_trainer_not_marked_mandatory_is_not_shown_as_mandatory(self):
+        fact = SimpleNamespace(
+            display_name="Lyle",
+            trainer_affordance_id="trainer:x",
+            checkpoint_id="x",
+            source="verified_game_data",
+            mandatory=False,
+        )
+        rendered = " ".join(self._render(trainer_facts=(fact,)).split())
+        self.assertIn("role=not marked mandatory", rendered)
+        self.assertNotIn("role=mandatory", rendered)

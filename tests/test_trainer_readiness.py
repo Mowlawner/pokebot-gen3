@@ -399,3 +399,30 @@ def test_other_search_categories_are_never_sufficient():
     for category in (SearchResultCategory.INCOMPLETE,):
         result = SimpleNamespace(is_safe=True, category=category, win_probability=1.0, loss_probability=0.0)
         assert _preparation_line_is_sufficient(result) is False
+
+
+def test_zero_time_budget_yields_unknown_never_ready():
+    tackle = get_move_by_name("Tackle")
+    member = TrainerReadinessMember(
+        0,
+        "Torchic",
+        "Torchic",
+        10,
+        40,
+        40,
+        100,
+        (SimpleNamespace(move=tackle, pp=20),),
+        SimpleNamespace(hp=40, attack=100, defence=40, speed=100, special_attack=100, special_defence=40),
+    )
+    checkpoint = TrainerCheckpoint(
+        "test:trainer",
+        (0, 17),
+        "trainer:test",
+        "Test trainer",
+        (TrainerPokemon("Poochyena", 5, ("Tackle",)),),
+    )
+
+    readiness = assess_trainer_checkpoint(checkpoint, (member,), time_budget_seconds=0.0)
+
+    assert readiness.status is BattleReadinessStatus.UNKNOWN
+    assert "time budget" in readiness.reason

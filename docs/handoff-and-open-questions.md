@@ -167,6 +167,21 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   earlier is chosen once the party can handle it; the cost is one trainer assessment per growth event, not per frame.
   Verified by unit tests; the macOS runs 8 and 9 trained in Woods grass after a capture, so the live state that
   triggers the first-stage failure (a resolved area when preparation starts) was seen only on Windows.
+- **Funding trainer assessment (2026-11-06; live run 10 evidence).** Seeking a trainer for money stays the funding
+  policy. Run 10 spent about 6 minutes (Petalburg Mart), about 10 (Oldale Mart) and 3+ (Route 102) in silent,
+  main-thread readiness searches because every reachable candidate was assessed, and every candidate again after each
+  attempt. Now: candidates are assessed in route-cost order and assessment stops at the first ready one or after 4
+  fresh searches (`_MONEY_ASSESSMENTS_PER_PASS`); the rest are `not_assessed` and never selectable; attempted trainers
+  are skipped on refresh; each search has a 20 s budget (`time_budget_seconds`; a spent budget gives UNKNOWN, never
+  ready); results are cached by trainer plus party composition and the half-HP band (growth, a new member, a death or
+  crossing half HP invalidates; a heal that does not cross it reuses); each assessment is logged in the normal log as
+  `CAMPAIGN_MONEY_TRAINER_ASSESSED` with elapsed time or `cached`. The main readiness gate is unchanged. Not yet
+  built and approved: a cheap damage-model pre-screen for funding only, and an encounter-table-aware grass training
+  plan (the bot does not read the wild table today; Pursuit and other switch punishers are unmodeled). Not yet
+  live-validated.
+- **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
+  <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
+  beat him; the panel simply never said so.
 - **Capture flee (2026-11-05).** Flee only if no safe switch can continue the capture and escape is legal with high
   or medium confidence; otherwise take the least risky plan, marked risk accepted.
 - **Lead logging (2026-11-05).** Always on, once per distinct decision.

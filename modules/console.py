@@ -1227,10 +1227,31 @@ def print_campaign_snapshot(
             )
         return ", ".join(f"{identifier} ({source})" for source, identifier in records)
 
+    def fact_role(fact) -> str:
+        """Say whether the planner treats this trainer as a required fight.
+
+        The panel used to print only a name, id and source, so a trainer the
+        campaign owns as mandatory looked the same as a diagnostic one.
+        """
+
+        classification = getattr(fact, "classification", None)
+        mandatory = getattr(fact, "mandatory", None)
+        if classification:
+            role = str(classification)
+        elif mandatory is True:
+            role = "mandatory"
+        elif mandatory is False:
+            role = "not marked mandatory"
+        else:
+            role = "unclassified"
+        clearance = getattr(fact, "clearance_fact", None)
+        return f"{role}; cleared by {clearance}" if clearance else role
+
     trainer_facts_text = format_map_ids_in_text("; ".join(
         (
             f"{getattr(fact, 'display_name', 'unknown')} "
             f"[{getattr(fact, 'trainer_affordance_id', 'unknown')}] "
+            f"role={fact_role(fact)} "
             f"sources={fact_sources(fact)}"
         )
         for fact in facts
@@ -1282,6 +1303,7 @@ def print_campaign_snapshot(
                 escape(
                     format_map_ids_in_text(
                         f"id={getattr(fact, 'trainer_affordance_id', 'unknown')} "
+                        f"role={fact_role(fact)} "
                         f"sources={fact_sources(fact)}"
                     )
                 ),
@@ -1298,7 +1320,8 @@ def print_campaign_snapshot(
                 "Checkpoint",
                 escape(
                     f"{getattr(trainer_checkpoint, 'display_name', 'unknown')} "
-                    f"({getattr(trainer_checkpoint, 'checkpoint_id', 'unknown')})"
+                    f"({getattr(trainer_checkpoint, 'checkpoint_id', 'unknown')}); "
+                    f"{fact_role(trainer_checkpoint)}"
                 ),
             )
             opponent_party = tuple(getattr(trainer_checkpoint, "party", ()) or ())

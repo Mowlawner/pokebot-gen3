@@ -10,6 +10,7 @@ expectiminimax search.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Iterable
@@ -418,8 +419,14 @@ def assess_trainer_checkpoint(
     expected_exp: int | None = None,
     pc_candidates: Iterable[TrainerReadinessMember] = (),
     required_hp_ratio: float = 0.5,
+    time_budget_seconds: float | None = None,
 ) -> BattleReadiness:
     """Assess whether the living roster has a safe checkpoint plan.
+
+    ``time_budget_seconds`` bounds the wall-clock cost of the whole party
+    assessment. When it is spent, the result is ``UNKNOWN`` and says so; a
+    partially assessed roster is never reported as ready. The default
+    (``None``) is unbounded, which preserves the behavior of the campaign gate.
 
     A single robust carry remains a valid plan, but it is no longer required.
     When different living party members cover different opposing slots, the
@@ -450,12 +457,22 @@ def assess_trainer_checkpoint(
 
     lines: list[TrainerLineAssessment] = []
     per_party: dict[int, list[TrainerLineAssessment]] = {member.party_index: [] for member in members}
+    deadline = None if time_budget_seconds is None else time.monotonic() + float(time_budget_seconds)
+    budget_spent = False
     for trainer_member in getattr(checkpoint, "party", ()):
+        if budget_spent:
+            break
         try:
             defender = _trainer_battler(trainer_member.species, trainer_member.level)
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
             continue
         for member in members:
+            search_seconds = None
+            if deadline is not None:
+                search_seconds = deadline - time.monotonic()
+                if search_seconds <= 0:
+                    budget_spent = True
+                    break
             try:
                 attacker_species = get_species_by_name(member.species)
                 # The live object is not retained here, so calculate stats from
@@ -492,7 +509,7 @@ def assess_trainer_checkpoint(
                         opponent_policy=OpponentPolicy.CONSERVATIVE,
                         max_turns=_PRE_BATTLE_SEARCH_TURNS,
                         max_nodes=_PRE_BATTLE_SEARCH_NODES,
-                        max_duration_seconds=None,
+                        max_duration_seconds=search_seconds,
                     )
                 ).evaluate(
                     SearchState(
@@ -515,6 +532,17 @@ def assess_trainer_checkpoint(
             assessment = TrainerLineAssessment(member.party_index, trainer_member.species, trainer_member.level, result)
             per_party[member.party_index].append(assessment)
             lines.append(assessment)
+
+    if budget_spent:
+        return BattleReadiness(
+            checkpoint_id,
+            BattleReadinessStatus.UNKNOWN,
+            expected_exp=expected_exp,
+            reason=(
+                f"readiness assessment exceeded its {float(time_budget_seconds):.1f}s time budget; "
+                "no ready line was established"
+            ),
+        )
 
     trainer_count = len(getattr(checkpoint, "party", ()))
     lead_assessments = tuple(
@@ -747,6 +775,7 @@ def assess_live_trainer_checkpoint(
     expected_exp: int | None = None,
     pc_candidates: Iterable[TrainerReadinessMember] = (),
     required_hp_ratio: float = 0.5,
+    time_budget_seconds: float | None = None,
 ) -> BattleReadiness:
     """Build readiness facts from live party objects with their exact stats."""
 
@@ -773,4 +802,5 @@ def assess_live_trainer_checkpoint(
         expected_exp=expected_exp,
         pc_candidates=pc_candidates,
         required_hp_ratio=required_hp_ratio,
+        time_budget_seconds=time_budget_seconds,
     )

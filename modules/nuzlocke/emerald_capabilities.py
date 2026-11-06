@@ -12,11 +12,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 import random
+import time
 from typing import Callable, Iterator
 
 from modules.context import context
 from modules.console import (
     diagnostic_print,
+    print_always,
     print_money_trainer_attempt,
     print_money_trainer_destinations,
     print_money_trainer_failure,
@@ -3390,8 +3392,55 @@ def _catalogued_money_trainer_candidates(observation) -> tuple[_MoneyTrainerTarg
     return tuple(sorted(candidates, key=lambda item: (item.estimated_route_cost, item.map_id, item.trainer_id)))
 
 
-def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyTrainerTarget:
-    """Attach the shared live trainer-checkpoint readiness result."""
+# Funding readiness is a screen over many candidates, not the campaign gate for
+# a mandatory trainer. Bound what one funding pass may spend on it.
+_MONEY_READINESS_BUDGET_SECONDS = 20.0
+_MONEY_ASSESSMENTS_PER_PASS = 4
+_MONEY_NOT_ASSESSED = "not_assessed"
+
+# Readiness depends on the party's composition and on which members are healthy
+# enough to lead (the half-HP rule), not on their exact HP. The key therefore
+# records each living member's species, level, max HP, moves and whether it
+# clears the half-HP line. A heal that does not move a member across that line
+# keeps its cached result; growth, a new member, a death or a change of
+# eligibility invalidates it.
+_money_readiness_cache: dict[tuple, tuple[str, str | None]] = {}
+
+
+def clear_money_readiness_cache() -> None:
+    _money_readiness_cache.clear()
+
+
+def _money_party_signature(party) -> tuple | None:
+    members = []
+    try:
+        for pokemon in party or ():
+            if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
+                continue
+            max_hp = int(getattr(pokemon, "total_hp", 0) or getattr(pokemon, "max_hp", 0))
+            moves = tuple(
+                sorted(
+                    str(getattr(getattr(learned, "move", None), "name", ""))
+                    for learned in (getattr(pokemon, "moves", ()) or ())
+                    if getattr(learned, "move", None) is not None
+                )
+            )
+            members.append(
+                (
+                    str(getattr(getattr(pokemon, "species", None), "name", "")),
+                    int(getattr(pokemon, "level", 0)),
+                    max_hp,
+                    moves,
+                    int(getattr(pokemon, "current_hp", 0)) * 2 >= max_hp,
+                )
+            )
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return tuple(sorted(members))
+
+
+def _assess_money_trainer(candidate: _MoneyTrainerTarget) -> tuple[_MoneyTrainerTarget, bool]:
+    """Annotate one funding candidate; the flag says whether a search ran."""
 
     try:
         checkpoint = trainer_checkpoint_for_source(
@@ -3400,6 +3449,9 @@ def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyT
         )
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         checkpoint = None
+    fresh = False
+    cached = False
+    elapsed = 0.0
     if checkpoint is None or not getattr(checkpoint, "party", ()):
         annotated = replace(
             candidate,
@@ -3407,23 +3459,42 @@ def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyT
             readiness_reason="trainer roster/checkpoint is unavailable",
         )
     else:
-        try:
-            from .trainer_preparation import projected_trainer_experience
+        party = get_party()
+        signature = _money_party_signature(party)
+        key = (candidate.trainer_id, candidate.script_symbol, signature) if signature is not None else None
+        if key is not None and key in _money_readiness_cache:
+            status, reason = _money_readiness_cache[key]
+            cached = True
+        else:
+            fresh = True
+            started = time.monotonic()
+            try:
+                from .trainer_preparation import projected_trainer_experience
 
-            readiness = assess_live_trainer_checkpoint(
-                checkpoint,
-                get_party(),
-                expected_exp=projected_trainer_experience(checkpoint),
+                readiness = assess_live_trainer_checkpoint(
+                    checkpoint,
+                    party,
+                    expected_exp=projected_trainer_experience(checkpoint),
+                    time_budget_seconds=_MONEY_READINESS_BUDGET_SECONDS,
+                )
+                status = getattr(getattr(readiness, "status", None), "value", None) or "unknown"
+                reason = getattr(readiness, "reason", None)
+                if key is not None:
+                    _money_readiness_cache[key] = (status, reason)
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError) as error:
+                status = "unknown"
+                reason = f"readiness assessment failed: {type(error).__name__}: {error}"
+            elapsed = time.monotonic() - started
+        annotated = replace(candidate, readiness_status=status, readiness_reason=reason)
+    if fresh or cached:
+        print_always(
+            lambda: (
+                "CAMPAIGN_MONEY_TRAINER_ASSESSED: "
+                f"trainer={candidate.trainer_id!r} map={candidate.map_id!r} "
+                f"status={annotated.readiness_status!r} "
+                f"{'cached' if cached else f'elapsed={elapsed:.1f}s'} "
+                f"reason={annotated.readiness_reason!r}"
             )
-            status = getattr(getattr(readiness, "status", None), "value", None) or "unknown"
-            reason = getattr(readiness, "reason", None)
-        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError) as error:
-            status = "unknown"
-            reason = f"readiness assessment failed: {type(error).__name__}: {error}"
-        annotated = replace(
-            candidate,
-            readiness_status=status,
-            readiness_reason=reason,
         )
     diagnostic_print(
         lambda: (
@@ -3434,11 +3505,30 @@ def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyT
         trace=True,
         prefix="CAMPAIGN_MONEY_TRAINER_READINESS",
     )
-    return annotated
+    return annotated, fresh
 
 
-def _cooperative_money_trainer_candidates(observation) -> Iterator[object]:
-    """Discover and assess money trainers across multiple campaign frames."""
+def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyTrainerTarget:
+    """Attach the shared live trainer-checkpoint readiness result."""
+
+    return _assess_money_trainer(candidate)[0]
+
+
+def _cooperative_money_trainer_candidates(
+    observation,
+    *,
+    skip: frozenset = frozenset(),
+    max_assessed: int = _MONEY_ASSESSMENTS_PER_PASS,
+) -> Iterator[object]:
+    """Discover money trainers and assess them lazily across campaign frames.
+
+    Candidates are taken in route-cost order. Assessment stops at the first
+    ready trainer or after ``max_assessed`` fresh searches, whichever comes
+    first; cached results are free. Candidates left unassessed are returned as
+    ``not_assessed`` and are never selectable. ``skip`` holds identities that
+    were already attempted, so a refresh after a failed route does not pay for
+    them again.
+    """
 
     observed = _observed_money_trainer_candidates(observation)
     if observed:
@@ -3464,12 +3554,32 @@ def _cooperative_money_trainer_candidates(observation) -> Iterator[object]:
         )
 
     annotated = []
+    fresh_count = 0
+    found_ready = False
     for candidate in candidates:
-        annotated.append(_annotate_money_trainer_readiness(candidate))
-        # Readiness can perform a bounded battle projection. Keep it outside
-        # the frame that discovered the target so a large catalog remains
-        # responsive as well as observable.
-        yield None
+        if (candidate.map_id, candidate.trainer_id) in skip:
+            continue
+        if found_ready or fresh_count >= max_assessed:
+            annotated.append(
+                replace(
+                    candidate,
+                    readiness_status=_MONEY_NOT_ASSESSED,
+                    readiness_reason=(
+                        "a cheaper ready trainer was already found"
+                        if found_ready
+                        else f"assessment cap of {max_assessed} reached"
+                    ),
+                )
+            )
+            continue
+        result, fresh = _assess_money_trainer(candidate)
+        annotated.append(result)
+        found_ready = result.readiness_status == "ready"
+        if fresh:
+            fresh_count += 1
+            # A fresh search is the slow part. Keep it outside the frame that
+            # discovered the target so the emulator keeps advancing.
+            yield None
     return tuple(annotated)
 
 
@@ -3477,6 +3587,7 @@ def _money_trainer_candidates(
     observation,
     *,
     cooperative: bool = False,
+    skip: frozenset = frozenset(),
 ) -> tuple[_MoneyTrainerTarget, ...] | Iterator[object]:
     """Return reachable funding targets with trainer readiness attached.
 
@@ -3489,7 +3600,7 @@ def _money_trainer_candidates(
     """
 
     if cooperative:
-        return _cooperative_money_trainer_candidates(observation)
+        return _cooperative_money_trainer_candidates(observation, skip=skip)
     observed = _observed_money_trainer_candidates(observation)
     candidates = observed or _catalogued_money_trainer_candidates(observation)
     return tuple(_annotate_money_trainer_readiness(candidate) for candidate in candidates)
@@ -3694,7 +3805,9 @@ def _earn_money_from_safe_trainer() -> Iterator[object]:
             observation = _emerald_observation(False, "earn_money")
             overworld = observation.overworld
             yield None
-            refresh_stream = _money_trainer_candidates(observation, cooperative=True)
+            refresh_stream = _money_trainer_candidates(
+                observation, cooperative=True, skip=frozenset(attempted)
+            )
             if isinstance(refresh_stream, tuple):
                 refreshed = refresh_stream
             else:
