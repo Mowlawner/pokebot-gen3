@@ -1315,6 +1315,51 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ),
         )[0]
 
+    def _capture_lead_candidate(self, field_context: CampaignFieldLeadContext) -> int | None:
+        """Pick the member best able to carry a first-encounter capture.
+
+        The training rule favors the weakest member, which is the member least
+        able to survive a capture. A first encounter that is fled is burned, so
+        for ``obtain_encounter`` objectives the lead is the eligible member with
+        the largest HP margin over twice its worst wild hit on the route's table.
+        Returns ``None`` (leave the usual rule in charge) when this is not a
+        capture objective, there is no threat estimate, or nobody has a positive
+        margin.
+        """
+
+        objective_id = getattr(field_context, "objective_id", None)
+        if not isinstance(objective_id, str) or not objective_id.startswith("obtain_encounter:"):
+            return None
+        if not getattr(field_context, "threats", ()):
+            return None
+        try:
+            from types import SimpleNamespace
+
+            from modules.nuzlocke.wild_threat import worst_wild_threat
+
+            encounters = tuple(
+                SimpleNamespace(species=threat.species, max_level=threat.max_level)
+                for threat in field_context.threats
+            )
+            best_index = None
+            best_key = None
+            for index in _eligible_indices(only_non_fainted=True):
+                pokemon = get_party()[index]
+                if not self.pokemon_can_battle(pokemon):
+                    continue
+                threat = worst_wild_threat(pokemon, encounters)
+                if threat is None:
+                    continue
+                margin = int(pokemon.current_hp) - 2 * threat.critical_max
+                if margin <= 0:
+                    continue
+                key = (margin, int(getattr(pokemon, "level", 0)), -index)
+                if best_key is None or key > best_key:
+                    best_index, best_key = index, key
+            return best_index
+        except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
     def choose_field_lead(self, field_context: CampaignFieldLeadContext) -> CampaignFieldLeadDecision:
         """Choose the campaign overworld lead from explicit route context.
 
@@ -1325,11 +1370,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         """
 
         field_candidate = self._field_lead_candidate(field_context)
+        capture_lead = self._capture_lead_candidate(field_context)
+        if capture_lead is not None:
+            field_candidate = capture_lead
         index = field_candidate
         if index is None:
             index = _lowest_level_index(only_non_fainted=True)
         candidate_level = getattr(get_party()[index], "level", None) if index is not None else None
-        if field_candidate is not None and field_context.encounter_level_ceiling is not None and (
+        if capture_lead is not None:
+            reason = "sturdiest eligible member for a first-encounter capture"
+        elif field_candidate is not None and field_context.encounter_level_ceiling is not None and (
             candidate_level is not None and candidate_level < field_context.encounter_level_ceiling
         ):
             reason = "lowest-level eligible member below route encounter-level ceiling"

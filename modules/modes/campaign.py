@@ -183,6 +183,26 @@ def _runtime_campaign_facts_or_none():
         return None
 
 
+def _capture_party_unsafe_for_objective(objective) -> bool | None:
+    """Whether the party must heal before this first-encounter objective.
+
+    Only ``obtain_encounter:<group>:<number>`` objectives qualify; any other
+    objective, or a missing wild table, yields ``None`` (no opinion).
+    """
+
+    objective_id = getattr(objective, "objective_id", None)
+    if not isinstance(objective_id, str) or not objective_id.startswith("obtain_encounter:"):
+        return None
+    try:
+        from modules.nuzlocke.wild_threat import capture_party_unsafe, land_encounters_for_map
+
+        _, group, number = objective_id.split(":")[:3]
+        encounters = land_encounters_for_map((int(group), int(number)))
+        return capture_party_unsafe(get_party(), encounters) if encounters else None
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
 def _checkpoint_is_cleared(campaign_facts, checkpoint) -> bool:
     """Return whether a checkpoint has an authoritative clearance fact."""
 
@@ -3045,6 +3065,7 @@ class CampaignProgressionMode(BotMode):
                         context.campaign_trainer_checkpoint = trainer_checkpoint
                         context.campaign_trainer_readiness = trainer_readiness
 
+        capture_unsafe = _capture_party_unsafe_for_objective(objective)
         return build_progression_readiness_diagnostic(
             snapshot,
             objective_id=objective.objective_id if objective is not None else None,
@@ -3069,6 +3090,7 @@ class CampaignProgressionMode(BotMode):
             trainer_engagement_required=trainer_engagement_required,
             trainer_risks=tuple(getattr(route_analysis, "trainer_risks", ()) or ()),
             encounter_stage=getattr(context, "campaign_encounter_stage", None),
+            capture_party_unsafe=capture_unsafe,
         )
 
     def requires_explicit_battle_policy(self) -> bool:

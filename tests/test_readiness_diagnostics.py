@@ -605,3 +605,32 @@ def test_policy_uses_completed_nearby_recovery_route_after_recovery_timeout():
 
     assert result.decision is ReadinessDecision.RECOVER
     assert result.reason is ReadinessReason.OPPORTUNISTIC_RECOVERY
+
+
+def capture_diagnostic(hp, *, unsafe, recovery=Availability.KNOWN, objective_id="obtain_encounter:0:18"):
+    world = SimpleNamespace(map_id=(1, 2), player_coordinates=(3, 4), objects=())
+    return build_progression_readiness_diagnostic(
+        snapshot((mon(0, hp, 20),)),
+        objective_id=objective_id,
+        overworld=world,
+        overworld_availability=Availability.KNOWN,
+        recovery_availability=recovery,
+        capture_party_unsafe=unsafe,
+    )
+
+
+def test_a_party_that_cannot_carry_a_first_encounter_capture_recovers_first():
+    # HP 15/20 is above the generic opportunistic threshold: before, this continued
+    # into the capture and burned the area when the planner fled.
+    result = CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=True))
+    assert result == type(result)(ReadinessDecision.RECOVER, ReadinessReason.CAPTURE_PARTY_UNSAFE)
+
+
+def test_without_the_flag_the_same_party_continues():
+    assert CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=False)).decision is ReadinessDecision.CONTINUE
+    assert CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=None)).decision is ReadinessDecision.CONTINUE
+
+
+def test_capture_recovery_waits_instead_of_continuing_when_recovery_is_unknown():
+    result = CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=True, recovery=Availability.UNKNOWN))
+    assert result.decision is ReadinessDecision.UNKNOWN

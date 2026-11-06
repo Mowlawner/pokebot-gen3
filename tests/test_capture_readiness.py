@@ -1,0 +1,99 @@
+"""A fled first encounter is burned, so the party must be able to carry the capture first."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from modules.battle_strategies.nuzlocke_level_balancing import NuzlockeLevelBalancingBattleStrategy
+from modules.nuzlocke.field_lead import CampaignFieldLeadContext, FieldEncounterThreat
+from modules.nuzlocke.encounter_catalog import EncounterMethod
+from modules.nuzlocke.wild_threat import capture_party_unsafe, worst_wild_threat
+from modules.pokemon import get_species_by_name
+from modules.trainer_readiness import _trainer_battler
+
+
+def table(*entries):
+    return [SimpleNamespace(species=get_species_by_name(name), min_level=2, max_level=level) for name, level in entries]
+
+
+ROUTE_103 = table(("Zigzagoon", 3), ("Poochyena", 3), ("Wurmple", 3))
+
+
+def member(species, level, hp, total=None, **extra):
+    battler = _trainer_battler(species, level)
+    total = battler.stats.hp if total is None else total
+    return SimpleNamespace(
+        species=battler.species, level=level, stats=battler.stats, ability=None,
+        current_hp=hp, total_hp=total, is_egg=False, total_exp=level * 100,
+        moves=(), **extra,
+    )
+
+
+def test_run_13_route_103_party_is_flagged_unsafe():
+    # Lv3 Wurmple 15/15 cannot take two worst hits; Torchic was at 12/23, Poochyena at 6/18.
+    party = [member("Wurmple", 3, 15, 15), member("Torchic", 7, 12, 23), member("Poochyena", 4, 6, 18)]
+    threat = worst_wild_threat(party[1], ROUTE_103)
+    assert threat is not None and 2 * threat.critical_max + 1 > 12  # hurt Torchic is below the floor
+    assert capture_party_unsafe(party, ROUTE_103) is True
+
+
+def test_a_healed_torchic_makes_the_party_safe():
+    party = [member("Wurmple", 3, 15, 15), member("Torchic", 7, 23, 23), member("Poochyena", 4, 6, 18)]
+    assert capture_party_unsafe(party, ROUTE_103) is False
+
+
+def test_healing_cannot_help_when_nobody_clears_the_floor_even_at_full_hp():
+    strong = table(("Wingull", 14), ("Zigzagoon", 14))
+    party = [member("Torchic", 5, 19, 19)]
+    assert capture_party_unsafe(party, strong) is False  # do not block forever on a heal that cannot fix it
+
+
+def test_no_table_gives_no_opinion():
+    assert capture_party_unsafe([member("Torchic", 5, 3, 19)], []) is None
+
+
+def test_fainted_members_are_ignored():
+    party = [member("Torchic", 7, 0, 23)]
+    assert capture_party_unsafe(party, ROUTE_103) is None
+
+
+def capture_context(objective="obtain_encounter:0:18"):
+    zigzagoon = get_species_by_name("Zigzagoon")
+    return CampaignFieldLeadContext(
+        objective_id=objective,
+        current_map=(0, 18),
+        objective_map=(0, 18),
+        route_maps=((0, 18),),
+        threats=(FieldEncounterThreat((0, 18), zigzagoon, 50, 2, 3, EncounterMethod.LAND),),
+        encounter_level_ceiling=5,
+        route_cost=5,
+        source="objective_route_corridor",
+    )
+
+
+def lead_for(context_value, party):
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
+        patch.object(strategy, "pokemon_can_battle", return_value=True),
+        patch.object(strategy, "_field_lead_candidate", return_value=0),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._log_field_lead_decision"),
+    ):
+        return strategy._capture_lead_candidate(context_value)
+
+
+def test_capture_lead_is_the_sturdiest_member_not_the_weakest():
+    party = [member("Wurmple", 3, 15, 15), member("Torchic", 7, 23, 23)]
+    assert lead_for(capture_context(), party) == 1
+
+
+def test_non_capture_objectives_keep_the_training_rule():
+    party = [member("Wurmple", 3, 15, 15), member("Torchic", 7, 23, 23)]
+    assert lead_for(capture_context("complete_intro_rival"), party) is None
+
+
+def test_nobody_with_a_positive_margin_leaves_the_usual_rule_in_charge():
+    party = [member("Torchic", 5, 4, 19)]
+    assert lead_for(capture_context(), party) is None

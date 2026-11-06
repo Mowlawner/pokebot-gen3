@@ -58,6 +58,7 @@ class ReadinessReason(Enum):
     TRAINER_BATTLE_UNKNOWN = "TRAINER_BATTLE_UNKNOWN"
     TRAINER_ROSTER_CHANGE = "TRAINER_ROSTER_CHANGE"
     TRAINER_PREPARATION_CEILING = "TRAINER_PREPARATION_CEILING"
+    CAPTURE_PARTY_UNSAFE = "CAPTURE_PARTY_UNSAFE"
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +151,10 @@ class ProgressionReadinessDiagnostic:
     # distinguish it from an unexplained end to training.
     preparation_current_level: int | None = None
     preparation_ceiling_level: int | None = None
+    # True when a first-encounter capture is next and no party member can
+    # survive two worst-case wild hits on that map now, but one could once
+    # healed. A flee burns the area, so the party must heal first.
+    capture_party_unsafe: bool | None = None
 
     @property
     def party_count(self) -> int | None:
@@ -611,6 +616,15 @@ class CampaignReadinessPolicy:
             # incomplete recovery capability into UNKNOWN, which keeps the
             # trainer objective mounted until a safe recovery route is known.
             return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
+        if (
+            getattr(readiness, "capture_party_unsafe", None) is True
+            and not trainer_targeted
+            and not restock_transaction_active
+        ):
+            # The next fight is a first-encounter capture. A flee burns the
+            # area, so a party that cannot carry the capture must heal first;
+            # this is a requirement, not an optional detour.
+            return self._recovery_result(readiness, ReadinessReason.CAPTURE_PARTY_UNSAFE)
         # The recovery worker has already produced an executable, trainer-safe
         # route.  That route is a valid safety decision in its own right; do
         # not hold the campaign owner in UNKNOWN while an advisory parent
@@ -957,6 +971,7 @@ def build_progression_readiness_diagnostic(
     trainer_engagement_required: bool = False,
     trainer_risks: tuple = (),
     encounter_stage: Any = None,
+    capture_party_unsafe: bool | None = None,
 ) -> ProgressionReadinessDiagnostic:
     """Build a point-in-time diagnostic without applying a survival policy."""
     members = _party(snapshot)
@@ -1053,6 +1068,7 @@ def build_progression_readiness_diagnostic(
         trainer_engagement_required,
         trainer_risks,
         encounter_stage,
+        capture_party_unsafe=capture_party_unsafe,
     )
 
 

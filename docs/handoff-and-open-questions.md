@@ -209,6 +209,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   of at most three (`CAMPAIGN_PREPARATION_MAP_SWITCH`, `CAMPAIGN_PREPARATION_NO_SAFER_MAP`). Trainer sight lines are judged by
   the AVOID route to that map, not by the ranking. Not yet live-validated. Not changed: the best-effort fight when no safe
   line exists (the expectiminimax planner already picks the best available line; not re-verified here).
+- **A fled first encounter is burned (2026-11-06, owner decision).** Unless it was skipped as a Species Clause duplicate, a
+  flee uses up the area's first encounter. The rules module already behaves this way (`FirstEncounterRule` resolves a
+  `BattleEnded` with `RanAway` as lost); an earlier note here that the campaign re-selected the area was not confirmed
+  in run 13, where Route 103 and Route 104 were each tried once and not revisited. Consequence: the party must be able
+  to carry a capture before it starts. Live run 13 lost both areas to planner flees because the bench was hurt (Torchic
+  12/23 and 8/25, Poochyena 6/18) and the Lv3 Wurmple lead has 15 HP. Now: (a) `capture_party_unsafe` (readiness reason
+  `CAPTURE_PARTY_UNSAFE`) makes the party recover before an `obtain_encounter` objective unless some member already clears
+  the planner's own bound (HP above twice its worst wild hit, a critical counting as the worst); it does not block when
+  healing cannot help; (b) `choose_field_lead` picks the sturdiest eligible member (largest HP margin over that bound) as the
+  lead for `obtain_encounter` objectives, instead of the training rule's weakest. Unit tested only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.
