@@ -1,0 +1,84 @@
+from types import SimpleNamespace
+
+from modules.nuzlocke.training_maps import (
+    choose_training_map_options,
+    expected_wild_exp,
+    nearby_encounter_maps,
+    rank_training_maps,
+)
+from modules.pokemon import get_species_by_name
+from modules.trainer_readiness import _trainer_battler
+
+
+def table(*entries):
+    return tuple(
+        SimpleNamespace(species=get_species_by_name(name), min_level=lo, max_level=hi, encounter_rate=rate)
+        for name, lo, hi, rate in entries
+    )
+
+
+def torchic():
+    battler = _trainer_battler("Torchic", 5)
+    return SimpleNamespace(
+        species=battler.species, level=5, stats=battler.stats, ability=None,
+        current_hp=3, total_hp=battler.stats.hp,  # badly hurt now: viability uses full HP
+    )
+
+
+SAFE_EASY = table(("Wurmple", 2, 3, 50), ("Zigzagoon", 2, 3, 50))
+SAFE_RICH = table(("Wurmple", 3, 4, 50), ("Zigzagoon", 4, 4, 50))
+TOO_STRONG = table(("Wingull", 14, 16, 100))
+
+
+def test_unsafe_maps_are_excluded_and_the_richest_safe_map_wins():
+    ranked = rank_training_maps(
+        torchic(),
+        [((0, 1), 10, SAFE_EASY), ((0, 2), 30, SAFE_RICH), ((0, 3), 5, TOO_STRONG)],
+    )
+    assert [option.map_id for option in ranked] == [(0, 2), (0, 1)]
+    assert all(option.map_id != (0, 3) for option in ranked)
+
+
+def test_equal_experience_prefers_the_nearer_map():
+    ranked = rank_training_maps(torchic(), [((0, 1), 40, SAFE_EASY), ((0, 2), 10, SAFE_EASY)])
+    assert [option.map_id for option in ranked] == [(0, 2), (0, 1)]
+
+
+def test_exclude_and_empty_tables_are_skipped():
+    ranked = rank_training_maps(torchic(), [((0, 1), 10, SAFE_EASY), ((0, 2), 10, ())], exclude={(0, 1)})
+    assert ranked == ()
+
+
+def test_current_hp_does_not_make_a_map_unviable():
+    # The trainee is at 3 HP right now; viability is judged at full HP.
+    assert rank_training_maps(torchic(), [((0, 1), 10, SAFE_EASY)])
+
+
+def test_expected_exp_is_weighted_by_encounter_rate():
+    heavy_low = table(("Wurmple", 2, 2, 90), ("Zigzagoon", 10, 10, 10))
+    flat = table(("Wurmple", 2, 2, 50), ("Zigzagoon", 10, 10, 50))
+    assert expected_wild_exp(heavy_low) < expected_wild_exp(flat)
+    assert expected_wild_exp(()) == 0.0
+
+
+class FakeGraph:
+    def __init__(self, costs):
+        self.costs = costs
+
+    def map_costs(self, source):
+        return self.costs
+
+
+def test_nearby_maps_respect_the_cost_horizon_and_need_encounters():
+    graph = FakeGraph((((0, 1), 0), ((0, 2), 20), ((0, 3), 500), ((0, 4), 30)))
+    tables = {(0, 2): SAFE_EASY, (0, 3): SAFE_EASY, (0, 4): ()}
+    found = nearby_encounter_maps((0, 1), graph=graph, encounters_for=lambda m: tables.get(m, ()))
+    assert [item[0] for item in found] == [(0, 2)]
+
+
+def test_choose_options_returns_at_most_three():
+    graph = FakeGraph(tuple(((0, n), n) for n in range(2, 9)))
+    options = choose_training_map_options(
+        torchic(), (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY
+    )
+    assert len(options) == 3

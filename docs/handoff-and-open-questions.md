@@ -196,6 +196,19 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   17). If even full HP is below the floor, healing cannot help, so the loop stops with `TrainingMapUnsafe` instead of cycling
   through the Center. **Not built:** choosing a different, safer training map in that case; today the controller's retry backoff
   takes over. Unit tested only.
+- **Preparation ceiling and training-map choice (2026-11-06; owner direction).** (a) Preparation is finished (ceiling reached)
+  only when every living member is at or above the ceiling (trainer top level + 1), not when any one is; a safe line
+  (`ready_check`) still ends it earlier. The first round targets the trainer's top level (margin 0) and escalates by one only
+  when no safe line was found. (b) `context.campaign_preparation_ceiling` (set for the duration of
+  `execute_campaign_preparation`, cleared in a `finally`) makes lead selection treat members below it as the ones to train
+  (`choose_training_lead` deficit rule, which already requires a safe matchup); outside preparation the same hint comes from
+  the first uncleared mandatory checkpoint (`trainer_ceiling.py`, its ROM-resolved top level), so experience on the way to the
+  rival already favors weaker members. Strong members are used when needed, not held back; the gym cap stays the hard limit.
+  (c) When the lead cannot survive the planned map even at full HP, `training_maps.py` ranks nearby maps by the encounter
+  tables (only maps the lead survives at full HP; then best expected EXP, then nearest) and preparation switches to the best
+  of at most three (`CAMPAIGN_PREPARATION_MAP_SWITCH`, `CAMPAIGN_PREPARATION_NO_SAFER_MAP`). Trainer sight lines are judged by
+  the AVOID route to that map, not by the ranking. Not yet live-validated. Not changed: the best-effort fight when no safe
+  line exists (the expectiminimax planner already picks the best available line; not re-verified here).
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

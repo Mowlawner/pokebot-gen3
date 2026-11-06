@@ -1,0 +1,138 @@
+"""Choose a training map from encounter tables when the planned one is unsafe.
+
+Preparation trains on the mandatory trainer's own map. When the member being
+trained cannot survive that map's wild table even at full HP, healing cannot
+help (`TrainingMapUnsafe`). This module ranks nearby maps that have land
+encounters by what they offer the member: only maps it can survive at full HP
+qualify, then the best expected experience wins, then the shortest route.
+
+Trainer sight lines are not judged here. The route to the chosen map is still
+mounted with `TrainerMode.AVOID`, so a map behind a trainer fails there and
+the next option is tried.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
+from typing import Callable, Iterable
+
+from modules.nuzlocke.wild_threat import assess_training_health, land_encounters_for_map
+
+# Static route-cost horizon for alternative maps. Training far from the
+# trainer is not "nearby"; the selector never goes beyond this.
+DEFAULT_MAX_ROUTE_COST = 160
+MAX_OPTIONS_TRIED = 3
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingMapOption:
+    map_id: tuple[int, int]
+    route_cost: int
+    expected_exp: float
+    worst_hit: int
+    reason: str
+
+
+def expected_wild_exp(encounters) -> float:
+    """Average Gen 3 EXP of one wild win, weighted by encounter rate."""
+
+    total_rate = 0
+    total = 0.0
+    for encounter in encounters or ():
+        rate = int(getattr(encounter, "encounter_rate", 0) or 0)
+        yield_ = int(getattr(encounter.species, "base_experience_yield", 0) or 0)
+        level = (int(encounter.min_level) + int(encounter.max_level)) / 2
+        total += rate * (yield_ * level / 7)
+        total_rate += rate
+    return total / total_rate if total_rate else 0.0
+
+
+def _full_hp(pokemon):
+    return SimpleNamespace(
+        species=pokemon.species,
+        level=pokemon.level,
+        stats=pokemon.stats,
+        ability=getattr(pokemon, "ability", None),
+        current_hp=pokemon.total_hp,
+        total_hp=pokemon.total_hp,
+    )
+
+
+def rank_training_maps(
+    trainee,
+    candidates: Iterable[tuple[tuple[int, int], int, tuple]],
+    *,
+    exclude: Iterable[tuple[int, int]] = (),
+) -> tuple[TrainingMapOption, ...]:
+    """Rank ``(map_id, route_cost, encounters)`` options for ``trainee``."""
+
+    excluded = set(exclude)
+    healthy = _full_hp(trainee)
+    options: list[TrainingMapOption] = []
+    for map_id, route_cost, encounters in candidates:
+        if map_id in excluded or not encounters:
+            continue
+        assessment = assess_training_health(healthy, encounters)
+        if not assessment.viable_when_healed:
+            continue
+        floor = assessment.floor
+        options.append(
+            TrainingMapOption(
+                map_id=map_id,
+                route_cost=int(route_cost),
+                expected_exp=expected_wild_exp(encounters),
+                worst_hit=(floor - 1) if floor is not None else 0,
+                reason=assessment.reason,
+            )
+        )
+    options.sort(key=lambda option: (-option.expected_exp, option.route_cost, option.map_id))
+    return tuple(options)
+
+
+def nearby_encounter_maps(
+    from_map: tuple[int, int],
+    *,
+    max_route_cost: int = DEFAULT_MAX_ROUTE_COST,
+    graph=None,
+    encounters_for: Callable = land_encounters_for_map,
+) -> tuple[tuple[tuple[int, int], int, tuple], ...]:
+    """Maps reachable from ``from_map`` within ``max_route_cost`` that have land encounters."""
+
+    if graph is None:
+        from modules.world_navigation import get_world_map_graph
+
+        graph = get_world_map_graph()
+    found = []
+    for map_id, cost in graph.map_costs(from_map):
+        if map_id == from_map or cost > max_route_cost:
+            continue
+        encounters = tuple(encounters_for(map_id) or ())
+        if encounters:
+            found.append((map_id, int(cost), encounters))
+    return tuple(found)
+
+
+def choose_training_map_options(
+    trainee,
+    from_map: tuple[int, int],
+    *,
+    exclude: Iterable[tuple[int, int]] = (),
+    max_route_cost: int = DEFAULT_MAX_ROUTE_COST,
+    graph=None,
+    encounters_for: Callable = land_encounters_for_map,
+) -> tuple[TrainingMapOption, ...]:
+    return rank_training_maps(
+        trainee,
+        nearby_encounter_maps(from_map, max_route_cost=max_route_cost, graph=graph, encounters_for=encounters_for),
+        exclude=exclude,
+    )[:MAX_OPTIONS_TRIED]
+
+
+__all__ = [
+    "TrainingMapOption",
+    "choose_training_map_options",
+    "expected_wild_exp",
+    "nearby_encounter_maps",
+    "rank_training_maps",
+]

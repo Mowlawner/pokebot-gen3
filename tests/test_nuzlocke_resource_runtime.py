@@ -3805,3 +3805,81 @@ class PreparationCeilingLifecycleTests(unittest.TestCase):
                 next(generator)
         self.assertEqual(seen, [6])
         self.assertIsNone(context.campaign_preparation_ceiling)
+
+
+class PreparationMapSwitchTests(unittest.TestCase):
+    def _party(self):
+        member = SimpleNamespace(is_egg=False, current_hp=5, level=5, total_exp=100)
+        return (member,)
+
+    def test_an_unsafe_planned_map_switches_to_the_best_safe_alternative(self):
+        from modules.nuzlocke import resource_runtime as rr
+        from modules.nuzlocke.campaign_preparation_loop import TrainingMapUnsafe
+        from modules.nuzlocke.training_maps import TrainingMapOption
+
+        attempts = []
+
+        def fake(training_map, *, target_level, ready_check=None):
+            attempts.append(training_map)
+            yield None
+            if len(attempts) == 1:
+                raise TrainingMapUnsafe("too strong")
+
+        option = TrainingMapOption((0, 99), 12, 30.0, 8, "ok")
+        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
+            rr, "get_party", return_value=self._party()
+        ), patch(
+            "modules.nuzlocke.training_maps.choose_training_map_options", return_value=(option,)
+        ):
+            list(rr.execute_campaign_preparation((0, 18), target_level=6))
+        self.assertEqual(attempts, [(0, 18), (0, 99)])
+
+    def test_with_no_safer_map_the_unsafe_error_surfaces(self):
+        from modules.nuzlocke import resource_runtime as rr
+        from modules.nuzlocke.campaign_preparation_loop import TrainingMapUnsafe
+
+        def fake(training_map, *, target_level, ready_check=None):
+            yield None
+            raise TrainingMapUnsafe("too strong")
+
+        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
+            rr, "get_party", return_value=self._party()
+        ), patch("modules.nuzlocke.training_maps.choose_training_map_options", return_value=()):
+            with self.assertRaises(TrainingMapUnsafe):
+                list(rr.execute_campaign_preparation((0, 18), target_level=6))
+
+    def test_an_ordinary_failure_on_the_planned_map_is_not_swallowed(self):
+        from modules.nuzlocke import resource_runtime as rr
+
+        def fake(training_map, *, target_level, ready_check=None):
+            yield None
+            raise RuntimeError("stale route")
+
+        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
+            rr, "get_party", return_value=self._party()
+        ):
+            with self.assertRaises(RuntimeError):
+                list(rr.execute_campaign_preparation((0, 18), target_level=6))
+
+    def test_a_failing_alternative_tries_the_next_one_then_gives_up(self):
+        from modules.nuzlocke import resource_runtime as rr
+        from modules.nuzlocke.campaign_preparation_loop import TrainingMapUnsafe
+        from modules.nuzlocke.training_maps import TrainingMapOption
+
+        attempts = []
+
+        def fake(training_map, *, target_level, ready_check=None):
+            attempts.append(training_map)
+            yield None
+            raise TrainingMapUnsafe("too strong") if len(attempts) == 1 else rr.NavigationError("no route")
+
+        def options(trainee, origin, *, exclude=()):
+            pool = [TrainingMapOption((0, n), n, 10.0 - n, 8, "ok") for n in (91, 92)]
+            return tuple(item for item in pool if item.map_id not in exclude)
+
+        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
+            rr, "get_party", return_value=self._party()
+        ), patch("modules.nuzlocke.training_maps.choose_training_map_options", options):
+            with self.assertRaises(rr.NavigationError):
+                list(rr.execute_campaign_preparation((0, 18), target_level=6))
+        self.assertEqual(attempts, [(0, 18), (0, 91), (0, 92)])

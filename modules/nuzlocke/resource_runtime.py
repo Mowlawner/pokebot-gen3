@@ -105,7 +105,7 @@ from .trainer_preparation import (
     projected_trainer_experience,
     select_trainer_source,
 )
-from .campaign_preparation_loop import CampaignPreparationLoopController
+from .campaign_preparation_loop import CampaignPreparationLoopController, TrainingMapUnsafe
 
 
 def _recovery_agent_logger(message: str) -> None:
@@ -3271,10 +3271,58 @@ def execute_campaign_preparation(
     target_level: int,
     ready_check=None,
 ) -> Iterator[object]:
-    """Run preparation, and drop its lead-selection ceiling however it ends."""
+    """Run preparation, and drop its lead-selection ceiling however it ends.
 
+    When the lead cannot survive the planned map's wild table even at full HP,
+    healing cannot help (``TrainingMapUnsafe``). Rather than stall or cycle
+    through the Center, move to the best nearby map from the encounter tables
+    that the lead can survive (``training_maps``), trying at most three.
+    """
+
+    from .training_maps import MAX_OPTIONS_TRIED, choose_training_map_options
+
+    original = _map_id_value(training_map)
+    current = training_map
+    tried = {original}
     try:
-        yield from _execute_campaign_preparation(training_map, target_level=target_level, ready_check=ready_check)
+        while True:
+            try:
+                yield from _execute_campaign_preparation(current, target_level=target_level, ready_check=ready_check)
+                return
+            except (TrainingMapUnsafe, NavigationError, BotModeError, RuntimeError) as error:
+                moved = _map_id_value(current) != original
+                if not isinstance(error, TrainingMapUnsafe) and not moved:
+                    raise
+                if len(tried) > MAX_OPTIONS_TRIED:
+                    raise
+                living = [
+                    pokemon
+                    for pokemon in get_party()
+                    if not pokemon.is_egg and pokemon.current_hp > 0
+                ]
+                options = ()
+                if living:
+                    trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
+                    options = choose_training_map_options(trainee, original, exclude=tried)
+                if not options:
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_PREPARATION_NO_SAFER_MAP: "
+                            f"planned={original!r} tried={sorted(tried)!r} reason={error}"
+                        )
+                    )
+                    raise
+                choice = options[0]
+                tried.add(choice.map_id)
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_PREPARATION_MAP_SWITCH: "
+                        f"from={_map_id_value(current)!r} to={choice.map_id!r} "
+                        f"expected_exp={choice.expected_exp:.1f} route_cost={choice.route_cost} "
+                        f"because={str(error)[:200]!r}"
+                    )
+                )
+                current = choice.map_id
     finally:
         context.campaign_preparation_ceiling = None
 
