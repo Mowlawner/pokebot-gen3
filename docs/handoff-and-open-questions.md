@@ -283,6 +283,22 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   now excludes a trainer after two engagements in a row that change nothing observable (player position, defeated-trainer count, party
   experience, party HP), logs `CAMPAIGN_PREPARATION_TRAINER_EXCLUDED`, and the exclusion is threaded through
   `_preparation_goal_for_area` / `_preparation_navigation_goal`. This breaks the loop; it does not explain it. Unit tested only.
+- **Why pathfinding was slow, and why the engage goal returned without a fight (2026-11-06; runs 15 and 16, measured).** Run 16 logged
+  2,285 searches totaling 659 s; 1,587 of them (511 s, 78%) were `EngageTrainer` searches repeated in the livelock. Cost per expanded
+  node had a median of 0.36 ms (p90 0.44 ms) against 0.024 ms in the fast cases, which pointed at per-node work rather than the
+  algorithm. Found: `NavigationWorld.neighbors()` rebuilt a set of every transition entry in the world on every call, so one node cost
+  grew linearly with the world (micro-benchmark: 3 us with 5 transitions, 90 us with 2,000, 262 us with 5,000). The set is now built once in
+  `__post_init__` (about 3 us regardless of size, up to ~90x on large worlds); a test fails if `neighbors` iterates the transitions again.
+  The livelock mechanism (code evidence, not directly observed because the defeated-set contents are not logged): the live-object path in
+  `_preparation_navigation_goal` skipped defeated trainers but the ROM hazard-trigger path did not, and `agent_control` completes an
+  `EngageTrainer` goal at once when the trainer is in `campaign_defeated_trainer_ids`. So a defeated trainer stayed selectable, its goal
+  "completed" instantly, and the loop re-selected it. Now `_cleared_trainer_ids()` filters candidates by the recorded affordance and checkpoint
+  ids (not ROM ids or display-name tuples), with the `_TrainerProgressGuard` as a backstop. Not yet validated live.
+- **Pathfinding facts about the owner's concerns (2026-11-06).** `NavigationMetrics` counts `turns_on_encounter_terrain` and
+  `encounter_opportunities`, and `encounter_cost_components` prices opportunities per `EncounterMode` (AVOID/NORMAL: 1 lexicographic and weighted;
+  MOSTLY_AVOID: weighted by a penalty; IGNORE/SEEK: 0). Whether the search itself minimizes turns on encounter terrain as an objective was
+  not verified. Conditional traversal modeled today: an active Surf state and the elevation rule (`_elevation_allows_step`); no bike or
+  dive modeling was found in `navigation.py`.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

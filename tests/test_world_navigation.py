@@ -2130,3 +2130,52 @@ def test_exact_cross_map_warp_chain_shares_local_search_for_connection_candidate
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeighborCostTests(unittest.TestCase):
+    """neighbors() runs once per search node; its cost must not grow with the world."""
+
+    def _world(self, transitions):
+        from modules.map_path import Direction
+
+        tiles = {
+            ((0, 1), (x, y)): NavigableTile(((0, 1), (x, y)), False, frozenset(Direction))
+            for x in range(6)
+            for y in range(6)
+        }
+        return NavigationWorld(tiles=tiles, transitions=transitions)
+
+    def test_transition_entries_are_indexed_once_not_rebuilt_per_node(self):
+        class CountingTuple(tuple):
+            iterations = 0
+
+            def __iter__(self):
+                CountingTuple.iterations += 1
+                return super().__iter__()
+
+        transitions = CountingTuple(
+            WorldTransition(((0, 100 + index), (index, 0)), ((0, 200 + index), (0, 0))) for index in range(500)
+        )
+        CountingTuple.iterations = 0
+        world = self._world(transitions)
+        built = CountingTuple.iterations
+        for x in range(1, 5):
+            for y in range(1, 5):
+                world.neighbors(((0, 1), (x, y)))
+        self.assertEqual(CountingTuple.iterations, built)  # no iteration of the transitions per call
+
+    def test_a_transition_entry_still_overrides_a_direction_restriction(self):
+        from modules.map_path import Direction
+
+        entry = ((0, 1), (2, 1))
+        tiles = {
+            ((0, 1), (2, 2)): NavigableTile(((0, 1), (2, 2)), False, frozenset(Direction)),
+            entry: NavigableTile(entry, False, frozenset({Direction.East})),  # North is not allowed in
+        }
+        plain = NavigationWorld(tiles=tiles)
+        with_transition = NavigationWorld(
+            tiles=tiles, transitions=(WorldTransition(entry, ((0, 2), (0, 0))),)
+        )
+        south_tile = ((0, 1), (2, 2))
+        self.assertNotIn(entry, [dest for _, dest, _ in plain.neighbors(south_tile)])
+        self.assertIn(entry, [dest for _, dest, _ in with_transition.neighbors(south_tile)])

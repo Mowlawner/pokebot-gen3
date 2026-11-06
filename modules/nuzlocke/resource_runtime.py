@@ -1996,6 +1996,23 @@ def _report_preparation_no_line(map_id, diagnosis: str) -> None:
     print_always(lambda: f"CAMPAIGN_PREPARATION_NO_LINE: map={map_id!r} {diagnosis}")
 
 
+def _cleared_trainer_ids() -> frozenset:
+    """Trainer affordance ids the campaign already recorded as defeated."""
+
+    recorded = getattr(context, "campaign_defeated_trainer_ids", ()) or ()
+    ids = set()
+    for item in recorded:
+        # Entries are ``(kind, value)`` aliases (``_trainer_checkpoint_keys``) or plain ids. Only
+        # the affordance and checkpoint ids can name a candidate; a ROM trainer id or a
+        # display-name tuple must not be mistaken for one.
+        if isinstance(item, tuple):
+            if len(item) == 2 and item[0] in ("trainer_affordance_id", "checkpoint_id"):
+                ids.add(item[1])
+        elif isinstance(item, str):
+            ids.add(item)
+    return frozenset(ids)
+
+
 class _TrainerProgressGuard:
     """Stop re-selecting a trainer whose engagement keeps ending with nothing done.
 
@@ -2017,9 +2034,22 @@ class _TrainerProgressGuard:
 
     @staticmethod
     def signature() -> tuple:
-        party = tuple(get_party() or ())
+        """Observable progress: where the player is, who is defeated, party EXP and HP.
+
+        Each part degrades to ``None`` if it cannot be read (an unreadable avatar right after
+        a warp, no emulator in a test): an unreadable value must not crash preparation, and two
+        unreadable readings simply compare equal.
+        """
+
+        def safe(read):
+            try:
+                return read()
+            except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+                return None
+
+        party = safe(lambda: tuple(get_party() or ())) or ()
         return (
-            get_player_location(),
+            safe(get_player_location),
             len(getattr(context, "campaign_defeated_trainer_ids", ()) or ()),
             sum(int(getattr(pokemon, "total_exp", 0) or 0) for pokemon in party),
             sum(int(getattr(pokemon, "current_hp", 0) or 0) for pokemon in party),
@@ -2262,8 +2292,13 @@ def _preparation_navigation_goal(
         )
 
     trainers = sorted(trainer_positions.items(), key=trainer_distance)
-    if excluded_trainer_ids:
-        trainers = [item for item in trainers if item[0] not in excluded_trainer_ids]
+    cleared = _cleared_trainer_ids()
+    if excluded_trainer_ids or cleared:
+        # A trainer already defeated this campaign can still be published as a ROM hazard
+        # trigger (the live-object path above checks ``trainer_defeated``, this one did not).
+        # Selecting it produced a goal that the tactical loop completes immediately, and the
+        # preparation loop then re-selected it forever (runs 15 and 16).
+        trainers = [item for item in trainers if item[0] not in excluded_trainer_ids and item[0] not in cleared]
 
     # The fallback below deliberately returns an EngageTrainer goal for a
     # trainer that blocks ordinary preparation.  That is valid after the

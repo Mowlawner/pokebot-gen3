@@ -4005,3 +4005,26 @@ class TrainerProgressGuardTests(unittest.TestCase):
                 excluded_trainer_ids=frozenset({"trainer:Woods:9"}),
             )
         self.assertTrue(seen and all(item == frozenset({"trainer:Woods:9"}) for item in seen))
+
+
+class ClearedTrainerIdTests(unittest.TestCase):
+    def test_only_affordance_and_checkpoint_aliases_name_a_candidate(self):
+        from modules.context import context
+        from modules.nuzlocke import resource_runtime as rr
+
+        recorded = {
+            ("trainer_affordance_id", "trainer:Petalburg Woods (24, 11):9"),
+            ("checkpoint_id", "petalburg_woods:lyle"),
+            ("rom_trainer_id", 616),
+            ("display_name", (24, 11), "lyle"),
+        }
+        with patch.object(context, "campaign_defeated_trainer_ids", recorded, create=True):
+            cleared = rr._cleared_trainer_ids()
+        self.assertEqual(cleared, frozenset({"trainer:Petalburg Woods (24, 11):9", "petalburg_woods:lyle"}))
+
+    def test_nothing_recorded_clears_nothing(self):
+        from modules.context import context
+        from modules.nuzlocke import resource_runtime as rr
+
+        with patch.object(context, "campaign_defeated_trainer_ids", None, create=True):
+            self.assertEqual(rr._cleared_trainer_ids(), frozenset())
