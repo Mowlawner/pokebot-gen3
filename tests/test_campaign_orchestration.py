@@ -1560,6 +1560,49 @@ class CampaignOrchestrationTests(unittest.TestCase):
         prepare.assert_not_called()
         self.assertEqual(planner.polled, [("recovery", "prepared")])
 
+    def test_recovery_search_budget_doubles_after_each_timeout_and_resets_on_success(self):
+        mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
+        outcomes = [
+            ("error", None, TimeoutError("budget")),
+            ("error", None, TimeoutError("budget")),
+            ("error", None, TimeoutError("budget")),
+            ("error", None, TimeoutError("budget")),
+            ("error", None, TimeoutError("budget")),
+            ("error", None, TimeoutError("budget")),
+            ("complete", RouteRecovery(center_available=True), None),
+            ("error", None, TimeoutError("budget")),
+        ]
+        budgets = []
+
+        class Planner:
+            def is_pending(self, key):
+                return False
+
+            def poll(self, key, operation, **kwargs):
+                budgets.append(kwargs["timeout_seconds"])
+                return outcomes.pop(0)
+
+            def discard(self, key):
+                pass
+
+        mode._background_route_planner = Planner()
+        mode._prepared_recovery_request = SimpleNamespace(key="prepared", critical=True)
+        mode._prepared_recovery_anchor = (0, 19, (12, 39))
+        mode._last_recovery_destination_panel_key = None
+        mode._clear_background_route_state = lambda: None
+        with (
+            patch.object(CampaignProgressionMode, "_recovery_anchor", return_value=(0, 19, (12, 39))),
+            patch("modules.modes.campaign.print_always"),
+            patch("modules.modes.campaign.print_recovery_handoff"),
+            patch("modules.modes.campaign.print_recovery_destinations"),
+            patch("modules.modes.campaign.diagnostic_print"),
+        ):
+            for _ in range(8):
+                mode._observe_route_recovery_async(critical=True)
+
+        # 15, 30, 60, 120, then capped; a completed search resets the escalation.
+        self.assertEqual(budgets, [15.0, 30.0, 60.0, 120.0, 120.0, 120.0, 120.0, 15.0])
+
     def test_ball_inventory_change_requests_campaign_refresh(self):
         refresh_reasons = []
         controller = SimpleNamespace(

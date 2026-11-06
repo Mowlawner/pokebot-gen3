@@ -821,6 +821,11 @@ class CampaignController:
         # frame: after a few consecutive failures it is set aside for a cool-down
         # and the ordinary preparation (training) path runs instead.
         self._roster_prep_active = False
+        # A refresh that asks to be refreshed again but leaves nothing mounted would
+        # otherwise be erased by the post-refresh bookkeeping and strand the controller
+        # (run 13: recovery found no route and the controller idled for the rest of the
+        # run). Re-request it after a short real-time cool-down instead.
+        self._deferred_refresh_at: float | None = None
         self._roster_prep_failures = 0
         self._roster_prep_suppressed_until = 0.0
         # A capability may have been selected before route analysis resolved a
@@ -1260,6 +1265,33 @@ class CampaignController:
 
         objective = self.last_selection.objective if self.last_selection is not None else None
         self._publish_status_for_execution(objective, self.current_tactical_goal, intent)
+
+    _DEFERRED_REFRESH_SECONDS = 2.0
+
+    def _schedule_deferred_refresh(self, requested_again: bool, status) -> None:
+        """Keep a refresh's own retry request when nothing is mounted to act on it."""
+
+        if (
+            (requested_again or self._recovery_status == "RETRYABLE_UNAVAILABLE")
+            and self._tactical_loop is None
+            and status is CampaignControllerStatus.UNKNOWN
+            and self._deferred_refresh_at is None
+        ):
+            self._deferred_refresh_at = monotonic() + self._DEFERRED_REFRESH_SECONDS
+            diagnostic_print(
+                lambda: (
+                    "CAMPAIGN_REFRESH_DEFERRED: "
+                    f"retry_in={self._DEFERRED_REFRESH_SECONDS}s reason={self.transition_reason!r}"
+                ),
+                trace=True,
+                prefix="CAMPAIGN_REFRESH_DEFERRED",
+            )
+
+    def _deferred_refresh_due(self) -> bool:
+        if self._deferred_refresh_at is None or monotonic() < self._deferred_refresh_at:
+            return False
+        self._deferred_refresh_at = None
+        return True
 
     _ROSTER_PREPARATION_MAX_FAILURES = 3
     _ROSTER_PREPARATION_COOLDOWN_SECONDS = 300.0
@@ -4684,10 +4716,19 @@ class CampaignController:
                     context.campaign_status = recovery_status(None, "Recovery failed; retrying autonomously")
                     self.transition_reason = f"recovery failed; retrying: {error}"
             return self.state
+        if self._deferred_refresh_due():
+            self._refresh_required = True
+            self._refresh_required_reason = "deferred_retry"
         try:
             if self._refresh_required or self._readiness_recheck_pending:
                 refresh_reason = self._refresh_required_reason
                 current = self.refresh()
+                # refresh() reads the reason it is serving, so it cannot be masked
+                # while it runs. A different reason afterwards means refresh()
+                # itself asked to be refreshed again.
+                refresh_requested_again = (
+                    self._refresh_required and self._refresh_required_reason != refresh_reason
+                )
                 # A refresh may deliberately leave no tactical loop mounted
                 # while readiness is deferred (for example, while a battle
                 # listener owns the emulator).  That is still a handled
@@ -4735,6 +4776,7 @@ class CampaignController:
                     ):
                         self._refresh_required = False
                         self._refresh_required_reason = None
+                        self._schedule_deferred_refresh(refresh_requested_again, current.status)
                 diagnostic_print(
                     lambda: (
                         "CAMPAIGN_REFRESH_BOUNDARY: "

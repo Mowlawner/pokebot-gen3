@@ -219,6 +219,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   the planner's own bound (HP above twice its worst wild hit, a critical counting as the worst); it does not block when
   healing cannot help; (b) `choose_field_lead` picks the sturdiest eligible member (largest HP margin over that bound) as the
   lead for `obtain_encounter` objectives, instead of the training rule's weakest. Unit tested only.
+- **Controller stranded after a recovery search timeout (2026-11-06; live run 13).** After the Aqua Grunt fight the Torchic was at
+  13/27, the recovery search from the Woods hit its 15 s budget, recovery had no executable stop (`mount_blocked`), and the
+  controller then sat idle for the rest of the run (21 `CAMPAIGN_CONTROLLER_IDLE` reports, up to 69,000 steps). Mechanism:
+  `refresh()` set `_refresh_required` for `recovery_stop_unavailable`, and the bookkeeping right after the refresh erased every
+  request not on a short whitelist, so nothing ever re-evaluated. Fixed in two parts: (a) a refresh that asked to be refreshed
+  again (or left recovery `RETRYABLE_UNAVAILABLE`) while nothing is mounted and the status is UNKNOWN now re-requests after 2 s
+  (`CAMPAIGN_REFRESH_DEFERRED`), bounded, not per frame; (b) each consecutive recovery search timeout doubles the next budget
+  (15, 30, 60, 120 s ceiling; `CAMPAIGN_RECOVERY_SEARCH_TIMEOUT`), and a completed search resets it. Caveat: I ran the full test
+  suite while run 13 was live, so some of those searches may have been slowed by my own CPU load; the earlier 10 s timeouts in
+  runs 2 and 3 were never explained either. Unit tested only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

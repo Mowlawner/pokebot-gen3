@@ -955,6 +955,44 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(recovery_starts, [])
         self.assertIsNotNone(controller._tactical_loop)
 
+    def test_recovery_with_no_executable_stop_is_retried_instead_of_stranding_the_controller(self):
+        """Run 13: recovery found no route, and the controller then idled for the rest of the run.
+
+        refresh() asked to be refreshed again (reason ``recovery_stop_unavailable``) but the
+        post-refresh bookkeeping erased that request, so nothing ever re-evaluated.
+        """
+
+        controller = self.controller()
+        refreshes = []
+
+        def blocked_refresh():
+            refreshes.append(1)
+            controller._tactical_loop = None
+            controller._execution_phase = "CAMPAIGN"
+            controller._recovery_status = "RETRYABLE_UNAVAILABLE"
+            controller._refresh_required = True
+            controller._refresh_required_reason = "recovery_stop_unavailable"
+            controller.status = CampaignControllerStatus.UNKNOWN
+            controller.transition_reason = "campaign planner produced no executable recovery stop; retrying"
+            return controller.state
+
+        controller.refresh = blocked_refresh
+        controller._refresh_required = True
+        controller._refresh_required_reason = "initial"
+        clock = {"now": 1000.0}
+        with patch("modules.nuzlocke.campaign_controller.monotonic", lambda: clock["now"]):
+            controller.step()
+            self.assertEqual(len(refreshes), 1)
+            for _ in range(5):
+                controller.step()  # not due yet: no per-frame thrash
+            self.assertEqual(len(refreshes), 1)
+            clock["now"] += controller._DEFERRED_REFRESH_SECONDS + 0.5
+            controller.step()
+            self.assertEqual(len(refreshes), 2)  # retried: the controller is not stranded
+            for _ in range(5):
+                controller.step()
+            self.assertEqual(len(refreshes), 2)  # and still bounded
+
     def test_ready_intro_battle_mounts_existing_tactical_goal(self):
         controller = self.controller()
         result = controller.refresh()

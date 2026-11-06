@@ -13,6 +13,7 @@ from modules.agent_control import navigation_background_search_active, notify_ba
 from modules.map_formatting import format_location
 from modules.console import (
     diagnostic_print,
+    print_always,
     print_navigation_cancellation,
     print_recovery_destinations,
     print_recovery_handoff,
@@ -127,6 +128,7 @@ _RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS = 4000
 # route than speculative route analysis, but it still remains cancellable and
 # bounded by the background planner.
 _RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS = 15.0
+_RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS = 120.0
 # Advisory route comparisons are preference work. After a timeout or worker
 # cancellation, wait briefly before retrying the same envelope so the frame
 # loop cannot submit the same expensive search repeatedly.
@@ -1680,11 +1682,20 @@ class CampaignProgressionMode(BotMode):
         if isinstance(prepared, RouteRecovery):
             return prepared
 
+        # A search that keeps timing out at one budget will keep timing out at it
+        # (run 13 stalled after a recovery search exceeded 15 s). Each consecutive
+        # timeout doubles the next budget, up to a ceiling; a completed search
+        # resets it.
+        timeouts = getattr(self, "_recovery_consecutive_timeouts", 0)
+        recovery_budget = min(
+            _RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS * (2 ** timeouts),
+            _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS,
+        )
         status, result, error = planner.poll(
             ("recovery", prepared.key),
             lambda budget, prepared=prepared: plan_route_recovery(prepared, cancel_check=budget.check),
             priority=0 if critical else 1,
-            timeout_seconds=_RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS,
+            timeout_seconds=recovery_budget,
         )
         if status == "pending":
             elapsed_getter = getattr(planner, "elapsed_seconds", None)
@@ -1725,6 +1736,16 @@ class CampaignProgressionMode(BotMode):
                 self._last_recovery_destination_panel_key = destination_panel_key
                 print_recovery_destinations(destination_diagnostics)
             timed_out = isinstance(error, TimeoutError)
+            if timed_out:
+                self._recovery_consecutive_timeouts = getattr(self, "_recovery_consecutive_timeouts", 0) + 1
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_RECOVERY_SEARCH_TIMEOUT: "
+                        f"consecutive={self._recovery_consecutive_timeouts} "
+                        f"next_budget_seconds="
+                        f"{min(_RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS * 2 ** self._recovery_consecutive_timeouts, _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS):g}"
+                    )
+                )
             candidate_search_incomplete = any(
                 getattr(item, "outcome", None) in {"pruned", "pending", "timed_out"}
                 for item in destination_diagnostics
@@ -1744,6 +1765,7 @@ class CampaignProgressionMode(BotMode):
                 calculation_timed_out=timed_out or candidate_search_incomplete,
                 candidate_diagnostics=destination_diagnostics,
             )
+        self._recovery_consecutive_timeouts = 0
         calculation_panel_key = (
             "complete",
             prepared.key,
