@@ -3883,3 +3883,55 @@ class PreparationMapSwitchTests(unittest.TestCase):
             with self.assertRaises(rr.NavigationError):
                 list(rr.execute_campaign_preparation((0, 18), target_level=6))
         self.assertEqual(attempts, [(0, 18), (0, 91), (0, 92)])
+
+
+class TrainingVerifyWaitTests(unittest.TestCase):
+    def _drive(self, generator):
+        frames = 0
+        try:
+            while True:
+                next(generator)
+                frames += 1
+        except StopIteration:
+            return frames
+
+    def test_a_transient_empty_encounter_table_after_a_warp_is_waited_out(self):
+        from modules.modes import BotModeError
+        from modules.nuzlocke import resource_runtime as rr
+
+        calls = []
+
+        class Loop:
+            def verify_on_start(self):
+                calls.append(1)
+                if len(calls) < 4:
+                    raise BotModeError("Currently, no encounters can happen on this map.")
+
+        frames = self._drive(rr._verify_training_loop_ready(Loop()))
+        self.assertEqual((len(calls), frames), (4, 3))
+
+    def test_a_map_with_genuinely_no_encounters_still_fails_after_the_wait(self):
+        from modules.modes import BotModeError
+        from modules.nuzlocke import resource_runtime as rr
+
+        class Loop:
+            def verify_on_start(self):
+                raise BotModeError("Currently, no encounters can happen on this map.")
+
+        with self.assertRaises(BotModeError):
+            self._drive(rr._verify_training_loop_ready(Loop()))
+
+    def test_other_start_failures_are_not_retried(self):
+        from modules.modes import BotModeError
+        from modules.nuzlocke import resource_runtime as rr
+
+        calls = []
+
+        class Loop:
+            def verify_on_start(self):
+                calls.append(1)
+                raise BotModeError("There are not encounters on this tile.")
+
+        with self.assertRaises(BotModeError):
+            self._drive(rr._verify_training_loop_ready(Loop()))
+        self.assertEqual(len(calls), 1)

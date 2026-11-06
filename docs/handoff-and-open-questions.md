@@ -229,6 +229,17 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   (15, 30, 60, 120 s ceiling; `CAMPAIGN_RECOVERY_SEARCH_TIMEOUT`), and a completed search resets it. Caveat: I ran the full test
   suite while run 13 was live, so some of those searches may have been slowed by my own CPU load; the earlier 10 s timeouts in
   runs 2 and 3 were never explained either. Unit tested only.
+- **Grass fallback lost to a one-frame check (2026-11-06; runs 13 and 14).** On arrival in the Woods the grass fallback raised
+  "Currently, no encounters can happen on this map" from `verify_on_start`, once in each run, and the preparation was thrown away
+  (the bot then fought the grunt without that training). Hypothesis, not confirmed: right after the warp the player avatar is
+  unreadable, and `get_effective_encounter_rates_for_current_map` returns an empty table in that case. `_verify_training_loop_ready`
+  now retries for up to 120 frames and still fails for a map that truly has none. Unit tested only.
+- **Open evidence on capture eligibility (2026-11-06; runs 13 and 14).** The planner's hard "bench member must survive two worst-case
+  hits (a critical counting as the worst)" filter makes that bar unreachable at this level range (a 24 HP Mudkip needs more than 32
+  against a wild that can crit for 16), so the bot flees and burns the area. Four first encounters were lost to it across the two
+  runs (Route 103 and 104 in run 13; Route 104 and the Woods in run 14), even with a fully healed party. Proposal awaiting the owner:
+  replace the filter with the exact faint probability of the capture plan with that member, within the same 3% bound, still
+  requiring survival of at least one worst-case hit.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

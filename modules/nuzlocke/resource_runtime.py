@@ -3265,6 +3265,29 @@ def trainer_checkpoint_ready_check(checkpoint):
     return check
 
 
+_TRAINING_VERIFY_WAIT_FRAMES = 120
+
+
+def _verify_training_loop_ready(loop) -> Iterator[object]:
+    """Run the loop's start check, tolerating the frames right after a warp.
+
+    ``verify_on_start`` asks for the effective wild encounters, which come back
+    empty while the player avatar is unreadable just after a map warp. Failing
+    on that single frame (runs 13 and 14, both on arrival in the Woods) threw
+    away the whole preparation. Retry for a bounded number of frames; a map that
+    truly has no encounters still fails once the wait is spent.
+    """
+
+    for attempt in range(_TRAINING_VERIFY_WAIT_FRAMES + 1):
+        try:
+            loop.verify_on_start()
+            return
+        except BotModeError as error:
+            if "no encounters can happen" not in str(error) or attempt >= _TRAINING_VERIFY_WAIT_FRAMES:
+                raise
+        yield None
+
+
 def execute_campaign_preparation(
     training_map,
     *,
@@ -3655,7 +3678,7 @@ def _execute_campaign_preparation(
         ),
         trace=True,
     )
-    loop.verify_on_start()
+    yield from _verify_training_loop_ready(loop)
     target_was_reached = False
 
     def stop_training() -> bool:
