@@ -31,6 +31,12 @@ from modules.modes.util import (
 )
 from modules.player import get_player_location
 from modules.pokemon_party import get_party
+from modules.nuzlocke.wild_threat import assess_training_health, land_encounters_for_map
+from modules.console import print_always
+
+
+class TrainingMapUnsafe(BotModeError):
+    """A full-HP lead cannot safely train on this map, so healing cannot help."""
 
 
 class CampaignPreparationLoopController:
@@ -55,6 +61,33 @@ class CampaignPreparationLoopController:
         self._activity_handler = activity_handler
         self._needs_healing = False
         self._leave_pokemon_center = False
+        self._unsafe_reason: str | None = None
+        self._last_health_reason: str | None = None
+
+    def _assess_lead_health(self) -> None:
+        """Heal when the lead cannot survive this map's worst wild hit.
+
+        The inherited rule heals only when the lead cannot battle at all, and
+        its HP test is a flat percentage (20 by default) that leaves a 19 HP
+        starter training at 5 HP. If even full HP is not enough, healing would
+        only cycle through the Center, so the loop stops and says why.
+        """
+
+        try:
+            lead = get_party().non_eggs[0]
+            if lead.current_hp <= 0:
+                return
+            encounters = land_encounters_for_map(get_player_location()[0])
+            assessment = assess_training_health(lead, encounters)
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return
+        if assessment.reason != self._last_health_reason and (assessment.needs_heal or not assessment.viable_when_healed):
+            self._last_health_reason = assessment.reason
+            print_always(lambda: f"CAMPAIGN_PREPARATION_HEALTH: {assessment.reason}")
+        if not assessment.viable_when_healed:
+            self._unsafe_reason = assessment.reason
+        elif assessment.needs_heal:
+            self._needs_healing = True
 
     def on_battle_started(self, encounter: "EncounterInfo | None") -> BattleAction | BattleStrategy | None:
         if encounter is None:
@@ -76,6 +109,7 @@ class CampaignPreparationLoopController:
                 or not self.battle_strategy().party_can_battle()
             ):
                 self._needs_healing = True
+        self._assess_lead_health()
 
     def on_whiteout(self) -> bool:
         self._leave_pokemon_center = True
@@ -109,6 +143,10 @@ class CampaignPreparationLoopController:
         # this at mount time merely to establish a respawn point; a healthy
         # party should remain on the selected training map.
         while stop_condition is None or not stop_condition():
+            self._assess_lead_health()
+            if self._unsafe_reason is not None:
+                reason, self._unsafe_reason = self._unsafe_reason, None
+                raise TrainingMapUnsafe(f"training on this map is unsafe for the current lead: {reason}")
             if self._leave_pokemon_center:
                 if context.rom.is_frlg:
                     current_map = get_player_location()[0]
@@ -128,6 +166,7 @@ class CampaignPreparationLoopController:
             def activity_stop_condition() -> bool:
                 return (
                     self._needs_healing
+                    or self._unsafe_reason is not None
                     or self._leave_pokemon_center
                     or (stop_condition is not None and stop_condition())
                 )

@@ -188,6 +188,14 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   consecutive roster-preparation failures the controller sets roster preparation aside for 300 s
   (`CAMPAIGN_ROSTER_PREPARATION_SUPPRESSED`) and the ordinary preparation path runs. Skipping the route also skips the
   heal that normally happens on arrival; the next readiness pass covers it. Not yet live-validated.
+- **Low-HP training grind (2026-11-06; live run 12 lost a run to it).** The lone Lv5 Torchic (19 HP) trained in Route 101
+  grass from 19/19 down to 5/19 with no heal, then a Wingull ("Can't escape!") killed it. The inherited loop heals only when
+  the lead "cannot battle", and its HP test is `hp_threshold` (default 20 %), so 5/19 (26 %) counted as fine. Now the campaign
+  preparation loop heals when the lead cannot clear the map's worst wild hit (`modules/nuzlocke/wild_threat.py`: standard Gen 3
+  wild moveset at the table's max level; floor = max(2 x ordinary hit, critical hit) + 1; the Torchic's floor on Route 101 is
+  17). If even full HP is below the floor, healing cannot help, so the loop stops with `TrainingMapUnsafe` instead of cycling
+  through the Center. **Not built:** choosing a different, safer training map in that case; today the controller's retry backoff
+  takes over. Unit tested only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.
