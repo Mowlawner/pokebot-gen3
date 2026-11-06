@@ -309,6 +309,20 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   keeps six slots with the last fixed at 0). Explicit TURN actions that interaction goals need are unchanged. Measured on synthetic grids:
   30x30 open ground 49 -> 13 ms, 50x50 141 -> 33 ms; with grass columns 51 -> 23 ms and 171 -> 66 ms. Unit tested (three new tests fail on the
   old code); not yet validated live.
+- **A failed battle item menu killed the bot (2026-11-06; live run 18).** During a Route 102 trainer fight (TIANA, ID 603, Shroomish) the
+  planner chose a Potion ("defeat -> restore HP"); `battle_action_use_item` pressed Bag, the bag menu did not open within 180 frames, and the
+  `RuntimeError("Battle item 'Potion' did not open the bag menu")` unwound through `main_loop`. The process stayed up but the bot did nothing for
+  the rest of the run (log silent for 5+ minutes after the traceback). Why the menu did not open is not established (the game state at the
+  timeout is trace-only). Now `_recover_failed_battle_item` logs `BATTLE_ITEM_MENU_FAILED` (always on, with game state and callback),
+  presses B until the action prompt is back, and returns so the battle re-plans; only the third consecutive failure raises (the counter resets
+  when an item use completes). Same treatment for the party-target menu. Unit tested only.
+- **Capture preparation target is the wrong shape (2026-11-06; live run 18 evidence).** The mount trains toward the next mandatory trainer's top
+  level (9 for the Woods grunt) and `target_reached` ends when every living member is at that level or coverage is ready. Coverage needs about
+  Treecko Lv10 (Wurmple 0.8% faint; Lv9 is 5.6%, Lv8 7.2%), above the cap, and Slakoth needs about Lv12 and Taillow more than Lv12 (13.3%), so
+  within the cap coverage never becomes ready and the stop rule is "everyone at 9" (a Lv2 member to Lv9). Lead selection also trains the weakest
+  members first, so the carrier that matters (the strongest) is the one that does not gain. Proposal: pick the training target from what raises
+  coverage (which member, to what level), end on coverage-ready or on that carrier reaching the ceiling, and treat the rest as best effort.
+  Awaiting the owner.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

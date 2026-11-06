@@ -693,3 +693,66 @@ def test_trainer_switch_prompt_can_navigate_emerald_buffer_to_party_menu():
 
     strategy.choose_trainer_replacement.assert_called_once_with(battle_state)
     assert emulator.press_button.call_args_list == [call("Up"), call("A"), call("A")]
+
+
+class _ItemMenuHarness:
+    """Drives battle_action_use_item with a bag menu that never opens."""
+
+    def __init__(self):
+        self.presses = []
+
+        class Emulator:
+            def press_button_fresh(inner, button):
+                self.presses.append(button)
+
+            def press_button(inner, button):
+                self.presses.append(button)
+
+        self.emulator = Emulator()
+
+    def run(self, *, symbol="BATTLEMAINCB2"):
+        potion = get_item_by_name("Potion")
+        battle_state = SimpleNamespace(map_battle_party_index=lambda index: index)
+        previous_emulator, previous_profile = context.emulator, context.profile
+        context.emulator = self.emulator
+        context.profile = SimpleNamespace(rom=SimpleNamespace(is_rse=True))
+        try:
+            with (
+                patch("modules.battle_action_selection.scroll_to_battle_action", return_value=iter(())),
+                patch("modules.battle_action_selection._capture_party_member", return_value=SimpleNamespace(name="Wurmple")),
+                patch("modules.battle_action_selection._BATTLE_ITEM_TRANSITION_TIMEOUT", 3),
+                patch("modules.battle_action_selection.get_game_state", return_value=GameState.BATTLE),
+                patch("modules.battle_action_selection.get_game_state_symbol", return_value=symbol),
+                patch("modules.battle_action_selection.battle_is_active", return_value=True),
+                patch("modules.battle_action_selection.print_always"),
+            ):
+                list(battle_action_use_item(battle_state, potion, 0))
+        finally:
+            context.emulator, context.profile = previous_emulator, previous_profile
+
+
+def test_a_bag_menu_that_does_not_open_backs_out_and_lets_the_battle_replan():
+    context.battle_item_failures = 0
+    harness = _ItemMenuHarness()
+    harness.run()  # must not raise
+    assert context.battle_item_failures == 1
+
+
+def test_it_presses_b_to_get_back_to_the_action_prompt_when_the_menu_is_stuck():
+    context.battle_item_failures = 0
+    harness = _ItemMenuHarness()
+    harness.run(symbol="SOMEOTHERCB2")
+    assert "B" in harness.presses
+    context.battle_item_failures = 0
+
+
+def test_a_menu_that_never_opens_still_fails_after_repeated_attempts():
+    import pytest
+
+    context.battle_item_failures = 0
+    harness = _ItemMenuHarness()
+    harness.run()
+    harness.run()
+    with pytest.raises(RuntimeError, match="3 failures in a row"):
+        harness.run()
+    assert context.battle_item_failures == 0

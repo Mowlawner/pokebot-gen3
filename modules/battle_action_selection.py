@@ -16,6 +16,7 @@ from modules.battle_strategies import BattleStrategy, TurnAction, SafariTurnActi
 from modules.context import context
 from modules.console import (
     diagnostic_print,
+    print_always,
     print_battle_action,
     print_battle_safety_stop,
     print_battle_switch_resolution,
@@ -52,6 +53,8 @@ _TRAINER_REPLACEMENT_BUFFER_CALLBACK = "PlayerBufferRunCommand"
 _TRAINER_REPLACEMENT_UNSET = object()
 _BATTLE_ITEM_TRANSITION_TIMEOUT = 180
 _BATTLE_ITEM_RESOLUTION_TIMEOUT = 240
+_BATTLE_ITEM_BACKOUT_FRAMES = 90
+_BATTLE_ITEM_MAX_CONSECUTIVE_FAILURES = 3
 _BATTLE_MOVE_CALLBACK_TIMEOUT = 180
 _BATTLE_TARGET_SELECTION_TIMEOUT = 120
 _BATTLE_NO_PROGRESS_LIMIT = 3
@@ -2008,6 +2011,39 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 raise RuntimeError(f"Invalid turn action: {action}")
 
 
+def _recover_failed_battle_item(item: Item, stage: str):
+    """Back out of an item menu that did not open, so the battle can re-plan.
+
+    A bag or party menu that fails to appear used to raise a ``RuntimeError`` that
+    unwound the whole bot (live run 18 died this way mid-trainer-fight and then sat
+    idle). The menu not opening is a UI timing failure, not a reason to abandon the
+    run: return to the battle action prompt and let the planner choose again. Only
+    after several failures in a row (a menu that really never opens) does it raise.
+    """
+
+    failures = int(getattr(context, "battle_item_failures", 0) or 0) + 1
+    context.battle_item_failures = failures
+    print_always(
+        lambda: (
+            "BATTLE_ITEM_MENU_FAILED: "
+            f"item={item.name!r} stage={stage!r} consecutive_failures={failures} "
+            f"game_state={get_game_state()!r} callback={get_game_state_symbol()!r}"
+        )
+    )
+    if failures >= _BATTLE_ITEM_MAX_CONSECUTIVE_FAILURES:
+        context.battle_item_failures = 0
+        raise RuntimeError(f"Battle item {item.name!r} did not {stage} ({failures} failures in a row)")
+    for _ in range(_BATTLE_ITEM_BACKOUT_FRAMES):
+        if get_game_state_symbol() == "BATTLEMAINCB2" or not battle_is_active():
+            return
+        press_fresh = getattr(type(context.emulator), "press_button_fresh", None)
+        if callable(press_fresh):
+            context.emulator.press_button_fresh("B")
+        else:
+            context.emulator.press_button("B")
+        yield
+
+
 @debug.track
 def battle_action_use_item(battle_state: BattleState, item: Item, target_index: int = 0):
     """Execute one battle-item turn with explicit ROM-state boundaries."""
@@ -2044,7 +2080,8 @@ def battle_action_use_item(battle_state: BattleState, item: Item, target_index: 
             trace=True,
             prefix="BATTLE_ITEM_TRANSITION_TIMEOUT:",
         )
-        raise RuntimeError(f"Battle item {item.name!r} did not open the bag menu")
+        yield from _recover_failed_battle_item(item, "open the bag menu")
+        return
     yield from scroll_to_item_in_bag(item)
     press_battle_button("A")
     for _ in range(4 if context.rom.is_rse else 5):
@@ -2068,7 +2105,8 @@ def battle_action_use_item(battle_state: BattleState, item: Item, target_index: 
                 trace=True,
                 prefix="BATTLE_ITEM_TARGET_TIMEOUT:",
             )
-            raise RuntimeError(f"Battle item {item.name!r} did not open the party menu")
+            yield from _recover_failed_battle_item(item, "open the party menu")
+            return
         try:
             in_battle_index = battle_state.map_battle_party_index(target_index)
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
@@ -2083,8 +2121,10 @@ def battle_action_use_item(battle_state: BattleState, item: Item, target_index: 
         yield
         for _ in range(_BATTLE_ITEM_RESOLUTION_TIMEOUT):
             if get_game_state_symbol() == "BATTLEMAINCB2":
+                context.battle_item_failures = 0
                 return
             if not battle_is_active():
+                context.battle_item_failures = 0
                 return
             press_battle_button("B")
             yield
