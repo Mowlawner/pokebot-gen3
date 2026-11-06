@@ -234,12 +234,17 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   (the bot then fought the grunt without that training). Hypothesis, not confirmed: right after the warp the player avatar is
   unreadable, and `get_effective_encounter_rates_for_current_map` returns an empty table in that case. `_verify_training_loop_ready`
   now retries for up to 120 frames and still fails for a map that truly has none. Unit tested only.
-- **Open evidence on capture eligibility (2026-11-06; runs 13 and 14).** The planner's hard "bench member must survive two worst-case
-  hits (a critical counting as the worst)" filter makes that bar unreachable at this level range (a 24 HP Mudkip needs more than 32
-  against a wild that can crit for 16), so the bot flees and burns the area. Four first encounters were lost to it across the two
-  runs (Route 103 and 104 in run 13; Route 104 and the Woods in run 14), even with a fully healed party. Proposal awaiting the owner:
-  replace the filter with the exact faint probability of the capture plan with that member, within the same 3% bound, still
-  requiring survival of at least one worst-case hit.
+- **Capture eligibility: the filter is not the binding constraint (2026-11-06; corrected after running the planner's own math).** Runs 13
+  and 14 lost four first encounters (Route 103 and 104 in run 13; Route 104 and the Woods in run 14) to planner flees. The earlier
+  proposal to replace the bench "survive two worst-case hits" filter with the exact faint probability would NOT have saved them: the
+  exact faint probability of a whole capture sequence is usually higher than the filter implies. With ordinary hits of 4 to 6 and a
+  critical of 12 (Shroomish-class), a lead needs about HP 26 to be even eligible, but its exact faint risk is still 8.8% there and
+  12.2% at HP 24, against the 3% bound. With ordinary 2 to 4 and critical 8, HP 17 passes the filter but has 6.7% exact faint risk,
+  and about HP 20 is needed to reach 2.7%. So the 3% bound itself is what rejects captures at this level range. Real options, all owner
+  decisions: (a) a higher faint bound for a first encounter, since fleeing burns the area (opportunity-cost weighing); (b) baseline
+  preparation that produces a good matchup and enough HP before the encounter (for example a Lv7 Zigzagoon against Shroomish),
+  training on an already-consumed route or an unconsumed trainer; (c) accept the burn. The pre-capture heal and sturdiest-lead rule
+  already built help only where a member clears the bound once healed.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.
