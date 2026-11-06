@@ -87,8 +87,13 @@ def _member_name(member) -> str:
     return str(getattr(member, "nickname", None) or getattr(getattr(member, "species", None), "name", "member"))
 
 
-def best_capture_faint(member, wild_species, wild_level: int, *, config: CaptureConfig | None = None):
-    """Return ``(faint, capture)`` of the member's safest plan against one wild species at full HP."""
+def best_capture_faint(
+    member, wild_species, wild_level: int, *, config: CaptureConfig | None = None, at_current_hp: bool = False
+):
+    """Return ``(faint, capture)`` of the member's safest plan against one wild species.
+
+    Judged at full HP unless ``at_current_hp`` asks for its HP right now.
+    """
 
     config = config or CaptureConfig()
     level = max(1, int(wild_level))
@@ -101,6 +106,7 @@ def best_capture_faint(member, wild_species, wild_level: int, *, config: Capture
         species=member.species, level=member.level, stats=member.stats, types=member.species.types,
         ability=getattr(member, "ability", None), current_hp=member.total_hp, total_hp=member.total_hp,
     )
+    active_hp = int(member.current_hp) if at_current_hp else int(member.total_hp)
     best_hit = None
     for move in wild_moveset(wild_species, level):
         low, high, critical = _damage_range(move, wild, ours)
@@ -124,7 +130,7 @@ def best_capture_faint(member, wild_species, wild_level: int, *, config: Capture
             moves.append(PlannerMove(index, move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0)))
     rate = int(getattr(wild_species, "catch_rate", 45))
     context = PlannerContext(
-        active_name=_member_name(member), active_hp=int(member.total_hp), active_max_hp=int(member.total_hp),
+        active_name=_member_name(member), active_hp=active_hp, active_max_hp=int(member.total_hp),
         opponent_name=wild_species.name, opponent_hp=wild.total_hp, opponent_max_hp=wild.total_hp,
         moves=tuple(moves),
         items=(RecoveryItem(SimpleNamespace(name="Poke Ball"), _BALLS, 0, True),),
@@ -150,6 +156,7 @@ def assess_capture_coverage(
     *,
     bound: float = DEFAULT_FAINT_BOUND,
     required_fraction: float = DEFAULT_REQUIRED_FRACTION,
+    at_current_hp: bool = False,
 ) -> CaptureCoverage | None:
     """Rate each wild species in ``encounters`` by whether some member can carry its capture.
 
@@ -180,7 +187,9 @@ def assess_capture_coverage(
         best_capture = None
         for member in members:
             try:
-                outcome = best_capture_faint(member, species_by_name[name], levels[name])
+                outcome = best_capture_faint(
+                    member, species_by_name[name], levels[name], at_current_hp=at_current_hp
+                )
             except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
                 outcome = None
             if outcome is None:
@@ -195,4 +204,28 @@ def assess_capture_coverage(
     return CaptureCoverage(tuple(results), covered_weight / total_weight, required_fraction)
 
 
-__all__ = ["CaptureCoverage", "SpeciesCoverage", "assess_capture_coverage", "best_capture_faint"]
+HEAL_GAIN_THRESHOLD = 0.10
+
+
+def healing_would_help(now: CaptureCoverage | None, healed: CaptureCoverage | None) -> bool | None:
+    """Whether healing raises the coverable share of the table by a meaningful amount.
+
+    This is the exact-probability version of "the party is too hurt for this
+    capture": it is True only when the same plan math says healing buys
+    coverage, so a heal is never triggered for a member that is already as
+    capable as it will get, nor skipped for one that is a single HP short of an
+    arbitrary bar.
+    """
+
+    if now is None or healed is None:
+        return None
+    return healed.covered_fraction - now.covered_fraction >= HEAL_GAIN_THRESHOLD
+
+
+__all__ = [
+    "CaptureCoverage",
+    "SpeciesCoverage",
+    "assess_capture_coverage",
+    "best_capture_faint",
+    "healing_would_help",
+]

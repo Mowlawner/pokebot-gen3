@@ -90,14 +90,38 @@ def rank_training_maps(
     return tuple(options)
 
 
+def has_encounter_tiles(map_id: tuple[int, int]) -> bool:
+    """Whether the map has at least one walkable tile that can trigger a wild encounter.
+
+    An encounter table alone is not enough: a map can list land encounters
+    without any grass the bot can stand on (live run 15 picked such a map and
+    the preparation failed with "no land encounter tile is available").
+    """
+
+    from modules.map import get_map_all_tiles, get_map_data
+
+    try:
+        return any(tile.has_encounters for tile in get_map_all_tiles(get_map_data(map_id, (0, 0))))
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
 def nearby_encounter_maps(
     from_map: tuple[int, int],
     *,
     max_route_cost: int = DEFAULT_MAX_ROUTE_COST,
     graph=None,
     encounters_for: Callable = land_encounters_for_map,
+    walkable_check: Callable | None = None,
 ) -> tuple[tuple[tuple[int, int], int, tuple], ...]:
-    """Maps reachable from ``from_map`` within ``max_route_cost`` that have land encounters."""
+    """Maps reachable from ``from_map`` within ``max_route_cost`` that have land encounters.
+
+    ``walkable_check`` (default :func:`has_encounter_tiles`) drops maps whose
+    encounter table has no tile the bot can actually train on.
+    """
+
+    if walkable_check is None:
+        walkable_check = has_encounter_tiles
 
     if graph is None:
         from modules.world_navigation import get_world_map_graph
@@ -108,7 +132,7 @@ def nearby_encounter_maps(
         if map_id == from_map or cost > max_route_cost:
             continue
         encounters = tuple(encounters_for(map_id) or ())
-        if encounters:
+        if encounters and walkable_check(map_id):
             found.append((map_id, int(cost), encounters))
     return tuple(found)
 
@@ -121,10 +145,17 @@ def choose_training_map_options(
     max_route_cost: int = DEFAULT_MAX_ROUTE_COST,
     graph=None,
     encounters_for: Callable = land_encounters_for_map,
+    walkable_check: Callable | None = None,
 ) -> tuple[TrainingMapOption, ...]:
     return rank_training_maps(
         trainee,
-        nearby_encounter_maps(from_map, max_route_cost=max_route_cost, graph=graph, encounters_for=encounters_for),
+        nearby_encounter_maps(
+            from_map,
+            max_route_cost=max_route_cost,
+            graph=graph,
+            encounters_for=encounters_for,
+            walkable_check=walkable_check,
+        ),
         exclude=exclude,
     )[:MAX_OPTIONS_TRIED]
 

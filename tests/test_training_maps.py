@@ -72,13 +72,22 @@ class FakeGraph:
 def test_nearby_maps_respect_the_cost_horizon_and_need_encounters():
     graph = FakeGraph((((0, 1), 0), ((0, 2), 20), ((0, 3), 500), ((0, 4), 30)))
     tables = {(0, 2): SAFE_EASY, (0, 3): SAFE_EASY, (0, 4): ()}
-    found = nearby_encounter_maps((0, 1), graph=graph, encounters_for=lambda m: tables.get(m, ()))
+    found = nearby_encounter_maps((0, 1), graph=graph, encounters_for=lambda m: tables.get(m, ()), walkable_check=lambda m: True)
     assert [item[0] for item in found] == [(0, 2)]
 
 
 def test_choose_options_returns_at_most_three():
     graph = FakeGraph(tuple(((0, n), n) for n in range(2, 9)))
     options = choose_training_map_options(
-        torchic(), (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY
+        torchic(), (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY, walkable_check=lambda m: True
     )
     assert len(options) == 3
+
+
+def test_a_map_with_a_table_but_no_walkable_encounter_tiles_is_not_offered():
+    # Live run 15 offered (24, 106): it lists land encounters but has no grass to stand on.
+    graph = FakeGraph((((0, 1), 0), ((0, 2), 20), ((0, 3), 25)))
+    found = nearby_encounter_maps(
+        (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY, walkable_check=lambda m: m != (0, 2)
+    )
+    assert [item[0] for item in found] == [(0, 3)]

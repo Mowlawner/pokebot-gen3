@@ -257,6 +257,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   overleveling past the trainer, and the early game is never blocked). Logged as `CAMPAIGN_CAPTURE_READINESS`,
   `CAMPAIGN_CAPTURE_PREPARATION_MOUNTED` and `CAMPAIGN_CAPTURE_PREPARATION_SKIPPED`. The 3% bound and the 75% threshold are
   unchanged defaults awaiting the owner's tuning. Unit tested only.
+- **Exact faint risk replaces the two-hit bench filter, and the heal uses it too (2026-11-06; owner approved after live run 15).** Run 15's
+  Route 104 Marill capture was abandoned although a full-HP 24 HP Treecko has a 0.0% exact faint risk against it: "survive two
+  worst-case hits" (critical 12, so more than 24 HP) excluded it by one HP, and the party was not healed first because the old heal
+  check used the same bar. Now (a) a bench member is eligible if it survives one worst-case hit (it takes a hit coming in), and the
+  plans are then chosen by their exact faint probability within the unchanged 3% bound (`_eligible_switches`,
+  `describe_switch_candidates`); (b) the pre-capture heal fires when healing raises the coverable share of the map's wild table by at
+  least 10 points under the same exact math (`capture_coverage.healing_would_help`; `wild_threat.capture_party_unsafe` now delegates
+  to it). Against Shroomish-class wilds the exact risk stays high, so those captures still need a matchup, which is what the baseline
+  preparation is for. Also fixed: capture preparation offered a map with an encounter table but no walkable encounter tiles
+  (`training_maps.has_encounter_tiles`). Unit tested only; the next live run should show Route 104 and the Woods.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

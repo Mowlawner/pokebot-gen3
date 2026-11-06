@@ -404,9 +404,15 @@ def _candidate_worst_case_hit(context: Any, config: CaptureConfig, candidate: An
 def _eligible_switches(context: Any, config: CaptureConfig) -> list[Any]:
     """Party members the planner may switch to for a capture.
 
-    A candidate must be able to survive two worst-case opponent attacks, the
-    switch must be legal, and no switch may already have happened in this
-    stretch of battle (so the lead cannot ping-pong).
+    A candidate must be able to survive one worst-case opponent attack (it
+    takes a hit coming in), the switch must be legal, and no switch may
+    already have happened in this stretch of battle (so the lead cannot
+    ping-pong). Whether it is *safe enough* is not decided here: every
+    eligible candidate's capture plans are scored with their exact faint
+    probability, and only plans within the faint bound are chosen. (A hard
+    "survive two worst-case hits" test used to decide this and excluded a
+    full-HP 24 HP Treecko, whose exact faint risk was 0.0%, for needing more
+    than 24.)
     """
 
     if not getattr(context, "can_switch", False):
@@ -417,7 +423,7 @@ def _eligible_switches(context: Any, config: CaptureConfig) -> list[Any]:
     return [
         candidate
         for candidate in getattr(context, "switches", ())
-        if int(getattr(candidate, "hp", 0) or 0) > 2 * _candidate_worst_case_hit(context, config, candidate)
+        if int(getattr(candidate, "hp", 0) or 0) > _candidate_worst_case_hit(context, config, candidate)
         and getattr(candidate, "party_index", None) not in recent
         and getattr(candidate, "party_index", None) != getattr(context, "active_party_index", None)
     ]
@@ -449,12 +455,13 @@ def describe_switch_candidates(context: Any, config: CaptureConfig = CaptureConf
         label = f"{getattr(candidate, 'name', '?')} (slot {getattr(candidate, 'party_index', '?')}) HP {hp}"
         if getattr(candidate, "party_index", None) in recent:
             lines.append(f"{label}: rejected, was just switched out")
-        elif hp > 2 * ceiling:
-            lines.append(f"{label}: eligible, survives two worst-case hits (worst hit {ceiling})")
-        else:
+        elif hp > ceiling:
             lines.append(
-                f"{label}: rejected, needs HP > {2 * ceiling} to survive two worst-case hits (worst hit {ceiling})"
+                f"{label}: eligible, survives a worst-case hit (worst hit {ceiling}); "
+                "its plan's exact faint risk decides"
             )
+        else:
+            lines.append(f"{label}: rejected, needs HP > {ceiling} to survive one worst-case hit (worst hit {ceiling})")
     return tuple(lines)
 
 

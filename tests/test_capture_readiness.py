@@ -109,17 +109,16 @@ def test_conservative_estimate_is_never_below_the_expected_case_and_can_be_a_ful
     assert (expected.normal_max, cautious.normal_max) == (8, 12)
 
 
-def test_capture_check_uses_the_cautious_estimate_but_training_health_does_not():
-    from modules.nuzlocke.wild_threat import assess_training_health
+def test_the_heal_check_uses_the_exact_planner_math_so_it_fires_only_when_healing_buys_coverage():
+    wurmple = table(("Wurmple", 3))
+    # Lv12 Torchic at 5/40: its exact faint risk against a Lv3 Wurmple is 41% now and 0% healed.
+    assert capture_party_unsafe([member("Torchic", 12, 5, 40)], wurmple) is True
+    # Already as capable as it will get: no heal.
+    assert capture_party_unsafe([member("Torchic", 12, 40, 40)], wurmple) is False
 
+
+def test_a_heal_that_cannot_buy_coverage_is_not_requested():
+    # Even healed, a Lv12 Torchic has a 7% faint risk against a Lv3 Wingull (Water Gun is super
+    # effective), so there is nothing a Pokémon Center can fix; do not cycle through it.
     wingull = table(("Wingull", 3))
-    # Torchic Lv5, 19/19: fine by the expected-case training floor (17), but a worst-case
-    # critical Water Gun (24) means the capture check wants a sturdier carrier than 19 HP can be,
-    # and since healing cannot help, it must not block (False, not True).
-    torchic = member("Torchic", 5, 19, 19)
-    assert assess_training_health(torchic, wingull).viable_when_healed is True
-    assert capture_party_unsafe([torchic], wingull) is False
-    # A bigger, hurt member can still be topped up: unsafe now, safe once healed.
-    sturdy = member("Torchic", 12, 12, 40)
-    assert capture_party_unsafe([sturdy], wingull) is True
-    assert capture_party_unsafe([member("Torchic", 12, 40, 40)], wingull) is False
+    assert capture_party_unsafe([member("Torchic", 12, 12, 40)], wingull) is False

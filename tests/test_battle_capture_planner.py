@@ -391,13 +391,34 @@ class CaptureSwitchTests(unittest.TestCase):
         self.assertEqual(decision.target, 1)
         self.assertIs(decision.safety, PlannerSafety.SAFE)
 
-    def test_a_member_who_cannot_take_two_worst_case_hits_is_not_eligible(self):
-        # The worst single attack is a 14 damage critical, so two need > 28 HP.
-        marginal = switch_candidate(hp=27)
-        choice = choose_capture_plan(fragile_context(switches=(marginal,)))
+    def test_a_member_who_cannot_survive_even_one_worst_case_hit_is_not_eligible(self):
+        # The worst single attack is a 14 damage critical: a 14 HP member could be knocked out
+        # on the way in, so it is never switched to.
+        doomed = switch_candidate(hp=14)
+        choice = choose_capture_plan(fragile_context(switches=(doomed,)))
 
         self.assertIsNone(choice.plan.switch_party_index)
         self.assertTrue(choice.risk_accepted)
+
+    def test_a_member_that_survives_one_hit_is_scored_by_its_exact_faint_risk_not_excluded_up_front(self):
+        # 27 HP used to be rejected for needing > 28 to survive two critical hits. It is now a
+        # candidate, and whether it is chosen depends on the plan's exact faint probability.
+        (line,) = describe_switch_candidates(fragile_context(switches=(switch_candidate(hp=27),)))
+
+        self.assertIn("eligible", line)
+        self.assertIn("exact faint risk decides", line)
+
+    def test_a_full_hp_24_hp_member_the_old_filter_excluded_is_chosen_on_its_exact_faint_risk(self):
+        # Live run 15 (Route 104 Marill): a full-HP 24 HP Treecko has a 0.0% exact faint risk, but
+        # "survive two worst-case hits" (critical 12, so more than 24 HP) excluded it by one HP and
+        # the encounter was abandoned. The exact risk here is within the 3% bound.
+        choice = choose_capture_plan(
+            fragile_context(switches=(switch_candidate(name="Frank", hp=24, incoming=2, incoming_critical=12),))
+        )
+
+        self.assertEqual(choice.plan.switch_party_index, 1)
+        self.assertFalse(choice.risk_accepted)
+        self.assertLessEqual(choice.plan.active_faint_probability, 0.03)
 
     def test_a_member_exactly_at_the_threshold_is_eligible(self):
         choice = choose_capture_plan(fragile_context(switches=(switch_candidate(hp=29),)))
@@ -508,13 +529,13 @@ class SwitchCandidateDescriptionTests(unittest.TestCase):
 
         self.assertEqual(lines, ("switching is not legal now",))
 
-    def test_a_member_below_the_two_hit_threshold_is_rejected_with_the_numbers(self):
-        # The worst single attack is a 14 damage critical, so two need > 28 HP.
-        (line,) = describe_switch_candidates(fragile_context(switches=(switch_candidate(hp=22),)))
+    def test_a_member_that_cannot_survive_one_hit_is_rejected_with_the_numbers(self):
+        # The worst single attack is a 14 damage critical.
+        (line,) = describe_switch_candidates(fragile_context(switches=(switch_candidate(hp=14),)))
 
-        self.assertIn("Sturdy (slot 1) HP 22", line)
+        self.assertIn("Sturdy (slot 1) HP 14", line)
         self.assertIn("rejected", line)
-        self.assertIn("HP > 28", line)
+        self.assertIn("HP > 14", line)
         self.assertIn("worst hit 14", line)
 
     def test_a_sturdy_member_is_reported_eligible(self):
@@ -535,7 +556,7 @@ class SwitchCandidateDescriptionTests(unittest.TestCase):
     def test_the_bench_appears_in_the_flee_and_the_chosen_plan_rationale(self):
         flee = BattlePlanner().plan(
             fragile_context(
-                switches=(switch_candidate(hp=22),),
+                switches=(switch_candidate(hp=14),),
                 can_run=True,
                 escape_confidence=PlannerConfidence.HIGH,
             )
@@ -543,7 +564,7 @@ class SwitchCandidateDescriptionTests(unittest.TestCase):
         chosen = BattlePlanner().plan(capture_context(can_switch=True, switches=(switch_candidate(hp=60),)))
 
         self.assertIs(flee.action, PlannerAction.RunAway)
-        self.assertIn("Bench: Sturdy (slot 1) HP 22: rejected", flee.rationale)
+        self.assertIn("Bench: Sturdy (slot 1) HP 14: rejected", flee.rationale)
         self.assertIn("Bench: Sturdy (slot 1) HP 60: eligible", chosen.rationale)
 
 
@@ -557,11 +578,17 @@ class PerMemberIncomingDamageTests(unittest.TestCase):
             switches=(switch_candidate(name="Treecko", hp=28, **member),),
         )
 
-    def test_with_the_leads_numbers_a_28_hp_member_is_not_enough(self):
-        # 28 is not above two 14-damage critical hits, so without its own figure it is rejected.
-        choice = choose_capture_plan(self.live_case())
+    def test_a_member_is_scored_against_its_own_incoming_damage_not_the_leads(self):
+        # With the lead's numbers (critical 14) the 28 HP member is a poor carrier; with its
+        # own smaller numbers (critical 8) the same plan carries a much lower faint risk.
+        with_leads_numbers = choose_capture_plan(self.live_case())
+        with_own_numbers = choose_capture_plan(self.live_case(incoming=4, incoming_critical=8))
 
-        self.assertIsNone(choice.plan.switch_party_index)
+        self.assertEqual(with_own_numbers.plan.switch_party_index, 1)
+        self.assertLess(
+            with_own_numbers.plan.active_faint_probability,
+            with_leads_numbers.plan.active_faint_probability,
+        )
 
     def test_a_bulkier_member_uses_its_own_smaller_incoming_damage(self):
         # The same Wurmple does only 3-4 (critical 8) to the sturdier Treecko.

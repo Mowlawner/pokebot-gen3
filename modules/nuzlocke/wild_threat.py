@@ -172,30 +172,16 @@ def assess_training_health(pokemon, encounters) -> TrainingHealthAssessment:
 
 
 def capture_party_unsafe(party, encounters) -> bool | None:
-    """Whether the party must heal before a first-encounter capture on this map.
+    """Whether the party should heal before a first-encounter capture on this map.
 
-    A fled first encounter is burned (a flee resolves it as lost), so the party
-    must be able to carry the capture before it starts. The capture planner
-    only accepts a Pokémon that survives two worst-case wild hits, so that is
-    the floor used here: some member must have more current HP than twice its
-    worst hit, a critical hit counting as the worst (the planner's own rule). Returns ``True`` only when healing would help (a member clears
-    the floor at full HP) and nobody clears it now; ``False`` when somebody
-    already does or healing cannot help; ``None`` when there is no estimate.
+    Uses the capture planner's own exact faint probabilities
+    (``capture_coverage``): True when healing would raise the share of the
+    map's wild table the party can carry by a meaningful amount. ``None`` when
+    there is no estimate.
     """
 
-    capable_now = False
-    capable_when_healed = False
-    estimated = False
-    for pokemon in party or ():
-        if getattr(pokemon, "is_egg", False) or int(getattr(pokemon, "current_hp", 0)) <= 0:
-            continue
-        threat = worst_wild_threat(pokemon, encounters, conservative=True)
-        if threat is None:
-            continue
-        estimated = True
-        floor = 2 * threat.critical_max + 1
-        capable_now = capable_now or int(pokemon.current_hp) >= floor
-        capable_when_healed = capable_when_healed or int(pokemon.total_hp) >= floor
-    if not estimated:
-        return None
-    return capable_when_healed and not capable_now
+    from modules.nuzlocke.capture_coverage import assess_capture_coverage, healing_would_help
+
+    healed = assess_capture_coverage(party, encounters)
+    now = assess_capture_coverage(party, encounters, at_current_hp=True)
+    return healing_would_help(now, healed)
