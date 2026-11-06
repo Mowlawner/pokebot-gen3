@@ -97,3 +97,29 @@ def test_non_capture_objectives_keep_the_training_rule():
 def test_nobody_with_a_positive_margin_leaves_the_usual_rule_in_charge():
     party = [member("Torchic", 5, 4, 19)]
     assert lead_for(capture_context(), party) is None
+
+
+def test_conservative_estimate_is_never_below_the_expected_case_and_can_be_a_full_hit_higher():
+    wingull = table(("Wingull", 3))
+    torchic = member("Torchic", 5, 19, 19)
+    expected = worst_wild_threat(torchic, wingull)
+    cautious = worst_wild_threat(torchic, wingull, conservative=True)
+    assert cautious.normal_max >= expected.normal_max
+    # Integer damage cliffs: one stat point turns 8 into 12 for a Lv3 Wingull's Water Gun on a Lv5 Torchic.
+    assert (expected.normal_max, cautious.normal_max) == (8, 12)
+
+
+def test_capture_check_uses_the_cautious_estimate_but_training_health_does_not():
+    from modules.nuzlocke.wild_threat import assess_training_health
+
+    wingull = table(("Wingull", 3))
+    # Torchic Lv5, 19/19: fine by the expected-case training floor (17), but a worst-case
+    # critical Water Gun (24) means the capture check wants a sturdier carrier than 19 HP can be,
+    # and since healing cannot help, it must not block (False, not True).
+    torchic = member("Torchic", 5, 19, 19)
+    assert assess_training_health(torchic, wingull).viable_when_healed is True
+    assert capture_party_unsafe([torchic], wingull) is False
+    # A bigger, hurt member can still be topped up: unsafe now, safe once healed.
+    sturdy = member("Torchic", 12, 12, 40)
+    assert capture_party_unsafe([sturdy], wingull) is True
+    assert capture_party_unsafe([member("Torchic", 12, 40, 40)], wingull) is False

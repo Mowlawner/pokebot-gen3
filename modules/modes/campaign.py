@@ -200,7 +200,18 @@ def _capture_party_unsafe_for_objective(objective) -> bool | None:
 
         _, group, number = objective_id.split(":")[:3]
         encounters = land_encounters_for_map((int(group), int(number)))
-        return capture_party_unsafe(get_party(), encounters) if encounters else None
+        result = capture_party_unsafe(get_party(), encounters) if encounters else None
+        signature = (objective_id, result, len(encounters), tuple(int(p.current_hp) for p in get_party()))
+        if signature != getattr(_capture_party_unsafe_for_objective, "_last", None):
+            _capture_party_unsafe_for_objective._last = signature
+            print_always(
+                lambda: (
+                    "CAMPAIGN_CAPTURE_READINESS: "
+                    f"objective={objective_id!r} encounters={len(encounters)} unsafe={result!r} "
+                    f"party_hp={[(int(p.current_hp), int(p.total_hp)) for p in get_party()]!r}"
+                )
+            )
+        return result
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return None
 

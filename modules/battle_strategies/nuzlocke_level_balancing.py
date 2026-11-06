@@ -1347,7 +1347,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 pokemon = get_party()[index]
                 if not self.pokemon_can_battle(pokemon):
                     continue
-                threat = worst_wild_threat(pokemon, encounters)
+                threat = worst_wild_threat(pokemon, encounters, conservative=True)
                 if threat is None:
                     continue
                 margin = int(pokemon.current_hp) - 2 * threat.critical_max

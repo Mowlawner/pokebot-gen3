@@ -37,6 +37,30 @@ class WildThreat:
         return max(2 * self.normal_max, self.critical_max) + 1
 
 
+def _conservative_wild_stats(species, level: int) -> SimpleNamespace:
+    """High-end stats for a wild Pokémon of ``level`` (maximum IVs, a helpful nature).
+
+    The trainer-roster helper assumes the low end (zero IVs, no nature), which
+    is right for judging whether *we* win but understates what a live wild
+    Pokémon can deal. A safety floor must not be built on the optimistic end.
+    """
+
+    level = max(1, int(level))
+    base = species.base_stats
+
+    def stat(value: int, boost: float = 1.0) -> int:
+        return max(1, int((((2 * value + 31) * level) // 100 + 5) * boost))
+
+    return SimpleNamespace(
+        hp=max(1, ((2 * base.hp + 31) * level) // 100 + 10 + level),
+        attack=stat(base.attack, 1.1),
+        defence=stat(base.defence),
+        speed=stat(base.speed),
+        special_attack=stat(base.special_attack, 1.1),
+        special_defence=stat(base.special_defence),
+    )
+
+
 def wild_moveset(species, level: int) -> tuple:
     """Return the moves a wild Pokémon of ``level`` would normally know."""
 
@@ -62,11 +86,18 @@ def _defender_namespace(pokemon) -> SimpleNamespace:
     )
 
 
-def worst_wild_threat(pokemon, encounters) -> WildThreat | None:
+def worst_wild_threat(pokemon, encounters, *, conservative: bool = False) -> WildThreat | None:
     """Return the worst single hit ``encounters`` can deal to ``pokemon``.
 
     ``None`` means there was nothing to evaluate (no table, or no damaging
     wild move), which callers must treat as unknown rather than safe.
+
+    ``conservative`` assumes maximum IVs and a helpful nature for the wild
+    Pokémon. Damage has integer cliffs (a Lv3 Wingull's Water Gun is 8 against
+    a Lv5 Torchic at one stat point and 12 at the next), so the expected-case
+    default can sit a whole hit below a live opponent. Use it where being too
+    cautious only costs a heal (the capture check), not where it can declare a
+    map unusable (training health).
     """
 
     defender = _defender_namespace(pokemon)
@@ -77,7 +108,7 @@ def worst_wild_threat(pokemon, encounters) -> WildThreat | None:
         attacker = SimpleNamespace(
             species=species,
             level=level,
-            stats=_neutral_stats(species, level),
+            stats=(_conservative_wild_stats if conservative else _neutral_stats)(species, level),
             types=species.types,
         )
         for move in wild_moveset(species, level):
@@ -158,7 +189,7 @@ def capture_party_unsafe(party, encounters) -> bool | None:
     for pokemon in party or ():
         if getattr(pokemon, "is_egg", False) or int(getattr(pokemon, "current_hp", 0)) <= 0:
             continue
-        threat = worst_wild_threat(pokemon, encounters)
+        threat = worst_wild_threat(pokemon, encounters, conservative=True)
         if threat is None:
             continue
         estimated = True
