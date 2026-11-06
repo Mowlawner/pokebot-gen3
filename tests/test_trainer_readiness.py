@@ -426,3 +426,79 @@ def test_zero_time_budget_yields_unknown_never_ready():
 
     assert readiness.status is BattleReadinessStatus.UNKNOWN
     assert "time budget" in readiness.reason
+
+
+class FakeLive:
+    def __init__(self, level=5, hp=20, total=20, move="Tackle"):
+        self.name = "Mon"
+        self.species = SimpleNamespace(name="Treecko")
+        self.level = level
+        self.current_hp = hp
+        self.total_hp = total
+        self.is_egg = False
+        self.stats = SimpleNamespace(
+            hp=total, attack=10, defence=10, speed=12, special_attack=10, special_defence=10
+        )
+        self.moves = (SimpleNamespace(move=SimpleNamespace(name=move), pp=10),)
+
+
+def _counting_assessment(monkeypatch):
+    from modules import trainer_readiness as tr
+
+    tr.clear_live_assessment_cache()
+    calls = []
+    monkeypatch.setattr(
+        tr,
+        "assess_trainer_checkpoint",
+        lambda checkpoint, members, **kwargs: calls.append(1) or SimpleNamespace(status="ready", reason="ok"),
+    )
+    return tr, calls
+
+
+def _checkpoint():
+    return TrainerCheckpoint(
+        "test:cache", (0, 17), "trainer:cache", "Cache", (TrainerPokemon("Poochyena", 5, ("Tackle",)),)
+    )
+
+
+def test_live_assessment_is_cached_for_the_same_trainer_and_party(monkeypatch):
+    tr, calls = _counting_assessment(monkeypatch)
+    party = [FakeLive()]
+    first = tr.assess_live_trainer_checkpoint(_checkpoint(), party)
+    second = tr.assess_live_trainer_checkpoint(_checkpoint(), party)
+    assert first is second and len(calls) == 1
+
+
+def test_a_heal_within_the_hp_band_reuses_the_answer_but_crossing_it_does_not(monkeypatch):
+    tr, calls = _counting_assessment(monkeypatch)
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=20)])
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=14)])  # still above half
+    assert len(calls) == 1
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=6)])  # crosses the half-HP line
+    assert len(calls) == 2
+
+
+def test_growth_or_a_new_move_invalidates_the_cached_assessment(monkeypatch):
+    tr, calls = _counting_assessment(monkeypatch)
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(level=5)])
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(level=6)])
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(level=6, move="Scratch")])
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(level=6, move="Scratch"), FakeLive()])
+    assert len(calls) == 4
+
+
+def test_a_time_budget_result_is_not_cached(monkeypatch):
+    from modules import trainer_readiness as tr
+
+    tr.clear_live_assessment_cache()
+    calls = []
+    monkeypatch.setattr(
+        tr,
+        "assess_trainer_checkpoint",
+        lambda checkpoint, members, **kwargs: calls.append(1)
+        or SimpleNamespace(status="unknown", reason="readiness assessment exceeded its 20.0s time budget"),
+    )
+    party = [FakeLive()]
+    tr.assess_live_trainer_checkpoint(_checkpoint(), party)
+    tr.assess_live_trainer_checkpoint(_checkpoint(), party)
+    assert len(calls) == 2

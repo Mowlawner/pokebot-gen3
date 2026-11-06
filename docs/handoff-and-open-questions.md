@@ -267,6 +267,13 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   to it). Against Shroomish-class wilds the exact risk stays high, so those captures still need a matchup, which is what the baseline
   preparation is for. Also fixed: capture preparation offered a map with an encounter table but no walkable encounter tiles
   (`training_maps.has_encounter_tiles`). Unit tested only; the next live run should show Route 104 and the Woods.
+- **Readiness assessments are cached for every caller (2026-11-06; live run 15).** Run 15 sat in the Woods for ~20 minutes with
+  `CAMPAIGN_CONTROLLER_STALLED`: the main thread was re-running the trainer readiness search for each candidate every preparation round
+  (`_preparation_navigation_goal` -> `assess_live_trainer_checkpoint`), the same cost problem as the funding stage. The cache now lives
+  in `assess_live_trainer_checkpoint` itself (`_live_assessment_key`): keyed by trainer roster and each member's species, level, max HP,
+  speed, stats, move names and whether it clears the required HP ratio; a heal that does not cross that band reuses the answer; a
+  result cut short by a time budget is not kept. Caveat: a cached result's text can mention HP from when it was computed. Unit tested
+  only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

@@ -768,6 +768,53 @@ def assess_trainer_checkpoint(
     )
 
 
+_LIVE_ASSESSMENT_CACHE_LIMIT = 256
+_live_assessment_cache: dict = {}
+
+
+def clear_live_assessment_cache() -> None:
+    _live_assessment_cache.clear()
+
+
+def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):
+    """Identify a live assessment by everything the search reads from the party.
+
+    The readiness search is expensive (seconds to minutes with several
+    candidates) and callers re-ask it for the same trainer and the same party
+    every round. Current HP matters only through which members clear the
+    required HP ratio, so the key records that band instead of the exact HP:
+    growth, a new member, a death or crossing the band changes the key; a heal
+    that does not cross it reuses the answer.
+    """
+
+    try:
+        party_key = tuple(
+            (
+                member.species,
+                member.level,
+                member.max_hp,
+                member.speed,
+                tuple(sorted(str(getattr(getattr(move, "move", None), "name", "")) for move in member.moves)),
+                member.current_hp * 1.0 >= float(required_hp_ratio) * member.max_hp,
+                tuple(
+                    int(getattr(member.stats, name, 0) or 0)
+                    for name in ("hp", "attack", "defence", "speed", "special_attack", "special_defence")
+                ),
+            )
+            for member in members
+        )
+        checkpoint_key = (
+            getattr(checkpoint, "checkpoint_id", None),
+            tuple(
+                (getattr(p, "species", None), getattr(p, "level", None), tuple(getattr(p, "moves", ()) or ()))
+                for p in getattr(checkpoint, "party", ()) or ()
+            ),
+        )
+        return (checkpoint_key, party_key, expected_exp, round(float(required_hp_ratio), 4))
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
 def assess_live_trainer_checkpoint(
     checkpoint,
     party,
@@ -796,11 +843,21 @@ def assess_live_trainer_checkpoint(
             pokemon.stats,
         )
         members.append(member)
-    return assess_trainer_checkpoint(
+    pc_members = tuple(pc_candidates or ())
+    key = None if pc_members else _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio)
+    if key is not None and key in _live_assessment_cache:
+        return _live_assessment_cache[key]
+    result = assess_trainer_checkpoint(
         checkpoint,
         tuple(members),
         expected_exp=expected_exp,
-        pc_candidates=pc_candidates,
+        pc_candidates=pc_members,
         required_hp_ratio=required_hp_ratio,
         time_budget_seconds=time_budget_seconds,
     )
+    # A search cut short by its time budget is not a settled answer; do not keep it.
+    if key is not None and "time budget" not in str(getattr(result, "reason", "") or ""):
+        if len(_live_assessment_cache) >= _LIVE_ASSESSMENT_CACHE_LIMIT:
+            _live_assessment_cache.clear()
+        _live_assessment_cache[key] = result
+    return result
