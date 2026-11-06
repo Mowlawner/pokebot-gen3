@@ -618,9 +618,14 @@ class CampaignControllerTests(unittest.TestCase):
             )
             completed = controller.step()
             self.assertEqual(completed.execution_phase, "CAMPAIGN")
-            blocked = controller.step()
-            self.assertEqual(blocked.execution_phase, "BLOCKED")
-            self.assertEqual(blocked.status, CampaignControllerStatus.BLOCKED)
+            # The party did not change across two rounds while the gate still asked for
+            # preparation: the controller hands the fight to the battle plan instead of
+            # escalating to the level cap and BLOCKING the run (live run 19).
+            handed_off = controller.step()
+            self.assertNotEqual(handed_off.execution_phase, "BLOCKED")
+            self.assertNotEqual(handed_off.status, CampaignControllerStatus.BLOCKED)
+            self.assertTrue(controller._trainer_preparation_force_handoff)
+            self.assertEqual(prepare.call_count, 2)  # no third preparation round
 
     def test_scripted_trainer_capability_keeps_ownership_during_preparation(self):
         objective = next(
@@ -3803,3 +3808,28 @@ def _test_no_plan_skips_preparation_and_still_records_the_objective(self):
 CampaignControllerTests._capture_prep_execution = _capture_prep_execution
 CampaignControllerTests.test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once = _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once
 CampaignControllerTests.test_no_plan_skips_preparation_and_still_records_the_objective = _test_no_plan_skips_preparation_and_still_records_the_objective
+
+
+class PreparationStallDecisionTests(unittest.TestCase):
+    """Preparation rounds that change nothing must hand off, not escalate to the level cap."""
+
+    def test_two_unchanged_rounds_in_a_row_hand_off_to_the_battle_plan(self):
+        from modules.nuzlocke.campaign_controller import _preparation_stall_decision
+
+        signature = (("Mudkip", 7, 25),)
+        stalled, hand_off = _preparation_stall_decision(True, signature, signature, 0)
+        self.assertEqual((stalled, hand_off), (1, False))
+        stalled, hand_off = _preparation_stall_decision(True, signature, signature, stalled)
+        self.assertEqual((stalled, hand_off), (2, True))
+
+    def test_growth_resets_the_count(self):
+        from modules.nuzlocke.campaign_controller import _preparation_stall_decision
+
+        stalled, hand_off = _preparation_stall_decision(True, (("Mudkip", 7, 25),), (("Mudkip", 8, 27),), 1)
+        self.assertEqual((stalled, hand_off), (0, False))
+
+    def test_a_different_trainer_starts_counting_again(self):
+        from modules.nuzlocke.campaign_controller import _preparation_stall_decision
+
+        signature = (("Mudkip", 7, 25),)
+        self.assertEqual(_preparation_stall_decision(False, signature, signature, 5), (0, False))

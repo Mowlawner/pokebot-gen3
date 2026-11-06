@@ -781,10 +781,12 @@ def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):
 
     The readiness search is expensive (seconds to minutes with several
     candidates) and callers re-ask it for the same trainer and the same party
-    every round. Current HP matters only through which members clear the
-    required HP ratio, so the key records that band instead of the exact HP:
-    growth, a new member, a death or crossing the band changes the key; a heal
-    that does not cross it reuses the answer.
+    every round. The key includes each member's exact current HP: the win and
+    faint probabilities depend on it, and an earlier version that keyed on a
+    half-HP band returned a stale "prepare" computed while the party was hurt
+    after it had healed (live run 19, which then escalated preparation until the
+    level cap blocked the run). Repeat asks within one unchanged party state
+    still hit the cache.
     """
 
     try:
@@ -795,7 +797,7 @@ def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):
                 member.max_hp,
                 member.speed,
                 tuple(sorted(str(getattr(getattr(move, "move", None), "name", "")) for move in member.moves)),
-                member.current_hp * 1.0 >= float(required_hp_ratio) * member.max_hp,
+                member.current_hp,
                 tuple(
                     int(getattr(member.stats, name, 0) or 0)
                     for name in ("hp", "attack", "defence", "speed", "special_attack", "special_defence")

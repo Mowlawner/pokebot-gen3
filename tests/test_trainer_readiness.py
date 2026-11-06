@@ -469,12 +469,14 @@ def test_live_assessment_is_cached_for_the_same_trainer_and_party(monkeypatch):
     assert first is second and len(calls) == 1
 
 
-def test_a_heal_within_the_hp_band_reuses_the_answer_but_crossing_it_does_not(monkeypatch):
+def test_any_hp_change_invalidates_the_cached_assessment(monkeypatch):
+    # Win and faint probabilities depend on exact HP. A band key returned a stale "prepare" after a
+    # heal (live run 19), so the key includes current HP.
     tr, calls = _counting_assessment(monkeypatch)
     tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=20)])
-    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=14)])  # still above half
-    assert len(calls) == 1
-    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=6)])  # crosses the half-HP line
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=14)])  # hurt but above half
+    assert len(calls) == 2
+    tr.assess_live_trainer_checkpoint(_checkpoint(), [FakeLive(hp=14)])  # same state again
     assert len(calls) == 2
 
 

@@ -74,6 +74,35 @@ from .campaign_planner import CampaignPlan, build_campaign_plan, RecoveryStop
 from .rule_config import CampaignRuleId
 
 
+def _preparation_party_signature() -> tuple:
+    """What preparation can change about the party: species, level and max HP of each member."""
+
+    try:
+        from .resource_runtime import _party_growth_signature
+        from modules.pokemon_party import get_party
+
+        return _party_growth_signature(get_party())
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return ()
+
+
+def _preparation_stall_decision(
+    same_checkpoint: bool, previous_signature, signature, stalled_rounds: int
+) -> tuple[int, bool]:
+    """Return ``(stalled_rounds, hand_off)`` for one more request to prepare.
+
+    A round that left the party exactly as it was (training ended at once, for example because the
+    preparation's own ready check disagreed with the gate) must not escalate the level target again.
+    After two such rounds the controller hands the fight to the battle plan.
+    """
+
+    if same_checkpoint and signature == previous_signature:
+        stalled_rounds += 1
+    else:
+        stalled_rounds = 0
+    return stalled_rounds, stalled_rounds >= 2
+
+
 class CampaignControllerStatus(Enum):
     """Lifecycle status exposed by the campaign controller."""
 
@@ -821,6 +850,11 @@ class CampaignController:
         # frame: after a few consecutive failures it is set aside for a cool-down
         # and the ordinary preparation (training) path runs instead.
         self._roster_prep_active = False
+        # Trainer preparation that stops making progress must hand off to the battle plan rather
+        # than escalate its level target until it hits the level cap and blocks the run.
+        self._trainer_preparation_party_signature = None
+        self._trainer_preparation_stalled_rounds = 0
+        self._trainer_preparation_force_handoff = False
         # A refresh that asks to be refreshed again but leaves nothing mounted would
         # otherwise be erased by the post-refresh bookkeeping and strand the controller
         # (run 13: recovery found no route and the controller idled for the rest of the
@@ -3797,7 +3831,7 @@ class CampaignController:
                     and not isinstance(lowest_hp_ratio, bool)
                     and lowest_hp_ratio < float(trainer_floor)
                 )
-                if ceiling_reached and not below_trainer_floor:
+                if (ceiling_reached or self._trainer_preparation_force_handoff) and not below_trainer_floor:
                     # The party has reached the small, general overlevel
                     # allowance for this known trainer.  Do not mount another
                     # grass-training loop merely because a bounded projection
@@ -3808,7 +3842,8 @@ class CampaignController:
                             "CAMPAIGN_TRAINER_PREPARATION_CEILING: "
                             f"objective={objective_id!r} current_level={current_level!r} "
                             f"ceiling={ceiling!r} preparation='complete' action='stop_training' "
-                            "handoff='battle_plan' reason='continue_with_battle_plan'"
+                            f"handoff='battle_plan' forced={self._trainer_preparation_force_handoff!r} "
+                            "reason='continue_with_battle_plan'"
                         ),
                         trace=True,
                         prefix="CAMPAIGN_TRAINER_PREPARATION_CEILING",
@@ -3833,6 +3868,9 @@ class CampaignController:
             if evaluated.readiness_decision is not ReadinessDecision.PREPARE:
                 self._trainer_preparation_checkpoint_key = None
                 self._trainer_preparation_last_target = None
+                self._trainer_preparation_party_signature = None
+                self._trainer_preparation_stalled_rounds = 0
+                self._trainer_preparation_force_handoff = False
             if evaluated.readiness_decision is ReadinessDecision.PREPARE:
                 if evaluated.readiness_reason is ReadinessReason.CAPTURE_PARTY_UNPREPARED:
                     mounted = self._mount_capture_preparation(evaluated, execution, objective_id, plan)
@@ -3919,30 +3957,45 @@ class CampaignController:
                     training_map,
                 )
                 escalating = checkpoint_key == self._trainer_preparation_checkpoint_key
+                party_signature = _preparation_party_signature()
+                self._trainer_preparation_stalled_rounds, hand_off = _preparation_stall_decision(
+                    escalating, self._trainer_preparation_party_signature, party_signature,
+                    self._trainer_preparation_stalled_rounds,
+                )
+                if hand_off:
+                    self._trainer_preparation_force_handoff = True
+                    self._refresh_required = True
+                    self._refresh_required_reason = "trainer_preparation_stalled"
+                    self.status = CampaignControllerStatus.READY
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_TRAINER_PREPARATION_STALLED: "
+                            f"objective={objective_id!r} rounds={self._trainer_preparation_stalled_rounds} "
+                            f"last_target={self._trainer_preparation_last_target!r} "
+                            "action='hand off to the battle plan' reason='two preparation rounds in a row "
+                            "changed nothing about the party while the gate still asks for preparation'"
+                        )
+                    )
+                    return self.state
+                self._trainer_preparation_party_signature = party_signature
                 if escalating:
                     target_level = self._trainer_preparation_last_target + 1
                 if level_cap is not None and target_level > level_cap:
-                    self._tactical_loop = None
-                    self._tactical_loop_objective_id = None
-                    self._execution_phase = "BLOCKED"
-                    self.status = CampaignControllerStatus.BLOCKED
-                    self._refresh_required = False
-                    self.transition_reason = "known trainer remains unsafe at active level cap; manual review required"
-                    context.campaign_status = CampaignStatus(
-                        getattr(execution.objective, "description", None) or objective_id,
-                        _campaign_target_for_execution(execution.objective, execution.tactical_goal),
-                        "Known trainer remains unsafe at active level cap; manual review required",
-                        execution.tactical_goal,
-                    )
-                    diagnostic_print(
+                    # The target would pass the active level cap, so more training cannot be
+                    # legal. A mandatory trainer with no explicitly safe line is fought on the
+                    # best available line (the owner's rule: do its best, do not stop the run);
+                    # it used to set BLOCKED ("manual review required") here.
+                    self._trainer_preparation_force_handoff = True
+                    self._refresh_required = True
+                    self._refresh_required_reason = "trainer_preparation_cap_reached"
+                    self.status = CampaignControllerStatus.READY
+                    print_always(
                         lambda: (
-                            "CAMPAIGN_TRAINER_PREPARATION_BLOCKED: "
+                            "CAMPAIGN_TRAINER_PREPARATION_CAP: "
                             f"objective={objective_id!r} checkpoint={checkpoint_key[1]!r} "
                             f"last_target={self._trainer_preparation_last_target!r} cap={level_cap!r} "
-                            "reason='known trainer remained unsafe at the active level cap'"
-                        ),
-                        trace=True,
-                        prefix="CAMPAIGN_TRAINER_PREPARATION_BLOCKED",
+                            "action='hand off to the battle plan' reason='no safe line within the level cap'"
+                        )
                     )
                     return self.state
                 self._trainer_preparation_checkpoint_key = checkpoint_key

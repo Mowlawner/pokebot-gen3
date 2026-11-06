@@ -93,12 +93,14 @@ def test_assessment_cap_limits_fresh_searches_and_leaves_rest_unselectable():
     assert "cap of 4" in unassessed[0].readiness_reason
 
 
-def test_cached_result_is_reused_for_same_party_composition_and_health_band():
+def test_cached_result_is_reused_only_for_the_same_party_state():
     harness = Harness({"trainer:1": "ready"})
     run(harness, [target(1, 1)])
-    harness.party = [pokemon(hp=15)]  # damaged but still above half
-    run(harness, [target(1, 1)])
+    run(harness, [target(1, 1)])  # same party, same HP
     assert harness.calls == ["trainer:1"]
+    harness.party = [pokemon(hp=15)]  # a different HP can change the answer, so it is recomputed
+    run(harness, [target(1, 1)])
+    assert harness.calls == ["trainer:1", "trainer:1"]
 
 
 @pytest.mark.parametrize(

@@ -3398,12 +3398,9 @@ _MONEY_READINESS_BUDGET_SECONDS = 20.0
 _MONEY_ASSESSMENTS_PER_PASS = 4
 _MONEY_NOT_ASSESSED = "not_assessed"
 
-# Readiness depends on the party's composition and on which members are healthy
-# enough to lead (the half-HP rule), not on their exact HP. The key therefore
-# records each living member's species, level, max HP, moves and whether it
-# clears the half-HP line. A heal that does not move a member across that line
-# keeps its cached result; growth, a new member, a death or a change of
-# eligibility invalidates it.
+# Readiness depends on the party's composition and on exact HP (win and faint
+# probabilities move with it), so the key records each living member's species,
+# level, max HP, current HP and moves. Any change invalidates it.
 _money_readiness_cache: dict[tuple, tuple[str, str | None]] = {}
 
 
@@ -3431,7 +3428,7 @@ def _money_party_signature(party) -> tuple | None:
                     int(getattr(pokemon, "level", 0)),
                     max_hp,
                     moves,
-                    int(getattr(pokemon, "current_hp", 0)) * 2 >= max_hp,
+                    int(getattr(pokemon, "current_hp", 0)),
                 )
             )
     except (AttributeError, TypeError, ValueError):

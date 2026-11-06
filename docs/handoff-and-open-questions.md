@@ -323,6 +323,17 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   members first, so the carrier that matters (the strongest) is the one that does not gain. Proposal: pick the training target from what raises
   coverage (which member, to what level), end on coverage-ready or on that carrier reaching the ceiling, and treat the rest as best effort.
   Awaiting the owner.
+- **Run 19 BLOCKED at Calvin: a regression of mine plus a stale cache (2026-11-06).** The controller ended `phase='BLOCKED'`, "known trainer
+  remains unsafe at active level cap; manual review required", with `CAMPAIGN_PREPARATION_READY` logged 11 times (preparation's own ready check said
+  ready every time) while the gate kept saying `PREPARE: TRAINER_BATTLE_UNREADY` for Calvin (Treecko/Mudkip Lv7 vs Poochyena Lv5: win 94.9%,
+  faint 5.1% against a 5% limit). Each round ended at once and the controller escalated the target level by one per round until it passed the cap.
+  Three causes: (1) my readiness cache keyed on a half-HP band, so the gate kept a "prepare" computed while the party was hurt after it had healed;
+  the key now includes exact current HP (the funding cache too); (2) my change to require every living member to reach the ceiling meant a party
+  with a Lv7 and Lv3 members never counted as at the ceiling, where the old rule (strongest member) handed off to the battle plan; (3) the
+  controller escalated even when a round left the party unchanged, and at the cap it BLOCKED, against the owner's rule that a mandatory trainer with
+  no explicit safe line is fought on the best available line. Now two preparation rounds in a row that leave the party unchanged
+  (`CAMPAIGN_TRAINER_PREPARATION_STALLED`), or a target that would pass the level cap (`CAMPAIGN_TRAINER_PREPARATION_CAP`), hand the fight to the
+  battle plan; nothing sets BLOCKED for this any more. Unit tested only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.
