@@ -245,6 +245,18 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   preparation that produces a good matchup and enough HP before the encounter (for example a Lv7 Zigzagoon against Shroomish),
   training on an already-consumed route or an unconsumed trainer; (c) accept the burn. The pre-capture heal and sturdiest-lead rule
   already built help only where a member clears the bound once healed.
+- **Baseline capture preparation (2026-11-06, owner direction).** Some matchups are simply bad (Shroomish's Absorb against a Mudkip;
+  Wingull against a Torchic), and a flee burns the area. `capture_coverage.py` rates each species in the objective map's wild table:
+  can some member, at full HP, run a capture plan whose faint risk is within the planner's 3% bound? It reuses the planner's own
+  math (`evaluate_capture_plans`) with the wild modeled at its table's top level, standard moveset, maximum IVs and a helpful nature;
+  its Mudkip-versus-Shroomish figure (22.4%) matched the live planner's 21.9%. If less than 75% of the table (weighted by encounter
+  rate) is coverable, readiness answers `PREPARE: CAPTURE_PARTY_UNPREPARED` (after healing, which comes first). The controller then
+  mounts one preparation per objective (`_mount_capture_preparation`): train on the best other map from the encounter tables
+  (`training_maps`), aiming at the next mandatory trainer's top level and ending early once coverage is reached. It is skipped, and
+  the capture goes ahead, when everyone is already at that level, no trainer level is known, or no safe map exists (no
+  overleveling past the trainer, and the early game is never blocked). Logged as `CAMPAIGN_CAPTURE_READINESS`,
+  `CAMPAIGN_CAPTURE_PREPARATION_MOUNTED` and `CAMPAIGN_CAPTURE_PREPARATION_SKIPPED`. The 3% bound and the 75% threshold are
+  unchanged defaults awaiting the owner's tuning. Unit tested only.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

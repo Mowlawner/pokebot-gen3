@@ -185,35 +185,45 @@ def _runtime_campaign_facts_or_none():
         return None
 
 
-def _capture_party_unsafe_for_objective(objective) -> bool | None:
-    """Whether the party must heal before this first-encounter objective.
+def _capture_assessment_for_objective(objective):
+    """Return ``(unsafe, unprepared, coverage)`` for a first-encounter objective.
 
-    Only ``obtain_encounter:<group>:<number>`` objectives qualify; any other
-    objective, or a missing wild table, yields ``None`` (no opinion).
+    ``unsafe``: nobody can carry the capture now but someone could once healed.
+    ``unprepared``: even healed, the party cannot cover enough of the map's wild
+    table, and no preparation has been tried for this objective yet.
+    Any other objective, or a missing wild table, yields ``(None, None, None)``.
     """
 
     objective_id = getattr(objective, "objective_id", None)
     if not isinstance(objective_id, str) or not objective_id.startswith("obtain_encounter:"):
-        return None
+        return None, None, None
     try:
+        from modules.nuzlocke.capture_coverage import assess_capture_coverage
         from modules.nuzlocke.wild_threat import capture_party_unsafe, land_encounters_for_map
 
         _, group, number = objective_id.split(":")[:3]
         encounters = land_encounters_for_map((int(group), int(number)))
-        result = capture_party_unsafe(get_party(), encounters) if encounters else None
-        signature = (objective_id, result, len(encounters), tuple(int(p.current_hp) for p in get_party()))
-        if signature != getattr(_capture_party_unsafe_for_objective, "_last", None):
-            _capture_party_unsafe_for_objective._last = signature
+        if not encounters:
+            return None, None, None
+        party = get_party()
+        unsafe = capture_party_unsafe(party, encounters)
+        coverage = assess_capture_coverage(party, encounters)
+        already_tried = objective_id in getattr(context, "campaign_capture_prep_done", ())
+        unprepared = None if coverage is None else (not coverage.ready and not already_tried)
+        signature = (objective_id, unsafe, unprepared, len(encounters), tuple(int(p.current_hp) for p in party))
+        if signature != getattr(_capture_assessment_for_objective, "_last", None):
+            _capture_assessment_for_objective._last = signature
             print_always(
                 lambda: (
                     "CAMPAIGN_CAPTURE_READINESS: "
-                    f"objective={objective_id!r} encounters={len(encounters)} unsafe={result!r} "
-                    f"party_hp={[(int(p.current_hp), int(p.total_hp)) for p in get_party()]!r}"
+                    f"objective={objective_id!r} encounters={len(encounters)} unsafe={unsafe!r} "
+                    f"unprepared={unprepared!r} party_hp={[(int(p.current_hp), int(p.total_hp)) for p in party]!r} "
+                    f"coverage={coverage.describe() if coverage is not None else None}"
                 )
             )
-        return result
-    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
-        return None
+        return unsafe, unprepared, coverage
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None, None, None
 
 
 def _checkpoint_is_cleared(campaign_facts, checkpoint) -> bool:
@@ -3098,7 +3108,7 @@ class CampaignProgressionMode(BotMode):
                         context.campaign_trainer_checkpoint = trainer_checkpoint
                         context.campaign_trainer_readiness = trainer_readiness
 
-        capture_unsafe = _capture_party_unsafe_for_objective(objective)
+        capture_unsafe, capture_unprepared, capture_coverage = _capture_assessment_for_objective(objective)
         return build_progression_readiness_diagnostic(
             snapshot,
             objective_id=objective.objective_id if objective is not None else None,
@@ -3124,6 +3134,8 @@ class CampaignProgressionMode(BotMode):
             trainer_risks=tuple(getattr(route_analysis, "trainer_risks", ()) or ()),
             encounter_stage=getattr(context, "campaign_encounter_stage", None),
             capture_party_unsafe=capture_unsafe,
+            capture_party_unprepared=capture_unprepared,
+            capture_coverage=capture_coverage,
         )
 
     def requires_explicit_battle_policy(self) -> bool:

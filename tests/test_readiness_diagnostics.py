@@ -634,3 +634,31 @@ def test_without_the_flag_the_same_party_continues():
 def test_capture_recovery_waits_instead_of_continuing_when_recovery_is_unknown():
     result = CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=True, recovery=Availability.UNKNOWN))
     assert result.decision is ReadinessDecision.UNKNOWN
+
+
+def prepared_diagnostic(*, unsafe=None, unprepared=None, recovery=Availability.KNOWN):
+    world = SimpleNamespace(map_id=(1, 2), player_coordinates=(3, 4), objects=())
+    return build_progression_readiness_diagnostic(
+        snapshot((mon(0, 20, 20),)),
+        objective_id="obtain_encounter:0:19",
+        overworld=world,
+        overworld_availability=Availability.KNOWN,
+        recovery_availability=recovery,
+        capture_party_unsafe=unsafe,
+        capture_party_unprepared=unprepared,
+    )
+
+
+def test_a_healthy_party_that_cannot_cover_the_map_prepares_first():
+    result = CampaignReadinessPolicy().evaluate(prepared_diagnostic(unprepared=True))
+    assert result == type(result)(ReadinessDecision.PREPARE, ReadinessReason.CAPTURE_PARTY_UNPREPARED)
+
+
+def test_healing_comes_before_preparation():
+    result = CampaignReadinessPolicy().evaluate(prepared_diagnostic(unsafe=True, unprepared=True))
+    assert result == type(result)(ReadinessDecision.RECOVER, ReadinessReason.CAPTURE_PARTY_UNSAFE)
+
+
+def test_a_party_that_is_covered_or_already_prepared_continues():
+    for flag in (False, None):
+        assert CampaignReadinessPolicy().evaluate(prepared_diagnostic(unprepared=flag)).decision is ReadinessDecision.CONTINUE

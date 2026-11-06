@@ -111,6 +111,9 @@ class BotContext:
         # selection treats members below it as the ones to train; members at
         # or above it are used when they are needed, not as the default.
         self.campaign_preparation_ceiling: int | None = None
+        # Encounter objectives whose baseline capture preparation has already been
+        # tried (or ruled out), so it is attempted at most once per objective.
+        self.campaign_capture_prep_done: set = set()
         # Campaign-owned wild-battle intent consumed by the normalized
         # expectiminimax adapter.  ``None`` means no battle is mounted.
         self.campaign_wild_battle_intent: str | None = None

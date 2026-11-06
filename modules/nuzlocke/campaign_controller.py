@@ -1293,6 +1293,75 @@ class CampaignController:
         self._deferred_refresh_at = None
         return True
 
+    def _mount_capture_preparation(self, evaluated, execution, objective_id, plan) -> bool:
+        """Mount a bounded baseline preparation before a first-encounter capture.
+
+        Returns ``False`` when no preparation should run. Either way the
+        objective is recorded as handled, so this happens at most once per
+        objective and can never loop.
+        """
+
+        from modules.nuzlocke.capture_coverage import assess_capture_coverage
+        from modules.nuzlocke.capture_preparation import objective_map_id, plan_capture_preparation
+        from modules.nuzlocke.wild_threat import land_encounters_for_map
+
+        context.campaign_capture_prep_done.add(objective_id)
+        try:
+            from modules.pokemon_party import get_party
+
+            party = get_party()
+            preparation, reason = plan_capture_preparation(
+                objective_id, party, runtime_campaign_state().campaign_facts
+            )
+        except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            preparation, reason = None, "preparation could not be planned"
+        coverage = getattr(evaluated, "capture_coverage", None)
+        if preparation is None:
+            print_always(
+                lambda: (
+                    "CAMPAIGN_CAPTURE_PREPARATION_SKIPPED: "
+                    f"objective={objective_id!r} reason={reason!r} "
+                    f"coverage={coverage.describe() if coverage is not None else None}"
+                )
+            )
+            return False
+        encounters = land_encounters_for_map(objective_map_id(objective_id))
+
+        def coverage_ready() -> bool:
+            result = assess_capture_coverage(get_party(), encounters)
+            return result is not None and result.ready
+
+        from .resource_runtime import execute_campaign_preparation
+
+        self._campaign_plan = plan
+        self.interrupted_objective_id = objective_id
+        self._tactical_loop = execute_campaign_preparation(
+            preparation.training_map,
+            target_level=preparation.target_level,
+            ready_check=coverage_ready,
+        )
+        self._execution_phase = "PREPARATION"
+        self._recovery_status = None
+        self.current_objective_id = objective_id
+        self.current_tactical_goal = execution.tactical_goal
+        self._tactical_loop_objective_id = objective_id
+        self.status = CampaignControllerStatus.READY
+        self._publish_status_for_execution(
+            execution.objective,
+            execution.tactical_goal,
+            f"Preparing to carry captures (train to level {preparation.target_level})",
+        )
+        self.transition_reason = f"capture preparation before {objective_id}"
+        print_always(
+            lambda: (
+                "CAMPAIGN_CAPTURE_PREPARATION_MOUNTED: "
+                f"objective={objective_id!r} training_map={preparation.training_map!r} "
+                f"target_level={preparation.target_level} "
+                f"coverage={coverage.describe() if coverage is not None else None}"
+            )
+        )
+        return True
+
     _ROSTER_PREPARATION_MAX_FAILURES = 3
     _ROSTER_PREPARATION_COOLDOWN_SECONDS = 300.0
 
@@ -3765,6 +3834,19 @@ class CampaignController:
                 self._trainer_preparation_checkpoint_key = None
                 self._trainer_preparation_last_target = None
             if evaluated.readiness_decision is ReadinessDecision.PREPARE:
+                if evaluated.readiness_reason is ReadinessReason.CAPTURE_PARTY_UNPREPARED:
+                    mounted = self._mount_capture_preparation(evaluated, execution, objective_id, plan)
+                    if mounted:
+                        return self.state
+                    # Preparation was ruled out (no safe map, already at the trainer's
+                    # level, or no known trainer): let the capture go ahead and the
+                    # planner do its best. Ask for a fresh evaluation, which no longer
+                    # reports this objective as unprepared.
+                    self._refresh_required = True
+                    self._refresh_required_reason = "capture_preparation_skipped"
+                    self.status = CampaignControllerStatus.READY
+                    self._execution_phase = "CAMPAIGN"
+                    return self.state
                 if (
                     evaluated.readiness_reason is ReadinessReason.TRAINER_ROSTER_CHANGE
                     and monotonic() >= self._roster_prep_suppressed_until
