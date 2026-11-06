@@ -545,7 +545,7 @@ def _story_progression_owns_restock_boundary(
 
 
 def _trainer_preparation_ceiling_reached(readiness) -> tuple[bool, int | None, int | None]:
-    """Return whether current preparation has reached the trainer-level ceiling."""
+    """Return whether every living member has reached the trainer-level ceiling."""
 
     checkpoint = getattr(readiness, "trainer_checkpoint", None)
     trainer_levels = tuple(
@@ -570,7 +570,13 @@ def _trainer_preparation_ceiling_reached(readiness) -> tuple[bool, int | None, i
     if not party_levels:
         return False, None, max(trainer_levels) + _TRAINER_PREPARATION_OVERLEVEL_MARGIN
     ceiling = max(trainer_levels) + _TRAINER_PREPARATION_OVERLEVEL_MARGIN
-    current_level = max(party_levels)
+    # Preparation is finished only when no living member is still below the
+    # ceiling. One overleveled member must not end training for the rest: the
+    # weak members are exactly the ones preparation exists to lift. (A safe
+    # line against the trainer ends preparation earlier, through the readiness
+    # check, regardless of levels.) ``current_level`` is the lowest level, the
+    # member that still decides whether the ceiling is reached.
+    current_level = min(party_levels)
     return current_level >= ceiling, current_level, ceiling
 
 

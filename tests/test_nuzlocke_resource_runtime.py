@@ -3782,3 +3782,26 @@ class PreparationContinuationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreparationCeilingLifecycleTests(unittest.TestCase):
+    def test_ceiling_is_set_during_preparation_and_cleared_when_it_ends(self):
+        from modules.context import context
+        from modules.nuzlocke import resource_runtime as rr
+
+        seen = []
+
+        def fake(training_map, *, target_level, ready_check=None):
+            context.campaign_preparation_ceiling = target_level
+            seen.append(context.campaign_preparation_ceiling)
+            yield None
+            raise RuntimeError("boom")
+
+        with patch.object(rr, "_execute_campaign_preparation", fake):
+            generator = rr.execute_campaign_preparation("map", target_level=6)
+            next(generator)
+            self.assertEqual(context.campaign_preparation_ceiling, 6)
+            with self.assertRaises(RuntimeError):
+                next(generator)
+        self.assertEqual(seen, [6])
+        self.assertIsNone(context.campaign_preparation_ceiling)

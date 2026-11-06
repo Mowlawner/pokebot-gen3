@@ -178,6 +178,34 @@ class CampaignControllerTests(unittest.TestCase):
         with patch("modules.pokemon_party.get_party", return_value=party):
             self.assertEqual(_trainer_preparation_ceiling_reached(readiness), (True, 6, 6))
 
+    def test_one_overleveled_member_does_not_end_preparation_for_the_rest(self):
+        readiness = SimpleNamespace(
+            trainer_checkpoint=SimpleNamespace(party=(SimpleNamespace(level=5),)),
+        )
+        party = (
+            SimpleNamespace(is_egg=False, current_hp=20, level=9),
+            SimpleNamespace(is_egg=False, current_hp=12, level=3),
+        )
+
+        with patch("modules.pokemon_party.get_party", return_value=party):
+            reached, lowest, ceiling = _trainer_preparation_ceiling_reached(readiness)
+
+        self.assertFalse(reached)
+        self.assertEqual((lowest, ceiling), (3, 6))
+
+    def test_preparation_ceiling_is_reached_when_every_living_member_is_at_it(self):
+        readiness = SimpleNamespace(
+            trainer_checkpoint=SimpleNamespace(party=(SimpleNamespace(level=5),)),
+        )
+        party = (
+            SimpleNamespace(is_egg=False, current_hp=20, level=9),
+            SimpleNamespace(is_egg=False, current_hp=12, level=6),
+            SimpleNamespace(is_egg=False, current_hp=0, level=2),  # fainted: not counted
+        )
+
+        with patch("modules.pokemon_party.get_party", return_value=party):
+            self.assertEqual(_trainer_preparation_ceiling_reached(readiness), (True, 6, 6))
+
     def test_readiness_interaction_probe_does_not_perceive_overworld(self):
         """A transient map boundary must not trigger a nested full map read."""
 

@@ -3271,6 +3271,20 @@ def execute_campaign_preparation(
     target_level: int,
     ready_check=None,
 ) -> Iterator[object]:
+    """Run preparation, and drop its lead-selection ceiling however it ends."""
+
+    try:
+        yield from _execute_campaign_preparation(training_map, target_level=target_level, ready_check=ready_check)
+    finally:
+        context.campaign_preparation_ceiling = None
+
+
+def _execute_campaign_preparation(
+    training_map,
+    *,
+    target_level: int,
+    ready_check=None,
+) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
 
     The target is checked from the live party on every loop boundary. The
@@ -3288,6 +3302,7 @@ def execute_campaign_preparation(
 
     context.campaign_preparation_target = None
     context.campaign_preparation_exp_budget = None
+    context.campaign_preparation_ceiling = target_level
 
     from modules.battle_strategies.nuzlocke_level_balancing import (
         NuzlockeLevelBalancingBattleStrategy,

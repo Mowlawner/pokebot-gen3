@@ -107,6 +107,10 @@ class BotContext:
         self.battle_planner_retry_requested: bool = False
         self.battle_planner_retry_count: int = 0
         self.campaign_preparation_target: str | None = None
+        # Level a known mandatory trainer's preparation is aiming for. Lead
+        # selection treats members below it as the ones to train; members at
+        # or above it are used when they are needed, not as the default.
+        self.campaign_preparation_ceiling: int | None = None
         # Campaign-owned wild-battle intent consumed by the normalized
         # expectiminimax adapter.  ``None`` means no battle is mounted.
         self.campaign_wild_battle_intent: str | None = None

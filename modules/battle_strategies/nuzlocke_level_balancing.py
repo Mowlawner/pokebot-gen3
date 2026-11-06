@@ -158,6 +158,24 @@ def _expectiminimax_reason(result, *, suffix: str) -> str:
     )
 
 
+def _next_mandatory_trainer_ceiling() -> int | None:
+    """Level the next unfinished mandatory trainer asks of the party, if known.
+
+    Applies outside preparation too, so experience earned on the way to a
+    mandatory trainer already goes to the members that still need it.
+    """
+
+    if getattr(context, "nuzlocke_runtime", None) is None:
+        return None
+    try:
+        from modules.nuzlocke.campaign_controller import runtime_campaign_state
+        from modules.nuzlocke.trainer_ceiling import next_mandatory_trainer_ceiling
+
+        return next_mandatory_trainer_ceiling(runtime_campaign_state().campaign_facts)
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
 def _preparation_target_suffix() -> str:
     target = getattr(context, "campaign_preparation_target", None)
     return f"; target {target}" if target else ""
@@ -1220,6 +1238,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         else:
             threats = tuple((threat.species, threat.weight) for threat in field_context.threats)
             level_ceiling = field_context.encounter_level_ceiling
+        preparation_ceiling = getattr(context, "campaign_preparation_ceiling", None)
+        if preparation_ceiling is None:
+            preparation_ceiling = _next_mandatory_trainer_ceiling()
+        if isinstance(preparation_ceiling, int) and not isinstance(preparation_ceiling, bool) and preparation_ceiling > 0:
+            # While preparing for a known trainer, members below that trainer's
+            # level are the ones to train, whatever the route's wild levels.
+            level_ceiling = preparation_ceiling
         if not threats:
             return None
         candidates = []

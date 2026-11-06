@@ -2694,3 +2694,44 @@ def test_emerald_intro_rival_does_not_open_wild_encounters_with_growl():
     ) as fallback:
         assert strategy.decide_turn(battle_state) == expected
         fallback.assert_called_once_with(battle_state)
+
+
+def test_preparation_ceiling_makes_the_member_below_it_the_field_lead():
+    """The stronger counter leads by default; a preparation ceiling flips it to the one still to train."""
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+
+    class FakeType:
+        def __init__(self, effectiveness):
+            self.effectiveness = effectiveness
+
+        def get_effectiveness_against(self, _defender_type):
+            return self.effectiveness
+
+    threat_species = SimpleNamespace(types=(object(),))
+    weak = SimpleNamespace(
+        level=3, total_exp=100, current_hp=20, total_hp=20, is_egg=False,
+        moves=(SimpleNamespace(move=SimpleNamespace(type=FakeType(1), base_power=40), pp=10),),
+    )
+    strong_counter = SimpleNamespace(
+        level=9, total_exp=900, current_hp=20, total_hp=20, is_egg=False,
+        moves=(SimpleNamespace(move=SimpleNamespace(type=FakeType(2), base_power=40), pp=10),),
+    )
+
+    def lead(ceiling):
+        with (
+            patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=(weak, strong_counter)),
+            patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=(0, 1)),
+            patch(
+                "modules.battle_strategies.nuzlocke_level_balancing._field_threats_for_current_map",
+                return_value=((threat_species, 20),),
+            ),
+            patch("modules.battle_strategies.nuzlocke_level_balancing._field_encounter_level_ceiling", return_value=None),
+            patch.object(strategy, "pokemon_can_battle", return_value=True),
+            patch.object(context, "campaign_preparation_ceiling", ceiling),
+        ):
+            return strategy._field_lead_candidate()
+
+    assert lead(None) == 1  # no preparation: coverage decides
+    assert lead(6) == 0  # preparing for a Lv5-6 trainer: train the Lv3 member
+    assert lead(2) == 1  # everyone is already past the ceiling: coverage decides again
