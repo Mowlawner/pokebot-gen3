@@ -2422,6 +2422,25 @@ def _preparation_navigation_goal(
 _last_grass_fallback_signature: tuple | None = None
 
 
+def _party_growth_signature(party) -> tuple:
+    """Facts that change when a party member grows: species, level, and max HP.
+
+    Trainer feasibility depends on these, so a change is the cue to re-evaluate
+    it.  Current HP is deliberately left out: it changes every battle and a
+    re-evaluation costs a trainer assessment.
+    """
+
+    return tuple(
+        (
+            getattr(getattr(pokemon, "species", None), "name", None),
+            getattr(pokemon, "level", None),
+            getattr(pokemon, "total_hp", None),
+        )
+        for pokemon in party
+        if not getattr(pokemon, "is_egg", False)
+    )
+
+
 def _preparation_goal_for_area(
     overworld,
     training_map,
@@ -3612,11 +3631,14 @@ def execute_campaign_preparation(
         )
         if start is None or start[0] != training_map:
             raise BotModeError("preparation trainer handoff did not settle on the selected map")
-        trainer_goal, last_error = _preparation_navigation_goal(
+        # The area's first encounter is resolved here, so trainers are preferred and
+        # grass is the fallback; re-picking after growth (below) lets a trainer that
+        # was not feasible earlier be chosen once the party can handle it.
+        trainer_goal, last_error = _preparation_goal_for_area(
             overworld,
             training_map,
             training_candidates,
-            allow_wild=True,
+            encounter_resolved=True,
             target_level=target_level,
         )
         if trainer_goal is None:
@@ -3641,13 +3663,25 @@ def execute_campaign_preparation(
         if isinstance(trainer_goal, NavigationGoal) and isinstance(trainer_goal.target, EngageTrainer):
             continue
         # The first encounter has already been resolved. A reachable grass
-        # goal is now the owned training destination; re-enter the same loop
-        # so later wild battles are fought for experience until the target is
-        # reached instead of repeatedly selecting this completed location.
-        break
+        # goal is the training destination; fight wild battles for experience
+        # until the target is reached.  Grass is the fallback, so also stop when
+        # the party grows (a level-up or max-HP change) and re-pick: a trainer
+        # that was not feasible before may be now.  That costs one trainer
+        # assessment per growth event, not one per frame.
+        growth = {"baseline": _party_growth_signature(get_party()), "changed": False}
 
-    if not target_reached():
-        yield from loop.run(stop_condition=target_reached)
+        def stop_grass_training() -> bool:
+            if target_reached():
+                return True
+            if _party_growth_signature(get_party()) != growth["baseline"]:
+                growth["changed"] = True
+                return True
+            return False
+
+        yield from loop.run(stop_condition=stop_grass_training)
+        if growth["changed"]:
+            continue
+        return
 
 
 def execute_planned_recovery(

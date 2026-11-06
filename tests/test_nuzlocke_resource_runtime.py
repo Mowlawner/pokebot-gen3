@@ -3617,5 +3617,168 @@ class PreparationFirstStageSelectionTests(unittest.TestCase):
         self.assertFalse(any("GRASS_FALLBACK" in line for line in logs))
 
 
+class PreparationContinuationTests(unittest.TestCase):
+    """The stage after the first training loop: trainers preferred, re-evaluated as the party grows."""
+
+    MAP = (0, 16)
+
+    @staticmethod
+    def _goal(label):
+        from modules.goals import NavigationGoal, ReachLocation
+
+        return NavigationGoal(ReachLocation(((0, 16), label)))
+
+    @staticmethod
+    def _member(level):
+        return SimpleNamespace(
+            is_egg=False, level=level, species=SimpleNamespace(name="Lead"), total_hp=20 + level, current_hp=20
+        )
+
+    def _run(self, *, party, picker, loop_runs):
+        """Run the capability for an already-resolved area.
+
+        ``loop_runs`` scripts successive calls of the training loop's ``run``;
+        each entry receives the stop condition and the party.
+        """
+
+        from modules.goals import ReachLocation
+        from modules.nuzlocke import resource_runtime as runtime
+
+        built = []
+        runs = iter(loop_runs)
+
+        class FakeNavigationLoop:
+            def run(self):
+                return iter(())
+
+        class FakePokecenterLoop:
+            def __init__(self, **_kwargs):
+                self.battle_strategy = None
+
+            def on_battle_ended(self):
+                return None
+
+            def verify_on_start(self):
+                return None
+
+            def run(self, *, stop_condition):
+                script = next(runs, None)
+                if script is None:
+                    party[0].level = 99
+                    stop_condition()
+                else:
+                    script(stop_condition, party)
+                return iter(())
+
+        def make_loop(_observe, goal=None, **_kwargs):
+            built.append(goal)
+            return FakeNavigationLoop()
+
+        with patch.object(runtime, "get_party", side_effect=lambda: party), patch.object(
+            runtime, "_preparation_training_location", return_value=(self.MAP, ((1, 1),))
+        ), patch.object(runtime, "AgentControlLoop", side_effect=make_loop), patch.object(
+            runtime,
+            "observe_agent",
+            return_value=SimpleNamespace(
+                overworld=SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+            ),
+        ), patch.object(runtime, "_preparation_encounter_resolved", return_value=True), patch.object(
+            runtime, "_preparation_navigation_goal", side_effect=picker
+        ), patch.object(
+            runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
+        ), patch.object(runtime, "print_always"):
+            try:
+                list(execute_campaign_preparation(self.MAP, target_level=9))
+                error = None
+            except Exception as caught:  # noqa: BLE001 - asserted by the callers
+                error = caught
+        goals = [goal for goal in built if isinstance(getattr(goal, "target", None), ReachLocation)]
+        return error, goals
+
+    def test_the_continuation_prefers_trainers_and_falls_back_to_grass(self):
+        party = [self._member(5)]
+        calls = []
+        grass = self._goal((2, 2))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            calls.append(allow_wild)
+            return (grass, None) if allow_wild else (None, RuntimeError("no trainer line"))
+
+        # No growth: the grass loop runs once and the capability ends.
+        error, goals = self._run(
+            party=party, picker=picker, loop_runs=[lambda stop, p: stop(), lambda stop, p: stop()]
+        )
+
+        self.assertIsNone(error)
+        # First stage and continuation each tried trainers (False) before grass (True).
+        self.assertEqual(calls, [False, True, False, True])
+        self.assertTrue(all(goal is grass for goal in goals))
+
+    def test_growth_during_grass_training_reevaluates_and_can_switch_to_a_trainer(self):
+        party = [self._member(5)]
+        trainer = self._goal((7, 7))
+        grass = self._goal((2, 2))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            if not allow_wild:
+                # A trainer only becomes feasible once the lead has grown.
+                return (trainer, None) if party[0].level >= 6 else (None, RuntimeError("not ready yet"))
+            return grass, None
+
+        def stop_training(stop, p):
+            stop()  # first stage ends at once: the area is resolved
+
+        def grass_training_with_a_level_up(stop, p):
+            self.assertFalse(stop())  # nothing has changed yet
+            p[0].level = 6
+            p[0].total_hp = 26
+            self.assertTrue(stop())  # growth stops grass training so the pick is redone
+
+        error, goals = self._run(
+            party=party, picker=picker, loop_runs=[stop_training, grass_training_with_a_level_up]
+        )
+
+        self.assertIsNone(error)
+        self.assertEqual([goal is trainer for goal in goals], [False, False, True])
+        self.assertIs(goals[-1], trainer)
+
+    def test_no_growth_means_no_reevaluation(self):
+        party = [self._member(5)]
+        calls = []
+        grass = self._goal((2, 2))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            calls.append(allow_wild)
+            return (grass, None) if allow_wild else (None, RuntimeError("no trainer line"))
+
+        def many_frames_without_growth(stop, p):
+            for _ in range(50):
+                p[0].current_hp = max(1, p[0].current_hp - 1)  # damage is not growth
+                self.assertFalse(stop())
+
+        self._run(
+            party=party,
+            picker=picker,
+            loop_runs=[lambda stop, p: stop(), many_frames_without_growth],
+        )
+
+        self.assertEqual(len(calls), 4)  # first stage and continuation once each
+
+    def test_reaching_the_target_ends_grass_training(self):
+        party = [self._member(5)]
+        grass = self._goal((2, 2))
+
+        def picker(overworld, training_map, candidates, *, allow_wild, **_kwargs):
+            return (grass, None) if allow_wild else (None, RuntimeError("no trainer line"))
+
+        def reach_target(stop, p):
+            p[0].level = 9
+            self.assertTrue(stop())
+
+        error, _goals = self._run(party=party, picker=picker, loop_runs=[lambda stop, p: stop(), reach_target])
+
+        self.assertIsNone(error)
+
+
 if __name__ == "__main__":
     unittest.main()

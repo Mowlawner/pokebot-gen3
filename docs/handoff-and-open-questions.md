@@ -123,10 +123,8 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
 
 ## 3. Open questions (need the owner's decision)
 
-1. **(Decided, see section 4.)** Wild grass training after the first encounter is resolved: trainers preferred,
-   grass the fallback. One follow-up remains: the *continuation* stage of `execute_campaign_preparation` (after the
-   first training loop) still prefers grass and only falls back to trainers. The owner's preference is trainers
-   first, so that stage is inconsistent with it. Should the same helper drive it?
+1. **(Decided and implemented, see section 4.)** Wild grass training after the first encounter is resolved:
+   trainers preferred, grass the fallback, in both the first stage and the continuation stage.
 2. **Switch eligibility.** The capture planner only switches to a bench member who can survive two worst-case
    hits (a critical counts as one), applied before the exact calculation. In W5 a Lv8 Mudkip with 23/24 HP
    was rejected against a Taillow because 2 x 12 = 24 > 23, so a 13/13 Lv2 lead fled a capture. The exact
@@ -164,8 +162,11 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   but do not lock to them: `_preparation_goal_for_area` tries trainers first and falls back to grass training when no
   trainer line is acceptable (wild battles stay training-only). While the encounter is still open, grass stays first.
   It logs `CAMPAIGN_PREPARATION_GRASS_FALLBACK` once per distinct trainer reason, and when neither works the error
-  names both reasons. Verified by unit tests only; the macOS runs 8 and 9 trained in Woods grass after a capture, so
-  the live state that triggers the failure (a resolved area when preparation starts) was seen only on Windows.
+  names both reasons. The continuation stage (after the first training loop) uses the same helper, and grass training
+  stops and re-picks whenever the party grows (species, level, or max HP change), so a trainer that was not feasible
+  earlier is chosen once the party can handle it; the cost is one trainer assessment per growth event, not per frame.
+  Verified by unit tests; the macOS runs 8 and 9 trained in Woods grass after a capture, so the live state that
+  triggers the first-stage failure (a resolved area when preparation starts) was seen only on Windows.
 - **Capture flee (2026-11-05).** Flee only if no safe switch can continue the capture and escape is legal with high
   or medium confidence; otherwise take the least risky plan, marked risk accepted.
 - **Lead logging (2026-11-05).** Always on, once per distinct decision.
