@@ -180,11 +180,11 @@ def test_intro_starter_projection_does_not_claim_readiness_for_a_non_progress_ho
     assert readiness.status is BattleReadinessStatus.PREPARE
     assert readiness.search is not None
     assert readiness.search.complete is True
-    # A stat-only root is not evidence that the trainer checkpoint is ready.
-    # Its terminal counters are intentionally unavailable at the horizon.
-    assert readiness.search.projection_safe is False
-    assert readiness.win_probability is None
-    assert readiness.run_loss_probability is None
+    # A weak line must never read as ready. The unresolved short search is now searched
+    # deeper once, so the verdict rests on established numbers (a Pound-only Treecko wins
+    # roughly one fight in five) instead of an unresolved horizon.
+    assert readiness.win_probability is not None and readiness.win_probability < 0.5
+    assert readiness.run_loss_probability is not None and readiness.run_loss_probability > 0.5
 
 
 def test_horizon_projection_never_claims_mandatory_trainer_readiness():
@@ -504,3 +504,73 @@ def test_a_time_budget_result_is_not_cached(monkeypatch):
     tr.assess_live_trainer_checkpoint(_checkpoint(), party)
     tr.assess_live_trainer_checkpoint(_checkpoint(), party)
     assert len(calls) == 2
+
+
+def test_a_line_the_short_horizon_cannot_finish_is_searched_deeper_and_can_be_ready():
+    """Live runs 19 and 20: a Lv7 Mudkip vs Calvin's Lv5 Poochyena was an unresolved horizon at
+    five turns ("prepare", so the bot trained for a fight it wins 99.8% of the time). The deeper
+    second search resolves it."""
+
+    species = get_species_by_name("Mudkip")
+    stats = _neutral_stats(species, 7)
+    member = TrainerReadinessMember(
+        0,
+        "Nancy",
+        "Mudkip",
+        7,
+        stats.hp,
+        stats.hp,
+        stats.speed,
+        tuple(SimpleNamespace(move=get_move_by_name(name), pp=20) for name in ("Tackle", "Growl", "Mud-slap")),
+        stats,
+    )
+    checkpoint = TrainerCheckpoint(
+        "route102:first_poochyena",
+        (0, 17),
+        "trainer:(0, 17):2",
+        "Calvin",
+        (TrainerPokemon("Poochyena", 5, ("Tackle", "Howl")),),
+    )
+
+    readiness = assess_trainer_checkpoint(checkpoint, (member,))
+
+    assert readiness.status is BattleReadinessStatus.READY
+    assert readiness.win_probability is not None and readiness.win_probability > 0.95
+
+
+def test_the_deeper_search_runs_only_for_unresolved_lines(monkeypatch):
+    from modules import trainer_readiness as tr
+
+    calls = []
+
+    class FakeSearch:
+        def __init__(self, config):
+            calls.append(config.max_turns)
+
+        def evaluate(self, state):
+            return SimpleNamespace(category=SearchResultCategory.TERMINAL_COMPLETE, is_safe=True)
+
+    monkeypatch.setattr(tr, "Expectiminimax", FakeSearch)
+    tr._search_pre_battle_line(object(), None)
+    assert calls == [tr._PRE_BATTLE_SEARCH_TURNS]  # resolved at the short horizon: no second search
+
+
+def test_deepening_is_limited_per_assessment(monkeypatch):
+    from modules import trainer_readiness as tr
+
+    calls = []
+
+    class FakeSearch:
+        def __init__(self, config):
+            self.turns = config.max_turns
+
+        def evaluate(self, state):
+            calls.append(self.turns)
+            return SimpleNamespace(category=SearchResultCategory.HORIZON_PROJECTION, is_safe=True, complete=True)
+
+    monkeypatch.setattr(tr, "Expectiminimax", FakeSearch)
+    budget = [2]
+    for _ in range(4):
+        tr._search_pre_battle_line(object(), None, budget)
+    deep = [turns for turns in calls if turns == tr._PRE_BATTLE_DEEP_TURNS]
+    assert len(deep) == 2 and len(calls) == 4 + 2

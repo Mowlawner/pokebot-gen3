@@ -48,6 +48,15 @@ _PRE_BATTLE_SEARCH_TURNS = 5
 # Two common starter moves therefore need roughly twice the single-line
 # budget to finish the five-turn readiness projection.
 _PRE_BATTLE_SEARCH_NODES = 16_000
+# A line the short search could not finish is searched again, once, deeper. A Lv7 Mudkip against a
+# Lv5 Poochyena needs about nine turns; at five the result was an unresolved horizon projection
+# ("prepare"), so the bot trained for a fight it would win 99.8% of the time (live runs 19 and 20).
+# Only unresolved lines pay for the deeper search.
+_PRE_BATTLE_DEEP_TURNS = 9
+_PRE_BATTLE_DEEP_NODES = 60_000
+# The deeper search costs several seconds per line on the frame thread, so one assessment may run
+# it for at most this many lines (the rest keep their short-horizon result).
+_PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT = 2
 # A pre-battle gate has to decide whether preparation is useful, not demand a
 # terminal proof of a complete battle before allowing an unavoidable trainer.
 # A bounded line must nevertheless include explicit immediate progress and
@@ -412,6 +421,42 @@ def live_storage_readiness_members(storage) -> tuple[TrainerReadinessMember, ...
     return tuple(result)
 
 
+def _search_pre_battle_line(
+    state: SearchState, search_seconds: float | None, deep_budget: list | None = None
+) -> SearchResult:
+    """Search one matchup, deepening once when the short horizon leaves it unresolved."""
+
+    def run(turns: int, nodes: int, seconds: float | None) -> SearchResult:
+        return Expectiminimax(
+            SearchConfig(
+                opponent_policy=OpponentPolicy.CONSERVATIVE,
+                max_turns=turns,
+                max_nodes=nodes,
+                max_duration_seconds=seconds,
+            )
+        ).evaluate(state)
+
+    started = time.monotonic()
+    result = run(_PRE_BATTLE_SEARCH_TURNS, _PRE_BATTLE_SEARCH_NODES, search_seconds)
+    category = getattr(result, "category", None)
+    if category is not SearchResultCategory.HORIZON_PROJECTION or _horizon_line_is_sufficient(result):
+        return result
+    remaining = None if search_seconds is None else search_seconds - (time.monotonic() - started)
+    if remaining is not None and remaining <= 0:
+        return result
+    if deep_budget is not None:
+        if deep_budget[0] <= 0:
+            return result
+        deep_budget[0] -= 1
+    deeper = run(_PRE_BATTLE_DEEP_TURNS, _PRE_BATTLE_DEEP_NODES, remaining)
+    deeper_category = getattr(deeper, "category", None)
+    if deeper_category is SearchResultCategory.TERMINAL_COMPLETE or (
+        deeper_category is SearchResultCategory.HORIZON_PROJECTION and _horizon_line_is_sufficient(deeper)
+    ):
+        return deeper
+    return result
+
+
 def assess_trainer_checkpoint(
     checkpoint,
     party: Iterable[object] | Iterable[TrainerReadinessMember],
@@ -458,6 +503,7 @@ def assess_trainer_checkpoint(
     lines: list[TrainerLineAssessment] = []
     per_party: dict[int, list[TrainerLineAssessment]] = {member.party_index: [] for member in members}
     deadline = None if time_budget_seconds is None else time.monotonic() + float(time_budget_seconds)
+    deep_budget = [_PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT]
     budget_spent = False
     for trainer_member in getattr(checkpoint, "party", ()):
         if budget_spent:
@@ -498,20 +544,7 @@ def assess_trainer_checkpoint(
                 )
                 if not player_moves or not opponent_moves:
                     continue
-                result = Expectiminimax(
-                    # Readiness is a pre-battle gate, not the full live
-                    # battle solve. Use the projection contract over a short
-                    # horizon. The node cap remains a structural bound for
-                    # this adapter; unlike the live action planner, this
-                    # search must finish quickly enough that an incomplete
-                    # result cannot repeatedly escalate preparation.
-                    SearchConfig(
-                        opponent_policy=OpponentPolicy.CONSERVATIVE,
-                        max_turns=_PRE_BATTLE_SEARCH_TURNS,
-                        max_nodes=_PRE_BATTLE_SEARCH_NODES,
-                        max_duration_seconds=search_seconds,
-                    )
-                ).evaluate(
+                result = _search_pre_battle_line(
                     SearchState(
                         member.current_hp,
                         member.max_hp,
@@ -525,7 +558,9 @@ def assess_trainer_checkpoint(
                         experience_reward=int(expected_exp or 0),
                         battle_objective="defeat",
                         campaign_owned=True,
-                    )
+                    ),
+                    search_seconds,
+                    deep_budget,
                 )
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
                 continue

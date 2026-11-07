@@ -341,6 +341,14 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   estimate against a Lv6 Slakoth (faint risk, best capture plan): Treecko Lv9 19.3% -> 3.6%, Mudkip Lv9 8.3% -> 0.3%, Zigzagoon Lv9 11.7% -> 0.4%.
   So a Lv9 Zigzagoon would now cover Wurmple, Slakoth and Taillow in the Woods table. The generic expectiminimax search does not model Truant
   (battle search for trainer fights; not changed). Unit tested; run 20 started before this change.
+- **Calvin was "unready" because the readiness search stopped too early (2026-11-06; live runs 19 and 20).** `_PRE_BATTLE_SEARCH_TURNS` is 5, and a Lv7
+  Mudkip's line against Calvin's Lv5 Poochyena (Tackle, Mud-Slap) needs about nine turns, so it was an unresolved `horizon_projection` with `win=?`
+  and the gate said `PREPARE` while the bot ground wild battles for nothing (run 20: 26 flees, one win in five minutes). Measured offline (Mudkip Lv7,
+  24 HP): 5 turns: horizon projection, prepare, 1.5 s; 8 turns: terminal-complete, win 99.8%, faint 0.18%, ready, 3.6 s; 10 turns: 99.9%, 4.9 s;
+  12 turns: 7.7 s. Now `_search_pre_battle_line` re-searches an unresolved line once at 9 turns and 60,000 nodes and keeps the deeper result only
+  if it resolves; at most two deep searches per assessment (about 4 s each on the frame thread). Preparation also trained the members below the
+  ceiling while the gate judged the strongest lead, so training others could never change that verdict. A Pound-only Treecko vs a Lv5 Torchic now
+  reports an established 18% win instead of an unresolved horizon (still PREPARE). Unit tested; the Calvin case is a regression test.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.
