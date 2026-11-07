@@ -1439,6 +1439,8 @@ class CampaignController:
     # attempted after that is too late; the margin also covers the step already in flight when the
     # capability is paused.
     _SCENE_LEAD_ROTATE_WITHIN_TILES = 4
+    # Retries from the holding position before giving up (a livelock guard: the scene must still run).
+    _SCENE_LEAD_MAX_ATTEMPTS = 3
 
     @staticmethod
     def _scene_hazard_distance(world, trainer_id: str) -> int | None:
@@ -1491,9 +1493,11 @@ class CampaignController:
             return capability_loop
 
         within = self._SCENE_LEAD_ROTATE_WITHIN_TILES
+        max_attempts = self._SCENE_LEAD_MAX_ATTEMPTS
 
         def run() -> Iterator[object]:
             decided = False
+            attempts = 0
             try:
                 while True:
                     if not decided:
@@ -1508,7 +1512,10 @@ class CampaignController:
                                 )
                             )
                         elif distance is not None and distance <= within:
-                            decided = True
+                            # The capability is not stepped again until the lead is right, so the avatar
+                            # stops outside the sight line. A failed attempt retries from this same
+                            # holding position (re-checking that it is still outside) instead of walking in.
+                            attempts += 1
                             try:
                                 rotated = yield from ensure_campaign_trainer_lead(
                                     lead_index, trainer_id=trainer_id, reason="scripted trainer scene"
@@ -1518,13 +1525,20 @@ class CampaignController:
                                 print_always(
                                     lambda: f"CAMPAIGN_SCENE_LEAD_FAILED: trainer={trainer_id!r} error={error}"
                                 )
-                            if not rotated:
+                            if rotated:
+                                decided = True
+                            elif attempts >= max_attempts:
+                                decided = True
                                 print_always(
                                     lambda: (
                                         f"CAMPAIGN_SCENE_LEAD: rotated=False trainer={trainer_id!r} "
-                                        f"target={lead_index!r}; continuing with the current lead"
+                                        f"target={lead_index!r} after {attempts} attempts; "
+                                        "continuing with the current lead"
                                     )
                                 )
+                            else:
+                                yield None
+                                continue
                     try:
                         step = next(capability_loop)
                     except StopIteration:

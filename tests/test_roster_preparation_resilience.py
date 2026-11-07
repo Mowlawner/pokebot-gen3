@@ -183,6 +183,7 @@ def test_the_setup_failure_handoff_stays_after_the_one_cycle_flag_is_cleared():
 
 class FakeSceneController:
     _SCENE_LEAD_ROTATE_WITHIN_TILES = cc.CampaignController._SCENE_LEAD_ROTATE_WITHIN_TILES
+    _SCENE_LEAD_MAX_ATTEMPTS = cc.CampaignController._SCENE_LEAD_MAX_ATTEMPTS
     _capability_with_scene_lead = cc.CampaignController._capability_with_scene_lead
     _last_readiness_for_scene = staticmethod(cc.CampaignController._last_readiness_for_scene)
     _scene_hazard_distance = staticmethod(lambda world, trainer_id: world.distance)
@@ -257,17 +258,47 @@ def test_no_rotation_is_attempted_once_the_avatar_is_inside_the_sight_line():
     assert any("already inside" in line for line in printed)
 
 
-def test_a_failed_scene_lead_rotation_still_runs_the_scene():
+def test_a_failed_rotation_holds_the_capability_and_retries_before_the_scene_runs():
+    log = []
+    printed = []
+    attempts = []
+
+    def flaky_rotation(index, *, trainer_id, reason):
+        attempts.append(1)
+        log.append("rotate")
+        yield None
+        return len(attempts) == 2  # fails once, succeeds on the retry
+
+    _drive_scene(_scene_execution(log=log), [3], flaky_rotation, printed)
+    # No capability step happens between the failed attempt and the retry: the avatar holds still.
+    assert log == ["rotate", "rotate", "step:a", "step:b", "step:c", "step:d"]
+    assert not any("continuing with the current lead" in line for line in printed)
+
+
+def test_a_rotation_that_never_succeeds_gives_up_after_the_attempt_limit_and_runs_the_scene():
     log = []
     printed = []
 
     def failing_rotation(index, *, trainer_id, reason):
+        log.append("rotate")
         yield None
         return False
 
     _drive_scene(_scene_execution(log=log), [3], failing_rotation, printed)
-    assert log == ["step:a", "step:b", "step:c", "step:d"]
-    assert any("continuing with the current lead" in line for line in printed)
+    assert log == ["rotate"] * 3 + ["step:a", "step:b", "step:c", "step:d"]
+    assert any("after 3 attempts" in line for line in printed)
+
+
+def test_a_retry_that_finds_the_avatar_inside_the_sight_line_stops_trying():
+    log = []
+
+    def rotation(index, *, trainer_id, reason):
+        log.append("rotate")
+        yield None
+        return False
+
+    _drive_scene(_scene_execution(log=log), [3, 0], rotation)
+    assert log == ["rotate", "step:a", "step:b", "step:c", "step:d"]
 
 
 def test_an_unknown_scene_geometry_never_rotates_and_the_scene_still_runs():
