@@ -1322,9 +1322,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         able to survive a capture. A first encounter that is fled is burned, so
         for ``obtain_encounter`` objectives the lead is the eligible member with
         the largest HP margin over twice its worst wild hit on the route's table.
-        Returns ``None`` (leave the usual rule in charge) when this is not a
-        capture objective, there is no threat estimate, or nobody has a positive
-        margin.
+        When nobody has a positive margin (the route's worst wild hit, at maximum
+        IVs, can outweigh every member) the member with the largest margin still
+        leads: the training rule would put the weakest member in front, which
+        then has to switch out under a free hit before every flee or capture
+        (run 23: a Lv2 Zigzagoon led through Petalburg Woods and Ronald took 7
+        damage per encounter). Returns ``None`` (leave the usual rule in charge)
+        when this is not a capture objective or there is no threat estimate.
         """
 
         objective_id = getattr(field_context, "objective_id", None)
@@ -1351,8 +1355,6 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 if threat is None:
                     continue
                 margin = int(pokemon.current_hp) - 2 * threat.critical_max
-                if margin <= 0:
-                    continue
                 key = (margin, int(getattr(pokemon, "level", 0)), -index)
                 if best_key is None or key > best_key:
                     best_index, best_key = index, key

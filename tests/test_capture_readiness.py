@@ -94,9 +94,25 @@ def test_non_capture_objectives_keep_the_training_rule():
     assert lead_for(capture_context("complete_intro_rival"), party) is None
 
 
-def test_nobody_with_a_positive_margin_leaves_the_usual_rule_in_charge():
-    party = [member("Torchic", 5, 4, 19)]
-    assert lead_for(capture_context(), party) is None
+def woods_context():
+    slakoth = get_species_by_name("Slakoth")
+    return CampaignFieldLeadContext(
+        objective_id="obtain_encounter:24:11",
+        current_map=(24, 11),
+        objective_map=(24, 11),
+        route_maps=((24, 11),),
+        threats=(FieldEncounterThreat((24, 11), slakoth, 15, 5, 6, EncounterMethod.LAND),),
+        encounter_level_ceiling=6,
+        route_cost=5,
+        source="objective_route_corridor",
+    )
+
+
+def test_when_nobody_has_a_positive_margin_the_sturdiest_member_still_leads():
+    # Run 23: every member's HP was below twice the Woods' worst conservative hit, so the usual rule put the
+    # weakest member (a Lv2 Zigzagoon) in front and it had to switch out under a free hit before every flee.
+    party = [member("Zigzagoon", 2, 13, 13), member("Torchic", 7, 23, 23)]
+    assert lead_for(woods_context(), party) == 1
 
 
 def test_conservative_estimate_is_never_below_the_expected_case_and_can_be_a_full_hit_higher():

@@ -209,7 +209,8 @@ def _capture_assessment_for_objective(objective):
 
         party = get_party()
         coverage = assess_capture_coverage(party, encounters)
-        unsafe = healing_would_help(assess_capture_coverage(party, encounters, at_current_hp=True), coverage)
+        current_coverage = assess_capture_coverage(party, encounters, at_current_hp=True)
+        unsafe = healing_would_help(current_coverage, coverage)
         already_tried = objective_id in getattr(context, "campaign_capture_prep_done", ())
         unprepared = None if coverage is None else (not coverage.ready and not already_tried)
         signature = (objective_id, unsafe, unprepared, len(encounters), tuple(int(p.current_hp) for p in party))
@@ -227,7 +228,10 @@ def _capture_assessment_for_objective(objective):
                     f"objective={objective_id!r} encounters={len(encounters)} unsafe={unsafe!r} "
                     f"unprepared={unprepared!r} party_hp={[(int(p.current_hp), int(p.total_hp)) for p in party]!r} "
                     f"coverage={coverage.describe() if coverage is not None else None} "
-                    f"covering_level=[{levels_text}]"
+                    f"covering_level=[{levels_text}] "
+                    # What each member can carry at its HP right now, so a heal request can be explained
+                    # exactly: compare with the full-HP figures above.
+                    f"at_current_hp={current_coverage.describe() if current_coverage is not None else None}"
                 )
             )
         return unsafe, unprepared, coverage

@@ -236,6 +236,25 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   logged as `CAMPAIGN_SCENE_LEAD`). Promotion to `EngageTrainer` was not needed and is still skipped for scripted battles
   (`_objective_owns_scripted_trainer_battle`).
   Also fixed the same day: `print_always` dropped bracketed text as Rich markup (the diagnostic suffix and `covering_level=[...]`).
+- **Weak lead through the Woods, free hits, and heal trips (2026-11-07; live run 23).** Every Woods wild fight was a flee
+  (`wild_flee`, intent `avoid`) and began with a switch: Rose (Lv2 Zigzagoon, 14 HP) led, escaped at roughly 50% per attempt, so
+  the planner's line was `Switch(Ronald) -> opponent hit -> Run Away -> ESCAPED` (guaranteed escape, one free hit on Ronald, 7
+  damage once). Rose led because `_capture_lead_candidate` required a positive margin (HP minus twice the worst conservative wild
+  crit) and no member had one on the Woods table (Torchic: 23 HP vs a Lv6 Slakoth crit of 18, margin negative), so the
+  training rule's weakest-member lead stayed in charge ("lowest-level eligible member below route encounter-level"). Fixed
+  (unit-tested, not live): when nobody has a positive margin the member with the largest margin still leads. The planner's
+  switch-to-flee choice is unchanged; it is correct when the current lead cannot escape reliably.
+  Each lost Ronald HP then raised the exact faint risk of the heavy-weight Woods species (a fixture Torchic at 25 HP carries
+  Wurmple at 3.5%, at 23 HP 6.0%, at 18 HP 14%; live full-HP figures were 0.4 to 1.9% against the 3% bound), so a 2 HP loss
+  could push Wurmple over the bound, drop coverage by 10 points or more, and fire `CAPTURE_PARTY_UNSAFE`: three Petalburg round
+  trips, and once a field item spent on 2 HP on Route 104. `CAMPAIGN_CAPTURE_READINESS` now also prints `at_current_hp=` so
+  the species that flipped is visible. Not changed: whether a heal for a few HP is worth a trip or an item.
+- **Encounter stage blocked inside a Pokémon Center (2026-11-07; live run 23).** The stage reported `avoid_and_ignore_unreachable`
+  for both exits of the Petalburg Pokémon Center although a direct warp search from the same tile succeeded; with no trainer
+  evidence the blocked-retry backoff never changed and the controller idled (up to 25,800 steps). Added
+  `CAMPAIGN_ENCOUNTER_STAGE_PROBE_FAILURE` (each probe's kind, entry, approach, status and error) and an escape: after three
+  identical blocked retries with no trainer evidence the controller travels to the stage's next map under AVOID
+  (`CAMPAIGN_ENCOUNTER_STAGE_ESCAPE`). The probe failure's cause is still unknown.
 - **Controller stranded after a recovery search timeout (2026-11-06; live run 13).** After the Aqua Grunt fight the Torchic was at
   13/27, the recovery search from the Woods hit its 15 s budget, recovery had no executable stop (`mount_blocked`), and the
   controller then sat idle for the rest of the run (21 `CAMPAIGN_CONTROLLER_IDLE` reports, up to 69,000 steps). Mechanism:
