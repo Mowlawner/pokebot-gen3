@@ -1498,6 +1498,7 @@ class CampaignController:
         def run() -> Iterator[object]:
             decided = False
             attempts = 0
+            last_distance = None
             try:
                 while True:
                     if not decided:
@@ -1505,10 +1506,13 @@ class CampaignController:
                         distance = self._scene_hazard_distance(world, trainer_id) if world is not None else None
                         if distance == 0:
                             decided = True
+                            # The previous reading shows whether the avatar jumped past the rotation window
+                            # (a capability step that moves several tiles) or simply started inside.
                             print_always(
                                 lambda: (
                                     f"CAMPAIGN_SCENE_LEAD: skipped trainer={trainer_id!r}; the avatar is already "
-                                    "inside the trigger's sight line, so the scene has started"
+                                    f"inside the trigger's sight line (previous distance={last_distance!r}), "
+                                    "so the scene has started"
                                 )
                             )
                         elif distance is not None and distance <= within:
@@ -1516,6 +1520,12 @@ class CampaignController:
                             # stops outside the sight line. A failed attempt retries from this same
                             # holding position (re-checking that it is still outside) instead of walking in.
                             attempts += 1
+                            print_always(
+                                lambda: (
+                                    f"CAMPAIGN_SCENE_LEAD: holding trainer={trainer_id!r} distance={distance!r} "
+                                    f"previous_distance={last_distance!r} attempt={attempts} target={lead_index!r}"
+                                )
+                            )
                             try:
                                 rotated = yield from ensure_campaign_trainer_lead(
                                     lead_index, trainer_id=trainer_id, reason="scripted trainer scene"
@@ -1527,6 +1537,9 @@ class CampaignController:
                                 )
                             if rotated:
                                 decided = True
+                                print_always(
+                                    lambda: f"CAMPAIGN_SCENE_LEAD: rotated trainer={trainer_id!r} target={lead_index!r}"
+                                )
                             elif attempts >= max_attempts:
                                 decided = True
                                 print_always(
@@ -1539,6 +1552,7 @@ class CampaignController:
                             else:
                                 yield None
                                 continue
+                        last_distance = distance
                     try:
                         step = next(capability_loop)
                     except StopIteration:
