@@ -211,6 +211,77 @@ def assess_capture_coverage(
     return CaptureCoverage(tuple(results), covered_weight / total_weight, required_fraction)
 
 
+_COVERING_LEVEL_SEARCH_SPAN = 15
+
+
+def _member_at_level(member, level: int):
+    """The member as it would be at ``level`` (same moves, IVs, EVs and nature), at full HP."""
+
+    from modules.pokemon import StatsValues
+
+    stats = StatsValues.calculate(member.species, member.ivs, member.evs, member.nature, level)
+    return SimpleNamespace(
+        species=member.species, level=level, stats=stats, nickname=getattr(member, "nickname", None),
+        total_hp=stats.hp, current_hp=stats.hp, ability=getattr(member, "ability", None),
+        moves=getattr(member, "moves", ()),
+    )
+
+
+def covering_levels(party, coverage: CaptureCoverage | None, encounters, *, bound: float = DEFAULT_FAINT_BOUND):
+    """For each uncovered species, the level each living member would need to cover it.
+
+    Returns ``{species: {member: level | None}}``. A member's entry is the lowest
+    level above its current one at which it passes the faint bound alone;
+    ``None`` means it would not within ``_COVERING_LEVEL_SEARCH_SPAN`` levels.
+    This is a projection only: a member keeps its current moves (moves learned
+    on the way are not modeled) and its current species (evolution is not
+    modeled), so a level is an upper bound for a member that would learn a better move.
+    """
+
+    if coverage is None:
+        return {}
+    species_by_name = {encounter.species.name: encounter.species for encounter in encounters}
+    members = [
+        member for member in (party or ())
+        if not getattr(member, "is_egg", False) and int(getattr(member, "current_hp", 0)) > 0
+    ]
+    found: dict[str, dict[str, int | None]] = {}
+    for item in coverage.species:
+        if item.covered or item.species not in species_by_name:
+            continue
+        per_member: dict[str, int | None] = {}
+        for member in members:
+            needed = None
+            for level in range(int(member.level) + 1, int(member.level) + _COVERING_LEVEL_SEARCH_SPAN + 1):
+                try:
+                    outcome = best_capture_faint(
+                        _member_at_level(member, level), species_by_name[item.species], item.level
+                    )
+                except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
+                    break
+                if outcome is not None and outcome[0] <= bound:
+                    needed = level
+                    break
+            per_member[_member_name(member)] = needed
+        found[item.species] = per_member
+    return found
+
+
+def describe_covering_levels(levels) -> str:
+    """Name, for each uncovered species, the level every member would need."""
+
+    if not levels:
+        return "none uncovered"
+    parts = []
+    for species, per_member in sorted(levels.items()):
+        detail = ", ".join(
+            f"{name} Lv{level}" if level is not None else f"{name} none within {_COVERING_LEVEL_SEARCH_SPAN}"
+            for name, level in per_member.items()
+        )
+        parts.append(f"{species}: {detail}")
+    return "; ".join(parts)
+
+
 HEAL_GAIN_THRESHOLD = 0.10
 
 
@@ -234,5 +305,7 @@ __all__ = [
     "SpeciesCoverage",
     "assess_capture_coverage",
     "best_capture_faint",
+    "covering_levels",
+    "describe_covering_levels",
     "healing_would_help",
 ]

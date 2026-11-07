@@ -215,12 +215,19 @@ def _capture_assessment_for_objective(objective):
         signature = (objective_id, unsafe, unprepared, len(encounters), tuple(int(p.current_hp) for p in party))
         if signature != getattr(_capture_assessment_for_objective, "_last", None):
             _capture_assessment_for_objective._last = signature
+            from modules.nuzlocke.capture_coverage import covering_levels, describe_covering_levels
+
+            try:
+                levels_text = describe_covering_levels(covering_levels(party, coverage, encounters))
+            except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
+                levels_text = "unavailable"
             print_always(
                 lambda: (
                     "CAMPAIGN_CAPTURE_READINESS: "
                     f"objective={objective_id!r} encounters={len(encounters)} unsafe={unsafe!r} "
                     f"unprepared={unprepared!r} party_hp={[(int(p.current_hp), int(p.total_hp)) for p in party]!r} "
-                    f"coverage={coverage.describe() if coverage is not None else None}"
+                    f"coverage={coverage.describe() if coverage is not None else None} "
+                    f"covering_level=[{levels_text}]"
                 )
             )
         return unsafe, unprepared, coverage

@@ -87,3 +87,37 @@ def test_slakoth_is_a_much_weaker_threat_than_its_raw_damage_suggests(monkeypatc
     without_truant, _ = best_capture_faint(member, slakoth, 6)
     # Acting every other turn roughly halves the damage it deals over a capture sequence.
     assert with_truant < without_truant * 0.7
+
+
+def _with_growth(member):
+    from modules.pokemon import StatsValues, get_nature_by_index
+
+    zero = StatsValues(0, 0, 0, 0, 0, 0)
+    member.ivs, member.evs, member.nature = zero, zero, get_nature_by_index(6)
+    return member
+
+
+def test_covering_levels_report_a_level_for_every_member_on_each_uncovered_species():
+    from modules.nuzlocke.capture_coverage import covering_levels, describe_covering_levels
+
+    party = [
+        _with_growth(mon("Mudkip", 7, ["Tackle", "Water Gun"])),
+        _with_growth(mon("Zigzagoon", 3, ["Tackle"])),
+    ]
+    coverage = assess_capture_coverage(party, WOODS)
+    levels = covering_levels(party, coverage, WOODS)
+    uncovered = {item.species for item in coverage.species if not item.covered}
+    assert uncovered and set(levels) == uncovered
+    for per_member in levels.values():
+        assert set(per_member) == {"Mudkip", "Zigzagoon"}
+        for member, needed in per_member.items():
+            assert needed is None or needed > {"Mudkip": 7, "Zigzagoon": 3}[member]
+    text = describe_covering_levels(levels)
+    assert "Mudkip" in text and "Zigzagoon" in text
+
+
+def test_covering_levels_are_empty_when_everything_is_covered_or_unassessed():
+    from modules.nuzlocke.capture_coverage import covering_levels, describe_covering_levels
+
+    assert covering_levels([], None, WOODS) == {}
+    assert describe_covering_levels({}) == "none uncovered"
