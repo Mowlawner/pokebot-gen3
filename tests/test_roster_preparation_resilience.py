@@ -182,14 +182,17 @@ def test_the_setup_failure_handoff_stays_after_the_one_cycle_flag_is_cleared():
 
 
 class FakeSceneController:
+    _SCENE_LEAD_ROTATE_WITHIN_TILES = cc.CampaignController._SCENE_LEAD_ROTATE_WITHIN_TILES
     _capability_with_scene_lead = cc.CampaignController._capability_with_scene_lead
     _last_readiness_for_scene = staticmethod(cc.CampaignController._last_readiness_for_scene)
+    _scene_hazard_distance = staticmethod(lambda world, trainer_id: world.distance)
 
 
-def _scene_execution(mandatory=True, log=None):
+def _scene_execution(mandatory=True, log=None, steps=("a", "b", "c", "d")):
     def capability():
-        log.append("capability")
-        yield "scene"
+        for step in steps:
+            log.append(f"step:{step}")
+            yield step
 
     objective = SimpleNamespace(
         objective_id="complete_petalburg_woods",
@@ -200,48 +203,101 @@ def _scene_execution(mandatory=True, log=None):
 
 def _scene_context(lead_index):
     checkpoint = SimpleNamespace(trainer_affordance_id="devon_goods_researcher")
-    return (
-        SimpleNamespace(
-            campaign_trainer_readiness=SimpleNamespace(lead_party_index=lead_index),
-            campaign_readiness_diagnostic=SimpleNamespace(trainer_checkpoint=checkpoint),
-        )
+    return SimpleNamespace(
+        campaign_trainer_readiness=SimpleNamespace(lead_party_index=lead_index),
+        campaign_readiness_diagnostic=SimpleNamespace(trainer_checkpoint=checkpoint),
     )
 
 
-def test_a_scripted_trainer_scene_rotates_to_the_readiness_lead_before_the_capability_runs():
+def _observer(distances):
+    remaining = list(distances)
+
+    def observe(*args, **kwargs):
+        distance = remaining.pop(0) if len(remaining) > 1 else remaining[0]
+        return SimpleNamespace(overworld=SimpleNamespace(distance=distance))
+
+    return observe
+
+
+def _drive_scene(execution, distances, rotation, printed=None):
+    with (
+        patch.object(cc, "context", _scene_context(2)),
+        patch.object(cc, "ensure_campaign_trainer_lead", rotation),
+        patch.object(cc, "observe_agent", _observer(distances)),
+        patch.object(cc, "print_always", lambda message: printed.append(message()) if printed is not None else None),
+    ):
+        return list(FakeSceneController()._capability_with_scene_lead(execution))
+
+
+def test_the_lead_rotates_once_when_the_avatar_nears_the_scene_and_before_it_enters():
     log = []
 
-    def fake_rotation(index, *, trainer_id, reason):
+    def rotation(index, *, trainer_id, reason):
         log.append(("rotate", index, trainer_id))
         yield None
         return True
 
-    with patch.object(cc, "context", _scene_context(2)), patch.object(cc, "ensure_campaign_trainer_lead", fake_rotation):
-        loop = FakeSceneController()._capability_with_scene_lead(_scene_execution(log=log))
-        assert list(loop) == [None, "scene"]
-    assert log == [("rotate", 2, "devon_goods_researcher"), "capability"]
+    # Far, far, then within four tiles of the sight line: rotation lands between step b and step c.
+    _drive_scene(_scene_execution(log=log), [9, 7, 4, 3, 2, 1], rotation)
+    assert log == ["step:a", "step:b", ("rotate", 2, "devon_goods_researcher"), "step:c", "step:d"]
 
 
-def test_a_failed_scene_lead_rotation_still_runs_the_capability():
+def test_no_rotation_is_attempted_once_the_avatar_is_inside_the_sight_line():
     log = []
+    printed = []
+
+    def rotation(index, *, trainer_id, reason):
+        log.append("rotate")
+        yield None
+        return True
+
+    _drive_scene(_scene_execution(log=log), [0], rotation, printed)
+    assert "rotate" not in log
+    assert log == ["step:a", "step:b", "step:c", "step:d"]
+    assert any("already inside" in line for line in printed)
+
+
+def test_a_failed_scene_lead_rotation_still_runs_the_scene():
+    log = []
+    printed = []
 
     def failing_rotation(index, *, trainer_id, reason):
         yield None
         return False
 
-    with (
-        patch.object(cc, "context", _scene_context(1)),
-        patch.object(cc, "ensure_campaign_trainer_lead", failing_rotation),
-        patch.object(cc, "print_always", lambda message: None),
-    ):
-        loop = FakeSceneController()._capability_with_scene_lead(_scene_execution(log=log))
-        assert "scene" in list(loop)
-    assert log == ["capability"]
+    _drive_scene(_scene_execution(log=log), [3], failing_rotation, printed)
+    assert log == ["step:a", "step:b", "step:c", "step:d"]
+    assert any("continuing with the current lead" in line for line in printed)
+
+
+def test_an_unknown_scene_geometry_never_rotates_and_the_scene_still_runs():
+    log = []
+
+    def rotation(index, *, trainer_id, reason):
+        log.append("rotate")
+        yield None
+        return True
+
+    _drive_scene(_scene_execution(log=log), [None], rotation)
+    assert "rotate" not in log and len(log) == 4
 
 
 def test_a_capability_without_a_scripted_trainer_battle_is_not_wrapped():
     log = []
     with patch.object(cc, "context", _scene_context(1)):
         loop = FakeSceneController()._capability_with_scene_lead(_scene_execution(mandatory=False, log=log))
-        assert list(loop) == ["scene"]
-    assert log == ["capability"]
+        assert list(loop) == ["a", "b", "c", "d"]
+
+
+def test_the_scene_distance_is_manhattan_to_the_nearest_sight_line_tile_on_the_same_map():
+    trigger = SimpleNamespace(
+        affordance_id="devon_goods_researcher", trigger_id="devon_goods_researcher",
+        hazard_locations=frozenset({((24, 11), (10, 5)), ((24, 11), (10, 6)), ((9, 9), (0, 0))}),
+    )
+    other = SimpleNamespace(affordance_id="trainer:x", trigger_id="x", hazard_locations=frozenset({((24, 11), (1, 1))}))
+    world = SimpleNamespace(map_id=(24, 11), player_coordinates=(6, 5), triggers=(other, trigger))
+    distance = cc.CampaignController._scene_hazard_distance
+    assert distance(world, "devon_goods_researcher") == 4
+    world.player_coordinates = (10, 6)
+    assert distance(world, "devon_goods_researcher") == 0
+    assert distance(world, "missing") is None

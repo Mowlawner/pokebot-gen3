@@ -232,7 +232,7 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   the trainer-exposure loop. Not yet changed: it decides when forced exposure is authorized (AGENTS.md: explicit opt-in).
   Resolved (unit-tested, not live): the search no longer treats the goal's own trigger as a hazard
   (`NavigationWorld._goal_trigger_ids`; every other trainer stays forbidden), and a capability that owns a scripted trainer
-  battle now rotates to the readiness-selected lead first (`CampaignController._capability_with_scene_lead`, best effort,
+  battle now rotates to the readiness-selected lead when the avatar comes within four tiles of the scene trigger's sight line, never once inside it (`CampaignController._capability_with_scene_lead`, best effort,
   logged as `CAMPAIGN_SCENE_LEAD`). Promotion to `EngageTrainer` was not needed and is still skipped for scripted battles
   (`_objective_owns_scripted_trainer_battle`).
   Also fixed the same day: `print_always` dropped bracketed text as Rich markup (the diagnostic suffix and `covering_level=[...]`).

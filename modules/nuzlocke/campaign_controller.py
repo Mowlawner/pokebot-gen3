@@ -1434,13 +1434,46 @@ class CampaignController:
             )
         )
 
+    # Rotate the lead when the avatar is this close (Manhattan tiles) to the scene trigger's sight
+    # line but not inside it. Entering the sight line starts the scripted battle, so a rotation
+    # attempted after that is too late; the margin also covers the step already in flight when the
+    # capability is paused.
+    _SCENE_LEAD_ROTATE_WITHIN_TILES = 4
+
+    @staticmethod
+    def _scene_hazard_distance(world, trainer_id: str) -> int | None:
+        """Manhattan distance from the avatar to the nearest sight-line tile of the scene trigger.
+
+        ``0`` means the avatar is already inside it; ``None`` means the geometry is unknown
+        (other map, no such trigger, or no sight-line tiles).
+        """
+
+        try:
+            map_id = getattr(world.map_id, "value", world.map_id)
+            x, y = world.player_coordinates
+            nearest = None
+            for trigger in getattr(world, "triggers", ()):
+                if trainer_id not in (getattr(trigger, "affordance_id", None), getattr(trigger, "trigger_id", None)):
+                    continue
+                for location in getattr(trigger, "hazard_locations", ()):
+                    tile_map, (tile_x, tile_y) = location
+                    if getattr(tile_map, "value", tile_map) != map_id:
+                        continue
+                    distance = abs(tile_x - x) + abs(tile_y - y)
+                    nearest = distance if nearest is None else min(nearest, distance)
+            return nearest
+        except (AttributeError, TypeError, ValueError):
+            return None
+
     def _capability_with_scene_lead(self, execution) -> Iterator[object]:
-        """Mount a capability, first rotating to the readiness-selected lead for a scripted trainer scene.
+        """Mount a capability, rotating to the readiness-selected lead just before its trainer scene.
 
         A capability that owns a story battle (the Petalburg Woods Aqua Grunt) walks into the scene
-        itself, so the lead rotation the trainer-exposure loop performs never ran for it. The scene
-        starts with whoever is in slot one. Rotation is best effort: a failure is logged and the scene
-        proceeds with the current lead rather than stalling the objective.
+        itself, so the lead rotation the trainer-exposure loop performs never ran for it. This steps
+        the capability and, the first time the avatar comes within a few tiles of the scene trigger's
+        sight line without being inside it, pauses it and rotates the lead. Being inside the sight
+        line already means the scene has started, so no rotation is attempted then. Rotation is best
+        effort: a failure is logged and the scene proceeds with the current lead.
         """
 
         capability_loop = execution.capability()
@@ -1457,22 +1490,48 @@ class CampaignController:
         ):
             return capability_loop
 
+        within = self._SCENE_LEAD_ROTATE_WITHIN_TILES
+
         def run() -> Iterator[object]:
+            decided = False
             try:
-                rotated = yield from ensure_campaign_trainer_lead(
-                    lead_index, trainer_id=trainer_id, reason="scripted trainer scene"
-                )
-            except CampaignTrainerLeadFailure as error:
-                rotated = False
-                print_always(lambda: f"CAMPAIGN_SCENE_LEAD_FAILED: trainer={trainer_id!r} error={error}")
-            if not rotated:
-                print_always(
-                    lambda: (
-                        "CAMPAIGN_SCENE_LEAD: rotated=False "
-                        f"trainer={trainer_id!r} target={lead_index!r}; continuing with the current lead"
-                    )
-                )
-            yield from capability_loop
+                while True:
+                    if not decided:
+                        world = getattr(observe_agent(), "overworld", None)
+                        distance = self._scene_hazard_distance(world, trainer_id) if world is not None else None
+                        if distance == 0:
+                            decided = True
+                            print_always(
+                                lambda: (
+                                    f"CAMPAIGN_SCENE_LEAD: skipped trainer={trainer_id!r}; the avatar is already "
+                                    "inside the trigger's sight line, so the scene has started"
+                                )
+                            )
+                        elif distance is not None and distance <= within:
+                            decided = True
+                            try:
+                                rotated = yield from ensure_campaign_trainer_lead(
+                                    lead_index, trainer_id=trainer_id, reason="scripted trainer scene"
+                                )
+                            except CampaignTrainerLeadFailure as error:
+                                rotated = False
+                                print_always(
+                                    lambda: f"CAMPAIGN_SCENE_LEAD_FAILED: trainer={trainer_id!r} error={error}"
+                                )
+                            if not rotated:
+                                print_always(
+                                    lambda: (
+                                        f"CAMPAIGN_SCENE_LEAD: rotated=False trainer={trainer_id!r} "
+                                        f"target={lead_index!r}; continuing with the current lead"
+                                    )
+                                )
+                    try:
+                        step = next(capability_loop)
+                    except StopIteration:
+                        return
+                    yield step
+            finally:
+                capability_loop.close()
 
         return run()
 
