@@ -35,6 +35,33 @@ from modules.nuzlocke.wild_threat import assess_training_health, land_encounters
 from modules.console import print_always
 
 
+
+def _describe_empty_encounters(current_location, effective_encounters) -> str:
+    """Name the facts behind an empty effective-encounter list so the failure explains itself.
+
+    The generic message names two causes; the numbers here say which one it was
+    (a live run looped on this error in Petalburg Woods without recording them).
+    """
+
+    try:
+        party = get_party()
+        lead = party[0] if len(party) else None
+        regular = getattr(effective_encounters, "regular_encounters", None)
+        return (
+            f"map=({getattr(effective_encounters, 'map_group', None)}, {getattr(effective_encounters, 'map_number', None)}) "
+            f"surfable={getattr(current_location, 'is_surfable', None)} "
+            f"repel_level={getattr(effective_encounters, 'repel_level', None)} "
+            f"lead={getattr(getattr(lead, 'species', None), 'name', None)} Lv{getattr(lead, 'level', None)} "
+            f"ability={getattr(getattr(lead, 'ability', None), 'name', None)} "
+            f"party_size={len(party)} "
+            f"table_land={len(getattr(regular, 'land_encounters', ()) or ())} "
+            f"table_surf={len(getattr(regular, 'surf_encounters', ()) or ())} "
+            f"effective_land={len(getattr(effective_encounters, 'land_encounters', ()) or ())} "
+            f"effective_surf={len(getattr(effective_encounters, 'surf_encounters', ()) or ())}"
+        )
+    except (AttributeError, IndexError, TypeError, ValueError):
+        return "diagnostics unavailable"
+
 class TrainingMapUnsafe(BotModeError):
     """A full-HP lead cannot safely train on this map, so healing cannot help."""
 
@@ -126,6 +153,7 @@ class CampaignPreparationLoopController:
         ):
             raise BotModeError(
                 "Currently, no encounters can happen on this map. This might be due to active Repel, or because this map simply doesn't have any."
+                f" [{_describe_empty_encounters(current_location, effective_encounters)}]"
             )
 
         self._center_finder(current_location)

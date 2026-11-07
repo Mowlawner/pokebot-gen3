@@ -121,3 +121,16 @@ def test_covering_levels_are_empty_when_everything_is_covered_or_unassessed():
 
     assert covering_levels([], None, WOODS) == {}
     assert describe_covering_levels({}) == "none uncovered"
+
+
+def test_an_empty_encounter_failure_names_repel_and_the_table(monkeypatch):
+    from modules.nuzlocke import campaign_preparation_loop as loop
+
+    lead = SimpleNamespace(species=SimpleNamespace(name="Wurmple"), level=3, ability=SimpleNamespace(name="Shield Dust"))
+    monkeypatch.setattr(loop, "get_party", lambda: [lead])
+    effective = SimpleNamespace(
+        map_group=24, map_number=11, repel_level=9, regular_encounters=SimpleNamespace(land_encounters=[1, 2, 3], surf_encounters=[]),
+        land_encounters=[], surf_encounters=[],
+    )
+    text = loop._describe_empty_encounters(SimpleNamespace(is_surfable=False), effective)
+    assert "repel_level=9" in text and "table_land=3" in text and "effective_land=0" in text and "Wurmple Lv3" in text
