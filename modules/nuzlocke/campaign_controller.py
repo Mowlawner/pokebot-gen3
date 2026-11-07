@@ -525,6 +525,39 @@ def _campaign_target_for_execution(objective, tactical_goal: Goal | None) -> Sem
     return None
 
 
+_ENCOUNTER_STAGE_ESCAPE_AFTER_FAILURES = 3
+
+
+def _encounter_stage_escape_goal(encounter_stage, failures: int) -> Goal | None:
+    """Return an ordinary travel goal when a stage probe fails with no trainer involved.
+
+    A stage that is blocked because every exit probe was unreachable under both trainer modes, with
+    no known or unresolved trainer hazard, is a probe failure and not a trainer decision: the world
+    never changes while the bot stands still, so the blocked-retry waits forever (run 23 idled in
+    the Petalburg Pokémon Center). After a few identical failures, travel toward the stage's next map
+    by the ordinary route under the same AVOID safety boundary; the stage is re-evaluated from there.
+    A stage that involves any trainer evidence, or has no known next map, is never escaped this way.
+    """
+
+    if failures < _ENCOUNTER_STAGE_ESCAPE_AFTER_FAILURES or encounter_stage is None:
+        return None
+    reason = str(getattr(encounter_stage, "reason", "") or "")
+    next_map = getattr(encounter_stage, "next_map", None)
+    if (
+        not reason.startswith("stage_unavailable:avoid_and_ignore_unreachable")
+        or next_map is None
+        or tuple(getattr(encounter_stage, "known_hazard_ids", ()) or ())
+        or tuple(getattr(encounter_stage, "unresolved_hazard_ids", ()) or ())
+        or tuple(getattr(encounter_stage, "mandatory_hazard_ids", ()) or ())
+    ):
+        return None
+    return NavigationGoal(
+        SemanticTarget.map(next_map),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+        encounter_mode=EncounterMode.AVOID,
+    )
+
+
 def _is_trainer_goal(goal: Goal | None) -> bool:
     """Return whether a tactical goal deliberately owns a trainer checkpoint."""
 
@@ -3137,14 +3170,39 @@ class CampaignController:
                         _ENCOUNTER_STAGE_RETRY_DELAY_MAX,
                         2 ** min(self._encounter_stage_retry_failures, 6),
                     )
-                    self._execution_phase = "CAMPAIGN"
-                    self._refresh_required = True
-                    self._refresh_required_reason = "encounter_stage_blocked_retry"
-                    self.status = CampaignControllerStatus.UNKNOWN
-                    self.transition_reason = (
-                        "encounter stage blocked; awaiting trainer promotion or a changed world boundary"
-                    )
-                    status_message = "Encounter stage blocked; awaiting a changed route or trainer evidence"
+                    escape_goal = _encounter_stage_escape_goal(encounter_stage, self._encounter_stage_retry_failures)
+                    if escape_goal is not None:
+                        print_always(
+                            lambda: (
+                                "CAMPAIGN_ENCOUNTER_STAGE_ESCAPE: "
+                                f"objective={objective_id!r} current_map={getattr(encounter_stage, 'current_map', None)!r} "
+                                f"next_map={getattr(encounter_stage, 'next_map', None)!r} "
+                                f"failures={self._encounter_stage_retry_failures!r} "
+                                "action='travel_to_next_map' reason='every exit probe unreachable with no trainer evidence'"
+                            )
+                        )
+                        self._encounter_stage_retry_signature = None
+                        self._encounter_stage_retry_failures = 0
+                        self._encounter_stage_retry_delay = 0
+                        self.current_objective_id = objective_id
+                        self.current_tactical_goal = escape_goal
+                        self._tactical_loop = self._tactical_loop_factory(escape_goal)
+                        self._tactical_loop_objective_id = objective_id
+                        self._execution_phase = "CAMPAIGN"
+                        self._refresh_required = False
+                        self._refresh_required_reason = None
+                        self.status = CampaignControllerStatus.READY
+                        self.transition_reason = "encounter stage probe failure; travelling to the next map"
+                        status_message = "Encounter stage probes failed; travelling to the next map"
+                    else:
+                        self._execution_phase = "CAMPAIGN"
+                        self._refresh_required = True
+                        self._refresh_required_reason = "encounter_stage_blocked_retry"
+                        self.status = CampaignControllerStatus.UNKNOWN
+                        self.transition_reason = (
+                            "encounter stage blocked; awaiting trainer promotion or a changed world boundary"
+                        )
+                        status_message = "Encounter stage blocked; awaiting a changed route or trainer evidence"
                 self._publish_status_for_execution(
                     execution.objective,
                     execution.tactical_goal,

@@ -1346,6 +1346,43 @@ def _probe_encounter_stage_route(overworld, transition, next_map, trainer_mode):
     return plan
 
 
+_last_stage_probe_failure_signature: tuple | None = None
+
+
+def _report_stage_probe_failure(overworld, next_map, safe_batch, permissive_batch, reason: str) -> None:
+    """Write why every candidate exit failed, once per distinct failure.
+
+    The stage panel shows only ``not_found`` per exit. A live run (run 23) idled in a Pokémon Center
+    with both modes unreachable although a direct warp search from the same tile succeeded, and
+    nothing recorded the probes' own errors.
+    """
+
+    global _last_stage_probe_failure_signature
+    rows = []
+    for mode, batch in (("avoid", safe_batch), ("ignore", permissive_batch)):
+        for probe in getattr(batch, "probes", ()) or ():
+            transition = getattr(probe, "transition", None)
+            rows.append(
+                f"{mode}#{probe.index}:{probe.status}"
+                f" kind={getattr(transition, 'kind', None)!r}"
+                f" entry={getattr(transition, 'entry', None)!r}"
+                f" approach={probe.approach!r}"
+                f" facing={getattr(transition, 'required_facing', None)!r}"
+                f" error={(probe.error_type or '')}:{probe.error}"
+            )
+    signature = (getattr(overworld, "map_id", None), getattr(overworld, "player_coordinates", None), next_map, reason, tuple(rows))
+    if signature == _last_stage_probe_failure_signature:
+        return
+    _last_stage_probe_failure_signature = signature
+    print_always(
+        lambda: (
+            "CAMPAIGN_ENCOUNTER_STAGE_PROBE_FAILURE: "
+            f"map={getattr(overworld, 'map_id', None)!r} player={getattr(overworld, 'player_coordinates', None)!r} "
+            f"next_map={next_map!r} reason={reason!r} probes=" + " | ".join(rows)
+        )
+    )
+
+
 def _encounter_stage_probe_batch(overworld, transitions, next_map, trainer_mode) -> _EncounterStageBatch:
     """Probe one transition set once, preferring a shared local search."""
 
@@ -1606,6 +1643,10 @@ def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map
     _log_encounter_stage_probe(request_id, permissive_batch, cache_hit=permissive_cached is not None)
     permissive_probe = _best_encounter_stage_probe(permissive_batch)
     if permissive_probe is None:
+        _report_stage_probe_failure(
+            overworld, next_map, safe_batch, permissive_batch,
+            "stage_unavailable:avoid_and_ignore_unreachable",
+        )
         _publish_encounter_stage_evidence(
             overworld,
             next_map,

@@ -332,3 +332,60 @@ def test_the_scene_distance_is_manhattan_to_the_nearest_sight_line_tile_on_the_s
     world.player_coordinates = (10, 6)
     assert distance(world, "devon_goods_researcher") == 0
     assert distance(world, "missing") is None
+
+
+def _stage(reason="stage_unavailable:avoid_and_ignore_unreachable; candidate_count=2", **overrides):
+    values = dict(
+        reason=reason, next_map=(0, 0), current_map=(8, 4),
+        known_hazard_ids=(), unresolved_hazard_ids=(), mandatory_hazard_ids=(),
+    )
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_a_probe_failure_with_no_trainer_evidence_escapes_to_ordinary_travel_after_repeats():
+    assert cc._encounter_stage_escape_goal(_stage(), 2) is None
+    goal = cc._encounter_stage_escape_goal(_stage(), 3)
+    assert goal is not None
+    assert goal.target.target_map == (0, 0)
+    assert goal.constraints.trainer_mode.name == "AVOID"
+
+
+def test_a_stage_with_trainer_evidence_or_no_next_map_is_never_escaped():
+    for stage in (
+        _stage(known_hazard_ids=("trainer:cindy",)),
+        _stage(unresolved_hazard_ids=("trainer:x",)),
+        _stage(mandatory_hazard_ids=("trainer:y",)),
+        _stage(next_map=None),
+        _stage(reason="stage_unavailable:trainer_exposure_requires_preparation"),
+    ):
+        assert cc._encounter_stage_escape_goal(stage, 50) is None
+    assert cc._encounter_stage_escape_goal(None, 50) is None
+
+
+def test_every_unreachable_exit_is_reported_with_its_own_error():
+    from modules.nuzlocke import resource_runtime as rr
+    from modules.navigation import NavigationError
+    from modules.goals import TrainerMode
+
+    transitions = (
+        SimpleNamespace(kind="warp", entry=((8, 4), (1, 8)), destination=((0, 0), (1, 1)), required_facing=None),
+        SimpleNamespace(kind="warp", entry=((8, 4), (2, 8)), destination=((0, 0), (2, 1)), required_facing=None),
+    )
+    overworld = SimpleNamespace(map_id=(8, 4), player_coordinates=(7, 4), triggers=())
+    printed = []
+    rr._encounter_stage_probe_cache.clear()
+    rr._last_stage_probe_failure_signature = None
+    with (
+        patch.object(rr, "_encounter_stage_world_signature", return_value=("pc",)),
+        patch.object(rr, "_probe_encounter_stage_route", side_effect=NavigationError("no approach tile")),
+        patch.object(rr, "print_always", lambda message: printed.append(message() if callable(message) else message)),
+        patch.object(rr, "print_campaign_encounter_stage", lambda evidence: None),
+    ):
+        selected, mode, reason = rr._encounter_stage_trainer_mode(overworld, transitions, (0, 0))
+        rr._encounter_stage_trainer_mode(overworld, transitions, (0, 0))
+    assert selected is None and mode is TrainerMode.AVOID and "avoid_and_ignore_unreachable" in reason
+    assert len(printed) == 1, "the same failure must be reported once"
+    text = printed[0]
+    assert "CAMPAIGN_ENCOUNTER_STAGE_PROBE_FAILURE" in text and "no approach tile" in text
+    assert "avoid#0" in text and "ignore#1" in text and "NavigationError" in text
