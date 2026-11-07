@@ -859,6 +859,10 @@ class CampaignController:
         # in Petalburg Woods) says the mounted preparation cannot run here, so hand off like a stall.
         self._trainer_preparation_failure_signature: tuple | None = None
         self._trainer_preparation_failure_count = 0
+        # Sticky: once setup keeps failing for an objective, preparation stays handed off for that
+        # objective. The one-cycle stall flag is cleared as soon as readiness reads CONTINUE, which let
+        # run 22 re-mount the failing loop on the next refresh (16 repeats).
+        self._trainer_preparation_setup_failed_objective: str | None = None
         # A refresh that asks to be refreshed again but leaves nothing mounted would
         # otherwise be erased by the post-refresh bookkeeping and strand the controller
         # (run 13: recovery found no route and the controller idled for the rest of the
@@ -1447,10 +1451,11 @@ class CampaignController:
             self._trainer_preparation_failure_count = 1
         if (
             self._trainer_preparation_failure_count < self._TRAINER_PREPARATION_REPEATED_FAILURES
-            or self._trainer_preparation_force_handoff
+            or self._trainer_preparation_setup_failed_objective == self.current_objective_id
         ):
             return
         self._trainer_preparation_force_handoff = True
+        self._trainer_preparation_setup_failed_objective = self.current_objective_id
         print_always(
             lambda: (
                 "CAMPAIGN_TRAINER_PREPARATION_SETUP_FAILING: "
@@ -3864,7 +3869,13 @@ class CampaignController:
                     and not isinstance(lowest_hp_ratio, bool)
                     and lowest_hp_ratio < float(trainer_floor)
                 )
-                if (ceiling_reached or self._trainer_preparation_force_handoff) and not below_trainer_floor:
+                setup_failed = (
+                    self._trainer_preparation_setup_failed_objective is not None
+                    and self._trainer_preparation_setup_failed_objective == objective_id
+                )
+                if (
+                    ceiling_reached or self._trainer_preparation_force_handoff or setup_failed
+                ) and not below_trainer_floor:
                     # The party has reached the small, general overlevel
                     # allowance for this known trainer.  Do not mount another
                     # grass-training loop merely because a bounded projection
@@ -4725,6 +4736,7 @@ class CampaignController:
                 self._refresh_required_reason = "trainer_preparation_completed"
                 self._trainer_preparation_failure_signature = None
                 self._trainer_preparation_failure_count = 0
+                self._trainer_preparation_setup_failed_objective = None
                 self.status = CampaignControllerStatus.READY
                 scheduler = getattr(self._readiness_provider, "__self__", None)
                 invalidate = getattr(scheduler, "invalidate", None)

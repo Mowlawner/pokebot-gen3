@@ -2001,7 +2001,9 @@ def print_always(message: str | Callable[[], str]) -> None:
     """
 
     rendered = message() if callable(message) else message
-    console.print(format_map_ids_in_text(rendered))
+    # Diagnostic text is plain: a bracketed list such as ``[none uncovered]`` or a ``[map=(…)]`` suffix
+    # would otherwise be parsed as Rich markup and silently dropped from the log.
+    console.print(escape(format_map_ids_in_text(rendered)))
     file = getattr(console, "file", None)
     if file is not None:
         file.flush()

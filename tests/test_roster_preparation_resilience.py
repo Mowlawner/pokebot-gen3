@@ -145,6 +145,7 @@ class FakePreparationController:
         self._trainer_preparation_failure_signature = None
         self._trainer_preparation_failure_count = 0
         self._trainer_preparation_force_handoff = False
+        self._trainer_preparation_setup_failed_objective = None
 
 
 def test_the_same_preparation_setup_failure_repeating_hands_off_to_the_battle_plan():
@@ -157,6 +158,7 @@ def test_the_same_preparation_setup_failure_repeating_hands_off_to_the_battle_pl
         assert controller._trainer_preparation_force_handoff is False
         controller.note(error)
     assert controller._trainer_preparation_force_handoff is True
+    assert controller._trainer_preparation_setup_failed_objective == "complete_petalburg_woods"
     assert len(records) == 1 and "SETUP_FAILING" in records[0] and "no encounters" in records[0]
 
 
@@ -166,3 +168,14 @@ def test_different_preparation_failures_do_not_accumulate_toward_a_handoff():
         for index in range(6):
             controller.note(RuntimeError(f"distinct failure {index}"))
     assert controller._trainer_preparation_force_handoff is False
+
+
+def test_the_setup_failure_handoff_stays_after_the_one_cycle_flag_is_cleared():
+    controller = FakePreparationController()
+    error = RuntimeError("no encounters")
+    with patch.object(cc, "print_always", lambda message: None):
+        for _ in range(3):
+            controller.note(error)
+        controller._trainer_preparation_force_handoff = False  # readiness read CONTINUE and cleared it
+        controller.note(error)
+    assert controller._trainer_preparation_setup_failed_objective == "complete_petalburg_woods"

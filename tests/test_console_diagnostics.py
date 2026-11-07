@@ -1095,3 +1095,21 @@ class TestTrainerRoleInPanel(unittest.TestCase):
         rendered = " ".join(self._render(trainer_facts=(fact,)).split())
         self.assertIn("role=not marked mandatory", rendered)
         self.assertNotIn("role=mandatory", rendered)
+
+
+def test_print_always_keeps_bracketed_text_instead_of_parsing_it_as_markup(capsys):
+    import io
+
+    from rich.console import Console
+
+    from modules import console as console_module
+
+    buffer = io.StringIO()
+    original = console_module.console
+    console_module.console = Console(file=buffer, width=200, force_terminal=False)
+    try:
+        console_module.print_always("covering_level=[none uncovered] suffix [map=(24, 11) repel_level=0]")
+    finally:
+        console_module.console = original
+    text = buffer.getvalue()
+    assert "[none uncovered]" in text and "repel_level=0]" in text
