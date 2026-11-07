@@ -2231,3 +2231,47 @@ class GrassTurnPricingTests(unittest.TestCase):
             (self.MAP, (0, 0)), ReachLocation((self.MAP, (9, 9))), max_expansions=100
         )
         self.assertEqual(plan.metrics.movement_actions, 18)
+
+
+class TestGoalTriggerIsNotItsOwnHazard(unittest.TestCase):
+    """A scripted trainer scene must be reachable under AVOID (live run 22, Petalburg Woods)."""
+
+    MAP = (91, 0)
+
+    def _world(self, *, other_trainer_hazard=()):
+        coordinates = [(x, y) for x in range(5) for y in range(2)]
+        tiles = {
+            (self.MAP, c): NavigableTile((self.MAP, c), allowed_directions=frozenset(Direction)) for c in coordinates
+        }
+        scene = TriggerObservation(
+            "scene",
+            locations=frozenset({(self.MAP, (4, 0))}),
+            affordance_id="scene",
+            kind="trainer",
+            hazard_kind="trainer",
+            hazard_locations=frozenset({(self.MAP, (3, 0)), (self.MAP, (3, 1))}),
+            activation_locations=frozenset({(self.MAP, (3, 0))}),
+        )
+        other = TriggerObservation(
+            "trainer:other",
+            locations=frozenset({(self.MAP, (0, 1))}),
+            affordance_id="trainer:other",
+            kind="trainer",
+            hazard_kind="trainer",
+            hazard_locations=frozenset((self.MAP, c) for c in other_trainer_hazard),
+        )
+        return NavigationWorld(tiles=tiles, triggers=(scene, other))
+
+    def _goal(self):
+        return NavigationGoal(ActivateTrigger("scene"), constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID))
+
+    def test_the_goal_trigger_hazard_does_not_make_the_goal_unreachable(self):
+        plan = GoalAwareNavigator(self._world()).plan((self.MAP, (0, 0)), self._goal())
+        self.assertTrue(plan.actions)
+        self.assertEqual(plan.actions[-1].destination, (self.MAP, (3, 0)))
+
+    def test_another_trainers_hazard_still_blocks_the_only_route(self):
+        # Row 1 and the columns at x=1 are another trainer's sight line, closing both corridors.
+        world = self._world(other_trainer_hazard=((1, 0), (1, 1)))
+        with self.assertRaises(Exception):
+            GoalAwareNavigator(world).plan((self.MAP, (0, 0)), self._goal())

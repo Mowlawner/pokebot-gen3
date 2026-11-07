@@ -4083,6 +4083,8 @@ class GoalAwareNavigator:
         if algorithm == "astar":
             queue[0] = (priority(initial_cost, initial_state), queue[0][1], initial_state, initial_cost)
         generated = 1
+        goal_trigger_ids = self._goal_trigger_ids(navigation_goal.target)
+
         def check_cancel():
             if cancel_check is None:
                 return
@@ -4127,7 +4129,7 @@ class GoalAwareNavigator:
             # that tile is already exposure even if no successor needs to
             # enter it.
             if self._satisfies(current, facing, navigation_goal.target) and not self._is_undesirable(
-                current, navigation_goal.constraints
+                current, navigation_goal.constraints, goal_trigger_ids
             ):
                 diagnostic_goal_matches += 1
                 actions = self._unroll(
@@ -4203,7 +4205,7 @@ class GoalAwareNavigator:
                 diagnostic_successors += 1
                 diagnostic_movement_successors += int(not is_warp)
                 diagnostic_warp_successors += int(is_warp)
-                if self._is_undesirable(neighbour, navigation_goal.constraints):
+                if self._is_undesirable(neighbour, navigation_goal.constraints, goal_trigger_ids):
                     continue
                 tile = self.world.tiles.get(neighbour)
                 if is_warp:
@@ -4822,7 +4824,22 @@ class GoalAwareNavigator:
         required_facing = requirements.get(location)
         return required_facing is None or facing is None or required_facing is facing
 
-    def _is_undesirable(self, location: Location, constraints) -> bool:
+    @staticmethod
+    def _goal_trigger_ids(target: Goal) -> frozenset:
+        """Trigger identities that are the goal itself.
+
+        A trainer-style trigger is a hazard to route *around*, but when the
+        goal is to activate that very trigger (a scripted story battle such as
+        the Petalburg Woods Aqua Grunt) its own hazard tiles are the only place
+        the goal can be satisfied. Forbidding them made the goal unreachable by
+        construction (live run 22). Every other trainer stays a hazard.
+        """
+
+        if isinstance(target, ActivateTrigger):
+            return frozenset({target.trigger_id})
+        return frozenset()
+
+    def _is_undesirable(self, location: Location, constraints, goal_trigger_ids: frozenset = frozenset()) -> bool:
         if location in constraints.avoid_locations:
             return True
         trainer_mode = getattr(constraints, "trainer_mode", None)
@@ -4835,6 +4852,10 @@ class GoalAwareNavigator:
                 and (
                     getattr(trigger, "hazard_kind", None) == "trainer"
                     or str(getattr(trigger, "affordance_id", "")).startswith(("trainer:", "rom_trainer:"))
+                )
+                and not (
+                    goal_trigger_ids
+                    and (trigger.trigger_id in goal_trigger_ids or getattr(trigger, "affordance_id", None) in goal_trigger_ids)
                 )
                 and (
                     location in trigger.hazard_locations

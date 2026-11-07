@@ -179,3 +179,69 @@ def test_the_setup_failure_handoff_stays_after_the_one_cycle_flag_is_cleared():
         controller._trainer_preparation_force_handoff = False  # readiness read CONTINUE and cleared it
         controller.note(error)
     assert controller._trainer_preparation_setup_failed_objective == "complete_petalburg_woods"
+
+
+class FakeSceneController:
+    _capability_with_scene_lead = cc.CampaignController._capability_with_scene_lead
+    _last_readiness_for_scene = staticmethod(cc.CampaignController._last_readiness_for_scene)
+
+
+def _scene_execution(mandatory=True, log=None):
+    def capability():
+        log.append("capability")
+        yield "scene"
+
+    objective = SimpleNamespace(
+        objective_id="complete_petalburg_woods",
+        resource_policy=SimpleNamespace(mandatory_battle=mandatory),
+    )
+    return SimpleNamespace(capability=capability, objective=objective)
+
+
+def _scene_context(lead_index):
+    checkpoint = SimpleNamespace(trainer_affordance_id="devon_goods_researcher")
+    return (
+        SimpleNamespace(
+            campaign_trainer_readiness=SimpleNamespace(lead_party_index=lead_index),
+            campaign_readiness_diagnostic=SimpleNamespace(trainer_checkpoint=checkpoint),
+        )
+    )
+
+
+def test_a_scripted_trainer_scene_rotates_to_the_readiness_lead_before_the_capability_runs():
+    log = []
+
+    def fake_rotation(index, *, trainer_id, reason):
+        log.append(("rotate", index, trainer_id))
+        yield None
+        return True
+
+    with patch.object(cc, "context", _scene_context(2)), patch.object(cc, "ensure_campaign_trainer_lead", fake_rotation):
+        loop = FakeSceneController()._capability_with_scene_lead(_scene_execution(log=log))
+        assert list(loop) == [None, "scene"]
+    assert log == [("rotate", 2, "devon_goods_researcher"), "capability"]
+
+
+def test_a_failed_scene_lead_rotation_still_runs_the_capability():
+    log = []
+
+    def failing_rotation(index, *, trainer_id, reason):
+        yield None
+        return False
+
+    with (
+        patch.object(cc, "context", _scene_context(1)),
+        patch.object(cc, "ensure_campaign_trainer_lead", failing_rotation),
+        patch.object(cc, "print_always", lambda message: None),
+    ):
+        loop = FakeSceneController()._capability_with_scene_lead(_scene_execution(log=log))
+        assert "scene" in list(loop)
+    assert log == ["capability"]
+
+
+def test_a_capability_without_a_scripted_trainer_battle_is_not_wrapped():
+    log = []
+    with patch.object(cc, "context", _scene_context(1)):
+        loop = FakeSceneController()._capability_with_scene_lead(_scene_execution(mandatory=False, log=log))
+        assert list(loop) == ["scene"]
+    assert log == ["capability"]

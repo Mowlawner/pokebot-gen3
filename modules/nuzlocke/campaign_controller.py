@@ -1434,6 +1434,52 @@ class CampaignController:
             )
         )
 
+    def _capability_with_scene_lead(self, execution) -> Iterator[object]:
+        """Mount a capability, first rotating to the readiness-selected lead for a scripted trainer scene.
+
+        A capability that owns a story battle (the Petalburg Woods Aqua Grunt) walks into the scene
+        itself, so the lead rotation the trainer-exposure loop performs never ran for it. The scene
+        starts with whoever is in slot one. Rotation is best effort: a failure is logged and the scene
+        proceeds with the current lead rather than stalling the objective.
+        """
+
+        capability_loop = execution.capability()
+        readiness = getattr(context, "campaign_trainer_readiness", None)
+        lead_index = getattr(readiness, "lead_party_index", None)
+        checkpoint = getattr(self._last_readiness_for_scene(), "trainer_checkpoint", None)
+        trainer_id = getattr(checkpoint, "trainer_affordance_id", None)
+        if (
+            not _objective_requires_trainer_battle(execution.objective)
+            or trainer_id is None
+            or not isinstance(lead_index, int)
+            or isinstance(lead_index, bool)
+            or lead_index < 0
+        ):
+            return capability_loop
+
+        def run() -> Iterator[object]:
+            try:
+                rotated = yield from ensure_campaign_trainer_lead(
+                    lead_index, trainer_id=trainer_id, reason="scripted trainer scene"
+                )
+            except CampaignTrainerLeadFailure as error:
+                rotated = False
+                print_always(lambda: f"CAMPAIGN_SCENE_LEAD_FAILED: trainer={trainer_id!r} error={error}")
+            if not rotated:
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_SCENE_LEAD: rotated=False "
+                        f"trainer={trainer_id!r} target={lead_index!r}; continuing with the current lead"
+                    )
+                )
+            yield from capability_loop
+
+        return run()
+
+    @staticmethod
+    def _last_readiness_for_scene():
+        return getattr(context, "campaign_readiness_diagnostic", None)
+
     _TRAINER_PREPARATION_REPEATED_FAILURES = 3
 
     def _note_trainer_preparation_failure(self, error: BaseException) -> None:
@@ -4390,7 +4436,7 @@ class CampaignController:
             old_loop_id = id(self._tactical_loop) if self._tactical_loop else None
             old_loop_objective = self._tactical_loop_objective_id
             self._tactical_loop = (
-                execution.capability()
+                self._capability_with_scene_lead(execution)
                 if execution.capability is not None
                 else self._tactical_loop_factory(execution.tactical_goal)
             )
