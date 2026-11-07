@@ -219,6 +219,18 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   the planner's own bound (HP above twice its worst wild hit, a critical counting as the worst); it does not block when
   healing cannot help; (b) `choose_field_lead` picks the sturdiest eligible member (largest HP margin over that bound) as the
   lead for `obtain_encounter` objectives, instead of the training rule's weakest. Unit tested only.
+- **Aqua Grunt hand-off reaches an unreachable goal (2026-11-06; live run 22).** The Woods training loop failed its start check
+  ("no encounters can happen on this map"; cause still unknown) and `CAMPAIGN_TRAINER_PREPARATION_SETUP_FAILING` handed off after
+  three identical failures. The hand-off worked as designed (`CONTINUE: TRAINER_PREPARATION_CEILING`, "exposing trainer"), but the
+  goal that mounted was still the generic `ActivateTrigger devon_goods_researcher` under `TrainerMode.AVOID`
+  (`forced_exposure_allowed=False`). `NavigationWorld._is_undesirable` treats every trainer trigger's hazard tiles as forbidden,
+  including the trigger that is the goal, so the search returned `not found` (1,172 nodes, hazards `devon_goods_researcher:8`).
+  Readiness then read `PREPARE` again and the loop repeated (16 repeats, 73 cancelled searches). This is the open item 4 of section 2:
+  the promotion from `ActivateTrigger` to `EngageTrainer` that `_objective_requires_trainer_battle` describes only happens when
+  route analysis supplies `evaluated.navigation_goal`; a story-scene trigger never gets one. The trigger's `affordance_id` and the
+  checkpoint's `trainer_affordance_id` are both `devon_goods_researcher`, so `EngageTrainer("devon_goods_researcher")` would match
+  the trainer-exposure loop. Not yet changed: it decides when forced exposure is authorized (AGENTS.md: explicit opt-in).
+  Also fixed the same day: `print_always` dropped bracketed text as Rich markup (the diagnostic suffix and `covering_level=[...]`).
 - **Controller stranded after a recovery search timeout (2026-11-06; live run 13).** After the Aqua Grunt fight the Torchic was at
   13/27, the recovery search from the Woods hit its 15 s budget, recovery had no executable stop (`mount_blocked`), and the
   controller then sat idle for the rest of the run (21 `CAMPAIGN_CONTROLLER_IDLE` reports, up to 69,000 steps). Mechanism:
