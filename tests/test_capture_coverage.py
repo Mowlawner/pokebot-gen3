@@ -134,3 +134,43 @@ def test_an_empty_encounter_failure_names_repel_and_the_table(monkeypatch):
     )
     text = loop._describe_empty_encounters(SimpleNamespace(is_surfable=False), effective)
     assert "repel_level=9" in text and "table_land=3" in text and "effective_land=0" in text and "Wurmple Lv3" in text
+
+
+def _coverage(fraction):
+    from modules.nuzlocke.capture_coverage import CaptureCoverage
+
+    return CaptureCoverage((), fraction, 0.75)
+
+
+def _party_member(current, total):
+    return SimpleNamespace(is_egg=False, current_hp=current, total_hp=total)
+
+
+def test_a_two_hp_loss_is_not_worth_a_pre_heal_even_when_it_moves_the_coverage_figure():
+    from modules.nuzlocke.capture_coverage import heal_is_worthwhile, healing_would_help
+
+    # Run 23: Ronald at 23/25 dropped Woods coverage from 90% to 45%, so healing_would_help fired.
+    now, healed = _coverage(0.45), _coverage(0.90)
+    assert healing_would_help(now, healed) is True
+    assert heal_is_worthwhile(now, healed, [_party_member(23, 25)]) is False
+
+
+def test_a_large_hp_deficit_that_costs_coverage_is_worth_healing():
+    from modules.nuzlocke.capture_coverage import heal_is_worthwhile
+
+    assert heal_is_worthwhile(_coverage(0.45), _coverage(0.90), [_party_member(15, 25)]) is True
+
+
+def test_a_pre_heal_is_not_needed_when_coverage_at_current_hp_is_already_ready():
+    from modules.nuzlocke.capture_coverage import heal_is_worthwhile
+
+    assert heal_is_worthwhile(_coverage(0.80), _coverage(1.0), [_party_member(5, 25)]) is False
+
+
+def test_a_small_coverage_gain_is_not_worth_a_pre_heal_and_no_estimate_is_unknown():
+    from modules.nuzlocke.capture_coverage import heal_is_worthwhile
+
+    assert heal_is_worthwhile(_coverage(0.50), _coverage(0.55), [_party_member(5, 25)]) is False
+    assert heal_is_worthwhile(None, _coverage(0.9), [_party_member(5, 25)]) is None
+    fainted = _party_member(0, 25)
+    assert heal_is_worthwhile(_coverage(0.45), _coverage(0.90), [fainted]) is False

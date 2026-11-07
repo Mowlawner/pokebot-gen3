@@ -205,12 +205,12 @@ def _capture_assessment_for_objective(objective):
         encounters = land_encounters_for_map((int(group), int(number)))
         if not encounters:
             return None, None, None
-        from modules.nuzlocke.capture_coverage import healing_would_help
+        from modules.nuzlocke.capture_coverage import heal_is_worthwhile
 
         party = get_party()
         coverage = assess_capture_coverage(party, encounters)
         current_coverage = assess_capture_coverage(party, encounters, at_current_hp=True)
-        unsafe = healing_would_help(current_coverage, coverage)
+        unsafe = heal_is_worthwhile(current_coverage, coverage, party)
         already_tried = objective_id in getattr(context, "campaign_capture_prep_done", ())
         unprepared = None if coverage is None else (not coverage.ready and not already_tried)
         signature = (objective_id, unsafe, unprepared, len(encounters), tuple(int(p.current_hp) for p in party))

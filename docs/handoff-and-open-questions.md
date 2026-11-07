@@ -249,6 +249,14 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   could push Wurmple over the bound, drop coverage by 10 points or more, and fire `CAPTURE_PARTY_UNSAFE`: three Petalburg round
   trips, and once a field item spent on 2 HP on Route 104. `CAMPAIGN_CAPTURE_READINESS` now also prints `at_current_hp=` so
   the species that flipped is visible. Not changed: whether a heal for a few HP is worth a trip or an item.
+- **Pre-heal gate and in-battle heal plan (2026-11-07).** `capture_coverage.heal_is_worthwhile` now gates a heal before a
+  first-encounter capture: coverage must rise by 10 points or more, coverage at the current HP must be below the required
+  share, and some living member must be missing 25% or more of its HP; a 2 HP loss is left to the battle. The capture planner
+  gained `evaluate_heal_plans`: after the lead and every switch have failed the faint bound, a plan that uses a healing item
+  on the active member (the opponent acts against the healed HP during the item turn) is compared exactly; the weakest
+  sufficient item is used, and a plan with no item still risk-accepts or flees. Order: lead, switch, heal, risk accepted.
+  Unit-tested only: the item action reuses the existing `UseItem (item, party index)` shape that balls use, and has not been
+  executed live.
 - **Encounter stage blocked inside a Pokémon Center (2026-11-07; live run 23).** The stage reported `avoid_and_ignore_unreachable`
   for both exits of the Petalburg Pokémon Center although a direct warp search from the same tile succeeded; with no trainer
   evidence the blocked-retry backoff never changed and the controller idled (up to 25,800 steps). Added

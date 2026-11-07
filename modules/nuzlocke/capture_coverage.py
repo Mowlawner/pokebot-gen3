@@ -300,6 +300,46 @@ def healing_would_help(now: CaptureCoverage | None, healed: CaptureCoverage | No
     return healed.covered_fraction - now.covered_fraction >= HEAL_GAIN_THRESHOLD
 
 
+HEAL_MIN_MISSING_FRACTION = 0.25
+
+
+def heal_is_worthwhile(
+    now: CaptureCoverage | None,
+    healed: CaptureCoverage | None,
+    party,
+    *,
+    min_missing_fraction: float = HEAL_MIN_MISSING_FRACTION,
+) -> bool | None:
+    """Whether a heal *before* the encounter is worth a trip or an item.
+
+    ``healing_would_help`` alone fires on a knife edge: losing 2 of 25 HP can push the table's
+    largest species past the faint bound and trigger a Pokémon Center round trip or a Potion
+    (live run 23). A pre-heal is worthwhile only when all of these hold:
+
+    - healing raises coverage by a meaningful amount (``healing_would_help``);
+    - coverage at the current HP is below the required share, so the capture would otherwise be
+      judged unprepared, not merely a few points lower; and
+    - some living member is missing at least ``min_missing_fraction`` of its HP.
+
+    Anything smaller is left to the battle, where the capture planner uses exact HP, the bench,
+    and a healing item if one is needed (``battle_capture_planner.evaluate_heal_plans``).
+    ``None`` means there is no estimate.
+    """
+
+    helps = healing_would_help(now, healed)
+    if helps is None:
+        return None
+    if not helps or now is None or now.ready:
+        return False
+    for member in party or ():
+        if getattr(member, "is_egg", False) or int(getattr(member, "current_hp", 0) or 0) <= 0:
+            continue
+        total = int(getattr(member, "total_hp", 0) or 0)
+        if total > 0 and (total - int(member.current_hp)) / total >= min_missing_fraction:
+            return True
+    return False
+
+
 __all__ = [
     "CaptureCoverage",
     "SpeciesCoverage",
@@ -307,5 +347,6 @@ __all__ = [
     "best_capture_faint",
     "covering_levels",
     "describe_covering_levels",
+    "heal_is_worthwhile",
     "healing_would_help",
 ]

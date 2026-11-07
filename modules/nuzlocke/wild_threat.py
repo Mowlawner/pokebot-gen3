@@ -180,8 +180,8 @@ def capture_party_unsafe(party, encounters) -> bool | None:
     there is no estimate.
     """
 
-    from modules.nuzlocke.capture_coverage import assess_capture_coverage, healing_would_help
+    from modules.nuzlocke.capture_coverage import assess_capture_coverage, heal_is_worthwhile
 
     healed = assess_capture_coverage(party, encounters)
     now = assess_capture_coverage(party, encounters, at_current_hp=True)
-    return healing_would_help(now, healed)
+    return heal_is_worthwhile(now, healed, party)

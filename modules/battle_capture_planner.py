@@ -79,9 +79,15 @@ class CapturePlan:
     expected_balls: float
     switch_party_index: int | None = None
     switch_name: str | None = None
+    # A plan that begins by using a healing item on the active Pokémon (the opponent acts during that turn).
+    heal_item: Any = None
+    heal_name: str | None = None
+    healed_hp: int | None = None
 
     @property
     def first_action(self) -> str:
+        if self.heal_item is not None:
+            return f"use {self.heal_name}"
         if self.switch_party_index is not None:
             return f"switch to {self.switch_name}"
         return "throw" if self.weaken_turns == 0 else f"use {self.move_name}"
@@ -90,6 +96,10 @@ class CapturePlan:
         label = "throw ball now" if self.weaken_turns == 0 else f"{self.move_name} x{self.weaken_turns} then throw"
         if self.switch_party_index is not None:
             label = f"switch to {self.switch_name}, then " + (
+                "throw" if self.weaken_turns == 0 else f"{self.move_name} x{self.weaken_turns} then throw"
+            )
+        if self.heal_item is not None:
+            label = f"use {self.heal_name} (to {self.healed_hp} HP), then " + (
                 "throw" if self.weaken_turns == 0 else f"{self.move_name} x{self.weaken_turns} then throw"
             )
         return (
@@ -514,6 +524,57 @@ def evaluate_switch_plans(context: Any, config: CaptureConfig, balls: list[Any])
     return plans
 
 
+def evaluate_heal_plans(context: Any, config: CaptureConfig, balls: list[Any]) -> list[CapturePlan]:
+    """Plans that begin by healing the active Pokémon: the opponent acts during the item turn.
+
+    A hurt lead whose exact faint risk is over the bound can use a recovery item and then continue,
+    instead of the encounter being abandoned. The item turn costs one opponent action against the
+    *healed* HP, which is the same cost model as a switch. Items are tried weakest first so the
+    smallest sufficient heal wins ties (a Potion before a Hyper Potion).
+    """
+
+    damage = _opponent_turn_outcomes(context, config)
+    if damage is None:
+        return []
+    active_hp = int(getattr(context, "active_hp", 0) or 0)
+    active_max = int(getattr(context, "active_max_hp", 0) or 0)
+    if active_hp <= 0 or active_max <= 0 or active_hp >= active_max:
+        return []
+    items = sorted(
+        (
+            item
+            for item in getattr(context, "items", ())
+            if not getattr(item, "is_capture_ball", False)
+            and int(getattr(item, "quantity", 0) or 0) > 0
+            and (int(getattr(item, "heal_amount", 0) or 0) > 0 or getattr(item, "full_heal", False))
+        ),
+        key=lambda item: active_max if getattr(item, "full_heal", False) else int(item.heal_amount),
+    )
+    plans: list[CapturePlan] = []
+    seen_hp: set[int] = set()
+    for item in items:
+        healed = active_max if getattr(item, "full_heal", False) else min(active_max, active_hp + int(item.heal_amount))
+        if healed <= active_hp or healed in seen_hp:
+            continue  # a stronger item reaching the same HP only wastes more
+        seen_hp.add(healed)
+        faint = _faint_table(
+            healed,
+            damage,
+            config.max_weaken_turns + config.max_throws + 2,
+            truant=bool(getattr(context, "opponent_truant", False)),
+            loafing=bool(getattr(context, "opponent_loafing", False)),
+        )
+        options: list[tuple[Any | None, int]] = [(None, 0)]
+        for move in getattr(context, "moves", ()):
+            if _is_plain_damaging_move(move):
+                options.extend((move, turns) for turns in range(1, config.max_weaken_turns + 1))
+        name = str(getattr(getattr(item, "item", None), "name", "healing item"))
+        for move, turns in options:
+            plan = _evaluate_plan(context, config, balls, faint, move, turns, pre_actions=1)
+            plans.append(replace(plan, heal_item=item, heal_name=name, healed_hp=healed))
+    return plans
+
+
 def _best(plans: list[CapturePlan], config: CaptureConfig) -> CapturePlan:
     best_capture = max(plan.capture_probability for plan in plans)
     contenders = [plan for plan in plans if best_capture - plan.capture_probability <= config.tie_epsilon]
@@ -561,9 +622,16 @@ def choose_capture_plan(context: Any, config: CaptureConfig = CaptureConfig()) -
 
     switch_plans = evaluate_switch_plans(context, config, balls)
     admissible_switches = within_bound(switch_plans)
-    everything = lead_plans + switch_plans
+    heal_plans = evaluate_heal_plans(context, config, balls)
+    everything = lead_plans + switch_plans + heal_plans
     if admissible_switches:
         chosen = _best(admissible_switches, config)
+        return CaptureChoice(chosen, ball, others_of(chosen, everything))
+
+    # A switch is free and an item is a resource, so healing comes only after switching has failed.
+    admissible_heals = within_bound(heal_plans)
+    if admissible_heals:
+        chosen = _best(admissible_heals, config)
         return CaptureChoice(chosen, ball, others_of(chosen, everything))
 
     # Nothing meets the bound: take the least risky plan, and say so.
@@ -585,6 +653,7 @@ __all__ = [
     "CaptureSolverResult",
     "choose_capture_plan",
     "evaluate_capture_plans",
+    "evaluate_heal_plans",
     "describe_switch_candidates",
     "evaluate_switch_plans",
 ]

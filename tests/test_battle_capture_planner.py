@@ -659,3 +659,77 @@ class TruantTests(unittest.TestCase):
         truant = evaluate_capture_plans(capture_context(active_hp=14, active_max_hp=14, opponent_truant=True))
         best = lambda result: min(plan.active_faint_probability for plan in result[0])
         self.assertLess(best(truant), best(normal))
+
+
+def potion(quantity=2, heal=20):
+    return RecoveryItem(SimpleNamespace(name="Potion"), quantity, heal)
+
+
+class HealPlanTests(unittest.TestCase):
+    def hurt(self, **changes):
+        # A 40 HP lead at 7 HP against a weak Tackle that can still critical for 8: it is not within the faint
+        # bound as it stands, but 27 HP after a Potion is.
+        values = dict(
+            active_hp=7,
+            active_max_hp=40,
+            opponent_moves=(PlannerOpponentMove("Tackle", 2, 4, accuracy=0.95, critical_damage_max=8),),
+            items=(ball(5), potion()),
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_a_hurt_lead_with_no_bench_heals_then_continues_instead_of_abandoning(self):
+        context = self.hurt()
+        choice = choose_capture_plan(context)
+
+        self.assertIsNotNone(choice)
+        self.assertFalse(choice.risk_accepted)
+        self.assertEqual(choice.plan.first_action, "use Potion")
+        self.assertEqual(choice.plan.healed_hp, 27)
+        self.assertLessEqual(choice.plan.active_faint_probability, CaptureConfig().max_active_faint_probability)
+
+    def test_without_an_item_the_same_lead_is_risk_accepted(self):
+        choice = choose_capture_plan(self.hurt(items=(ball(5),)))
+        self.assertTrue(choice.risk_accepted)
+        self.assertIsNone(choice.plan.heal_item)
+
+    def test_a_healthy_lead_never_considers_healing(self):
+        from modules.battle_capture_planner import evaluate_heal_plans
+
+        context = capture_context(items=(ball(5), potion()))
+        self.assertEqual(evaluate_heal_plans(context, CaptureConfig(), [ball(5)]), [])
+        self.assertIsNone(choose_capture_plan(context).plan.heal_item)
+
+    def test_a_free_switch_is_preferred_to_spending_an_item(self):
+        bench = PlannerSwitch(
+            party_index=1, name="Bench", hp=40, max_hp=40, incoming_damage_max=4,
+            incoming_critical_damage_max=8, moves=(PlannerMove(0, "Tackle", 3, 4),),
+        )
+        context = self.hurt(switches=(bench,), can_switch=True, active_party_index=0)
+        choice = choose_capture_plan(context)
+        self.assertIsNone(choice.plan.heal_item)
+        self.assertEqual(choice.plan.switch_party_index, 1)
+
+    def test_the_smallest_sufficient_item_is_used_first(self):
+        from modules.battle_capture_planner import evaluate_heal_plans
+
+        # Missing 33 HP: a Potion heals 20 to 27, a Hyper Potion 200 to 40. They reach different HP, so both are
+        # kept; with only 5 HP missing both would reach 40 and just the weaker one is kept.
+        hyper = RecoveryItem(SimpleNamespace(name="Hyper Potion"), 1, 200)
+        nearly_full = self.hurt(active_hp=35, items=(ball(5), hyper, potion()))
+        plans = evaluate_heal_plans(nearly_full, CaptureConfig(), [ball(5)])
+        self.assertEqual({plan.heal_name for plan in plans}, {"Potion"})
+
+
+class HealPlanDecisionTests(unittest.TestCase):
+    def test_the_planner_turns_a_heal_plan_into_a_use_item_action_on_the_active_member(self):
+        context = HealPlanTests().hurt(active_party_index=0)
+        decision = BattlePlanner().plan(context)
+
+        self.assertEqual(decision.evaluation_method, "capture_planner")
+        self.assertIs(decision.action, PlannerAction.UseItem)
+        item, party_index = decision.target
+        self.assertEqual(item.name, "Potion")
+        self.assertEqual(party_index, 0)
+        self.assertIs(decision.safety, PlannerSafety.SAFE)
+        self.assertIn("use Potion", decision.rationale)

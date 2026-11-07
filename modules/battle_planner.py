@@ -1223,6 +1223,12 @@ class BattlePlanner:
             common["stochastic_result"] = CaptureSolverResult(
                 plan.active_faint_probability, plan.capture_probability
             )
+        if plan.heal_item is not None:
+            return PlannerDecision(
+                PlannerAction.UseItem,
+                (plan.heal_item.item, context.active_party_index),
+                **common,
+            )
         if plan.switch_party_index is not None:
             return PlannerDecision(PlannerAction.SwitchPokemon, plan.switch_party_index, **common)
         if plan.weaken_turns == 0:
