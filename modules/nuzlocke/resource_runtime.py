@@ -1964,7 +1964,10 @@ def _describe_preparation_failure(
     """
 
     if not allow_wild:
-        grass = "grass: not used, the first encounter of this area is already resolved"
+        grass = (
+            "grass: not used in this trainers-only stage (the area's first encounter is resolved); "
+            "grass is tried next as a fallback"
+        )
     elif grass_candidates == 0:
         grass = "grass: no encounter tiles known on this map"
     else:

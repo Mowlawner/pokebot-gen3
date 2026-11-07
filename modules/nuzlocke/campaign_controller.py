@@ -855,6 +855,10 @@ class CampaignController:
         self._trainer_preparation_party_signature = None
         self._trainer_preparation_stalled_rounds = 0
         self._trainer_preparation_force_handoff = False
+        # The same setup failure repeating (run 21: a training loop whose start check failed 100 times
+        # in Petalburg Woods) says the mounted preparation cannot run here, so hand off like a stall.
+        self._trainer_preparation_failure_signature: tuple | None = None
+        self._trainer_preparation_failure_count = 0
         # A refresh that asks to be refreshed again but leaves nothing mounted would
         # otherwise be erased by the post-refresh bookkeeping and strand the controller
         # (run 13: recovery found no route and the controller idled for the rest of the
@@ -1423,6 +1427,35 @@ class CampaignController:
                 f"falling back to ordinary preparation for "
                 f"{self._ROSTER_PREPARATION_COOLDOWN_SECONDS:.0f}s; "
                 f"last error: {type(error).__name__}: {error}"
+            )
+        )
+
+    _TRAINER_PREPARATION_REPEATED_FAILURES = 3
+
+    def _note_trainer_preparation_failure(self, error: BaseException) -> None:
+        """Hand off to the battle plan when the same preparation setup failure keeps repeating.
+
+        A failure that is identical (type and message) on consecutive attempts is
+        not transient: retrying mounts the same loop and fails the same way.
+        """
+
+        signature = (type(error).__name__, str(error)[:120])
+        if signature == self._trainer_preparation_failure_signature:
+            self._trainer_preparation_failure_count += 1
+        else:
+            self._trainer_preparation_failure_signature = signature
+            self._trainer_preparation_failure_count = 1
+        if (
+            self._trainer_preparation_failure_count < self._TRAINER_PREPARATION_REPEATED_FAILURES
+            or self._trainer_preparation_force_handoff
+        ):
+            return
+        self._trainer_preparation_force_handoff = True
+        print_always(
+            lambda: (
+                "CAMPAIGN_TRAINER_PREPARATION_SETUP_FAILING: "
+                f"objective={self.current_objective_id!r} repeats={self._trainer_preparation_failure_count} "
+                f"handoff='battle_plan' error={signature[0]}: {signature[1]}"
             )
         )
 
@@ -4690,6 +4723,8 @@ class CampaignController:
                 self._execution_phase = "CAMPAIGN"
                 self._refresh_required = True
                 self._refresh_required_reason = "trainer_preparation_completed"
+                self._trainer_preparation_failure_signature = None
+                self._trainer_preparation_failure_count = 0
                 self.status = CampaignControllerStatus.READY
                 scheduler = getattr(self._readiness_provider, "__self__", None)
                 invalidate = getattr(scheduler, "invalidate", None)
@@ -4709,6 +4744,7 @@ class CampaignController:
             except Exception as error:
                 self._tactical_loop = None
                 self._note_roster_preparation_failure(error)
+                self._note_trainer_preparation_failure(error)
                 self._tactical_loop_objective_id = None
                 # A preparation setup failure (for example a stale route or
                 # an unavailable ROM observation) says nothing about the

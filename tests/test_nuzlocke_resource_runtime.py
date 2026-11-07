@@ -3376,7 +3376,7 @@ class PreparationFailureExplanationTests(unittest.TestCase):
     def test_grass_stage_says_when_the_area_encounter_disables_wild_training(self):
         text = self._describe(allow_wild=False)
 
-        self.assertIn("grass: not used, the first encounter of this area is already resolved", text)
+        self.assertIn("grass: not used in this trainers-only stage", text)
 
     def test_grass_stage_says_when_no_tiles_are_known(self):
         self.assertIn("no encounter tiles known", self._describe(grass_candidates=0))
@@ -3453,7 +3453,7 @@ class PreparationFailureExplanationTests(unittest.TestCase):
             goal, error = _preparation_navigation_goal(overworld, map_id, ((18, 38),), allow_wild=False)
 
         self.assertIsNone(goal)
-        self.assertIn("first encounter of this area is already resolved", str(error))
+        self.assertIn("grass: not used in this trainers-only stage", str(error))
         self.assertIn("no undefeated trainer observed", str(error))
         printed.assert_called_once()
         self.assertIn("CAMPAIGN_PREPARATION_NO_LINE", printed.call_args.args[0]())

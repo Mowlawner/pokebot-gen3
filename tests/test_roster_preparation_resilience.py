@@ -134,3 +134,35 @@ def test_a_failure_outside_roster_preparation_is_not_counted():
     controller._roster_prep_active = False
     controller.note(RuntimeError("something else"))
     assert controller._roster_prep_failures == 0
+
+
+class FakePreparationController:
+    _TRAINER_PREPARATION_REPEATED_FAILURES = cc.CampaignController._TRAINER_PREPARATION_REPEATED_FAILURES
+    note = cc.CampaignController._note_trainer_preparation_failure
+    current_objective_id = "complete_petalburg_woods"
+
+    def __init__(self):
+        self._trainer_preparation_failure_signature = None
+        self._trainer_preparation_failure_count = 0
+        self._trainer_preparation_force_handoff = False
+
+
+def test_the_same_preparation_setup_failure_repeating_hands_off_to_the_battle_plan():
+    records = []
+    controller = FakePreparationController()
+    error = RuntimeError("Currently, no encounters can happen on this map.")
+    with patch.object(cc, "print_always", lambda message: records.append(message() if callable(message) else message)):
+        controller.note(error)
+        controller.note(error)
+        assert controller._trainer_preparation_force_handoff is False
+        controller.note(error)
+    assert controller._trainer_preparation_force_handoff is True
+    assert len(records) == 1 and "SETUP_FAILING" in records[0] and "no encounters" in records[0]
+
+
+def test_different_preparation_failures_do_not_accumulate_toward_a_handoff():
+    controller = FakePreparationController()
+    with patch.object(cc, "print_always", lambda message: None):
+        for index in range(6):
+            controller.note(RuntimeError(f"distinct failure {index}"))
+    assert controller._trainer_preparation_force_handoff is False
