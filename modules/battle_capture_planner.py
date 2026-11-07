@@ -215,8 +215,19 @@ def _opponent_turn_outcomes(context: Any, config: CaptureConfig) -> tuple[Damage
     return None
 
 
-def _faint_table(active_hp: int, damage: tuple[DamageOutcome, ...], turns: int) -> list[float]:
-    """``table[n]`` is the probability the active Pokémon has fainted within ``n`` opponent actions."""
+def _faint_table(
+    active_hp: int,
+    damage: tuple[DamageOutcome, ...],
+    turns: int,
+    *,
+    truant: bool = False,
+    loafing: bool = False,
+) -> list[float]:
+    """``table[n]`` is the probability the active Pokémon has fainted within ``n`` opponent actions.
+
+    A Truant opponent only attacks every other action: ``n`` actions contain ``ceil(n / 2)``
+    attacks, or ``floor(n / 2)`` when its next action is the skipped one (``loafing``).
+    """
 
     alive: dict[int, float] = {int(active_hp): 1.0}
     table = [0.0]
@@ -229,7 +240,12 @@ def _faint_table(active_hp: int, damage: tuple[DamageOutcome, ...], turns: int) 
                     next_alive[remaining] = next_alive.get(remaining, 0.0) + probability * outcome.probability
         alive = next_alive
         table.append(max(0.0, min(1.0, 1.0 - sum(alive.values()))))
-    return table
+    if not truant:
+        return table
+    return [
+        table[min(len(table) - 1, (n + 1) // 2 if not loafing else n // 2)]
+        for n in range(len(table))
+    ]
 
 
 def _catch_probability(context: Any, ball: Any, opponent_hp: int) -> float:
@@ -377,6 +393,8 @@ def evaluate_capture_plans(context: Any, config: CaptureConfig = CaptureConfig()
         int(context.active_hp),
         damage,
         config.max_weaken_turns + config.max_throws + 1,
+        truant=bool(getattr(context, "opponent_truant", False)),
+        loafing=bool(getattr(context, "opponent_loafing", False)),
     )
     plans = [_evaluate_plan(context, config, balls, faint, None, 0)]
     for move in getattr(context, "moves", ()):
@@ -477,6 +495,8 @@ def evaluate_switch_plans(context: Any, config: CaptureConfig, balls: list[Any])
             int(candidate.hp),
             _candidate_turn_outcomes(context, config, candidate) or damage,
             config.max_weaken_turns + config.max_throws + 2,
+            truant=bool(getattr(context, "opponent_truant", False)),
+            loafing=bool(getattr(context, "opponent_loafing", False)),
         )
         options: list[tuple[Any | None, int]] = [(None, 0)]
         for move in getattr(candidate, "moves", ()):

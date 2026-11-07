@@ -68,3 +68,22 @@ def test_no_members_or_no_table_means_no_assessment():
 def test_the_description_names_each_species_and_its_best_member():
     text = assess_capture_coverage([mon("Mudkip", 7, ["Tackle", "Water Gun"])], WOODS).describe()
     assert "Shroomish" in text and "Mudkip" in text and "%" in text
+
+
+def test_only_a_species_whose_ability_is_truant_is_treated_as_truant():
+    from modules.nuzlocke.capture_coverage import _only_ability_is_truant
+
+    assert _only_ability_is_truant(get_species_by_name("Slakoth")) is True
+    assert _only_ability_is_truant(get_species_by_name("Wurmple")) is False
+
+
+def test_slakoth_is_a_much_weaker_threat_than_its_raw_damage_suggests(monkeypatch):
+    from modules.nuzlocke import capture_coverage
+
+    slakoth = get_species_by_name("Slakoth")
+    member = mon("Zigzagoon", 9, ["Tackle"])
+    with_truant, _ = best_capture_faint(member, slakoth, 6)
+    monkeypatch.setattr(capture_coverage, "_only_ability_is_truant", lambda species: False)
+    without_truant, _ = best_capture_faint(member, slakoth, 6)
+    # Acting every other turn roughly halves the damage it deals over a capture sequence.
+    assert with_truant < without_truant * 0.7

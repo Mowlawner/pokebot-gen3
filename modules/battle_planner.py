@@ -552,6 +552,10 @@ class PlannerContext:
     player_bide_damage: int = 0
     opponent_bide_turns: int = 0
     opponent_bide_damage: int = 0
+    # Truant (Slakoth, Slaking) acts only every other turn. ``opponent_loafing`` says its next
+    # action is the skipped one, so the planner counts the right number of its attacks.
+    opponent_truant: bool = False
+    opponent_loafing: bool = False
 
 
 class BattlePlanner:
@@ -3048,6 +3052,20 @@ def _status_value(status: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _opponent_has_truant(opponent) -> bool:
+    try:
+        return getattr(getattr(opponent, "ability", None), "name", None) == "Truant"
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
+def _opponent_is_loafing(opponent) -> bool:
+    try:
+        return bool(getattr(opponent, "is_loafing_around", False))
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
 def _bide_facts(battler: Any) -> tuple[int, int]:
     """Read the optional live Bide timer and stored damage."""
 
@@ -3744,6 +3762,8 @@ def plan_battle_state(
         player_bide_damage=player_bide_damage,
         opponent_bide_turns=opponent_bide_turns,
         opponent_bide_damage=opponent_bide_damage,
+        opponent_truant=_opponent_has_truant(opponent),
+        opponent_loafing=_opponent_is_loafing(opponent),
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (

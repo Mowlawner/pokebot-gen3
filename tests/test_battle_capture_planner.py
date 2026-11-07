@@ -634,3 +634,28 @@ class PerMemberIncomingDamageTests(unittest.TestCase):
 
         self.assertIn("eligible", line)
         self.assertIn("worst hit 8", line)
+
+
+class TruantTests(unittest.TestCase):
+    """Truant (Slakoth) acts every other turn, so it deals about half the damage over a capture."""
+
+    def test_faint_table_counts_only_the_attack_turns(self):
+        from modules.battle_capture_planner import _faint_table
+        from modules.battle_model import DamageOutcome
+
+        certain_hit = (DamageOutcome(1.0, 6),)
+        normal = _faint_table(10, certain_hit, 4)
+        truant = _faint_table(10, certain_hit, 4, truant=True)
+        loafing_first = _faint_table(10, certain_hit, 4, truant=True, loafing=True)
+
+        self.assertEqual(normal, [0.0, 0.0, 1.0, 1.0, 1.0])  # dead on the second hit
+        self.assertEqual(truant, [0.0, 0.0, 0.0, 1.0, 1.0])  # attacks on actions 1, 3: second hit lands on action 3
+        self.assertEqual(loafing_first, [0.0, 0.0, 0.0, 0.0, 1.0])  # skips action 1, attacks on 2 and 4
+
+    def test_a_truant_opponent_lowers_the_planned_faint_risk(self):
+        from dataclasses import replace
+
+        normal = evaluate_capture_plans(capture_context(active_hp=14, active_max_hp=14))
+        truant = evaluate_capture_plans(capture_context(active_hp=14, active_max_hp=14, opponent_truant=True))
+        best = lambda result: min(plan.active_faint_probability for plan in result[0])
+        self.assertLess(best(truant), best(normal))

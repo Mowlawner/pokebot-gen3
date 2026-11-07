@@ -334,6 +334,13 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   no explicit safe line is fought on the best available line. Now two preparation rounds in a row that leave the party unchanged
   (`CAMPAIGN_TRAINER_PREPARATION_STALLED`), or a target that would pass the level cap (`CAMPAIGN_TRAINER_PREPARATION_CAP`), hand the fight to the
   battle plan; nothing sets BLOCKED for this any more. Unit tested only.
+- **Truant is modeled in capture risk (2026-11-06, owner point: Slakoth acts every other turn).** Neither the capture planner nor the coverage
+  estimate modeled the wild Pokémon's ability, so Slakoth was treated as attacking every turn. `PlannerContext` now carries `opponent_truant` and
+  `opponent_loafing` (the live battle state already exposes `is_loafing_around`), `_faint_table` counts only the attack turns (ceil(n/2), or
+  floor(n/2) when its next action is the skipped one), and the coverage check treats a species whose only ability is Truant as such. Effect on the
+  estimate against a Lv6 Slakoth (faint risk, best capture plan): Treecko Lv9 19.3% -> 3.6%, Mudkip Lv9 8.3% -> 0.3%, Zigzagoon Lv9 11.7% -> 0.4%.
+  So a Lv9 Zigzagoon would now cover Wurmple, Slakoth and Taillow in the Woods table. The generic expectiminimax search does not model Truant
+  (battle search for trainer fights; not changed). Unit tested; run 20 started before this change.
 - **Panel shows trainer role (2026-11-06).** `Trainer facts` and `Checkpoint` now print `role=mandatory; cleared by
   <fact>` (or `not marked mandatory`). Calvin is `mandatory=True` in the reviewed manifest and run 10 did engage and
   beat him; the panel simply never said so.

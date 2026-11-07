@@ -83,6 +83,11 @@ class CaptureCoverage:
         )
 
 
+def _only_ability_is_truant(species) -> bool:
+    abilities = [getattr(a, 'name', a) for a in (getattr(species, 'abilities', ()) or ())]
+    return bool(abilities) and all(name == 'Truant' for name in abilities)
+
+
 def _member_name(member) -> str:
     return str(getattr(member, "nickname", None) or getattr(getattr(member, "species", None), "name", "member"))
 
@@ -139,6 +144,8 @@ def best_capture_faint(
         is_wild=True, capture_target=True, capture_available=True, capture_ball_count=_BALLS,
         battle_objective="capture", campaign_owned=True, opponent_response_facts_complete=True,
         capture_probability_for_state=lambda state, item: _catch_probability(state.opponent_hp, wild.total_hp, rate),
+        # A species whose only ability is Truant (Slakoth) acts every other turn.
+        opponent_truant=_only_ability_is_truant(wild_species),
     )
     evaluated = evaluate_capture_plans(context, config)
     if evaluated is None:
