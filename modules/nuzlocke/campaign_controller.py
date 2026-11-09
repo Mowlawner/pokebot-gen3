@@ -4794,6 +4794,8 @@ class CampaignController:
             self._player_sample = None
             self._exp_sample = None
             self._player_sample_age = _PLAYER_SAMPLE_EVERY
+        if not hasattr(self, "_exp_sample"):
+            self._exp_sample = None
         mounted = self._tactical_loop is not None
         if mounted:
             self._player_sample_age += 1
