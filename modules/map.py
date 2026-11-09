@@ -36,6 +36,26 @@ if TYPE_CHECKING:
     from modules.battle_state import EncounterType
 
 
+# Metatile behaviors a Pokémon can be surfed on in Ruby, Sapphire and Emerald (names from ``_get_tile_type_name``).
+_RSE_SURFABLE_TILE_TYPES = frozenset(
+    {
+        "Pond Water",
+        "Interior Deep Water",
+        "Semi-Deep Water",
+        "Deep Water",
+        "Waterfall",
+        "Sootopolis Deep Water",
+        "Sootopolis Deep Water (2)",
+        "Sootopolis Deep Water (3)",
+        "Ocean Water",
+        "Eastward Current",
+        "Westward Current",
+        "Northward Current",
+        "Southward Current",
+    }
+)
+
+
 def _get_tile_type_name(tile_type: int):
     if context.rom.is_rs:
         rse = True
@@ -973,7 +993,11 @@ class MapLocation:
                 "Southward Current",
             ]
         else:
-            return bool(self._tile_behaviour & 2)
+            # ``_tile_behaviour`` is the raw metatile behavior (see its comment), not the old
+            # ``sTileBitAttributes`` flag word whose bit 1 meant "surfable". Testing ``& 2`` on a raw behavior is
+            # true for Tall Grass (behavior 2), which made a trainer-preparation loop on grass raise "no encounters
+            # can happen on this map" for every Emerald grass map (live run 26 printed surfable=True on Route 101).
+            return self.tile_type in _RSE_SURFABLE_TILE_TYPES
 
     @property
     def is_cycling_possible(self) -> bool:

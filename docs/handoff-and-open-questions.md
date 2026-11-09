@@ -267,6 +267,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Root cause of "no encounters can happen on this map" (2026-11-09; found from the run 26 diagnostic).** The new suffix printed
+  `map=Route 101 (0, 16) surfable=True repel_level=0 ... table_land=12 table_surf=0 effective_land=3 effective_surf=0`. For
+  Ruby/Sapphire/Emerald `MapLocation.is_surfable` was `bool(self._tile_behaviour & 2)`. `_tile_behaviour` had been changed to the raw
+  metatile behavior (the old `sTileBitAttributes` flag word, whose bit 1 meant "surfable", was dropped), so `& 2` is true for Tall Grass
+  (behavior 2) and every other behavior with bit 1 set. `CampaignPreparationLoopController.verify_on_start` (and the Pokémon Center
+  loop) then took the surf branch, found no surf encounters, and raised, whenever the avatar stood on grass when the loop mounted:
+  intermittent by position, which is why some runs trained on grass and the Petalburg Woods arrival at (9, 32) (grass) failed
+  repeatedly in runs 21 to 23. `is_surfable` now tests the tile type against the water names (pond, deep, interior deep,
+  Sootopolis, ocean, waterfall, currents); shallow water and puddles stay walkable. The "no encounters" retry loop and the Aqua
+  Grunt preparation failure in runs 21 to 23 should not recur for this reason. Unit-tested only.
 - **Training fights fled instead of fought (2026-11-09; live run 25, stopped at about 40 minutes).** Capture preparation on Route 102
   (target Lv9) spent its last ten minutes in 34 wild training battles that all ended `RanAway` with `EXP gained none`; the controller
   logged `CAMPAIGN_CONTROLLER_STALLED` twice (183 to 184 s). Each decision was the generic expectiminimax with intent 'training'
