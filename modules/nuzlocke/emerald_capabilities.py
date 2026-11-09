@@ -1233,6 +1233,28 @@ def _scripted_interruption_is_actionable() -> bool:
         return False
 
 
+def _traceback_hint(error: BaseException, *, limit: int = 8) -> str:
+    """The innermost distinct frames of an exception, so a bare ``RecursionError`` names its cycle.
+
+    A RecursionError carries a thousand repeating frames and the log only had the class name (live run 28 looped
+    on one while funding a restock), so keep the last few *distinct* ``function:line`` pairs, innermost first.
+    """
+
+    try:
+        import traceback
+
+        seen: list[str] = []
+        for frame in reversed(traceback.extract_tb(error.__traceback__)):
+            label = f"{frame.name}:{frame.lineno}"
+            if label not in seen:
+                seen.append(label)
+            if len(seen) >= limit:
+                break
+        return f" [frames: {' <- '.join(seen)}]" if seen else ""
+    except Exception:  # a diagnostic must never raise
+        return ""
+
+
 def observation_driven_overworld_progression(
     interrupt: Callable[[], bool] | None = None,
     semantic_target: SemanticTarget | None = None,
@@ -3755,6 +3777,7 @@ def _earn_money_from_safe_trainer() -> Iterator[object]:
             interruption_handler=_finish_scripted_interruption,
         )
         route_completed_without_payout = True
+        systemic_failure = False
         for _ in range(1200):
             current_money = getattr(get_player(), "money", 0)
             if current_money > starting_money:
@@ -3768,9 +3791,12 @@ def _earn_money_from_safe_trainer() -> Iterator[object]:
             try:
                 next(navigation)
             except Exception as error:
-                detail = f"{type(error).__name__}: {error}"
+                detail = f"{type(error).__name__}: {error}{_traceback_hint(error)}"
                 route_failures.append(f"{trainer.trainer_id}: {detail}")
                 route_completed_without_payout = False
+                # A recursion failure is in the navigation machinery, not in this trainer: every other candidate
+                # would repeat it (live run 28 tried 19 trainers, about 1,000 searches each, for minutes).
+                systemic_failure = isinstance(error, RecursionError)
                 print_money_trainer_failure(
                     trainer=trainer.trainer_id,
                     error=detail,
@@ -3793,6 +3819,9 @@ def _earn_money_from_safe_trainer() -> Iterator[object]:
                 error="trainer route completed without an observed payout",
                 action="try next reachable trainer candidate",
             )
+
+        if systemic_failure:
+            break
 
         # Refresh the catalog after every failed route.  A failed interaction
         # can have changed the current map or the defeated-trainer projection,

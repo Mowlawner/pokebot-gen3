@@ -267,6 +267,17 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Run 28 (2026-11-09; stopped at about 40 minutes): watchdog handoff worked once, then a money-trainer recursion storm.** The
+  Woods first encounter was a Shroomish: the capture planner abandoned it (best carrier Shayne 16.3% faint; the readiness record had
+  80% coverage against the 75% bar, and `covering_level` said William, a Lv2 Wurmple, would have covered it at Lv8), so the area's
+  encounter is burned. In the Aqua Grunt preparation the new stall watchdog fired for the first time
+  (`CAMPAIGN_TRAINER_PREPARATION_STALLED seconds=438 player=(Woods (9,34)) exp=496 source='watchdog'`) and handed off; the next
+  objective, `restock_recovery_items`, then tried 19 money-trainer candidates from the Petalburg Pokémon Center, each failing with
+  `RecursionError: maximum recursion depth exceeded` after about 960 identical `ReachWarp(Petalburg City)` searches in one frame (about
+  17,000 searches, a 50 MB log, minutes of CPU). The recursion's origin is not found: the log has only the exception class.
+  `_traceback_hint` now appends the innermost distinct `function:line` frames to the money-trainer failure, and a `RecursionError` now
+  ends the candidate loop (it is in the navigation machinery, not the trainer), so the restock defers on this map after one attempt.
+  Unit-tested only for the hint; the loop break is untested. Open: find the recursion from the next occurrence's frames.
 - **Wild battles fled during training, and 3 to 7 minute preparation stalls (2026-11-09; live run 27).** On Route 102 about three of
   four wild encounters during preparation were classed `wild_flee` (intent `avoid`) and escaped with no EXP, interleaved with
   `wild_training` wins (Perry +31 and +40 EXP). The wild-battle intent reads `context.campaign_preparation_target`, which the preparation

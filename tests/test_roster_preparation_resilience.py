@@ -464,3 +464,21 @@ def test_a_stall_outside_preparation_or_under_the_handoff_threshold_only_reports
         printed = _observe(controller)
         assert controller._trainer_preparation_force_handoff is False and controller.closed == []
         assert any("CAMPAIGN_CONTROLLER_STALLED" in line for line in printed)
+
+
+def test_a_recursion_error_names_its_cycle_in_the_money_trainer_failure_hint():
+    from modules.nuzlocke.emerald_capabilities import _traceback_hint
+
+    def ping(depth=0):
+        return pong(depth + 1)
+
+    def pong(depth):
+        return ping(depth)
+
+    try:
+        ping()
+    except RecursionError as error:
+        hint = _traceback_hint(error)
+    assert hint.startswith(" [frames: ") and "ping:" in hint and "pong:" in hint
+    assert hint.count("ping:") == 1 and hint.count("pong:") == 1, "frames must be deduplicated"
+    assert _traceback_hint(ValueError("no traceback")) == ""
