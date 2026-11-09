@@ -259,6 +259,14 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   route crosses a current learned block. Not done: choosing the lifting objective before it has ever been observed to lift (that
   needs either one observed lift to remember or reading the guard from the map's scripts), persisting learned blocks across runs,
   and using blocks in objective reachability beyond training-map selection. Unit-tested only.
+  Correction recorded the same day: the Oldale west gate is already a reviewed access requirement
+  (`route102:oldale_adventure_started`, requires `pokedex_received`, producer `GivePokedex`), so `assess_campaign_reachability`
+  already refuses Route 102 and the Woods before the Pokédex; run 24 looped only because the training-map picker never consulted
+  it. A learned block is now matched to the reviewed requirement for the map it leads into (`observed_blocks.explain_block`), and
+  `CAMPAIGN_OBSERVED_BLOCK` prints the requirement, the unmet facts evaluated live, the producer script and the completing fact,
+  or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
+  explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
+  gates the dependency frontier already orders the lifter first.
 - **Training-map switch into a story gate (2026-11-09; live run 24, stopped at about 11 minutes).** A solo Lv5 Torchic preparing for
   the intro rival could not survive Route 103 even at full HP (Wingull Water Gun critical 24 against 19 HP), so
   `CAMPAIGN_PREPARATION_MAP_SWITCH` chose Petalburg Woods (expected exp 45.5, route cost 50). The static ROM graph offered it, but

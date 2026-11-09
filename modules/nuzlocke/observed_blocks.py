@@ -137,6 +137,69 @@ class NavigationBoundaryBlocked(RuntimeError):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class BlockExplanation:
+    """What the campaign's own reviewed, source-derived facts say about a learned block."""
+
+    requirement_id: str
+    description: str
+    unmet_facts: tuple[str, ...]
+    unresolved: tuple[str, ...]
+    producer_actions: str | None
+    completion_evidence: str | None
+    source: str | None
+
+
+def explain_block(block: ObservedBlock, state: Any = None, requirements: Iterable[Any] | None = None) -> BlockExplanation | None:
+    """Match a learned block to a reviewed access requirement for the map it leads into.
+
+    The requirement carries the source-derived guard (a flag the game checks), the script that sets it
+    (the producer) and the campaign fact that completes it. Whether the guard is met is evaluated from the
+    live campaign facts, so the answer is "this is the Pokédex handoff" without any map-specific rule here.
+    ``None`` means the block is *unexplained*: the bot observed a closed connection that no reviewed fact
+    covers, which is a gap in the catalog worth reporting, not something to hide.
+    """
+
+    try:
+        from .campaign_reachability import _access_requirement_blockers, _default_access_requirements
+
+        candidates = tuple(_default_access_requirements() if requirements is None else requirements)
+        for requirement in candidates:
+            if getattr(requirement, "map_id", None) != block.to_map:
+                continue
+            provenance = dict(getattr(requirement, "provenance", ()) or ())
+            blockers, unresolved = ((), ())
+            if state is not None:
+                blockers, unresolved = _access_requirement_blockers(state, requirement)
+            return BlockExplanation(
+                requirement_id=str(getattr(requirement, "requirement_id", "?")),
+                description=str(getattr(requirement, "description", "")),
+                unmet_facts=tuple(blockers),
+                unresolved=tuple(unresolved),
+                producer_actions=provenance.get("producer_actions"),
+                completion_evidence=provenance.get("completion_evidence"),
+                source=provenance.get("source"),
+            )
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    return None
+
+
+def describe_block(block: ObservedBlock, explanation: BlockExplanation | None) -> str:
+    if explanation is None:
+        return (
+            f"{block.from_map!r} -> {block.to_map!r} closed after {block.repeats} interrupted steps; no reviewed "
+            "access requirement covers it (unexplained: the catalog may be missing a gate)"
+        )
+    return (
+        f"{block.from_map!r} -> {block.to_map!r} closed after {block.repeats} interrupted steps; explained by "
+        f"{explanation.requirement_id}: {explanation.description} "
+        f"[unmet={list(explanation.unmet_facts) or 'none'} unresolved={list(explanation.unresolved) or 'none'} "
+        f"producer={explanation.producer_actions!r} completed_by={explanation.completion_evidence!r} "
+        f"source={explanation.source!r}]"
+    )
+
+
 _store = ObservedBlockStore()
 
 
@@ -203,12 +266,15 @@ def _announce_lifted(lifted: LiftedBlock) -> None:
 
 __all__ = [
     "BLOCK_AFTER_REPEATS",
+    "BlockExplanation",
     "LiftedBlock",
     "NavigationBoundaryBlocked",
     "ObservedBlock",
     "ObservedBlockStore",
     "blocked_route",
     "campaign_snapshot",
+    "describe_block",
+    "explain_block",
     "get_store",
     "note_script_interrupt",
     "reset_store",

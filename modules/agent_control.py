@@ -3683,7 +3683,26 @@ class AgentControlLoop:
             self._report(
                 f"OBSERVED_BLOCK: {block.from_map!r} -> {block.to_map!r} step={block.step!r} repeats={block.repeats}"
             )
+            self._explain_observed_block(block)
             raise NavigationBoundaryBlocked(block)
+
+    @staticmethod
+    def _explain_observed_block(block) -> None:
+        """Print what the reviewed source-derived facts say about a newly learned block (or that none cover it)."""
+
+        try:
+            from modules.console import print_always
+            from modules.nuzlocke.campaign_controller import runtime_campaign_state
+            from modules.nuzlocke.observed_blocks import describe_block, explain_block
+
+            try:
+                state = runtime_campaign_state()
+            except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+                state = None
+            text = describe_block(block, explain_block(block, state))
+            print_always(lambda: f"CAMPAIGN_OBSERVED_BLOCK: {text}")
+        except (ImportError, AttributeError, TypeError, ValueError):
+            pass
 
     def _invalidate_plan(
         self,
