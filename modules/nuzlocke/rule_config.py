@@ -28,6 +28,19 @@ class CampaignRuleId(str, Enum):
     WHITEOUT_FAILURE = "whiteout_failure"
 
 
+class GiftEncounterPolicy(str, Enum):
+    """How a Pokémon the player did not catch in a wild encounter (a starter or other gift) interacts with the areas.
+
+    ``EXEMPT``: gifts are never encounters and never use up an area (the original behavior).
+    ``MET_LOCATION``: the game's own met location decides: an owned Pokémon that was not a recorded wild catch
+    claims the area its met location names, so a wild first encounter there is no longer legal (Route 101,
+    where the starter is received, is the usual case).
+    """
+
+    EXEMPT = "exempt"
+    MET_LOCATION = "met_location"
+
+
 DEFAULT_NUZLOCKE_RULES = frozenset(
     {
         CampaignRuleId.ONE_ENCOUNTER_PER_AREA,
@@ -55,6 +68,7 @@ class CampaignRulesConfig:
     # next encounter in the area is accepted as the area's encounter even if it
     # is a duplicate.
     species_clause_max_duplicates_per_area: int | None = None
+    gift_encounter_policy: GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -63,6 +77,8 @@ class CampaignRulesConfig:
             raise ValueError("pokeball_policy must be a PokeballRestockPolicy")
         if not isinstance(self.recovery_supply_policy, RecoverySupplyPolicy):
             raise ValueError("recovery_supply_policy must be a RecoverySupplyPolicy")
+        if not isinstance(self.gift_encounter_policy, GiftEncounterPolicy):
+            raise ValueError("gift_encounter_policy must be a GiftEncounterPolicy")
         cap = self.species_clause_max_duplicates_per_area
         if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
             raise ValueError("species_clause_max_duplicates_per_area must be a positive integer or None")
@@ -80,6 +96,7 @@ class CampaignRulesConfig:
         potion_target: int = 5,
         recovery_cash_floor: int = 200,
         species_clause_max_duplicates_per_area: int | None = None,
+        gift_encounter_policy: str | GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT,
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 
@@ -94,6 +111,7 @@ class CampaignRulesConfig:
                 recovery_cash_floor,
             ),
             species_clause_max_duplicates_per_area,
+            GiftEncounterPolicy(gift_encounter_policy),
         )
 
     @classmethod

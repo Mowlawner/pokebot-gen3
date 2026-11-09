@@ -286,6 +286,38 @@ class NuzlockeRuntime:
         self._campaign_history_hydrated = True
         return True
 
+    def gift_claim_for(self, location: tuple[int, int] | None):
+        """Whether a gift or starter claims this area under the ``met_location`` policy, else a ``NONE`` claim.
+
+        Reads the latest snapshot (no emulator access beyond the cached map header), so it is cheap enough for
+        objective selection.
+        """
+
+        from .gift_claims import ClaimStatus, GiftClaim, area_claim
+        from .rule_config import GiftEncounterPolicy
+
+        config = getattr(self, "_rule_config", None)
+        if config is None or config.gift_encounter_policy is not GiftEncounterPolicy.MET_LOCATION or location is None:
+            return GiftClaim(ClaimStatus.NONE)
+        try:
+            from modules.map import get_map_data
+            from modules.pokemon import LOCATION_MAP
+
+            index = get_map_data(tuple(location), (0, 0)).region_map_section_id
+            area = LOCATION_MAP[index] if index < len(LOCATION_MAP) else None
+        except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            area = None
+        snapshot = self._latest_snapshot
+        owned = None
+        if snapshot is not None and getattr(snapshot, "party_available", False) and getattr(snapshot, "pc_available", False):
+            owned = tuple(getattr(snapshot, "party", ())) + tuple(getattr(getattr(snapshot, "pc", None), "pokemon", ()))
+        recorded = tuple(
+            encounter.pokemon_identity
+            for encounter in self._rules_projection.state.encounters
+            if encounter.status == CAPTURED and encounter.pokemon_identity is not None
+        )
+        return area_claim(area, owned, recorded)
+
     def capture_eligibility_for(
         self,
         location: tuple[int, int] | None,
@@ -354,6 +386,11 @@ class NuzlockeRuntime:
             return result(False, "previous encounters were before pokedex receipt")
         if not projection.rule_config.is_enabled(CampaignRuleId.ONE_ENCOUNTER_PER_AREA):
             return result(False, "one-encounter-per-area rule is disabled")
+        gift_claim = self.gift_claim_for(location)
+        if gift_claim.status.value == "claimed":
+            return result(False, f"area is claimed by a gifted Pokémon under the met-location policy: {gift_claim.reason}")
+        if gift_claim.status.value == "unknown":
+            return result(False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}")
 
         if projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE) and species:
             conflict = species_clause_conflict_reason(

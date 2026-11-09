@@ -933,6 +933,12 @@ class MapLocation:
             return "???"
 
     @property
+    def region_map_section_id(self) -> int:
+        """The region-map section the game stamps as the met location of anything received or caught here."""
+
+        return self._map_header[0x14]
+
+    @property
     def map_size(self) -> tuple[int, int]:
         return unpack_uint32(self._map_layout[:4]), unpack_uint32(self._map_layout[4:8])
 

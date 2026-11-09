@@ -108,6 +108,10 @@ class NuzlockeRules(BaseConfig):
     recovery_cash_floor: Annotated[int, Field(ge=0)] = 200
     # ``None`` (null) means unlimited Species Clause re-rolls per area.
     species_clause_max_duplicates_per_area: Annotated[int | None, Field(ge=1)] = None
+    # "exempt": a starter or other gift never uses up an area. "met_location": a Pokémon that was not a recorded
+    # wild catch claims the area its game met location names (so Route 101's wild encounter is not legal when the
+    # starter's met location is Route 101).
+    gift_encounter_policy: Literal["exempt", "met_location"] = "exempt"
 
     @model_validator(mode="after")
     def validate_pokeball_thresholds(self):

@@ -23,3 +23,9 @@ pokeball_upper_target: 10
 # in one area; after that the next encounter in the area counts even if it is a
 # duplicate.
 species_clause_max_duplicates_per_area: null
+
+# How a Pokémon you did not catch in a wild encounter (a starter or other gift) interacts with the areas.
+#   exempt:       gifts never use up an area (default).
+#   met_location: the game's met location decides; a gift claims the area it was met in, so a wild first
+#                 encounter there is no longer legal (for example Route 101 when the starter was received there).
+gift_encounter_policy: exempt

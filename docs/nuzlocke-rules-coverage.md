@@ -31,7 +31,7 @@ Scope decisions from the project owner:
 | Revival items and abilities forbidden | **Gap** | No prohibition found |
 | Mandatory nicknames | **Gap** | Behavior exists (captures are nicknamed); not a configurable rule |
 | "Met in" confirmation | No | N/A; area identity comes from ROM map data (see P3 item 2) |
-| Gift Pokémon as separate encounters | Listed as an encounter method; semantics undecided | No |
+| Gift Pokémon as separate encounters | `gift_encounter_policy`: `exempt` (default; gifts never use up an area) or `met_location` (a gift claims the area its game met location names) | `exempt` is the original behavior; `met_location` is implemented and unit-tested only (`gift_claims.py`, `NuzlockeRuntime.gift_claim_for`) |
 | No resets | **Gap** | Not as a rule; legacy soft-reset hunting modes still exist in the repo |
 | No cheating | No | No cheat support exists |
 | Full wipe on white-out | Yes | `whiteout_failure` |

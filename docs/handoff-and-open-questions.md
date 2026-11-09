@@ -267,6 +267,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Gift encounter policy (2026-11-09; owner request).** Route 101's met location is shared by the starter and the wild first
+  encounter. `gift_encounter_policy` (`exempt` default, or `met_location`) is configurable in `nuzlocke_rules.yml`. Under
+  `met_location` an owned Pokémon that is not a recorded wild capture claims the area its met location names: `gift_claims.area_claim`
+  compares the snapshot's `met_location` (the game's own `LOCATION_MAP` name) with the area's name read from the map header's
+  region-map section id (`MapLocation.region_map_section_id`, the same id the game stamps on the Pokémon). The claim refuses
+  `capture_eligibility_for` and also closes the `obtain_encounter` objective (`encounter_task`'s accessibility predicate), so a refused
+  capture cannot leave an open objective to loop on; an unreadable met location is `unknown`, never open. Slow Start (the
+  Pokédex-receipt boundary) stays fixed and should become configurable later. Open: Species Clause for a gift that duplicates a
+  species (owner idea: keep it boxed and use it only if the earlier member of that species dies); unit-tested only.
 - **Root cause of "no encounters can happen on this map" (2026-11-09; found from the run 26 diagnostic).** The new suffix printed
   `map=Route 101 (0, 16) surfable=True repel_level=0 ... table_land=12 table_surf=0 effective_land=3 effective_surf=0`. For
   Ruby/Sapphire/Emerald `MapLocation.is_surfable` was `bool(self._tile_behaviour & 2)`. `_tile_behaviour` had been changed to the raw

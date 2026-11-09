@@ -965,6 +965,19 @@ def _pokeball_restock_is_warranted(
     return selected
 
 
+def _gift_claim_for(location):
+    """The runtime's gift claim on ``location`` (``None`` when there is no runtime or the policy is exempt)."""
+
+    try:
+        from modules.context import context
+
+        runtime = getattr(context, "nuzlocke_runtime", None)
+        gift_claim_for = getattr(runtime, "gift_claim_for", None)
+        return gift_claim_for(location) if callable(gift_claim_for) else None
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def encounter_task(
     location: tuple[int, int], *, name: str | None = None, observed: bool | None = None
 ) -> CampaignObjective:
@@ -983,6 +996,13 @@ def encounter_task(
         encounter = state.encounter_for(location)
         if encounter.value.status != "none" or not encounter.value.eligible:
             return Fact.known(False)
+        # Under the met-location gift policy, a gift or starter met in this area has already claimed it.
+        claim = _gift_claim_for(location)
+        if claim is not None:
+            if claim.status.value == "claimed":
+                return Fact.known(False)
+            if claim.status.value == "unknown":
+                return Fact(None, FactStatus.UNKNOWN)
         return Fact.known(_has_current_campaign_encounter(state, location))
 
     return CampaignObjective(
