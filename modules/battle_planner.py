@@ -1127,7 +1127,44 @@ class BattlePlanner:
             capture_decision = self._capture_decision(context)
             if capture_decision is not None:
                 return capture_decision
+        if classification.kind is BattleKind.WILD_TRAINING:
+            training_decision = self._training_decision(context)
+            if training_decision is not None:
+                return training_decision
         return self._expectiminimax_decision(context, usable)
+
+    def _training_decision(self, context: PlannerContext) -> PlannerDecision | None:
+        """Take a wild training fight the lead wins safely, or return ``None`` for the generic search."""
+
+        from modules.battle_capture_planner import choose_training_fight
+
+        try:
+            fight = choose_training_fight(context)
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
+            return None
+        if fight is None:
+            return None
+        rationale = (
+            f"training planner (exact faint bound): the lead can finish this wild battle with {fight.summary()}, "
+            "so the fight is taken for experience instead of escaping"
+        )
+        return PlannerDecision(
+            PlannerAction.UseMove,
+            fight.move_index,
+            PlannerConfidence.HIGH,
+            rationale,
+            PlannerSafety.SAFE,
+            (
+                PlannerEvidence(
+                    PlannerEvidenceKind.DERIVED,
+                    f"{context.active_name} HP {context.active_hp}/{context.active_max_hp} against "
+                    f"{context.opponent_name} HP {context.opponent_hp}: {fight.summary()}",
+                ),
+            ),
+            classification=PlannerDecisionClass.SAFE,
+            risk=PlannerRisk.LOW,
+            evaluation_method="training_planner",
+        )
 
     def _capture_decision(self, context: PlannerContext) -> PlannerDecision | None:
         """Decide a wild capture with the dedicated solver, or return ``None``."""

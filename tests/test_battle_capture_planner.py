@@ -733,3 +733,55 @@ class HealPlanDecisionTests(unittest.TestCase):
         self.assertEqual(party_index, 0)
         self.assertIs(decision.safety, PlannerSafety.SAFE)
         self.assertIn("use Potion", decision.rationale)
+
+
+class TrainingFightTests(unittest.TestCase):
+    def training_context(self, **changes):
+        # Run 25: a Lv3 Poochyena (17 HP) against a Lotad (17 HP) whose Astonish does 1 to 2.
+        values = dict(
+            active_name="Edna", active_hp=17, active_max_hp=17,
+            opponent_name="Lotad", opponent_hp=17, opponent_max_hp=17,
+            moves=(PlannerMove(0, "Tackle", 3, 4, accuracy=1.0),),
+            opponent_moves=(PlannerOpponentMove("Astonish", 1, 2, accuracy=1.0, critical_damage_max=4),),
+            items=(), is_wild=True, capture_target=False, capture_available=False,
+            battle_objective="training", can_run=True, opponent_response_facts_complete=True,
+            campaign_owned=True,
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_a_lead_that_wins_a_wild_fight_safely_takes_it_instead_of_escaping(self):
+        from modules.battle_capture_planner import choose_training_fight
+
+        fight = choose_training_fight(self.training_context())
+        self.assertIsNotNone(fight)
+        self.assertEqual(fight.move_name, "Tackle")
+        self.assertLessEqual(fight.active_faint_probability, CaptureConfig().max_active_faint_probability)
+
+    def test_the_planner_turns_it_into_an_attack(self):
+        decision = BattlePlanner().plan(self.training_context())
+        self.assertEqual(decision.evaluation_method, "training_planner")
+        self.assertIs(decision.action, PlannerAction.UseMove)
+        self.assertEqual(decision.target, 0)
+        self.assertIs(decision.safety, PlannerSafety.SAFE)
+
+    def test_a_fight_the_lead_cannot_survive_is_left_to_the_generic_search(self):
+        from modules.battle_capture_planner import choose_training_fight
+
+        frail = self.training_context(
+            active_hp=5, opponent_moves=(PlannerOpponentMove("Tackle", 4, 6, accuracy=1.0, critical_damage_max=12),)
+        )
+        self.assertIsNone(choose_training_fight(frail))
+        self.assertNotEqual(BattlePlanner().plan(frail).evaluation_method, "training_planner")
+
+    def test_a_target_that_would_take_too_many_turns_is_left_to_the_generic_search(self):
+        from modules.battle_capture_planner import choose_training_fight
+
+        tough = self.training_context(opponent_hp=60, opponent_max_hp=60)
+        self.assertIsNone(choose_training_fight(tough))
+
+    def test_capture_targets_and_trainers_are_never_treated_as_training(self):
+        from modules.battle_capture_planner import choose_training_fight
+
+        self.assertIsNone(choose_training_fight(self.training_context(is_trainer=True)))
+        self.assertIsNone(choose_training_fight(self.training_context(capture_target=True, capture_available=True)))

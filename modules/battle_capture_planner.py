@@ -46,6 +46,7 @@ Known approximations (all documented because they affect probabilities):
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 from typing import Any
@@ -575,6 +576,78 @@ def evaluate_heal_plans(context: Any, config: CaptureConfig, balls: list[Any]) -
     return plans
 
 
+@dataclass(frozen=True, slots=True)
+class TrainingFight:
+    """The attack to use against a wild Pokémon fought only for experience, and why it is safe."""
+
+    move_index: int
+    move_name: str
+    turns_to_ko: int
+    active_faint_probability: float
+
+    def summary(self) -> str:
+        return (
+            f"{self.move_name} for about {self.turns_to_ko} turn(s): lead faint risk "
+            f"{self.active_faint_probability:.1%}"
+        )
+
+
+_MAX_TRAINING_TURNS = 10
+
+
+def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig()) -> TrainingFight | None:
+    """Pick the attack for a wild training battle when the lead can win it safely, else ``None``.
+
+    The generic search only calls a Run Away line "terminal complete", and with a bench it usually cannot finish
+    the fight lines, so it prefers escaping even a Lotad whose only attack does 1 to 2 damage (live run 25: 34
+    straight escapes, no experience). A training battle is an optional fight whose point is experience, so
+    when the exact faint probability of finishing it with the best attack is within the bound the fight is taken.
+    ``None`` defers to the generic search: unknown or unsupported opponent behavior, no attack, or a fight the
+    lead cannot win safely (which may rightly flee or switch).
+    """
+
+    if getattr(context, "is_trainer", False) or not getattr(context, "is_wild", False):
+        return None
+    if getattr(context, "capture_target", False) and getattr(context, "capture_available", False):
+        return None
+    if not getattr(context, "opponent_response_facts_complete", True):
+        return None
+    if getattr(context, "unsupported_opponent_moves", ()):
+        return None
+    active_hp = int(getattr(context, "active_hp", 0) or 0)
+    opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
+    if active_hp <= 0 or opponent_hp <= 0:
+        return None
+    damage = _opponent_turn_outcomes(context, config)
+    if damage is None:
+        return None
+    table = _faint_table(
+        active_hp,
+        damage,
+        _MAX_TRAINING_TURNS + 1,
+        truant=bool(getattr(context, "opponent_truant", False)),
+        loafing=bool(getattr(context, "opponent_loafing", False)),
+    )
+    best: TrainingFight | None = None
+    for move in getattr(context, "moves", ()):
+        if not _is_plain_damaging_move(move) or getattr(move, "effect", None) == "FALSE_SWIPE":
+            continue
+        # Conservative: the lowest damage roll, and a miss costs a turn at the move's accuracy.
+        accuracy = max(0.05, float(getattr(move, "accuracy", 1.0) or 1.0))
+        hits = -(-opponent_hp // max(1, int(move.damage_min)))
+        turns = hits if accuracy >= 0.999 else math.ceil(hits / accuracy)
+        if turns > _MAX_TRAINING_TURNS:
+            continue
+        # The opponent acts after each of our turns before the knockout (conservatively, including the last).
+        faint = table[min(turns, len(table) - 1)]
+        if faint > config.max_active_faint_probability:
+            continue
+        fight = TrainingFight(int(move.index), str(move.name), turns, faint)
+        if best is None or (fight.turns_to_ko, fight.active_faint_probability) < (best.turns_to_ko, best.active_faint_probability):
+            best = fight
+    return best
+
+
 def _best(plans: list[CapturePlan], config: CaptureConfig) -> CapturePlan:
     best_capture = max(plan.capture_probability for plan in plans)
     contenders = [plan for plan in plans if best_capture - plan.capture_probability <= config.tie_epsilon]
@@ -647,6 +720,8 @@ def choose_capture_plan(context: Any, config: CaptureConfig = CaptureConfig()) -
 
 
 __all__ = [
+    "TrainingFight",
+    "choose_training_fight",
     "CaptureChoice",
     "CaptureConfig",
     "CapturePlan",

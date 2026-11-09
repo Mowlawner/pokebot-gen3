@@ -267,6 +267,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Training fights fled instead of fought (2026-11-09; live run 25, stopped at about 40 minutes).** Capture preparation on Route 102
+  (target Lv9) spent its last ten minutes in 34 wild training battles that all ended `RanAway` with `EXP gained none`; the controller
+  logged `CAMPAIGN_CONTROLLER_STALLED` twice (183 to 184 s). Each decision was the generic expectiminimax with intent 'training'
+  selecting `Run Away` (`terminal_complete`, immediate p=100% escape) over fight lines that were `incomplete`/`HORIZON` (a Lotad whose
+  Astonish does 1 to 2 damage, against a 17 HP lead), because a complete flee line outranks an incomplete fight line when the bench
+  makes the search unable to finish (the known generic-search performance problem). Added `choose_training_fight` and
+  `BattlePlanner._training_decision`: for a wild training battle, if the best plain attack finishes the target within ten turns with an
+  exact lead faint probability within the 3% bound, that attack is taken (`evaluation_method='training_planner'`); otherwise the generic
+  search decides, so a lead that cannot win safely still flees or switches. Unit-tested only. The run also showed the capture-readiness
+  record, the pre-heal gate and `at_current_hp=` working live (Woods 65% coverage, no heal requested at 21/26).
 - **Training-map switch into a story gate (2026-11-09; live run 24, stopped at about 11 minutes).** A solo Lv5 Torchic preparing for
   the intro rival could not survive Route 103 even at full HP (Wingull Water Gun critical 24 against 19 HP), so
   `CAMPAIGN_PREPARATION_MAP_SWITCH` chose Petalburg Woods (expected exp 45.5, route cost 50). The static ROM graph offered it, but
