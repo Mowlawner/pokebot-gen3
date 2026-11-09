@@ -799,6 +799,21 @@ class _ProgressWatchdog:
         return now - self._since
 
 
+def _sample_party_exp():
+    """Total experience of the party, or ``None`` when unreadable: training progress for the stall watchdog."""
+
+    try:
+        from modules.pokemon_party import get_party
+
+        return sum(int(getattr(pokemon, "total_exp", 0) or 0) for pokemon in get_party())
+    except Exception:  # unreadable party is "unknown", never a controller failure
+        return None
+
+
+# A mounted preparation that has neither moved nor gained any experience for this long is stuck, not training.
+_PREPARATION_STALL_HANDOFF_SECONDS = 180.0
+
+
 def _sample_player_location():
     """Return ``(map, coordinates)`` or ``None`` when the avatar is not readable."""
 
@@ -1641,7 +1656,12 @@ class CampaignController:
         granting the execution permission to run.
         """
 
-        context.campaign_preparation_target = None
+        # The preparation loop publishes its own concrete target (and clears it at its start). A status boundary
+        # while that loop is mounted (every battle end refreshes readiness) must not erase it: with no target, the
+        # wild-battle policy reads the next encounters as transit and flees every one, so the loop makes no progress
+        # (live run 27: three of four Route 102 encounters fled, with stalls of 3 to 7 minutes).
+        if not (self._execution_phase == "PREPARATION" and self._tactical_loop is not None):
+            context.campaign_preparation_target = None
 
         if objective is None:
             status = CampaignStatus(None, None, intent)
@@ -4772,6 +4792,7 @@ class CampaignController:
                 repeat_every=_STALL_REPEAT_EVERY_SECONDS,
             )
             self._player_sample = None
+            self._exp_sample = None
             self._player_sample_age = _PLAYER_SAMPLE_EVERY
         mounted = self._tactical_loop is not None
         if mounted:
@@ -4779,6 +4800,7 @@ class CampaignController:
             if self._player_sample_age >= _PLAYER_SAMPLE_EVERY:
                 self._player_sample_age = 0
                 self._player_sample = _sample_player_location()
+                self._exp_sample = _sample_party_exp()
         stalled_seconds = watchdog.observe(
             (
                 self._execution_phase,
@@ -4787,10 +4809,29 @@ class CampaignController:
                 self.current_objective_id,
                 repr(self.current_tactical_goal),
                 self._player_sample,
+                self._exp_sample,
             ),
             active=mounted,
         )
         if stalled_seconds is None:
+            return
+        if self._execution_phase == "PREPARATION" and stalled_seconds >= _PREPARATION_STALL_HANDOFF_SECONDS:
+            # Training that is neither moving nor earning experience is not progressing. Hand off to the battle plan
+            # (the same handoff the unchanged-party stall uses) instead of waiting, and say so.
+            print_always(
+                lambda: (
+                    "CAMPAIGN_TRAINER_PREPARATION_STALLED: "
+                    f"objective={self.current_objective_id!r} seconds={stalled_seconds:.0f} "
+                    f"player={self._player_sample!r} exp={self._exp_sample!r} handoff='battle_plan' source='watchdog'"
+                )
+            )
+            self._close_tactical_loop("preparation_stalled_watchdog")
+            self._trainer_preparation_force_handoff = True
+            self._execution_phase = "CAMPAIGN"
+            self._refresh_required = True
+            self._refresh_required_reason = "trainer_preparation_stalled"
+            self.status = CampaignControllerStatus.READY
+            self._stall_watchdog = None
             return
         print_always(
             lambda: (

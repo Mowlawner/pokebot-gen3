@@ -267,6 +267,17 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Wild battles fled during training, and 3 to 7 minute preparation stalls (2026-11-09; live run 27).** On Route 102 about three of
+  four wild encounters during preparation were classed `wild_flee` (intent `avoid`) and escaped with no EXP, interleaved with
+  `wild_training` wins (Perry +31 and +40 EXP). The wild-battle intent reads `context.campaign_preparation_target`, which the preparation
+  navigator publishes when it selects a concrete target; `CampaignController._publish_status_for_execution` cleared it at every
+  status boundary, including each battle-end refresh, so encounters between a boundary and the next target selection read as
+  transit. The `CAMPAIGN_CONTROLLER_STALLED` windows (406 s in the Woods, 238 s and 182 s on Route 102) were the same loop: the
+  avatar stood on grass, every encounter fled, and neither position nor EXP changed. Fixed (unit-tested, not live): the target is
+  kept while a preparation loop is mounted (`_execution_phase == "PREPARATION"` with a loop); the stall watchdog signature now
+  includes total party EXP (`_sample_party_exp`), so training that earns experience is not a stall; and a mounted preparation with
+  neither movement nor EXP for 180 s hands off to the battle plan (`CAMPAIGN_TRAINER_PREPARATION_STALLED ... source='watchdog'`)
+  instead of waiting. Open: why the target is only republished at target selection (a mounted loop could publish it each step).
 - **Gift encounter policy (2026-11-09; owner request).** Route 101's met location is shared by the starter and the wild first
   encounter. `gift_encounter_policy` (`exempt` default, or `met_location`) is configurable in `nuzlocke_rules.yml`. Under
   `met_location` an owned Pokémon that is not a recorded wild capture claims the area its met location names: `gift_claims.area_claim`

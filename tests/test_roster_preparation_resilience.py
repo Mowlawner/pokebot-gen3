@@ -389,3 +389,78 @@ def test_every_unreachable_exit_is_reported_with_its_own_error():
     text = printed[0]
     assert "CAMPAIGN_ENCOUNTER_STAGE_PROBE_FAILURE" in text and "no approach tile" in text
     assert "avoid#0" in text and "ignore#1" in text and "NavigationError" in text
+
+
+class FakeStatusController:
+    _publish_status_for_execution = cc.CampaignController._publish_status_for_execution
+
+    def __init__(self, phase, loop):
+        self._execution_phase = phase
+        self._tactical_loop = loop
+        self._last_published_campaign_status = None
+        self.current_tactical_goal = None
+
+    def _emit_campaign_snapshot(self, status):
+        pass
+
+
+@pytest.mark.parametrize(
+    "phase,loop,kept",
+    [("PREPARATION", object(), True), ("PREPARATION", None, False), ("CAMPAIGN", object(), False)],
+)
+def test_a_status_boundary_keeps_the_preparation_target_only_while_the_preparation_loop_is_mounted(phase, loop, kept):
+    fake_context = SimpleNamespace(campaign_preparation_target="Route 102 grass", campaign_status=None)
+    with patch.object(cc, "context", fake_context):
+        FakeStatusController(phase, loop)._publish_status_for_execution(None, None, "Preparing")
+    assert (fake_context.campaign_preparation_target == "Route 102 grass") is kept
+
+
+class FakeStallController:
+    _observe_mounted_stall = cc.CampaignController._observe_mounted_stall
+
+    def __init__(self, phase, seconds):
+        self._execution_phase = phase
+        self._tactical_loop = object()
+        self.transition_reason = "prepare"
+        self.current_objective_id = "complete_petalburg_woods"
+        self.current_tactical_goal = None
+        self._trainer_preparation_force_handoff = False
+        self._refresh_required = False
+        self._refresh_required_reason = None
+        self.status = None
+        self.closed = []
+        self._player_sample_age = 10_000
+        self._stall_watchdog = SimpleNamespace(observe=lambda signature, active: seconds)
+        self.signatures = []
+
+    def _close_tactical_loop(self, reason):
+        self.closed.append(reason)
+
+
+def _observe(controller):
+    printed = []
+    with (
+        patch.object(cc, "print_always", lambda message: printed.append(message() if callable(message) else message)),
+        patch.object(cc, "_sample_player_location", lambda: ("map", (1, 2))),
+        patch.object(cc, "_sample_party_exp", lambda: 1234),
+    ):
+        controller._observe_mounted_stall(SimpleNamespace(status=SimpleNamespace(value="ready")))
+    return printed
+
+
+def test_a_preparation_with_no_movement_or_experience_for_three_minutes_hands_off_to_the_battle_plan():
+    controller = FakeStallController("PREPARATION", 200.0)
+    printed = _observe(controller)
+    assert controller._trainer_preparation_force_handoff is True
+    assert controller.closed == ["preparation_stalled_watchdog"]
+    assert controller._execution_phase == "CAMPAIGN" and controller._refresh_required is True
+    assert controller._stall_watchdog is None
+    assert any("CAMPAIGN_TRAINER_PREPARATION_STALLED" in line and "source='watchdog'" in line for line in printed)
+
+
+def test_a_stall_outside_preparation_or_under_the_handoff_threshold_only_reports():
+    for phase, seconds in (("CAMPAIGN", 500.0), ("PREPARATION", 100.0)):
+        controller = FakeStallController(phase, seconds)
+        printed = _observe(controller)
+        assert controller._trainer_preparation_force_handoff is False and controller.closed == []
+        assert any("CAMPAIGN_CONTROLLER_STALLED" in line for line in printed)
