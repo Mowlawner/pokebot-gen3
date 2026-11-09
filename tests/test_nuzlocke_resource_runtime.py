@@ -3873,7 +3873,7 @@ class PreparationMapSwitchTests(unittest.TestCase):
             yield None
             raise TrainingMapUnsafe("too strong") if len(attempts) == 1 else rr.NavigationError("no route")
 
-        def options(trainee, origin, *, exclude=()):
+        def options(trainee, origin, *, exclude=(), **_kwargs):
             pool = [TrainingMapOption((0, n), n, 10.0 - n, 8, "ok") for n in (91, 92)]
             return tuple(item for item in pool if item.map_id not in exclude)
 

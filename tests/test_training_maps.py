@@ -91,3 +91,43 @@ def test_a_map_with_a_table_but_no_walkable_encounter_tiles_is_not_offered():
         (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY, walkable_check=lambda m: m != (0, 2)
     )
     assert [item[0] for item in found] == [(0, 3)]
+
+
+def test_a_map_the_campaign_cannot_reach_now_is_not_offered():
+    # Live run 24: Petalburg Woods had a table and tiles, and the ROM graph connected it, but Oldale's west
+    # exit was still blocked and Calvin was uncleared, so the bot walked into the gate repeatedly.
+    graph = FakeGraph((((0, 1), 0), ((0, 2), 20), ((24, 11), 50)))
+    found = nearby_encounter_maps(
+        (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY, walkable_check=lambda m: True,
+        reachable_check=lambda m: m != (24, 11),
+    )
+    assert [item[0] for item in found] == [(0, 2)]
+
+
+def test_the_runtime_reachability_check_fails_closed_when_it_cannot_assess(monkeypatch):
+    from modules.nuzlocke import campaign_reachability, resource_runtime
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("no campaign state")
+
+    monkeypatch.setattr(campaign_reachability, "assess_campaign_reachability", unavailable)
+    assert resource_runtime._campaign_can_reach_now((24, 11)) is False
+
+
+def test_the_runtime_reachability_check_follows_the_campaign_reachability_status(monkeypatch):
+    from modules.nuzlocke import campaign_controller, campaign_reachability, resource_runtime
+    from modules.nuzlocke.campaign_reachability import CampaignReachability, CampaignReachabilityStatus
+
+    monkeypatch.setattr(campaign_controller, "runtime_campaign_state", lambda: object())
+
+    def assess(state, destination, **kwargs):
+        status = (
+            CampaignReachabilityStatus.REACHABLE_NOW
+            if destination == (0, 16)
+            else CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION
+        )
+        return CampaignReachability(destination, status)
+
+    monkeypatch.setattr(campaign_reachability, "assess_campaign_reachability", assess)
+    assert resource_runtime._campaign_can_reach_now((0, 16)) is True
+    assert resource_runtime._campaign_can_reach_now((24, 11)) is False

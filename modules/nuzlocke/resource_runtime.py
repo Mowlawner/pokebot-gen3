@@ -3437,6 +3437,24 @@ def _verify_training_loop_ready(loop) -> Iterator[object]:
         yield None
 
 
+def _campaign_can_reach_now(map_id) -> bool:
+    """Whether the campaign can execute a route from the player's map to ``map_id`` right now.
+
+    Uses the same reachability authority as objective selection (story gates, access requirements and
+    uncleared mandatory trainers on the route). Anything that cannot be assessed is treated as not
+    reachable: unknown state must not be read as an open route.
+    """
+
+    try:
+        from .campaign_controller import runtime_campaign_state
+        from .campaign_reachability import assess_campaign_reachability
+
+        result = assess_campaign_reachability(runtime_campaign_state(), tuple(getattr(map_id, "value", map_id)))
+        return bool(result.executable_now)
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+
+
 def execute_campaign_preparation(
     training_map,
     *,
@@ -3475,7 +3493,9 @@ def execute_campaign_preparation(
                 options = ()
                 if living:
                     trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
-                    options = choose_training_map_options(trainee, original, exclude=tried)
+                    options = choose_training_map_options(
+                        trainee, original, exclude=tried, reachable_check=_campaign_can_reach_now
+                    )
                 if not options:
                     print_always(
                         lambda: (

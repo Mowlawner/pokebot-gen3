@@ -113,11 +113,16 @@ def nearby_encounter_maps(
     graph=None,
     encounters_for: Callable = land_encounters_for_map,
     walkable_check: Callable | None = None,
+    reachable_check: Callable | None = None,
 ) -> tuple[tuple[tuple[int, int], int, tuple], ...]:
     """Maps reachable from ``from_map`` within ``max_route_cost`` that have land encounters.
 
     ``walkable_check`` (default :func:`has_encounter_tiles`) drops maps whose
     encounter table has no tile the bot can actually train on.
+    ``reachable_check`` drops maps the campaign cannot execute a route to right
+    now (a story gate, or an uncleared mandatory trainer on the way). The ROM
+    graph alone offers them: run 24 chose Petalburg Woods for a Lv5 Torchic
+    that was still west-blocked at Oldale and walked into the gate forever.
     """
 
     if walkable_check is None:
@@ -132,8 +137,11 @@ def nearby_encounter_maps(
         if map_id == from_map or cost > max_route_cost:
             continue
         encounters = tuple(encounters_for(map_id) or ())
-        if encounters and walkable_check(map_id):
-            found.append((map_id, int(cost), encounters))
+        if not encounters or not walkable_check(map_id):
+            continue
+        if reachable_check is not None and not reachable_check(map_id):
+            continue
+        found.append((map_id, int(cost), encounters))
     return tuple(found)
 
 
@@ -146,6 +154,7 @@ def choose_training_map_options(
     graph=None,
     encounters_for: Callable = land_encounters_for_map,
     walkable_check: Callable | None = None,
+    reachable_check: Callable | None = None,
 ) -> tuple[TrainingMapOption, ...]:
     return rank_training_maps(
         trainee,
@@ -155,6 +164,7 @@ def choose_training_map_options(
             graph=graph,
             encounters_for=encounters_for,
             walkable_check=walkable_check,
+            reachable_check=reachable_check,
         ),
         exclude=exclude,
     )[:MAX_OPTIONS_TRIED]

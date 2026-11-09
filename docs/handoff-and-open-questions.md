@@ -249,6 +249,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   could push Wurmple over the bound, drop coverage by 10 points or more, and fire `CAPTURE_PARTY_UNSAFE`: three Petalburg round
   trips, and once a field item spent on 2 HP on Route 104. `CAMPAIGN_CAPTURE_READINESS` now also prints `at_current_hp=` so
   the species that flipped is visible. Not changed: whether a heal for a few HP is worth a trip or an item.
+- **Training-map switch into a story gate (2026-11-09; live run 24, stopped at about 11 minutes).** A solo Lv5 Torchic preparing for
+  the intro rival could not survive Route 103 even at full HP (Wingull Water Gun critical 24 against 19 HP), so
+  `CAMPAIGN_PREPARATION_MAP_SWITCH` chose Petalburg Woods (expected exp 45.5, route cost 50). The static ROM graph offered it, but
+  Oldale's west exit is blocked until `FLAG_ADVENTURE_STARTED` (Pokédex) and Calvin on Route 102 was uncleared, so the staged travel
+  stepped onto the Oldale (0, 10) edge, was pushed back to (1, 10) by the scripted guard (`non_overworld_interaction`), and repeated
+  (about 90 searches with `actions=0`). `training_maps.nearby_encounter_maps` now takes a `reachable_check`, and
+  `resource_runtime._campaign_can_reach_now` applies `assess_campaign_reachability` (fail closed on anything it cannot assess), so
+  a map the campaign cannot execute a route to now is not offered. Open: staged travel to a training map still has no no-progress
+  detection, so any other unreachable-but-offered map would loop the same way instead of failing over to the next option.
 - **Pre-heal gate and in-battle heal plan (2026-11-07).** `capture_coverage.heal_is_worthwhile` now gates a heal before a
   first-encounter capture: coverage must rise by 10 points or more, coverage at the current HP must be below the required
   share, and some living member must be missing 25% or more of its HP; a 2 HP loss is left to the battle. The capture planner
