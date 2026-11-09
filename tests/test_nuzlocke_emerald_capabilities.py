@@ -3561,3 +3561,55 @@ class EmeraldCampaignLifecycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExitSearchRecursionTests(unittest.TestCase):
+    """Live run 28: every exit candidate was rejected, and the indirect fallback re-planned the identical set forever."""
+
+    def test_a_map_whose_every_exit_is_rejected_returns_no_exit_instead_of_recursing(self):
+        from modules.overworld import OverworldObservation, TileObservation, WarpObservation
+        from modules.world_navigation import WorldRoute
+
+        source = (8, 4)  # a building with two exits to the same outdoor map
+        outdoors = (0, 0)
+        far_target = (0, 19)
+        exits = (
+            WarpObservation((source, (7, 8)), (outdoors, (15, 9))),
+            WarpObservation((source, (8, 8)), (outdoors, (15, 9))),
+        )
+        world = OverworldObservation(
+            source,
+            (7, 4),
+            Direction.South,
+            True,
+            tuple(
+                TileObservation((source, coordinate), False, frozenset(Direction))
+                for coordinate in ((7, 4), exits[0].entry[1], exits[1].entry[1])
+            ),
+            exits,
+            (),
+            (),
+            transitions=exits,
+        )
+        graph = WorldMapGraph((WorldEdge(outdoors, far_target, "connection", ((10, 0),), ((10, 9),)),))
+        navigator = Mock()
+        navigator.plan.side_effect = NavigationError("rejected")
+        printed = []
+        with (
+            patch("modules.world_navigation.get_world_map_graph", return_value=graph),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.classify_transition_relevance",
+                return_value=TransitionRelevance.RELEVANT,
+            ),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.transition_world_route",
+                side_effect=lambda warp, _target, _graph: WorldRoute((outdoors, far_target), (), 10),
+            ),
+            patch("modules.nuzlocke.emerald_capabilities.print_always", lambda m: printed.append(m() if callable(m) else m)),
+        ):
+            selected = _observed_exit_goal(world, navigator, SemanticTarget.map(far_target))
+
+        self.assertIsNone(selected)
+        # Bounded work: one planning pass over the single warp group, not a thousand.
+        self.assertLessEqual(navigator.plan.call_count, 4)
+        self.assertTrue(any("CAMPAIGN_EXIT_SEARCH_EXHAUSTED" in line and "navigation_error" in line for line in printed))

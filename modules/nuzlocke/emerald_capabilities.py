@@ -918,6 +918,8 @@ def _observed_exit_goal(
     # Evaluate every observed candidate that could advance the semantic goal.
     # The world route is a quality discriminator; local path cost remains the
     # tie-breaker among equally good downstream routes.
+    skipped_candidates: dict[str, int] = {}
+    skipped_errors: list[str] = []
     for group in planning_groups:
         representative = group[0]
         target = (
@@ -967,11 +969,15 @@ def _observed_exit_goal(
                 ),
                 trace=True,
             )
+            skipped_candidates["navigation_error"] = skipped_candidates.get("navigation_error", 0) + 1
+            if len(skipped_errors) < 3:
+                skipped_errors.append(str(error)[:100])
             continue
         # Navigation providers are allowed to decline a candidate without a
         # plan.  Treat that the same as an unreachable local exit rather than
         # dereferencing a diagnostic-only None result.
         if plan is None:
+            skipped_candidates["no_plan"] = skipped_candidates.get("no_plan", 0) + 1
             continue
         warp = representative
         if len(group) > 1:
@@ -1007,6 +1013,7 @@ def _observed_exit_goal(
                     if plan.actions[-1].destination == transition.destination
                 )[:1]
             if not matching:
+                skipped_candidates["no_matching_transition"] = skipped_candidates.get("no_matching_transition", 0) + 1
                 continue
             warp = matching[0]
         metrics = plan.metrics
@@ -1071,6 +1078,13 @@ def _observed_exit_goal(
             )
             if indirect_warps:
                 fallback_transitions = indirect_warps
+            # The fallback re-plans with only the indirect transitions. When they are every transition already
+            # observed there is nothing narrower to try, and recursing re-ran the identical search until the
+            # interpreter's limit (live run 28: ~960 searches per money trainer from the Petalburg Pokémon Center,
+            # 19 trainers). Say why the candidates were rejected instead.
+            if fallback_transitions and set(fallback_transitions) == set(observed_transitions):
+                _report_exit_search_exhausted(world, skipped_candidates, skipped_errors)
+                fallback_transitions = ()
             if fallback_transitions:
                 fallback_world = replace(
                     world,
@@ -1152,6 +1166,26 @@ def _observed_exit_goal(
         prefix="CAMPAIGN_NAVIGATION_TRACE",
     )
     return ReachWarp(destination_map=selected.destination[0], destination=selected.destination, warp=selected)
+
+
+_last_exit_exhausted_signature: tuple | None = None
+
+
+def _report_exit_search_exhausted(world, skipped: dict[str, int], errors: list[str]) -> None:
+    """Record, once per distinct situation, why every exit candidate on this map was rejected."""
+
+    global _last_exit_exhausted_signature
+    signature = (getattr(world, "map_id", None), getattr(world, "player_coordinates", None), tuple(sorted(skipped.items())))
+    if signature == _last_exit_exhausted_signature:
+        return
+    _last_exit_exhausted_signature = signature
+    print_always(
+        lambda: (
+            "CAMPAIGN_EXIT_SEARCH_EXHAUSTED: "
+            f"map={getattr(world, 'map_id', None)!r} player={getattr(world, 'player_coordinates', None)!r} "
+            f"rejected={dict(skipped)!r} errors={errors!r} action='no narrower fallback; returning no exit'"
+        )
+    )
 
 
 def _observed_exit_failure_signature(world, semantic_target, navigation_policy):

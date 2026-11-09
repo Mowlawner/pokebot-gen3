@@ -277,7 +277,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   17,000 searches, a 50 MB log, minutes of CPU). The recursion's origin is not found: the log has only the exception class.
   `_traceback_hint` now appends the innermost distinct `function:line` frames to the money-trainer failure, and a `RecursionError` now
   ends the candidate loop (it is in the navigation machinery, not the trainer), so the restock defers on this map after one attempt.
-  Unit-tested only for the hint; the loop break is untested. Open: find the recursion from the next occurrence's frames.
+  Unit-tested only for the hint; the loop break is untested.
+  Recursion found (2026-11-09, offline): `_observed_exit_goal`'s indirect-fallback branch (no locally ranked exit but indirect
+  relevant transitions) re-calls itself with `fallback_transitions`; when those are every observed transition the recursive call
+  recomputes the identical empty ranking and recurses until the interpreter limit, one exit-group search per level. Reproduced
+  by `ExitSearchRecursionTests` (RecursionError without the guard, `None` with it). The branch now recurses only when the fallback
+  is a strict subset, and `CAMPAIGN_EXIT_SEARCH_EXHAUSTED` records why candidates were rejected (`navigation_error`, `no_plan`,
+  `no_matching_transition`, plus the first errors). Still unknown: why every candidate was rejected from the Petalburg Pokémon
+  Center (the logged searches found a 4-action plan), so a money trainer on another map may still be unreachable from there; the
+  new record names the reason on the next occurrence.
 - **Wild battles fled during training, and 3 to 7 minute preparation stalls (2026-11-09; live run 27).** On Route 102 about three of
   four wild encounters during preparation were classed `wild_flee` (intent `avoid`) and escaped with no EXP, interleaved with
   `wild_training` wins (Perry +31 and +40 EXP). The wild-battle intent reads `context.campaign_preparation_target`, which the preparation
