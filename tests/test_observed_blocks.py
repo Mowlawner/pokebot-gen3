@@ -161,3 +161,12 @@ def test_the_real_oldale_requirement_explains_a_block_into_route_102():
 def test_a_block_no_reviewed_requirement_covers_is_reported_as_unexplained():
     assert ob.explain_block(_block(to_map=(99, 99)), _state(), []) is None
     assert "unexplained" in ob.describe_block(_block(to_map=(99, 99)), None)
+
+
+def test_an_unavailable_campaign_state_prints_unknown_not_none():
+    explanation = ob.explain_block(_block(), None)
+    assert explanation is not None and explanation.evaluated is False
+    text = ob.describe_block(_block(), explanation)
+    assert "unmet=unknown (campaign state unavailable)" in text and "unmet=none" not in text
+    evaluated = ob.describe_block(_block(), ob.explain_block(_block(), _state(pokedex_received=True)))
+    assert "unmet=none" in evaluated

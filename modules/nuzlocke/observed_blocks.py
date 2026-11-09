@@ -145,6 +145,9 @@ class BlockExplanation:
     description: str
     unmet_facts: tuple[str, ...]
     unresolved: tuple[str, ...]
+    # False when no campaign state was available: the requirement could not be evaluated, which is not
+    # the same as nothing being unmet.
+    evaluated: bool
     producer_actions: str | None
     completion_evidence: str | None
     source: str | None
@@ -176,6 +179,7 @@ def explain_block(block: ObservedBlock, state: Any = None, requirements: Iterabl
                 description=str(getattr(requirement, "description", "")),
                 unmet_facts=tuple(blockers),
                 unresolved=tuple(unresolved),
+                evaluated=state is not None,
                 producer_actions=provenance.get("producer_actions"),
                 completion_evidence=provenance.get("completion_evidence"),
                 source=provenance.get("source"),
@@ -191,10 +195,15 @@ def describe_block(block: ObservedBlock, explanation: BlockExplanation | None) -
             f"{block.from_map!r} -> {block.to_map!r} closed after {block.repeats} interrupted steps; no reviewed "
             "access requirement covers it (unexplained: the catalog may be missing a gate)"
         )
+    if explanation.evaluated:
+        unmet = list(explanation.unmet_facts) or "none"
+        unresolved = list(explanation.unresolved) or "none"
+    else:
+        unmet = unresolved = "unknown (campaign state unavailable)"
     return (
         f"{block.from_map!r} -> {block.to_map!r} closed after {block.repeats} interrupted steps; explained by "
         f"{explanation.requirement_id}: {explanation.description} "
-        f"[unmet={list(explanation.unmet_facts) or 'none'} unresolved={list(explanation.unresolved) or 'none'} "
+        f"[unmet={unmet} unresolved={unresolved} "
         f"producer={explanation.producer_actions!r} completed_by={explanation.completion_evidence!r} "
         f"source={explanation.source!r}]"
     )
