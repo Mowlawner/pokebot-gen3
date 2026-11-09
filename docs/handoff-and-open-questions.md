@@ -249,6 +249,16 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   could push Wurmple over the bound, drop coverage by 10 points or more, and fire `CAPTURE_PARTY_UNSAFE`: three Petalburg round
   trips, and once a field item spent on 2 HP on Route 104. `CAMPAIGN_CAPTURE_READINESS` now also prints `at_current_hp=` so
   the species that flipped is visible. Not changed: whether a heal for a few HP is worth a trip or an item.
+- **Observed blocks (2026-11-09; owner preference: observation-driven, few hard-coded rules).** `modules/nuzlocke/observed_blocks.py`
+  learns closed map connections from outcomes, with no map, flag or script knowledge. `AgentControlLoop._note_script_interrupted_step`
+  records a cached `MOVE` step that ends in a field script (battles excluded); the same step ending that way three times without the
+  avatar leaving the map becomes a learned block on the goal's destination map (`OBSERVED_BLOCK` report) and the loop raises
+  `NavigationBoundaryBlocked`, so callers fail over (the training-map switch loop already catches it) instead of repeating. Blocks
+  are keyed to a snapshot of the known campaign facts; when it changes they are dropped and `CAMPAIGN_OBSERVED_BLOCK_LIFTED` names the
+  facts that changed since, which is the observed explanation of what opened the way. `_campaign_can_reach_now` refuses a map whose
+  route crosses a current learned block. Not done: choosing the lifting objective before it has ever been observed to lift (that
+  needs either one observed lift to remember or reading the guard from the map's scripts), persisting learned blocks across runs,
+  and using blocks in objective reachability beyond training-map selection. Unit-tested only.
 - **Training-map switch into a story gate (2026-11-09; live run 24, stopped at about 11 minutes).** A solo Lv5 Torchic preparing for
   the intro rival could not survive Route 103 even at full HP (Wingull Water Gun critical 24 against 19 HP), so
   `CAMPAIGN_PREPARATION_MAP_SWITCH` chose Petalburg Woods (expected exp 45.5, route cost 50). The static ROM graph offered it, but

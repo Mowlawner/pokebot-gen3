@@ -3450,7 +3450,14 @@ def _campaign_can_reach_now(map_id) -> bool:
         from .campaign_reachability import assess_campaign_reachability
 
         result = assess_campaign_reachability(runtime_campaign_state(), tuple(getattr(map_id, "value", map_id)))
-        return bool(result.executable_now)
+        if not result.executable_now:
+            return False
+        # A connection the bot has watched end in a field script, repeatedly, without leaving the map is closed
+        # for now even though no registered gate says so.
+        from .observed_blocks import blocked_route
+
+        route = getattr(result, "route", None)
+        return blocked_route(getattr(route, "maps", ()) if route is not None else ()) is None
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
         return False
 

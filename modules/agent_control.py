@@ -3641,6 +3641,50 @@ class AgentControlLoop:
                         return True, detail + " relevant=route_trigger"
         return False, detail + " relevant=none"
 
+    def _note_observed_map_for_blocks(self, map_id) -> None:
+        """Tell the learned-block store which map the avatar is on (attempts elsewhere did not stay blocked)."""
+
+        try:
+            from modules.nuzlocke.observed_blocks import get_store
+
+            get_store().note_observed_map(map_id)
+        except (ImportError, AttributeError, TypeError, ValueError):
+            pass
+
+    def _note_script_interrupted_step(self, interaction_type) -> None:
+        """Record a movement step that ended in a field script, and fail over once it repeats.
+
+        A cached step the avatar was making (``MOVE`` from ``source`` to ``destination``) that hands control to a
+        field script and leaves the avatar where it started is evidence that the step is blocked. The same
+        step ending that way repeatedly, with the avatar never leaving the map, becomes a learned block on the
+        map connection the goal was heading for, and the loop raises so its caller can fail over instead of
+        repeating forever (live run 24 walked into Oldale's west guard about 90 times).
+        Battles are excluded: a wild encounter interrupting a step says nothing about the connection.
+        """
+
+        if interaction_type is InteractionType.BATTLE or self._cached_action_index >= len(self._cached_actions):
+            return
+        action = self._cached_actions[self._cached_action_index]
+        if action.action_type is not NavigationActionType.MOVE or action.destination is None:
+            return
+        goal = self._cached_goal if self._cached_goal is not None else self._goal
+        target = getattr(goal, "target", goal)
+        goal_map = getattr(target, "destination_map", None)
+        if goal_map is None:
+            return
+        try:
+            from modules.nuzlocke.observed_blocks import NavigationBoundaryBlocked, note_script_interrupt
+
+            map_id = action.source[0]
+            block = note_script_interrupt((action.source, action.destination), map_id, goal_map)
+        except (ImportError, AttributeError, TypeError, ValueError, IndexError):
+            return
+        if block is not None:
+            self._report(
+                f"OBSERVED_BLOCK: {block.from_map!r} -> {block.to_map!r} step={block.step!r} repeats={block.repeats}"
+            )
+            raise NavigationBoundaryBlocked(block)
+
     def _invalidate_plan(
         self,
         reason: str = "unspecified",
@@ -3980,6 +4024,7 @@ class AgentControlLoop:
                 observation.overworld.map_id,
                 observation.overworld.player_coordinates,
             )
+            self._note_observed_map_for_blocks(observation.overworld.map_id)
         observe_elapsed = perf_counter_ns() - profile_start if profiling else 0
         if observation.goal is not None:
             self._goal = observation.goal
@@ -4139,6 +4184,7 @@ class AgentControlLoop:
                     f"interaction={interaction_type.name!r}"
                 )
             else:
+                self._note_script_interrupted_step(interaction_type)
                 self._invalidate_plan("non_overworld_interaction")
         if interaction_type is not self._last_interaction_type:
             self._report(f"STATE: {interaction_type.name}")
