@@ -29,3 +29,8 @@ species_clause_max_duplicates_per_area: null
 #   met_location: the game's met location decides; a gift claims the area it was met in, so a wild first
 #                 encounter there is no longer legal (for example Route 101 when the starter was received there).
 gift_encounter_policy: exempt
+
+# Share of an area's wild encounter table (by rate) the party must be able to carry within the faint bound before the
+# bot attempts the area's first encounter. Below it the campaign trains first (preparation). Higher means more
+# training and fewer burned first encounters; 0 never trains for captures.
+capture_coverage_required_fraction: 0.9

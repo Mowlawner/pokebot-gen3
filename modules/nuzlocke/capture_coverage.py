@@ -45,6 +45,26 @@ def _catch_probability(hp: int, max_hp: int, rate: int) -> float:
     return (b / 65536) ** 4
 
 
+def configured_required_fraction() -> float:
+    """The share of an area's wild table the party must be able to carry before a first-encounter capture.
+
+    Comes from the run's rule configuration (``capture_coverage_required_fraction``); a pure call with no runtime
+    keeps ``DEFAULT_REQUIRED_FRACTION``. A burned first encounter is permanent, so the configured bar is higher
+    than the original 75%: a Woods table at 80% coverage lost its encounter to the uncovered Shroomish slice in run 28.
+    """
+
+    try:
+        from modules.context import context
+
+        config = getattr(getattr(context, "nuzlocke_runtime", None), "_rule_config", None)
+        value = getattr(config, "capture_coverage_required_fraction", None)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and 0.0 <= float(value) <= 1.0:
+            return float(value)
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        pass
+    return DEFAULT_REQUIRED_FRACTION
+
+
 @dataclass(frozen=True, slots=True)
 class SpeciesCoverage:
     species: str
@@ -162,7 +182,7 @@ def assess_capture_coverage(
     encounters,
     *,
     bound: float = DEFAULT_FAINT_BOUND,
-    required_fraction: float = DEFAULT_REQUIRED_FRACTION,
+    required_fraction: float | None = None,
     at_current_hp: bool = False,
 ) -> CaptureCoverage | None:
     """Rate each wild species in ``encounters`` by whether some member can carry its capture.
@@ -208,6 +228,8 @@ def assess_capture_coverage(
         if covered:
             covered_weight += weights[name]
         results.append(SpeciesCoverage(name, levels[name], weights[name], best_member, best_faint, best_capture, covered))
+    if required_fraction is None:
+        required_fraction = configured_required_fraction()
     return CaptureCoverage(tuple(results), covered_weight / total_weight, required_fraction)
 
 
@@ -345,6 +367,7 @@ __all__ = [
     "SpeciesCoverage",
     "assess_capture_coverage",
     "best_capture_faint",
+    "configured_required_fraction",
     "covering_levels",
     "describe_covering_levels",
     "heal_is_worthwhile",

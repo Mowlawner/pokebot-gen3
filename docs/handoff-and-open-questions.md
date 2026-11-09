@@ -267,6 +267,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Capture coverage bar raised to 90% and made configurable (2026-11-09; owner request after the burned Woods encounter).** Run 28's
+  Woods record read 80% against the 75% bar, so no capture preparation was mounted, and the Shroomish slice that the party could not
+  carry arrived and was abandoned (burned). `capture_coverage_required_fraction` (`nuzlocke_rules.yml`, default 0.9, 0 to 1) is now read
+  by `assess_capture_coverage` through `configured_required_fraction()` from the runtime's `CampaignRulesConfig`; a pure call without a
+  runtime still defaults to 0.75. Below the bar the campaign trains (capture preparation) toward the next mandatory trainer's level;
+  `covering_level` shows the cheapest members (William Lv2 would have covered Shroomish at Lv8). Effects to watch: more preparation
+  before first encounters (the point: more of the roster trained), the pre-heal gate fires when coverage at the current HP is under
+  the higher bar (still needs a member missing 25% HP), and an uncoverable table (Taillow needed Lv9 or more for most members) still
+  hands off once the ceiling is reached (one capture preparation per objective). Unit-tested only.
 - **Run 28 (2026-11-09; stopped at about 40 minutes): watchdog handoff worked once, then a money-trainer recursion storm.** The
   Woods first encounter was a Shroomish: the capture planner abandoned it (best carrier Shayne 16.3% faint; the readiness record had
   80% coverage against the 75% bar, and `covering_level` said William, a Lv2 Wurmple, would have covered it at Lv8), so the area's

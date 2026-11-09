@@ -69,6 +69,9 @@ class CampaignRulesConfig:
     # is a duplicate.
     species_clause_max_duplicates_per_area: int | None = None
     gift_encounter_policy: GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT
+    # Share of an area's wild table (by encounter rate) the party must be able to carry within the faint bound
+    # before a first-encounter capture is attempted; below it the campaign trains first.
+    capture_coverage_required_fraction: float = 0.9
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -77,6 +80,9 @@ class CampaignRulesConfig:
             raise ValueError("pokeball_policy must be a PokeballRestockPolicy")
         if not isinstance(self.recovery_supply_policy, RecoverySupplyPolicy):
             raise ValueError("recovery_supply_policy must be a RecoverySupplyPolicy")
+        fraction = self.capture_coverage_required_fraction
+        if isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not 0.0 <= float(fraction) <= 1.0:
+            raise ValueError("capture_coverage_required_fraction must be a number between 0 and 1")
         if not isinstance(self.gift_encounter_policy, GiftEncounterPolicy):
             raise ValueError("gift_encounter_policy must be a GiftEncounterPolicy")
         cap = self.species_clause_max_duplicates_per_area
@@ -97,6 +103,7 @@ class CampaignRulesConfig:
         recovery_cash_floor: int = 200,
         species_clause_max_duplicates_per_area: int | None = None,
         gift_encounter_policy: str | GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT,
+        capture_coverage_required_fraction: float = 0.9,
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 
@@ -112,6 +119,7 @@ class CampaignRulesConfig:
             ),
             species_clause_max_duplicates_per_area,
             GiftEncounterPolicy(gift_encounter_policy),
+            capture_coverage_required_fraction,
         )
 
     @classmethod

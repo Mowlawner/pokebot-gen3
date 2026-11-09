@@ -174,3 +174,32 @@ def test_a_small_coverage_gain_is_not_worth_a_pre_heal_and_no_estimate_is_unknow
     assert heal_is_worthwhile(None, _coverage(0.9), [_party_member(5, 25)]) is None
     fainted = _party_member(0, 25)
     assert heal_is_worthwhile(_coverage(0.45), _coverage(0.90), [fainted]) is False
+
+
+def test_the_required_coverage_comes_from_the_rule_configuration_when_there_is_a_runtime():
+    from unittest.mock import patch
+
+    from modules.nuzlocke import capture_coverage as module
+    from modules.nuzlocke.rule_config import CampaignRulesConfig
+
+    party = [mon("Mudkip", 7, ["Tackle", "Water Gun"])]
+    assert assess_capture_coverage(party, WOODS).required_fraction == module.DEFAULT_REQUIRED_FRACTION
+    runtime = SimpleNamespace(_rule_config=CampaignRulesConfig.from_names([], capture_coverage_required_fraction=0.95))
+    with patch("modules.context.context", SimpleNamespace(nuzlocke_runtime=runtime)):
+        assert assess_capture_coverage(party, WOODS).required_fraction == 0.95
+    # An explicit argument still wins.
+    with patch("modules.context.context", SimpleNamespace(nuzlocke_runtime=runtime)):
+        assert assess_capture_coverage(party, WOODS, required_fraction=0.5).required_fraction == 0.5
+
+
+def test_the_coverage_fraction_is_validated_and_defaults_to_ninety_percent():
+    import pytest
+
+    from modules.config.schemas_v1 import NuzlockeRules
+    from modules.nuzlocke.rule_config import CampaignRulesConfig
+
+    assert CampaignRulesConfig().capture_coverage_required_fraction == 0.9
+    assert NuzlockeRules().capture_coverage_required_fraction == 0.9
+    for bad in (1.5, -0.1, True):
+        with pytest.raises(ValueError):
+            CampaignRulesConfig(capture_coverage_required_fraction=bad)
