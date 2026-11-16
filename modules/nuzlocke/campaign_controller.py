@@ -538,6 +538,9 @@ def _campaign_target_for_execution(objective, tactical_goal: Goal | None) -> Sem
 
 
 _ENCOUNTER_STAGE_ESCAPE_AFTER_FAILURES = 3
+# A controller step slower than this, or a gap between steps longer than this, is reported with its context.
+_SLOW_STEP_REPORT_SECONDS = 2.0
+_STEP_GAP_REPORT_SECONDS = 20.0
 
 
 def _encounter_stage_escape_goal(encounter_stage, failures: int) -> Goal | None:
@@ -3140,6 +3143,23 @@ class CampaignController:
                     ReadinessDecision.PREPARE,
                 }
             )
+            foreign_stage_owner = getattr(encounter_stage, "owner", None)
+            if (
+                getattr(encounter_stage, "blocked", False)
+                and foreign_stage_owner not in (None, objective_id)
+                and getattr(encounter_stage, "current_map", None) == getattr(evaluated, "current_map", None)
+                and (foreign_stage_owner, objective_id) != getattr(self, "_foreign_stage_reported", None)
+            ):
+                self._foreign_stage_reported = (foreign_stage_owner, objective_id)
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_ENCOUNTER_STAGE_FOREIGN_EVIDENCE_IGNORED: "
+                        f"objective={objective_id!r} stage_owner={foreign_stage_owner!r} "
+                        f"current_map={getattr(encounter_stage, 'current_map', None)!r} "
+                        f"next_map={getattr(encounter_stage, 'next_map', None)!r} "
+                        f"reason={getattr(encounter_stage, 'reason', None)!r}"
+                    )
+                )
             if encounter_stage_blocks_owner and completed_recovery_route:
                 # A blocked optional encounter has no safe executable owner,
                 # but a completed Center route is an executable safety handoff.
@@ -4892,7 +4912,33 @@ class CampaignController:
             ),
             trace=True,
         )
+        step_started = monotonic()
+        previous_exit = getattr(self, "_last_step_exit_at", None)
+        if previous_exit is not None and step_started - previous_exit >= _STEP_GAP_REPORT_SECONDS:
+            # Time spent outside the controller between two steps (the frame loop, a battle, a menu, another
+            # mode). Run 28 lost 438 s without a record of where it went.
+            print_always(
+                lambda: (
+                    "CAMPAIGN_CONTROLLER_STEP_GAP: "
+                    f"gap_s={step_started - previous_exit:.1f} phase={self._execution_phase!r} "
+                    f"status={self.status.value!r} objective={self.current_objective_id!r} "
+                    f"loop_mounted={self._tactical_loop is not None!r} "
+                    f"game_state={getattr(context, 'game_state', None)!r} "
+                    f"bot_mode={getattr(context, 'bot_mode', None)!r}"
+                )
+            )
         result = self._step_impl()
+        step_elapsed = monotonic() - step_started
+        self._last_step_exit_at = monotonic()
+        if step_elapsed >= _SLOW_STEP_REPORT_SECONDS:
+            print_always(
+                lambda: (
+                    "CAMPAIGN_CONTROLLER_SLOW_STEP: "
+                    f"elapsed_s={step_elapsed:.1f} phase={self._execution_phase!r} status={result.status.value!r} "
+                    f"objective={self.current_objective_id!r} loop_mounted={self._tactical_loop is not None!r} "
+                    f"refresh_reason={self._refresh_required_reason!r} reason={self.transition_reason!r}"
+                )
+            )
         watchdog = getattr(self, "_idle_watchdog", None)
         if watchdog is None:
             watchdog = self._idle_watchdog = _ControllerIdleWatchdog()

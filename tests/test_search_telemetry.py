@@ -1,0 +1,44 @@
+from unittest.mock import patch
+
+from modules import navigation, search_telemetry
+from modules.stutter_trace import suppress_background_instrumentation
+
+
+def test_summary_without_a_tally_says_so():
+    search_telemetry._state.__dict__.pop("data", None)
+    assert search_telemetry.summary() == "search_stats=none"
+
+
+def test_the_tally_counts_searches_nodes_maps_and_yields():
+    search_telemetry.begin()
+    search_telemetry.note_search((0, 19), 500, 7.0)
+    search_telemetry.note_search((0, 19), 300, 2.0)
+    search_telemetry.note_search((0, 16), 9000, 40.0)
+    search_telemetry.note_yield(1.2)
+    text = search_telemetry.summary()
+    assert "local_searches=3" in text
+    assert "expanded=9800" in text
+    assert "yields=1" in text
+    assert "slowest_map=(0, 16)" in text
+    assert "distinct_start_maps=2" in text
+    assert "(0, 19)x2" in text
+
+
+def test_a_worker_search_yields_by_elapsed_work_not_by_node_count():
+    sleeps = []
+    navigation._yield_state.__dict__.clear()
+    with suppress_background_instrumentation(), patch.object(navigation, "sleep", side_effect=sleeps.append):
+        search_telemetry.begin()
+        for expanded in range(1, 20001):
+            navigation.GoalAwareNavigator._yield_to_frame_loop(expanded)
+    # The old rule slept every 4 expansions (5,000 sleeps for 20,000 nodes). Pacing by work keeps it rare.
+    assert len(sleeps) < 500
+
+
+def test_a_foreground_search_never_yields():
+    sleeps = []
+    navigation._yield_state.__dict__.clear()
+    with patch.object(navigation, "sleep", side_effect=sleeps.append):
+        for expanded in range(1, 2000):
+            navigation.GoalAwareNavigator._yield_to_frame_loop(expanded)
+    assert sleeps == []

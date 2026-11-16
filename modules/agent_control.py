@@ -15,6 +15,8 @@ from threading import Event
 from time import monotonic, perf_counter_ns
 import os
 import time as _time
+
+from modules import search_telemetry
 import traceback
 from typing import Callable, Generator
 
@@ -3156,6 +3158,7 @@ class AgentControlLoop:
         failure_key = (key, dynamic_blocked_revision, _navigation_failure_revision(world))
         def operation(cancel_check):
             began = monotonic()
+            search_telemetry.begin()
             try:
                 return plan_with_world_navigation(
                     world,
@@ -3173,6 +3176,7 @@ class AgentControlLoop:
                     lambda: (
                         "NAVIGATION_SEARCH_FAILURE: "
                         f"error_type={type(error).__name__!r} elapsed_ms={elapsed_ms:.0f} "
+                        f"{search_telemetry.summary()} "
                         f"{_navigation_world_summary(world, start, planning_goal)}"
                     ),
                 )

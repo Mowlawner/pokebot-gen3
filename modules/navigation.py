@@ -2,7 +2,8 @@
 
 import heapq
 from collections import OrderedDict
-from time import perf_counter_ns, sleep
+import threading
+from time import perf_counter, perf_counter_ns, sleep
 from itertools import count
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
@@ -43,6 +44,7 @@ from modules.overworld import (
 )
 from modules.trigger_bindings import BindingResolution
 from modules.world_navigation import WorldEdge, WorldMapGraph, WorldNavigationError, WorldRoute, get_world_map_graph
+from modules.search_telemetry import note_search, note_yield
 from modules.stutter_trace import background_work_suppressed, traced
 from modules.context import context
 from modules.console import diagnostic_print, print_navigation_pathfinding
@@ -3903,6 +3905,11 @@ def navigation_diagnostics(world: NavigationWorld, start: Location, goal: Goal) 
     )
 
 
+_YIELD_AFTER_WORK_SECONDS = 0.005
+_YIELD_SLEEP_SECONDS = 0.001
+_yield_state = threading.local()
+
+
 class GoalAwareNavigator:
     def __init__(self, world: NavigationWorld):
         self.world = world
@@ -3917,12 +3924,23 @@ class GoalAwareNavigator:
     def _yield_to_frame_loop(expanded: int) -> None:
         """Give the emulator thread a scheduling window during worker A*."""
 
-        if background_work_suppressed() and expanded > 0 and expanded % 4 == 0:
-            # Route searches are intentionally off the frame loop, but they
-            # still share a Python process with mGBA. A short cooperative
-            # yield prevents a CPU-bound speculative search from starving the
-            # emulator core on low-core machines.
-            sleep(0.001)
+        if not background_work_suppressed() or expanded <= 0:
+            return
+        # Route searches are intentionally off the frame loop, but they still share a Python process with mGBA.
+        # A short cooperative yield prevents a CPU-bound speculative search from starving the emulator core on
+        # low-core machines. The yield is paced by elapsed work, not by node count: sleeping 1 ms every 4
+        # expansions capped a worker at roughly 2,000 nodes per second (about 40 times slower than a foreground
+        # search), which is how unreachable cross-map targets burned the whole 10 s budget in run 31.
+        now = perf_counter()
+        last = getattr(_yield_state, "last", None)
+        if last is None:
+            _yield_state.last = now
+            return
+        if now - last >= _YIELD_AFTER_WORK_SECONDS:
+            sleep(_YIELD_SLEEP_SECONDS)
+            woke = perf_counter()
+            note_yield((woke - now) * 1000.0)
+            _yield_state.last = woke
 
     @profiled("navigation_pathfinding", "pathfinding_calls")
     @traced("individual_pathfinding")
@@ -4044,6 +4062,7 @@ class GoalAwareNavigator:
 
         def record(found, metrics=None, error=None):
             duration_ms = round((perf_counter_ns() - search_started) / 1_000_000, 3)
+            note_search(start[0], expanded, duration_ms)
             print_navigation_pathfinding(
                 phase="complete",
                 call_id=pathfinding_call_id,

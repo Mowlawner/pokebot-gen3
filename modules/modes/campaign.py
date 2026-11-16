@@ -8,6 +8,7 @@ import time
 from typing import Generator
 import traceback
 
+from modules import search_telemetry
 from modules.context import context
 from modules.agent_control import navigation_background_search_active, notify_battle_ended
 from modules.map_formatting import format_location
@@ -1154,6 +1155,7 @@ class _SingleFlightBackgroundPlanner:
         # and process-wide timing state. Suppress those hooks only on this
         # worker; the route calculation itself remains unchanged.
         with suppress_background_instrumentation():
+            search_telemetry.begin()
             budget.check()
             try:
                 accepts_budget = bool(inspect.signature(operation).parameters)
@@ -1162,6 +1164,11 @@ class _SingleFlightBackgroundPlanner:
             try:
                 return operation(budget) if accepts_budget else operation()
             except TimeoutError as error:
+                # The timeout is reported later on the frame thread, which cannot see this worker's tally.
+                try:
+                    error.search_stats = search_telemetry.summary()
+                except AttributeError:
+                    pass
                 if budget.cancelled and not self._job_was_reported(key):
                     self._emit_cancellation(
                         key=key,
@@ -2173,7 +2180,7 @@ class CampaignProgressionMode(BotMode):
                         f"request_key={key[1]!r} timeouts={timeout_counts[key]} "
                         f"budget={_advisory_route_budget(timeout_counts[key] - 1, getattr(planner, 'DEFAULT_TIMEOUT_SECONDS', 8.0)):g}s "
                         f"map={getattr(world, 'map_id', None)!r} edge={diagnostic_edge!r} candidates={len(candidates)} "
-                        f"owner={trainer_owner_id!r}"
+                        f"owner={trainer_owner_id!r} {getattr(error, 'search_stats', 'search_stats=unavailable')}"
                     )
                 )
                 if timeout_counts[key] == _ADVISORY_ROUTE_GIVE_UP_AFTER:

@@ -675,3 +675,18 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   battle`, rival fight won); approach-map choice (`CAMPAIGN_PREPARATION_APPROACH_MAP`); the party grew to four.
 - **Not exercised live yet:** trainee-first lead, wild `training_rotation`, free-entry tag, the skipped-preparation refresh fix, the
   reachable-map default for capture preparation.
+
+### 2026-11-16 — instrumentation and worker-throttle fix before run 32
+
+- **Cause of the 10 s / 8 s search timeouts (code-level, not yet confirmed live):** `GoalAwareNavigator._yield_to_frame_loop` slept 1 ms
+  every 4 expansions on any worker thread (`background_work_suppressed()`), capping a worker near 2,000 nodes per second against about
+  80,000 per second in the foreground (546 nodes in 7 ms in the log). A cross-map target that is unreachable under AVOID makes the world
+  planner run many local searches over the reachable maps (the cancelled records started on Littleroot and Route 101), so it exhausted
+  the budget. The yield is now paced by elapsed work (1 ms after every 5 ms of work), so a worker keeps about 80% of foreground speed.
+  Watch run 32 for frame stutter; the throttle exists to protect the emulator thread.
+- **New records:** `search_stats=` on `NAVIGATION_SEARCH_FAILURE` and `CAMPAIGN_ROUTE_ANALYSIS_TIMEOUT` (elapsed, local searches, nodes
+  expanded, yields and their cost, slowest search and its map, distinct start maps, top start maps); `CAMPAIGN_CONTROLLER_SLOW_STEP`
+  (one step over 2 s, with phase, objective, refresh reason); `CAMPAIGN_CONTROLLER_STEP_GAP` (over 20 s outside the controller, with
+  game state and bot mode); `CAMPAIGN_ENCOUNTER_STAGE_FOREIGN_EVIDENCE_IGNORED` (a blocked stage owned by another objective).
+  `CAMPAIGN_EXIT_GROUP_UNMATCHED` was already armed. The route-analysis `map=` field still prints `None` (it reads a variable that is
+  never set), so use `edge=` and `request_key=`.
