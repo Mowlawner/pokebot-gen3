@@ -3784,8 +3784,22 @@ def _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once(
     self.assertTrue(mounted)
     self.assertEqual(controller._execution_phase, "PREPARATION")
     self.assertEqual((captured["training_map"], captured["target_level"], captured["has_check"]), ((0, 17), 9, True))
+    # One mount does not retire the objective: an interrupted preparation is remounted (run 29), up to a bound.
+    self.assertNotIn("obtain_encounter:0:19", context.campaign_capture_prep_done)
+    with patch(
+        "modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(plan, "ok")
+    ), patch("modules.nuzlocke.resource_runtime.execute_campaign_preparation", fake_preparation), patch(
+        "modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()
+    ), patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)), patch(
+        "modules.pokemon_party.get_party", return_value=()
+    ):
+        for _ in range(2):
+            controller._mount_capture_preparation(
+                SimpleNamespace(capture_coverage=None), self._capture_prep_execution(), "obtain_encounter:0:19", None
+            )
     self.assertIn("obtain_encounter:0:19", context.campaign_capture_prep_done)
     context.campaign_capture_prep_done.discard("obtain_encounter:0:19")
+    context.campaign_capture_prep_attempts.pop("obtain_encounter:0:19", None)
 
 def _test_no_plan_skips_preparation_and_still_records_the_objective(self):
     controller = self.controller()
@@ -3803,6 +3817,7 @@ def _test_no_plan_skips_preparation_and_still_records_the_objective(self):
     self.assertIsNone(controller._tactical_loop)
     self.assertIn("obtain_encounter:0:19", context.campaign_capture_prep_done)
     context.campaign_capture_prep_done.discard("obtain_encounter:0:19")
+    context.campaign_capture_prep_attempts.pop("obtain_encounter:0:19", None)
 
 
 CampaignControllerTests._capture_prep_execution = _capture_prep_execution

@@ -1383,19 +1383,27 @@ class CampaignController:
         self._deferred_refresh_at = None
         return True
 
+    _CAPTURE_PREPARATION_MAX_MOUNTS = 3
+
     def _mount_capture_preparation(self, evaluated, execution, objective_id, plan) -> bool:
         """Mount a bounded baseline preparation before a first-encounter capture.
 
-        Returns ``False`` when no preparation should run. Either way the
-        objective is recorded as handled, so this happens at most once per
-        objective and can never loop.
+        Returns ``False`` when no preparation should run, and then the objective is recorded
+        as handled. A mounted preparation can be interrupted (a recovery trip to a Pokémon
+        Center replaces it and run 29 never resumed it, so the party went to the Woods
+        untrained), so it may be mounted again, at most ``_CAPTURE_PREPARATION_MAX_MOUNTS``
+        times per objective; a plan that is no longer needed (every member at the ceiling, no
+        safe map) records the objective as handled at once. It can never loop.
         """
 
         from modules.nuzlocke.capture_coverage import assess_capture_coverage
         from modules.nuzlocke.capture_preparation import objective_map_id, plan_capture_preparation
         from modules.nuzlocke.wild_threat import land_encounters_for_map
 
-        context.campaign_capture_prep_done.add(objective_id)
+        attempts = context.campaign_capture_prep_attempts
+        attempts[objective_id] = attempts.get(objective_id, 0) + 1
+        if attempts[objective_id] >= self._CAPTURE_PREPARATION_MAX_MOUNTS:
+            context.campaign_capture_prep_done.add(objective_id)
         try:
             from modules.pokemon_party import get_party
 
@@ -1407,6 +1415,7 @@ class CampaignController:
             preparation, reason = None, "preparation could not be planned"
         coverage = getattr(evaluated, "capture_coverage", None)
         if preparation is None:
+            context.campaign_capture_prep_done.add(objective_id)
             print_always(
                 lambda: (
                     "CAMPAIGN_CAPTURE_PREPARATION_SKIPPED: "

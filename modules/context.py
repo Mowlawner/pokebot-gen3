@@ -114,6 +114,8 @@ class BotContext:
         # Encounter objectives whose baseline capture preparation has already been
         # tried (or ruled out), so it is attempted at most once per objective.
         self.campaign_capture_prep_done: set = set()
+        # Mounts per objective: an interrupted preparation (a recovery trip) is remounted, up to a bound.
+        self.campaign_capture_prep_attempts: dict = {}
         # Campaign-owned wild-battle intent consumed by the normalized
         # expectiminimax adapter.  ``None`` means no battle is mounted.
         self.campaign_wild_battle_intent: str | None = None

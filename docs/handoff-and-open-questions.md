@@ -267,6 +267,14 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   or says the block is unexplained (a gap in the reviewed catalog). Making the lifter the next objective is still unwired: the
   explanation exposes the completing fact, but the objective selector does not take a priority hint, and for required story
   gates the dependency frontier already orders the lifter first.
+- **Interrupted capture preparation was never resumed (2026-11-16; live run 29).** With the 90% bar the Woods readiness read 20%
+  and `CAMPAIGN_CAPTURE_PREPARATION_MOUNTED` fired (training map Route 102, target Lv9). One wild encounter during the approach was
+  fled ('avoid': the preparation target is only published once the navigator selects a grass tile, so encounters on the approach
+  read as transit), the party was hurt, a recovery trip to the Pokémon Center replaced the loop, and `_mount_capture_preparation`
+  had already recorded the objective as done at mount, so the bot never resumed training and went to the Woods at the same levels
+  (James Lv2, Daniel Lv7, Aurea Lv3, Dawne Lv3); the Cascoon happened to be covered by James. Now a capture preparation may be
+  remounted up to three times per objective (`campaign_capture_prep_attempts`, `_CAPTURE_PREPARATION_MAX_MOUNTS`); a skipped plan still
+  retires the objective at once. Unit-tested only. Open: encounters on the approach to the training map are still fled.
 - **Capture coverage bar raised to 90% and made configurable (2026-11-09; owner request after the burned Woods encounter).** Run 28's
   Woods record read 80% against the 75% bar, so no capture preparation was mounted, and the Shroomish slice that the party could not
   carry arrived and was abandoned (burned). `capture_coverage_required_fraction` (`nuzlocke_rules.yml`, default 0.9, 0 to 1) is now read
