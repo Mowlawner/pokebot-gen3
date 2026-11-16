@@ -779,8 +779,54 @@ class _ControllerIdleWatchdog:
 # player's map position are all unchanged.  It is wall-clock time, not frames: an
 # unthrottled emulator runs thousands of frames per second, and a long intro,
 # menu, or cutscene legitimately leaves the position unchanged for a while.
+def _suspended_generator_chain(loop, limit: int = 12) -> str:
+    """Where a mounted generator is suspended, innermost last (``function:line`` joined by ``->``).
+
+    A capability that "waits" is a stack of ``yield from`` generators; the innermost frame says what it is
+    waiting on. Run 32 stalled for seven minutes with ``goal=None`` and nothing in the log to say where.
+    """
+
+    parts = []
+    node = loop
+    while node is not None and len(parts) < limit:
+        frame = getattr(node, "gi_frame", None) or getattr(node, "cr_frame", None)
+        if frame is None:
+            parts.append(f"{type(node).__name__}(finished)")
+            break
+        code = frame.f_code
+        parts.append(f"{getattr(code, 'co_qualname', code.co_name)}:{frame.f_lineno}")
+        node = getattr(node, "gi_yieldfrom", None) or getattr(node, "cr_await", None)
+    return " -> ".join(parts) if parts else "none"
+
+
+def _live_game_state() -> str:
+    try:
+        from modules.memory import get_game_state
+
+        return get_game_state().name
+    except Exception as error:  # diagnostics must never break the controller
+        return f"unavailable:{type(error).__name__}"
+
+
+def _stall_context(controller) -> str:
+    """Facts that explain a stall: live game state, last readiness overworld status, generator position."""
+
+    diagnostic = getattr(context, "campaign_readiness_diagnostic", None)
+    overworld = (
+        f"{getattr(getattr(diagnostic, 'overworld_availability', None), 'value', None)!r}/"
+        f"{getattr(diagnostic, 'overworld_reason', None)!r}"
+        if diagnostic is not None
+        else "none"
+    )
+    return (
+        f"game_state={_live_game_state()!r} last_overworld={overworld} "
+        f"readiness={getattr(getattr(diagnostic, 'readiness_decision', None), 'value', None)!r} "
+        f"suspended_at=[{_suspended_generator_chain(controller._tactical_loop)}]"
+    )
+
+
 _STALL_FIRST_REPORT_AFTER_SECONDS = 180.0
-_STALL_REPEAT_EVERY_SECONDS = 600.0
+_STALL_REPEAT_EVERY_SECONDS = 120.0
 _PLAYER_SAMPLE_EVERY = 60
 
 
@@ -4897,7 +4943,8 @@ class CampaignController:
                 f"for {stalled_seconds:.0f} seconds phase={self._execution_phase!r} "
                 f"status={result.status.value!r} objective={self.current_objective_id!r} "
                 f"goal={self.current_tactical_goal!r} player={self._player_sample!r} "
-                f"max_step_gap={max_gap_for_report:.0f}s reason={self.transition_reason!r}"
+                f"max_step_gap={max_gap_for_report:.0f}s reason={self.transition_reason!r} "
+                f"{_stall_context(self)}"
             ),
         )
 
@@ -4923,7 +4970,7 @@ class CampaignController:
                     f"gap_s={step_started - previous_exit:.1f} phase={self._execution_phase!r} "
                     f"status={self.status.value!r} objective={self.current_objective_id!r} "
                     f"loop_mounted={self._tactical_loop is not None!r} "
-                    f"game_state={getattr(context, 'game_state', None)!r} "
+                    f"game_state={_live_game_state()!r} "
                     f"bot_mode={getattr(context, 'bot_mode', None)!r}"
                 )
             )
@@ -4936,7 +4983,8 @@ class CampaignController:
                     "CAMPAIGN_CONTROLLER_SLOW_STEP: "
                     f"elapsed_s={step_elapsed:.1f} phase={self._execution_phase!r} status={result.status.value!r} "
                     f"objective={self.current_objective_id!r} loop_mounted={self._tactical_loop is not None!r} "
-                    f"refresh_reason={self._refresh_required_reason!r} reason={self.transition_reason!r}"
+                    f"refresh_reason={self._refresh_required_reason!r} reason={self.transition_reason!r} "
+                    f"suspended_at=[{_suspended_generator_chain(self._tactical_loop)}]"
                 )
             )
         watchdog = getattr(self, "_idle_watchdog", None)

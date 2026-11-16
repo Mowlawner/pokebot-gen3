@@ -690,3 +690,23 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   game state and bot mode); `CAMPAIGN_ENCOUNTER_STAGE_FOREIGN_EVIDENCE_IGNORED` (a blocked stage owned by another objective).
   `CAMPAIGN_EXIT_GROUP_UNMATCHED` was already armed. The route-analysis `map=` field still prints `None` (it reads a variable that is
   never set), so use `edge=` and `request_key=`.
+
+### 2026-11-16 — run 32 (HEAD 1ac9ea3e), killed 17:41 (`exit=143`) after a 7-minute silent stall
+
+- **Evidence:** the log stopped at 17:33:08 (frame 38419, 1,120,808 bytes). Last records: `CAMPAIGN_RECOVERY_HANDOFF phase=route_mounted`
+  ("recovery generator mounted; awaiting first executable action", Oldale Pokémon Center route, 18 actions) and one
+  `CAMPAIGN_CONTROLLER_STALLED phase='RECOVERY' goal=None player=(Route 101, (0, 5)) max_step_gap=54s`. The python process kept running
+  (27% CPU average, 4 s of CPU per 15 s); a `sample` of the main thread showed 82% of samples inside `Pa_Sleep` in PortAudio
+  `WriteStream` (the audio-paced 1x frame throttle, which is how every run is paced: frame 99,997 at 28 minutes in run 31) and 8% in
+  generator `next()`. So frames kept advancing and the controller kept stepping, but the recovery loop produced no action and logged
+  nothing. Not explained: the log has no record of where the recovery generator waited.
+- **Context:** the stall followed a first-encounter capture (Poochyena "Tom" Lv2), a field-lead rotation (`Campaign Field Lead
+  status='rotated'`), and a recovery plan whose calculation was requested several times (duplicate `calculation_complete` records).
+  Readiness had reported `OVERWORLD_UNAVAILABLE: player avatar is not controllable` at log lines 9594, 9607 and 9919, before the rotation.
+- **Instrumentation added:** `CAMPAIGN_CONTROLLER_STALLED` and `CAMPAIGN_CONTROLLER_SLOW_STEP` now carry `suspended_at=[...]` (the
+  `yield from` generator chain with function and line, innermost last), the live game state, and the last readiness overworld
+  status; `STEP_GAP` uses the live game state (it printed `None` before because `context.game_state` does not exist); the stall repeat
+  interval is 120 s instead of 600 s.
+- **Route-analysis timeouts in run 32 were not heavy searches:** `search_stats` showed 1 local search, 114 to 136 nodes, 116 to 439 ms
+  of worker time against an 8 s and 16 s budget, for the Oldale Pokémon Center warp. The budget was consumed before the worker ran, so the
+  single worker thread was busy or the job queued behind another; the throttle fix was not the cause there.

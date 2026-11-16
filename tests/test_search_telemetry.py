@@ -42,3 +42,20 @@ def test_a_foreground_search_never_yields():
         for expanded in range(1, 2000):
             navigation.GoalAwareNavigator._yield_to_frame_loop(expanded)
     assert sleeps == []
+
+
+def test_a_suspended_generator_chain_names_the_innermost_wait():
+    from modules.nuzlocke.campaign_controller import _suspended_generator_chain
+
+    def inner():
+        yield 1
+
+    def outer():
+        yield from inner()
+
+    loop = outer()
+    next(loop)
+    chain = _suspended_generator_chain(loop)
+    first, second = chain.split(" -> ")
+    assert first.split(":")[0].endswith("outer") and second.split(":")[0].endswith("inner")
+    assert _suspended_generator_chain(None) == "none"
