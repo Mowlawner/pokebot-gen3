@@ -827,6 +827,8 @@ def _stall_context(controller) -> str:
 
 _STALL_FIRST_REPORT_AFTER_SECONDS = 180.0
 _STALL_REPEAT_EVERY_SECONDS = 120.0
+_RECOVERY_STALL_HANDOFF_SECONDS = 180.0
+_RECOVERY_STALL_MAX_HANDOFFS = 3
 _PLAYER_SAMPLE_EVERY = 60
 
 
@@ -4937,6 +4939,33 @@ class CampaignController:
             self.status = CampaignControllerStatus.READY
             self._stall_watchdog = None
             return
+        if self._execution_phase == "RECOVERY" and stalled_seconds >= _RECOVERY_STALL_HANDOFF_SECONDS:
+            handoffs = getattr(self, "_recovery_stall_handoffs", None)
+            if handoffs is None:
+                handoffs = self._recovery_stall_handoffs = {}
+            used = handoffs.get(self.current_objective_id, 0)
+            if used < _RECOVERY_STALL_MAX_HANDOFFS:
+                # A recovery route that is neither moving the avatar nor changing anything is not recovering
+                # (run 32 sat 7 minutes after "route_mounted" with goal=None). Drop it and plan again, a bounded
+                # number of times per objective, and say where it was waiting.
+                handoffs[self.current_objective_id] = used + 1
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_RECOVERY_STALLED: "
+                        f"objective={self.current_objective_id!r} seconds={stalled_seconds:.0f} "
+                        f"player={self._player_sample!r} max_step_gap={max_gap_for_report:.0f}s "
+                        f"handoff={used + 1}/{_RECOVERY_STALL_MAX_HANDOFFS} action='drop_route_and_replan' "
+                        f"{_stall_context(self)}"
+                    )
+                )
+                self._close_tactical_loop("recovery_stalled_watchdog")
+                self._execution_phase = "CAMPAIGN"
+                self._recovery_status = None
+                self._refresh_required = True
+                self._refresh_required_reason = "recovery_stalled"
+                self.status = CampaignControllerStatus.READY
+                self._stall_watchdog = None
+                return
         print_always(
             lambda: (
                 "CAMPAIGN_CONTROLLER_STALLED: a capability is mounted but nothing has changed "

@@ -710,3 +710,8 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
 - **Route-analysis timeouts in run 32 were not heavy searches:** `search_stats` showed 1 local search, 114 to 136 nodes, 116 to 439 ms
   of worker time against an 8 s and 16 s budget, for the Oldale Pokémon Center warp. The budget was consumed before the worker ran, so the
   single worker thread was busy or the job queued behind another; the throttle fix was not the cause there.
+
+- **Self-heal for a stalled recovery route (added before run 33):** `_observe_mounted_stall` now drops a RECOVERY loop that has shown no
+  change for 180 s (`CAMPAIGN_RECOVERY_STALLED`, with `suspended_at`), forces a refresh (`recovery_stalled`) so recovery is planned
+  again, and does this at most three times per objective before it only reports. This treats the symptom of run 32's stall; the cause is
+  still unknown until a stall prints its `suspended_at` chain.

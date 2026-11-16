@@ -458,8 +458,27 @@ def test_a_preparation_with_no_movement_or_experience_for_three_minutes_hands_of
     assert any("CAMPAIGN_TRAINER_PREPARATION_STALLED" in line and "source='watchdog'" in line for line in printed)
 
 
+def test_a_recovery_route_that_makes_no_progress_is_dropped_and_replanned_a_bounded_number_of_times():
+    controller = FakeStallController("RECOVERY", 200.0)
+    controller._recovery_status = "RUNNING"
+    for attempt in range(1, 4):
+        controller._execution_phase = "RECOVERY"
+        controller._stall_watchdog = SimpleNamespace(observe=lambda signature, active: 200.0)
+        printed = _observe(controller)
+        assert controller.closed[-1] == "recovery_stalled_watchdog"
+        assert controller._execution_phase == "CAMPAIGN" and controller._refresh_required_reason == "recovery_stalled"
+        assert controller._recovery_status is None
+        assert any("CAMPAIGN_RECOVERY_STALLED" in line and f"handoff={attempt}/3" in line for line in printed)
+    # The fourth stall only reports; recovery is not retried forever.
+    controller._execution_phase = "RECOVERY"
+    controller._stall_watchdog = SimpleNamespace(observe=lambda signature, active: 200.0)
+    printed = _observe(controller)
+    assert len(controller.closed) == 3
+    assert any("CAMPAIGN_CONTROLLER_STALLED" in line for line in printed)
+
+
 def test_a_stall_outside_preparation_or_under_the_handoff_threshold_only_reports():
-    for phase, seconds in (("CAMPAIGN", 500.0), ("PREPARATION", 100.0)):
+    for phase, seconds in (("CAMPAIGN", 500.0), ("PREPARATION", 100.0), ("RECOVERY", 100.0)):
         controller = FakeStallController(phase, seconds)
         printed = _observe(controller)
         assert controller._trainer_preparation_force_handoff is False and controller.closed == []
