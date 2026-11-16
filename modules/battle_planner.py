@@ -556,6 +556,9 @@ class PlannerContext:
     # action is the skipped one, so the planner counts the right number of its attacks.
     opponent_truant: bool = False
     opponent_loafing: bool = False
+    # Why swapping the active Pokémon out would be punished or impossible (Pursuit, a trapping ability, foe moves
+    # not fully known). ``None`` means no hazard was found. See ``modules/battle_rotation_hazards.py``.
+    swap_out_hazard: str | None = None
 
 
 class BattlePlanner:
@@ -1143,7 +1146,7 @@ class BattlePlanner:
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
             return None
         if fight is None:
-            return None
+            return self._training_rotation_decision(context)
         rationale = (
             f"training planner (exact faint bound): the lead can finish this wild battle with {fight.summary()}, "
             "so the fight is taken for experience instead of escaping"
@@ -1164,6 +1167,41 @@ class BattlePlanner:
             classification=PlannerDecisionClass.SAFE,
             risk=PlannerRisk.LOW,
             evaluation_method="training_planner",
+        )
+
+    def _training_rotation_decision(self, context: PlannerContext) -> PlannerDecision | None:
+        """Rotate a stronger partner in when the lead cannot finish the wild training fight itself.
+
+        The lead (the trainee) leaves before the foe acts and keeps its share of the experience; the partner
+        takes the one switch-in hit, so the safety bound is on the partner. See docs/trainee-rotation-design.md.
+        """
+
+        from modules.battle_capture_planner import choose_training_rotation
+
+        try:
+            rotation = choose_training_rotation(context)
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
+            return None
+        if rotation is None:
+            return None
+        return PlannerDecision(
+            PlannerAction.SwitchPokemon,
+            rotation.party_index,
+            PlannerConfidence.HIGH,
+            (
+                f"training rotation: {context.active_name} cannot finish this wild battle safely, so it leaves "
+                f"before the foe acts and keeps its experience share; {rotation.summary()}"
+            ),
+            PlannerSafety.SAFE,
+            (
+                PlannerEvidence(
+                    PlannerEvidenceKind.DERIVED,
+                    f"no swap-out hazard against {context.opponent_name}; partner HP clears the stricter faint bound",
+                ),
+            ),
+            classification=PlannerDecisionClass.SAFE,
+            risk=PlannerRisk.LOW,
+            evaluation_method="training_rotation",
         )
 
     def _capture_decision(self, context: PlannerContext) -> PlannerDecision | None:
@@ -3367,6 +3405,24 @@ def _capture_ball_multiplier(battle_state: Any, ball: Any) -> float:
     return multiplier
 
 
+def _swap_out_hazard_reason(active: Any, opponent: Any, response_names: Any, *, moves_complete: bool) -> str | None:
+    """Why swapping ``active`` out would be punished or blocked by ``opponent``; ``None`` when nothing is found."""
+
+    from modules.battle_rotation_hazards import swap_out_hazards
+
+    try:
+        hazards = swap_out_hazards(
+            response_names,
+            foe_ability=getattr(getattr(opponent, "ability", None), "name", None),
+            leaving_types=getattr(active, "types", ()),
+            leaving_ability=getattr(getattr(active, "ability", None), "name", None),
+            moves_complete=moves_complete,
+        )
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+        return "swap-out hazards could not be evaluated"
+    return hazards.describe()
+
+
 def plan_battle_state(
     battle_state: Any,
     knowledge: BattleKnowledge | None = None,
@@ -3737,6 +3793,12 @@ def plan_battle_state(
         else PlannerConfidence.MEDIUM if escape >= 0.5 else PlannerConfidence.INSUFFICIENT
     )
     switch_streak, switch_cycle_pressure = _observed_switch_pressure(visible)
+    swap_out_hazard = _swap_out_hazard_reason(
+        active,
+        opponent,
+        response_names,
+        moves_complete=response_facts_complete,
+    )
     planner_context = PlannerContext(
         active.species.name,
         active_hp,
@@ -3807,6 +3869,7 @@ def plan_battle_state(
         opponent_bide_damage=opponent_bide_damage,
         opponent_truant=_opponent_has_truant(opponent),
         opponent_loafing=_opponent_is_loafing(opponent),
+        swap_out_hazard=swap_out_hazard,
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (

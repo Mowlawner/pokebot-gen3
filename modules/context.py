@@ -125,7 +125,7 @@ class BotContext:
         # Routine EXP tagging is deliberately disabled.  The campaign
         # training scheduler should lead the intended trainee directly;
         # callers must opt in explicitly for an exceptional free-switch plan.
-        self.campaign_allow_exp_tag: bool = False
+        self.campaign_allow_exp_tag: bool = True
         # Recovery and navigation handoffs are explicit session state. Keep
         # them initialized so a fresh context cannot inherit a stale marker
         # from a previous controller or recovery attempt.

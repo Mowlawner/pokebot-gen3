@@ -1330,6 +1330,89 @@ def test_nuzlocke_trainer_replacement_uses_free_switch_for_safe_exp_tag():
     assert len(strategy._free_switch_history) == 1
 
 
+def _free_entry_replacement(*, foe_moves=("Tackle",), foe_ability=None, survives_fn=None):
+    """Run the trainer free-switch prompt with a trainee that cannot attack; return the strategy and the pick."""
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    active = SimpleNamespace(party_index=0)
+    next_opponent = SimpleNamespace(
+        index=1,
+        is_empty=False,
+        is_valid=True,
+        current_hp=10,
+        level=5,
+        moves=tuple(SimpleNamespace(move=SimpleNamespace(name=name), pp=1) for name in foe_moves),
+        species=SimpleNamespace(name="Zigzagoon"),
+        ability=SimpleNamespace(name=foe_ability) if foe_ability else None,
+    )
+    battle_state = SimpleNamespace(
+        is_double_battle=False,
+        is_trainer_battle=True,
+        own_side=SimpleNamespace(active_battler=active, active_battlers=[active]),
+        opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
+    )
+    current = SimpleNamespace(level=10, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
+    tag = SimpleNamespace(level=3, total_exp=100, current_hp=12, total_hp=12, moves=(SimpleNamespace(move=object(), pp=1),))
+    finisher = SimpleNamespace(level=8, total_exp=500, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
+    party = (current, tag, finisher)
+    finisher_calls = []
+
+    def strongest_move(pokemon, _opponent):
+        return None if pokemon is tag else 0
+
+    def damage_range(_move, attacker, _defender, **_kwargs):
+        return SimpleNamespace(min=10 if attacker is current else 8, max=10 if attacker is current else 8)
+
+    def survives(_util, _opponent, pokemon, _moves, **kwargs):
+        finisher_calls.append((pokemon, kwargs.get("min_survival")))
+        return True if survives_fn is None else survives_fn(pokemon)
+
+    with (
+        patch.object(context, "nuzlocke_runtime", None),
+        patch("modules.pokemon_party.get_opponent_party", return_value=(next_opponent,)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=party),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=(0, 1, 2)),
+        patch.object(strategy, "pokemon_can_battle", return_value=True),
+        patch.object(BattleStrategyUtil, "can_switch", return_value=True),
+        patch.object(BattleStrategyUtil, "get_strongest_move_against", side_effect=strongest_move),
+        patch.object(BattleStrategyUtil, "calculate_move_damage_range", side_effect=damage_range),
+        patch.object(strategy, "_survives_visible_response", side_effect=survives),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._participants_remain_cap_legal", return_value=True),
+    ):
+        picked = strategy.choose_trainer_replacement(battle_state)
+    return strategy, picked, tag, finisher_calls
+
+
+def test_free_entry_tag_is_rejected_when_the_foe_has_pursuit():
+    strategy, picked, _tag, _calls = _free_entry_replacement(foe_moves=("Tackle", "Pursuit"))
+    assert getattr(strategy, "_pending_exp_tag_index", None) is None
+    assert picked != 1
+
+
+def test_free_entry_tag_is_rejected_by_a_trapping_ability():
+    strategy, _picked, _tag, _calls = _free_entry_replacement(foe_ability="Shadow Tag")
+    assert getattr(strategy, "_pending_exp_tag_index", None) is None
+
+
+def test_free_entry_tag_does_not_require_the_trainee_to_survive_a_hit_but_the_finisher_uses_a_strict_bar():
+    from modules.battle_strategies.nuzlocke_level_balancing import _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+
+    strategy, picked, tag, calls = _free_entry_replacement(survives_fn=lambda pokemon: pokemon.level != 3)
+    assert picked == 1
+    assert strategy._pending_exp_tag_index == 1
+    assert all(pokemon is not tag for pokemon, _ in calls if _ == _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY)
+    assert any(bar == _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY for _, bar in calls)
+
+
+def test_midfight_exp_tag_is_never_used_by_the_campaign():
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    with patch.object(context, "_current_bot_mode", "Campaign Progression"):
+        assert strategy._midfight_exp_tag_enabled() is False
+        assert strategy._choose_exp_tag_plan(SimpleNamespace(), 0, 0) is None
+    with patch.object(context, "_current_bot_mode", "Spin"):
+        assert strategy._midfight_exp_tag_enabled() is True
+
+
 def test_nuzlocke_free_trainer_switch_is_tracked_separately_from_voluntary_switches():
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     opponent = SimpleNamespace(party_index=1, level=5, species=SimpleNamespace(name="Nincada"))

@@ -785,3 +785,70 @@ class TrainingFightTests(unittest.TestCase):
 
         self.assertIsNone(choose_training_fight(self.training_context(is_trainer=True)))
         self.assertIsNone(choose_training_fight(self.training_context(capture_target=True, capture_available=True)))
+
+
+class TrainingRotationTests(unittest.TestCase):
+    """A lead that cannot finish a wild fight (Ralts with only Growl) leaves before the foe acts."""
+
+    def context(self, partner=None, **changes):
+        partner = partner or PlannerSwitch(
+            1, "Partner", 30, 30, 3,
+            moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),),
+        )
+        values = dict(
+            active_name="Ralts", active_hp=17, active_max_hp=17,
+            opponent_name="Zigzagoon", opponent_hp=17, opponent_max_hp=17,
+            moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),),
+            switches=(partner, PlannerSwitch(2, "Backup", 28, 28, 3, moves=(PlannerMove(0, "Scratch", 3, 4),))),
+            opponent_moves=(PlannerOpponentMove("Tackle", 2, 3, accuracy=1.0, critical_damage_max=6),),
+            items=(), is_wild=True, capture_target=False, capture_available=False,
+            battle_objective="training", can_run=True, can_switch=True,
+            opponent_response_facts_complete=True, campaign_owned=True,
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_no_attack_lead_rotates_to_a_healthy_partner(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        rotation = choose_training_rotation(self.context())
+        self.assertIsNotNone(rotation)
+        self.assertEqual(rotation.party_index, 1)
+        decision = BattlePlanner().plan(self.context())
+        self.assertEqual(decision.evaluation_method, "training_rotation")
+        self.assertIs(decision.action, PlannerAction.SwitchPokemon)
+        self.assertEqual(decision.target, 1)
+
+    def test_a_lead_that_can_finish_safely_does_not_rotate(self):
+        decision = BattlePlanner().plan(self.context(moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)))
+        self.assertEqual(decision.evaluation_method, "training_planner")
+
+    def test_a_swap_out_hazard_blocks_the_rotation(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        self.assertIsNone(choose_training_rotation(self.context(swap_out_hazard="Pursuit hits a Pokémon switching out")))
+
+    def test_a_hurt_partner_is_never_used(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        hurt = PlannerSwitch(1, "Partner", 15, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),))
+        no_backup = self.context(partner=hurt, switches=(hurt,))
+        self.assertIsNone(choose_training_rotation(no_backup))
+
+    def test_partner_that_cannot_survive_the_entry_hit_is_rejected(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        frail = PlannerSwitch(1, "Partner", 6, 6, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),))
+        self.assertIsNone(choose_training_rotation(self.context(partner=frail, switches=(frail,))))
+
+    def test_incomplete_foe_moves_and_illegal_switches_block_it(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        self.assertIsNone(choose_training_rotation(self.context(opponent_response_facts_complete=False)))
+        self.assertIsNone(choose_training_rotation(self.context(can_switch=False)))
+
+    def test_trainers_and_capture_targets_never_use_the_wild_rotation(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        self.assertIsNone(choose_training_rotation(self.context(is_trainer=True)))
+        self.assertIsNone(choose_training_rotation(self.context(capture_target=True, capture_available=True)))

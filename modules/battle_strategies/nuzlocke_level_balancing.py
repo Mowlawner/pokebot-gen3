@@ -66,6 +66,9 @@ _RESPONSE_TIMING_PRE_TURN_REPLACEMENT = "pre_turn_replacement"
 # a high bar for a Nuzlocke, while still permitting a single critical-only
 # exposure (93.75% survival) and similar common cases.
 _MIN_ACCEPTABLE_SURVIVAL_PROBABILITY = 0.85
+# The finisher of an EXP tag is the Pokémon that takes the foe's hit while the trainee rotates out, so it carries
+# a much stricter survival bar than an ordinary switch (docs/trainee-rotation-design.md).
+_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY = 0.97
 _CAP_UNSET = object()
 
 
@@ -732,18 +735,24 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
     @staticmethod
     def _campaign_exp_tag_enabled() -> bool:
-        """Allow legacy isolated strategy tests while campaign opts out.
+        """Whether the free-entry EXP tag (trainer battles, at the Switch prompt) may be used.
 
-        Campaign Progression sets an explicit false policy and trains by
-        rotating the intended lead directly. Older strategy embeddings do
-        not mount that campaign contract, so retain their focused EXP-tag
-        behavior until those callers migrate.
+        The tag enters the trainee at the free-switch prompt, before the next foe acts, and rotates it out on its
+        first action, so the trainee takes no damage; the finisher takes the hit and carries the safety budget.
+        ``context.campaign_allow_exp_tag`` is an explicit opt-out.
         """
 
-        return bool(
-            getattr(context, "campaign_allow_exp_tag", False)
-            or getattr(context, "bot_mode", None) != "Campaign Progression"
-        )
+        return bool(getattr(context, "campaign_allow_exp_tag", True))
+
+    @staticmethod
+    def _midfight_exp_tag_enabled() -> bool:
+        """Whether the mid-fight tag, which makes the trainee take a hit, may be used.
+
+        That tag was the flawed half of the original mechanism: the trainee enters while the foe is attacking.
+        Campaign Progression never uses it; isolated legacy strategy embeddings keep it until they migrate.
+        """
+
+        return getattr(context, "bot_mode", None) != "Campaign Progression"
 
     def __init__(self):
         super().__init__()
@@ -3697,6 +3706,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             opponent=opponent,
             response_moves=response_moves,
             util=util,
+            free_entry=True,
         )
         if plan is None:
             return None
@@ -3736,7 +3746,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         the old ``no damaging moves`` error path.
         """
 
-        if not self._campaign_exp_tag_enabled():
+        if not self._midfight_exp_tag_enabled():
             return None
 
         if active_index is None or lowest_capable_index is None:
@@ -3773,19 +3783,17 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         response_moves: tuple[str, ...],
         util: BattleStrategyUtil | None = None,
         capable_indices: set[int] | None = None,
+        free_entry: bool = False,
     ) -> tuple[int, int] | None:
-        """Find a safe tag and finisher for a specified opposing Pokémon."""
+        """Find a safe tag and finisher for a specified opposing Pokémon.
+
+        ``free_entry`` is the trainer Switch-prompt entry: the tag arrives before the foe acts and leaves on its
+        first action, so it takes no damage and its own survival is not part of the plan. The finisher takes
+        the foe's hit and must clear the stricter ``_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY``. A swap-out
+        hazard (Pursuit, a trapping ability, foe moves not known) rejects the tag for either entry.
+        """
 
         if active_index is None or not response_moves:
-            return None
-        if any(str(name).casefold() == "pursuit" for name in response_moves):
-            diagnostic_print(
-                lambda: (
-                    "NUZLOCKE_EXP_TAG_REJECTED: "
-                    f"opponent={_battle_pokemon_key(opponent)!r} reason='known Pursuit punishes tag switch-out'"
-                ),
-                trace=True,
-            )
             return None
         try:
             util = util or BattleStrategyUtil(battle_state)
@@ -3812,11 +3820,31 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ),
             key=lambda index: _battle_training_priority(index, level_cap),
         )
+        from modules.battle_rotation_hazards import swap_out_hazards
+
         for tag_index in tag_candidates:
             tag = get_party()[tag_index]
             if not self.pokemon_can_battle(tag):
                 continue
-            if not self._survives_visible_response(util, opponent, tag, response_moves):
+            hazards = swap_out_hazards(
+                response_moves,
+                foe_ability=getattr(getattr(opponent, "ability", None), "name", None),
+                leaving_types=getattr(tag, "types", ()),
+                leaving_ability=getattr(getattr(tag, "ability", None), "name", None),
+                moves_complete=bool(response_moves),
+                swap_is_first_action=free_entry,
+            )
+            if hazards.blocks_swap_out:
+                diagnostic_print(
+                    lambda: (
+                        "NUZLOCKE_EXP_TAG_REJECTED: "
+                        f"opponent={_battle_pokemon_key(opponent)!r} tag={tag_index!r} "
+                        f"reason={hazards.describe()!r}"
+                    ),
+                    trace=True,
+                )
+                continue
+            if not free_entry and not self._survives_visible_response(util, opponent, tag, response_moves):
                 continue
             finisher = self._battle_finisher_target(
                 battle_state,
@@ -3824,6 +3852,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 opponent=opponent,
                 response_moves=response_moves,
                 util=util,
+                min_survival=_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY,
             )
             if finisher is None:
                 continue
@@ -3851,8 +3880,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         opponent=None,
         response_moves: tuple[str, ...] | None = None,
         util: BattleStrategyUtil | None = None,
+        min_survival: float | None = None,
     ) -> int | None:
-        """Choose the preferred eligible member with a winning damage line."""
+        """Choose the preferred eligible member with a winning damage line.
+
+        ``min_survival`` raises the survival bar above the ordinary switch threshold (used for EXP tags, whose
+        finisher absorbs the foe's hit).
+        """
 
         try:
             util = util or BattleStrategyUtil(battle_state)
@@ -3894,6 +3928,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 known_response_moves,
                 damage_min=damage_min,
                 damage_max=damage_max,
+                min_survival=min_survival,
             ):
                 continue
             if active_index is not None and not _participants_remain_cap_legal(
@@ -3935,6 +3970,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         damage_max: int | None = None,
         response_turns: int | None = None,
         response_timing: str = "active",
+        min_survival: float | None = None,
     ) -> bool:
         """Require a visible response with an acceptable survival probability."""
 
@@ -3948,7 +3984,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             response_turns=response_turns,
             response_timing=response_timing,
         )
-        return response is not None and response[3] >= _MIN_ACCEPTABLE_SURVIVAL_PROBABILITY
+        threshold = _MIN_ACCEPTABLE_SURVIVAL_PROBABILITY if min_survival is None else min_survival
+        return response is not None and response[3] >= threshold
 
     def _stronger_battle_support_target(self, battle_state: BattleState, active_index: int | None) -> int | None:
         """Choose a stronger healthy member for an unsafe weak-lead battle.

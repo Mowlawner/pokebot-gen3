@@ -648,6 +648,116 @@ def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig())
     return best
 
 
+# A rotation exposes the partner, not the trainee, so the partner carries the whole safety budget: it must be
+# healthy, and its exact faint risk must sit well inside the ordinary training bound (see
+# docs/trainee-rotation-design.md). Without a second safe member to take over if it falls, the bound halves again,
+# so a fainted partner can never force the trainee in.
+ROTATION_MIN_PARTNER_HP_FRACTION = 0.75
+ROTATION_MAX_PARTNER_FAINT = 0.01
+ROTATION_MAX_PARTNER_FAINT_NO_BACKUP = 0.001
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingRotation:
+    """Switch a stronger partner in so a lead that cannot finish the fight still shares its experience."""
+
+    party_index: int
+    name: str
+    move_index: int
+    move_name: str
+    turns_to_ko: int
+    partner_faint_probability: float
+    backup_available: bool
+
+    def summary(self) -> str:
+        return (
+            f"{self.name} (slot {self.party_index}) takes the switch-in hit and finishes with {self.move_name} in "
+            f"about {self.turns_to_ko} turn(s): partner faint risk {self.partner_faint_probability:.2%}"
+            f"{'' if self.backup_available else ' (no backup member)'}"
+        )
+
+
+def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig()) -> TrainingRotation | None:
+    """Pick a partner to rotate in for a wild training fight the lead cannot finish, else ``None``.
+
+    The lead (the trainee) leaves before the foe acts, so it takes no damage; the partner takes one foe action
+    on entry and then finishes the fight. Returns ``None`` when the lead can finish safely itself (the caller
+    tries :func:`choose_training_fight` first), when the foe can punish the swap-out (Pursuit, a trapping
+    ability), when its moves are not fully known, or when no healthy partner clears the stricter faint bound.
+    """
+
+    if getattr(context, "is_trainer", False) or not getattr(context, "is_wild", False):
+        return None
+    if getattr(context, "capture_target", False) and getattr(context, "capture_available", False):
+        return None
+    if getattr(context, "swap_out_hazard", None):
+        return None
+    if not getattr(context, "opponent_response_facts_complete", True):
+        return None
+    if getattr(context, "unsupported_opponent_moves", ()):
+        return None
+    if not getattr(context, "can_switch", False) or int(getattr(context, "switch_streak", 0) or 0) > 0:
+        return None
+    opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
+    if opponent_hp <= 0 or int(getattr(context, "active_hp", 0) or 0) <= 0:
+        return None
+    damage = _opponent_turn_outcomes(context, config)
+    if damage is None:
+        return None
+    recent = set(getattr(context, "switch_history", ()) or ())
+    active_index = getattr(context, "active_party_index", None)
+    bench = [
+        candidate
+        for candidate in getattr(context, "switches", ())
+        if getattr(candidate, "party_index", None) != active_index and int(getattr(candidate, "hp", 0) or 0) > 0
+    ]
+    best: TrainingRotation | None = None
+    for candidate in bench:
+        if getattr(candidate, "party_index", None) in recent:
+            continue
+        hp = int(candidate.hp)
+        max_hp = int(getattr(candidate, "max_hp", 0) or 0)
+        if max_hp <= 0 or hp < ROTATION_MIN_PARTNER_HP_FRACTION * max_hp:
+            continue
+        if hp <= _candidate_worst_case_hit(context, config, candidate):
+            continue
+        backup = any(
+            other is not candidate
+            and int(getattr(other, "hp", 0) or 0) >= ROTATION_MIN_PARTNER_HP_FRACTION * int(getattr(other, "max_hp", 0) or 1)
+            for other in bench
+        )
+        bound = ROTATION_MAX_PARTNER_FAINT if backup else ROTATION_MAX_PARTNER_FAINT_NO_BACKUP
+        outcomes = _candidate_turn_outcomes(context, config, candidate) or damage
+        table = _faint_table(
+            hp,
+            outcomes,
+            _MAX_TRAINING_TURNS + 2,
+            truant=bool(getattr(context, "opponent_truant", False)),
+            loafing=bool(getattr(context, "opponent_loafing", False)),
+        )
+        for move in getattr(candidate, "moves", ()):
+            if not _is_plain_damaging_move(move) or getattr(move, "effect", None) == "FALSE_SWIPE":
+                continue
+            accuracy = max(0.05, float(getattr(move, "accuracy", 1.0) or 1.0))
+            hits = -(-opponent_hp // max(1, int(move.damage_min)))
+            turns = hits if accuracy >= 0.999 else math.ceil(hits / accuracy)
+            if turns > _MAX_TRAINING_TURNS:
+                continue
+            # One foe action on entry, then one after each of our attacks (conservatively including the last).
+            faint = table[min(1 + turns, len(table) - 1)]
+            if faint > bound:
+                continue
+            rotation = TrainingRotation(
+                int(candidate.party_index), str(candidate.name), int(move.index), str(move.name), turns, faint, backup
+            )
+            if best is None or (rotation.partner_faint_probability, rotation.turns_to_ko) < (
+                best.partner_faint_probability,
+                best.turns_to_ko,
+            ):
+                best = rotation
+    return best
+
+
 def _best(plans: list[CapturePlan], config: CaptureConfig) -> CapturePlan:
     best_capture = max(plan.capture_probability for plan in plans)
     contenders = [plan for plan in plans if best_capture - plan.capture_probability <= config.tie_epsilon]
@@ -721,7 +831,9 @@ def choose_capture_plan(context: Any, config: CaptureConfig = CaptureConfig()) -
 
 __all__ = [
     "TrainingFight",
+    "TrainingRotation",
     "choose_training_fight",
+    "choose_training_rotation",
     "CaptureChoice",
     "CaptureConfig",
     "CapturePlan",
