@@ -629,3 +629,20 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
 - When a capture planner decision looks wrong, read the `Bench:` lines first; a bench member's eligibility depends on
   its own incoming damage, not the lead's.
 - Never commit anything under `profiles/` or `roms/`.
+
+## 2026-11-16 — run 31 (HEAD 9b8baf8f), stopped at 15:59 (`exit=143`)
+
+- Evidence (`/tmp/nuzbot-diag/run31.log`, 7.5 MB at kill): the party grew to 4 (three captures), then capture preparation for the
+  Petalburg Woods objective (`obtain_encounter:24:11`) was mounted with training map `(0, 31)` (Route 116, beyond Rustboro),
+  target level 9. It failed twice with `preparation could not reach training map (0, 31): no trainer-safe staged route`
+  (`CAMPAIGN_CONTROLLER_EXCEPTION`, log lines 29235 and 29605). The frontier then selected `obtain_encounter:0:19` on Route 104;
+  `CAMPAIGN_ENCOUNTER_STAGE_PROBE_FAILURE` reported `avoid_and_ignore_unreachable` for both north exits, and
+  `CAMPAIGN_ENCOUNTER_STAGE_ESCAPE action='travel_to_next_map'` repeated 53 times with no progress until the kill.
+- Fixed (offline, unit-tested): `plan_capture_preparation` never passed `reachable_check`, so the capture-preparation map choice
+  ignored the campaign's own reachability (story gates, trainers on the way); it now defaults to `_campaign_can_reach_now`. A
+  `TrainingMapUnreachable` failure now makes the preparation wrapper try the next map instead of re-raising.
+- Open, not fixed: the Route 104 stage stall. Both probe modes report `not_found` from `(39, 63)`, which is consistent with the
+  documented Route 104 / Billy / Cindy incident (AGENTS.md) and with the south half of Route 104 only connecting north through
+  Petalburg Woods; the encounter stage only probes map connections. The exact cause is not established from this log.
+- Not exercised in run 31: `NUZLOCKE_TRAINEE_LEAD`, `training_rotation`, the skipped-preparation refresh path. The approach-map
+  choice fired once (`planned=(0, 18) chosen=(0, 16)`).

@@ -105,7 +105,11 @@ from .trainer_preparation import (
     projected_trainer_experience,
     select_trainer_source,
 )
-from .campaign_preparation_loop import CampaignPreparationLoopController, TrainingMapUnsafe
+from .campaign_preparation_loop import (
+    CampaignPreparationLoopController,
+    TrainingMapUnreachable,
+    TrainingMapUnsafe,
+)
 
 
 def _recovery_agent_logger(message: str) -> None:
@@ -3533,14 +3537,14 @@ def execute_campaign_preparation(
                 return
             except (TrainingMapUnsafe, NavigationError, BotModeError, RuntimeError) as error:
                 moved = _map_id_value(current) != original
-                if not isinstance(error, TrainingMapUnsafe) and not moved:
+                if not isinstance(error, (TrainingMapUnsafe, TrainingMapUnreachable)) and not moved:
                     raise
                 if len(tried) > MAX_OPTIONS_TRIED:
                     raise
                 living = [
                     pokemon
                     for pokemon in get_party()
-                    if not pokemon.is_egg and pokemon.current_hp > 0
+                    if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
                 ]
                 options = ()
                 if living:
@@ -3793,7 +3797,7 @@ def _execute_campaign_preparation(
             )
             arrived = yield from _travel_to_map_staged(training_map, get_world_map_graph())
             if not arrived:
-                raise BotModeError(
+                raise TrainingMapUnreachable(
                     f"preparation could not reach training map {training_map!r}: "
                     f"no trainer-safe staged route ({error})"
                 ) from error

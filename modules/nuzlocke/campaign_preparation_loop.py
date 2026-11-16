@@ -66,6 +66,10 @@ class TrainingMapUnsafe(BotModeError):
     """A full-HP lead cannot safely train on this map, so healing cannot help."""
 
 
+class TrainingMapUnreachable(BotModeError):
+    """No trainer-safe route reaches the selected training map; another map should be tried."""
+
+
 class CampaignPreparationLoopController:
     """Run preparation encounters under campaign recovery ownership.
 
