@@ -1872,3 +1872,16 @@ class WildBattleIntentRecordTests(unittest.TestCase):
             "preparation_target='Route 102 grass'", "preparation_ceiling=9", "phase='PREPARATION'", "loop_mounted=True",
         ):
             self.assertIn(fragment, text)
+
+
+class PreparationRequestedTests(unittest.TestCase):
+    def test_a_running_preparation_counts_even_before_it_has_published_a_target(self):
+        for target, ceiling, expected in (
+            (None, None, False),
+            ("grass on Route 102 at (4, 6)", None, True),
+            (None, 9, True),
+            ("grass on Route 102 at (4, 6)", 9, True),
+        ):
+            fake = SimpleNamespace(campaign_preparation_target=target, campaign_preparation_ceiling=ceiling)
+            with patch.object(campaign_module, "context", fake):
+                self.assertIs(campaign_module._preparation_requested(), expected)

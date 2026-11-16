@@ -262,6 +262,20 @@ def _capture_assessment_for_objective(objective):
         return None, None, None
 
 
+def _preparation_requested() -> bool:
+    """Whether a wild battle belongs to a running preparation (training), not to transit.
+
+    The preparation navigator publishes ``campaign_preparation_target`` only once it has chosen a concrete grass tile
+    or trainer, so the walk to it had no target and every encounter on that walk was fled (run 30 logged ``avoid`` with
+    ``phase='PREPARATION'`` and the loop mounted). The loop also holds ``campaign_preparation_ceiling`` for its whole
+    lifetime, so either signal means a preparation is running.
+    """
+
+    return bool(getattr(context, "campaign_preparation_target", None)) or (
+        getattr(context, "campaign_preparation_ceiling", None) is not None
+    )
+
+
 def _report_wild_battle_intent(source: str, intent, controller=None, objective=None) -> None:
     """One record per wild battle naming the intent and every input that chose it.
 
@@ -3377,7 +3391,7 @@ class CampaignProgressionMode(BotMode):
                 if not first_battle:
                     context.campaign_wild_battle_intent = choose_wild_battle_intent(
                         WildBattlePolicyInput(
-                            preparation_requested=bool(getattr(context, "campaign_preparation_target", None)),
+                            preparation_requested=_preparation_requested(),
                             policy_intent=getattr(
                                 resource_policy,
                                 "wild_battle_intent",
@@ -3459,7 +3473,7 @@ class CampaignProgressionMode(BotMode):
                 if first_battle
                 else choose_wild_battle_intent(
                     WildBattlePolicyInput(
-                        preparation_requested=bool(getattr(context, "campaign_preparation_target", None)),
+                        preparation_requested=_preparation_requested(),
                         transit_requested=resource_policy is None,
                         duplicate_encounter=duplicate_encounter,
                         policy_intent=policy_intent,
@@ -3469,7 +3483,7 @@ class CampaignProgressionMode(BotMode):
             )
             context.campaign_wild_battle_intent = intent.value
             _report_wild_battle_intent("wild_boundary", intent, controller, objective)
-            preparation_requested = bool(getattr(context, "campaign_preparation_target", None))
+            preparation_requested = _preparation_requested()
             party = None
             snapshot = None
             decision = None
