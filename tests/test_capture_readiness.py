@@ -138,3 +138,49 @@ def test_a_heal_that_cannot_buy_coverage_is_not_requested():
     # effective), so there is nothing a Pokémon Center can fix; do not cycle through it.
     wingull = table(("Wingull", 3))
     assert capture_party_unsafe([member("Torchic", 12, 12, 40)], wingull) is False
+
+
+_UNSET = object()
+
+
+def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UNSET, ceiling=None):
+    from modules.nuzlocke.field_lead import CampaignFieldLeadContext
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    field_context = CampaignFieldLeadContext(
+        objective_id=objective, current_map=(24, 11), objective_map=(24, 11), route_maps=((24, 11),),
+        threats=(), encounter_level_ceiling=None, route_cost=5, source="objective_route_corridor",
+    )
+    fake_context = SimpleNamespace(
+        campaign_mandatory_battle_objective=objective if mandatory is _UNSET else mandatory,
+        campaign_preparation_ceiling=ceiling,
+    )
+    with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
+        patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
+        patch.object(strategy, "pokemon_can_battle", return_value=True),
+    ):
+        return strategy._mandatory_battle_lead_candidate(field_context)
+
+
+def test_a_mandatory_trainer_objective_leads_with_the_best_fighter_not_the_weakest():
+    # Live run 29: the Aqua Grunt fight began with a Lv2 Wurmple in front of a Lv9 Mudkip.
+    party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28), member("Poochyena", 3, 15, 15)]
+    assert mandatory_lead(party) == 1
+
+
+def test_the_best_fighter_rule_waits_until_preparation_is_over():
+    party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28)]
+    assert mandatory_lead(party, ceiling=9) is None
+
+
+def test_the_best_fighter_rule_applies_only_to_the_mandatory_objective():
+    party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28)]
+    assert mandatory_lead(party, mandatory=None) is None
+    assert mandatory_lead(party, objective="obtain_encounter:0:16", mandatory="complete_petalburg_woods") is None
+
+
+def test_equal_levels_prefer_the_larger_hp_pool():
+    party = [member("Wurmple", 5, 20, 20), member("Poochyena", 5, 22, 22)]
+    assert mandatory_lead(party) == 1

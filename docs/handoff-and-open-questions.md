@@ -275,6 +275,19 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   (James Lv2, Daniel Lv7, Aurea Lv3, Dawne Lv3); the Cascoon happened to be covered by James. Now a capture preparation may be
   remounted up to three times per objective (`campaign_capture_prep_attempts`, `_CAPTURE_PREPARATION_MAX_MOUNTS`); a skipped plan still
   retires the objective at once. Unit-tested only. Open: encounters on the approach to the training map are still fled.
+- **Run 29 follow-up findings (2026-11-16).** (1) The Aqua Grunt fight began with a Lv2 Wurmple: readiness named Daniel as the
+  best available lead but `lead=Daniel (party); roster=use_party_lead; coverage=0/1` carries no lead index, so the scene-lead wrapper
+  did not run, and the field-lead policy kept the training rule's weakest member (`Campaign Field Lead: kept current lead`,
+  candidate 0). `campaign_mandatory_battle_objective` (set by the controller for an objective that owns a mandatory battle) now
+  makes `choose_field_lead` use the highest-level, largest-HP member once preparation is over (`_mandatory_battle_lead_candidate`).
+  (2) The 13 MB log was not an exit-search storm: 84 identical background `analysis` route searches
+  (`key=f142a21d1366`, worker `campaign_route`) were cancelled at the 8 s budget and resubmitted after a 1 s cooldown, about eleven
+  minutes, while readiness reported "calculating" (the same wait as run 28's idle reports). Each consecutive timeout of one request
+  now doubles its budget (8, 16, 32, 60 s) and its cooldown; at the third it logs `CAMPAIGN_ROUTE_ANALYSIS_GAVE_UP` and is reported as
+  timed out, not pending, for 120 s so readiness proceeds with the analysis unknown. Why that analysis (Petalburg to Rustboro) needs
+  over 8 s is not known. (3) The Petalburg Pokémon Center's unmatched two-door group is still unexplained; `CAMPAIGN_EXIT_GROUP_UNMATCHED`
+  now prints the group plan's final action and the doors. (4) The preparation-target fix is not confirmed: the flees in run 29 were
+  mostly transit (snapshots 'Settling navigation transition', 'Calculating recovery route'), by design. Unit-tested only.
 - **Capture coverage bar raised to 90% and made configurable (2026-11-09; owner request after the burned Woods encounter).** Run 28's
   Woods record read 80% against the 75% bar, so no capture preparation was mounted, and the Shroomish slice that the party could not
   carry arrived and was abandoned (burned). `capture_coverage_required_fraction` (`nuzlocke_rules.yml`, default 0.9, 0 to 1) is now read

@@ -1362,6 +1362,34 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 
+    def _mandatory_battle_lead_candidate(self, field_context: CampaignFieldLeadContext) -> int | None:
+        """The party's best fighter, once preparation is over, for an objective that owns a mandatory battle.
+
+        The training rule leads with the weakest member so it can tag experience; that is right while preparing, but
+        a mandatory trainer is fought with whoever leads when the scene starts (live run 29: the Aqua Grunt fight
+        began with a Lv2 Wurmple, which took a hit before the bot switched to the Lv9 Mudkip). The highest level
+        wins, then the larger HP; the readiness-selected lead, when there is one, still rotates in later.
+        """
+
+        objective_id = getattr(field_context, "objective_id", None)
+        if not isinstance(objective_id, str) or objective_id != getattr(context, "campaign_mandatory_battle_objective", None):
+            return None
+        if getattr(context, "campaign_preparation_ceiling", None) is not None:
+            return None
+        best_index = None
+        best_key = None
+        try:
+            for index in _eligible_indices(only_non_fainted=True):
+                pokemon = get_party()[index]
+                if not self.pokemon_can_battle(pokemon):
+                    continue
+                key = (int(getattr(pokemon, "level", 0)), int(getattr(pokemon, "total_hp", 0)), -index)
+                if best_key is None or key > best_key:
+                    best_index, best_key = index, key
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        return best_index
+
     def choose_field_lead(self, field_context: CampaignFieldLeadContext) -> CampaignFieldLeadDecision:
         """Choose the campaign overworld lead from explicit route context.
 
@@ -1375,11 +1403,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         capture_lead = self._capture_lead_candidate(field_context)
         if capture_lead is not None:
             field_candidate = capture_lead
+        mandatory_lead = self._mandatory_battle_lead_candidate(field_context)
+        if mandatory_lead is not None:
+            field_candidate = mandatory_lead
         index = field_candidate
         if index is None:
             index = _lowest_level_index(only_non_fainted=True)
         candidate_level = getattr(get_party()[index], "level", None) if index is not None else None
-        if capture_lead is not None:
+        if mandatory_lead is not None:
+            reason = "best fighter for the mandatory trainer battle this objective owns"
+        elif capture_lead is not None:
             reason = "sturdiest eligible member for a first-encounter capture"
         elif field_candidate is not None and field_context.encounter_level_ceiling is not None and (
             candidate_level is not None and candidate_level < field_context.encounter_level_ceiling

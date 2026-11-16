@@ -133,6 +133,29 @@ _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS = 120.0
 # cancellation, wait briefly before retrying the same envelope so the frame
 # loop cannot submit the same expensive search repeatedly.
 _ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS = 1.0
+# An advisory route analysis that keeps timing out at its budget will keep timing out at it (live run 29 retried the same
+# request 84 times at 8 s, about eleven minutes, while the controller waited on "calculating"). Each consecutive timeout of
+# one request doubles its next budget (up to the ceiling) and its cooldown; after ``_ADVISORY_ROUTE_GIVE_UP_AFTER`` timeouts
+# it is reported as timed out, not pending, so readiness proceeds with the analysis unknown instead of waiting.
+_ADVISORY_ROUTE_TIMEOUT_CEILING_SECONDS = 60.0
+_ADVISORY_ROUTE_COOLDOWN_CEILING_SECONDS = 30.0
+_ADVISORY_ROUTE_GIVE_UP_AFTER = 3
+_ADVISORY_ROUTE_GIVE_UP_COOLDOWN_SECONDS = 120.0
+
+
+def _advisory_route_budget(consecutive_timeouts: int, base: float = 8.0) -> float:
+    """Wall-clock budget for the next attempt of an advisory route analysis."""
+
+    return min(base * (2 ** max(0, int(consecutive_timeouts))), _ADVISORY_ROUTE_TIMEOUT_CEILING_SECONDS)
+
+
+def _advisory_route_cooldown(consecutive_timeouts: int) -> float:
+    """Seconds to wait before an advisory analysis that has timed out is retried."""
+
+    count = max(0, int(consecutive_timeouts))
+    if count >= _ADVISORY_ROUTE_GIVE_UP_AFTER:
+        return _ADVISORY_ROUTE_GIVE_UP_COOLDOWN_SECONDS
+    return min(_ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS * (2 ** max(0, count - 1)), _ADVISORY_ROUTE_COOLDOWN_CEILING_SECONDS)
 
 
 def _campaign_goal_owns_trainer_exposure(goal) -> bool:
@@ -2016,9 +2039,15 @@ class CampaignProgressionMode(BotMode):
         retry_notices = getattr(self, "_advisory_route_retry_notices", None)
         if retry_notices is None:
             retry_notices = self._advisory_route_retry_notices = set()
+        timeout_counts = getattr(self, "_advisory_route_timeouts", None)
+        if timeout_counts is None:
+            timeout_counts = self._advisory_route_timeouts = {}
         retry_deadline = retry_deadlines.get(key)
         if retry_deadline is not None:
             if time.monotonic() < retry_deadline:
+                if timeout_counts.get(key, 0) >= _ADVISORY_ROUTE_GIVE_UP_AFTER:
+                    # Repeatedly too slow: say "timed out", not "pending", so nothing waits on it.
+                    return None, False, True
                 if key not in retry_notices:
                     retry_notices.add(key)
                     diagnostic_print(
@@ -2049,7 +2078,16 @@ class CampaignProgressionMode(BotMode):
             planner.discard(pending["key"])
             self._pending_route_analysis = None
 
-        status, result, error = planner.poll(key, operation, priority=2)
+        status, result, error = planner.poll(
+            key,
+            operation,
+            priority=2,
+            timeout_seconds=_advisory_route_budget(
+                timeout_counts.get(key, 0), getattr(planner, "DEFAULT_TIMEOUT_SECONDS", 8.0)
+            ),
+        )
+        if status == "complete":
+            timeout_counts.pop(key, None)
         if status == "pending":
             self._pending_route_analysis = {
                 "key": key,
@@ -2087,8 +2125,18 @@ class CampaignProgressionMode(BotMode):
                 # result and allow the readiness scheduler's cooldown to
                 # submit a fresh bounded request later.
                 planner.discard(key)
-                retry_deadlines[key] = time.monotonic() + _ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS
+                timeout_counts[key] = timeout_counts.get(key, 0) + 1
+                retry_deadlines[key] = time.monotonic() + _advisory_route_cooldown(timeout_counts[key])
                 retry_notices.discard(key)
+                if timeout_counts[key] == _ADVISORY_ROUTE_GIVE_UP_AFTER:
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_ROUTE_ANALYSIS_GAVE_UP: "
+                            f"request_key={key[1]!r} timeouts={timeout_counts[key]} "
+                            f"last_budget={_advisory_route_budget(timeout_counts[key] - 1, getattr(planner, 'DEFAULT_TIMEOUT_SECONDS', 8.0)):g}s "
+                            f"retry_in={_ADVISORY_ROUTE_GIVE_UP_COOLDOWN_SECONDS:g}s; readiness proceeds with the analysis unknown"
+                        )
+                    )
             return None, False, timed_out
         diagnostic_print(
             lambda: (

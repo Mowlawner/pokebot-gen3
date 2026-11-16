@@ -1671,6 +1671,9 @@ class CampaignController:
         # (live run 27: three of four Route 102 encounters fled, with stalls of 3 to 7 minutes).
         if not (self._execution_phase == "PREPARATION" and self._tactical_loop is not None):
             context.campaign_preparation_target = None
+        context.campaign_mandatory_battle_objective = (
+            getattr(objective, "objective_id", None) if _objective_requires_trainer_battle(objective) else None
+        )
 
         if objective is None:
             status = CampaignStatus(None, None, intent)

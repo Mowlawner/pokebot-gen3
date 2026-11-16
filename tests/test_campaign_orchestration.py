@@ -1796,3 +1796,59 @@ class CampaignOrchestrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdvisoryRouteAnalysisBackoffTests(unittest.TestCase):
+    """Live run 29 retried one 8-second analysis 84 times while the controller waited on it."""
+
+    def test_the_budget_doubles_per_consecutive_timeout_up_to_the_ceiling(self):
+        budgets = [campaign_module._advisory_route_budget(count) for count in range(6)]
+        self.assertEqual(budgets[:4], [8.0, 16.0, 32.0, 60.0])
+        self.assertEqual(budgets[4:], [60.0, 60.0])
+
+    def test_the_cooldown_grows_then_gives_up_for_a_long_wait(self):
+        cooldowns = [campaign_module._advisory_route_cooldown(count) for count in (1, 2, 3, 4)]
+        self.assertEqual(cooldowns[:2], [1.0, 2.0])
+        self.assertEqual(cooldowns[2:], [campaign_module._ADVISORY_ROUTE_GIVE_UP_COOLDOWN_SECONDS] * 2)
+
+    def test_the_first_attempt_keeps_the_original_budget_and_cooldown(self):
+        self.assertEqual(campaign_module._advisory_route_budget(0), 8.0)
+        self.assertEqual(campaign_module._advisory_route_cooldown(1), campaign_module._ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS)
+
+    def test_a_request_that_keeps_timing_out_is_given_up_on_instead_of_reported_pending(self):
+        mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
+        budgets = []
+
+        class Planner:
+            DEFAULT_TIMEOUT_SECONDS = 8.0
+
+            def poll(self, key, operation, **kwargs):
+                budgets.append(kwargs.get("timeout_seconds"))
+                return "error", None, TimeoutError("advisory timeout")
+
+            def discard(self, key):
+                pass
+
+        mode._background_route_planner = Planner()
+        world = SimpleNamespace(
+            facing=None, running_shoes=False, player_elevation=None, surfing=False,
+            revision_key=lambda: ((), ()), triggers=(),
+        )
+        goal = object()
+        clock = SimpleNamespace(now=1000.0)
+        results = []
+        with (
+            patch.object(campaign_module, "navigation_background_search_active", return_value=False),
+            patch.object(campaign_module.time, "monotonic", lambda: clock.now),
+            patch.object(campaign_module, "print_always", lambda message: None),
+        ):
+            for _ in range(5):
+                results.append(mode._analyze_route_async(world, object(), ((1, 2), (1, 1)), goal, ()))
+                # During the cooldown the request is pending (early timeouts) or reported timed out (given up)...
+                results.append(mode._analyze_route_async(world, object(), ((1, 2), (1, 1)), goal, ()))
+                clock.now += 200.0  # ...and a long wait lets it retry.
+        # Budgets double on consecutive timeouts of the same request.
+        self.assertEqual(budgets[:4], [8.0, 16.0, 32.0, 60.0])
+        # The 2nd call after the first timeout is pending (short cooldown); after the third timeout it says timed out.
+        self.assertEqual(results[1], (None, True, False))
+        self.assertEqual(results[5], (None, False, True))

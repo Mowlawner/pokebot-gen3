@@ -116,6 +116,9 @@ class BotContext:
         self.campaign_capture_prep_done: set = set()
         # Mounts per objective: an interrupted preparation (a recovery trip) is remounted, up to a bound.
         self.campaign_capture_prep_attempts: dict = {}
+        # The objective id of a mounted objective that owns a mandatory trainer battle (None otherwise); the field lead
+        # policy leads with the best fighter for it once preparation is over.
+        self.campaign_mandatory_battle_objective: str | None = None
         # Campaign-owned wild-battle intent consumed by the normalized
         # expectiminimax adapter.  ``None`` means no battle is mounted.
         self.campaign_wild_battle_intent: str | None = None

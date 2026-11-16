@@ -1016,6 +1016,7 @@ def _observed_exit_goal(
                 # The group plan reached some exit but its final action cannot be tied to one transition (live run 29:
                 # the Petalburg Pokémon Center, two doors to one destination, left the bot with no exit and a search
                 # storm). Plan each door as its own goal, which names the transition by construction.
+                _report_exit_group_unmatched(world, group, plan)
                 individual: list[tuple[object, object]] = []
                 for transition in group:
                     try:
@@ -1201,6 +1202,40 @@ def _observed_exit_goal(
 
 
 _last_exit_exhausted_signature: tuple | None = None
+_last_exit_unmatched_signature: tuple | None = None
+
+
+def _report_exit_group_unmatched(world, group, plan) -> None:
+    """Once per situation, record the final action of a group plan and the doors it failed to match.
+
+    Live run 29 rejected the Petalburg Pokémon Center's two-door group this way and only the count was logged; the
+    final action's type, source and destination against each door's entry and destination name the mismatch.
+    """
+
+    global _last_exit_unmatched_signature
+    actions = tuple(getattr(plan, "actions", ()) or ())
+    final = actions[-1] if actions else None
+    final_text = (
+        f"{getattr(getattr(final, 'action_type', None), 'name', None)} "
+        f"source={getattr(final, 'source', None)!r} destination={getattr(final, 'destination', None)!r}"
+        if final is not None
+        else "no actions"
+    )
+    doors = tuple(
+        (getattr(transition, "entry", None), getattr(transition, "destination", None), getattr(transition, "kind", None))
+        for transition in group
+    )
+    signature = (getattr(world, "map_id", None), final_text, doors)
+    if signature == _last_exit_unmatched_signature:
+        return
+    _last_exit_unmatched_signature = signature
+    print_always(
+        lambda: (
+            "CAMPAIGN_EXIT_GROUP_UNMATCHED: "
+            f"map={getattr(world, 'map_id', None)!r} actions={len(actions)} final=[{final_text}] "
+            f"doors={doors!r} action='planning each door separately'"
+        )
+    )
 
 
 def _report_exit_search_exhausted(world, skipped: dict[str, int], errors: list[str]) -> None:
