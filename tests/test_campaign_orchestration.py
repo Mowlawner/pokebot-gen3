@@ -1885,3 +1885,10 @@ class PreparationRequestedTests(unittest.TestCase):
             fake = SimpleNamespace(campaign_preparation_target=target, campaign_preparation_ceiling=ceiling)
             with patch.object(campaign_module, "context", fake):
                 self.assertIs(campaign_module._preparation_requested(), expected)
+
+
+class RefreshReasonsKeptWhenReadyTests(unittest.TestCase):
+    def test_skipped_capture_preparation_refresh_is_not_cleared(self):
+        from modules.nuzlocke.campaign_controller import _REFRESH_REASONS_KEPT_WHEN_READY
+
+        self.assertIn("capture_preparation_skipped", _REFRESH_REASONS_KEPT_WHEN_READY)

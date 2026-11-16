@@ -103,6 +103,18 @@ def _preparation_stall_decision(
     return stalled_rounds, stalled_rounds >= 2
 
 
+# Refresh reasons a refresh() sets itself while returning READY with nothing mounted. The caller must
+# keep them pending: clearing them strands the controller (run 30 idled for 36,600 steps in a Mart after
+# a skipped capture preparation, because nothing re-selected an objective).
+_REFRESH_REASONS_KEPT_WHEN_READY = frozenset(
+    {
+        "encounter_stage_recovery_pending",
+        "encounter_stage_blocked_retry",
+        "capture_preparation_skipped",
+    }
+)
+
+
 class CampaignControllerStatus(Enum):
     """Lifecycle status exposed by the campaign controller."""
 
@@ -5201,10 +5213,7 @@ class CampaignController:
                     )
                     completion_projection_pending = self._refresh_required_reason == "completion_projection_pending"
                     navigation_transition_pending = self._navigation_transition_owned()
-                    encounter_stage_refresh_pending = self._refresh_required_reason in {
-                        "encounter_stage_recovery_pending",
-                        "encounter_stage_blocked_retry",
-                    }
+                    encounter_stage_refresh_pending = self._refresh_required_reason in _REFRESH_REASONS_KEPT_WHEN_READY
                     if (
                         not self._advisory_route_polling
                         and
