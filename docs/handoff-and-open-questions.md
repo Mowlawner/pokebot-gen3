@@ -303,6 +303,14 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   `no_matching_transition`, plus the first errors). Still unknown: why every candidate was rejected from the Petalburg Pokémon
   Center (the logged searches found a 4-action plan), so a money trainer on another map may still be unreachable from there; the
   new record names the reason on the next occurrence.
+  Answered (2026-11-16, live run 29): `CAMPAIGN_EXIT_SEARCH_EXHAUSTED: map=Petalburg City, Pokémon Center (1F) (8, 4) player=(7, 4)
+  rejected={'no_matching_transition': 1}`. The two-door group plan found a 4-action route, but no transition in the group matched
+  its final action, so the exit was discarded; with no exit the controller stalled for 180 s at (7, 4) on
+  `complete_rustboro_goods_stolen` and kept re-searching about every seventh frame (4,771 searches, a 13 MB log in 10 minutes;
+  the recursion guard had turned run 28's crash into this quieter storm). Now a group whose plan cannot be matched is planned
+  door by door (`ReachWarp` per transition) and the cheapest executable door is chosen; unit-tested only. Open: why the
+  Petalburg Pokémon Center's group plan does not match (the same code worked at the Oldale and Littleroot Centers), and why
+  `failed_exit_search` suppression did not stop the per-frame re-search.
 - **Wild battles fled during training, and 3 to 7 minute preparation stalls (2026-11-09; live run 27).** On Route 102 about three of
   four wild encounters during preparation were classed `wild_flee` (intent `avoid`) and escaped with no EXP, interleaved with
   `wild_training` wins (Perry +31 and +40 EXP). The wild-battle intent reads `context.campaign_preparation_target`, which the preparation

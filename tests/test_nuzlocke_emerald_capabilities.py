@@ -3613,3 +3613,61 @@ class ExitSearchRecursionTests(unittest.TestCase):
         # Bounded work: one planning pass over the single warp group, not a thousand.
         self.assertLessEqual(navigator.plan.call_count, 4)
         self.assertTrue(any("CAMPAIGN_EXIT_SEARCH_EXHAUSTED" in line and "navigation_error" in line for line in printed))
+
+    def test_two_doors_whose_group_plan_cannot_be_matched_are_planned_one_by_one(self):
+        """Live run 29: the Petalburg Pokémon Center's group plan reached an exit no single transition matched."""
+        from modules.overworld import OverworldObservation, TileObservation, WarpObservation
+        from modules.world_navigation import WorldRoute
+
+        source = (8, 4)
+        outdoors = (0, 0)
+        far_target = (0, 19)
+        exits = (
+            WarpObservation((source, (7, 8)), (outdoors, (20, 16)), required_facing=Direction.South),
+            WarpObservation((source, (8, 8)), (outdoors, (20, 16)), required_facing=Direction.South),
+        )
+        world = OverworldObservation(
+            source,
+            (7, 4),
+            Direction.South,
+            True,
+            tuple(
+                TileObservation((source, coordinate), False, frozenset(Direction))
+                for coordinate in ((7, 4), exits[0].entry[1], exits[1].entry[1])
+            ),
+            exits,
+            (),
+            (),
+            transitions=exits,
+        )
+        graph = WorldMapGraph((WorldEdge(outdoors, far_target, "connection", ((10, 0),), ((10, 9),)),))
+        navigator = Mock()
+
+        def plan(_start, goal, algorithm):
+            # The group goal returns a plan whose last action is not a warp, so no transition can be matched to it.
+            if goal.warps:
+                return SimpleNamespace(
+                    actions=(SimpleNamespace(action_type=SimpleNamespace(name="MOVE"), destination=None, source=None),),
+                    metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=2, movement_actions=1),
+                )
+            cost = 4 if goal.warp is exits[0] else 6
+            return SimpleNamespace(
+                actions=(), metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=cost, movement_actions=1)
+            )
+
+        navigator.plan.side_effect = plan
+        with (
+            patch("modules.world_navigation.get_world_map_graph", return_value=graph),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.classify_transition_relevance",
+                return_value=TransitionRelevance.RELEVANT,
+            ),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.transition_world_route",
+                side_effect=lambda warp, _target, _graph: WorldRoute((outdoors, far_target), (), 10),
+            ),
+        ):
+            selected = _observed_exit_goal(world, navigator, SemanticTarget.map(far_target))
+
+        self.assertIsNotNone(selected)
+        self.assertIs(selected.warp, exits[0])

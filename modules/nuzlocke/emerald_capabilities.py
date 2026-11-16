@@ -1013,9 +1013,41 @@ def _observed_exit_goal(
                     if plan.actions[-1].destination == transition.destination
                 )[:1]
             if not matching:
-                skipped_candidates["no_matching_transition"] = skipped_candidates.get("no_matching_transition", 0) + 1
-                continue
-            warp = matching[0]
+                # The group plan reached some exit but its final action cannot be tied to one transition (live run 29:
+                # the Petalburg Pokémon Center, two doors to one destination, left the bot with no exit and a search
+                # storm). Plan each door as its own goal, which names the transition by construction.
+                individual: list[tuple[object, object]] = []
+                for transition in group:
+                    try:
+                        single_plan = navigator.plan(
+                            (world.map_id, world.player_coordinates),
+                            tactical_goal(
+                                ReachWarp(
+                                    destination_map=transition.destination[0],
+                                    destination=transition.destination,
+                                    warp=transition,
+                                )
+                            ),
+                            algorithm="dijkstra",
+                        )
+                    except NavigationError:
+                        continue
+                    if single_plan is not None:
+                        individual.append((single_plan, transition))
+                if not individual:
+                    skipped_candidates["no_matching_transition"] = skipped_candidates.get("no_matching_transition", 0) + 1
+                    continue
+                plan, warp = min(
+                    individual,
+                    key=lambda item: (
+                        getattr(getattr(item[0], "metrics", None), "total_route_cost", None)
+                        if getattr(getattr(item[0], "metrics", None), "total_route_cost", None) is not None
+                        else float("inf"),
+                        repr(item[1].entry),
+                    ),
+                )
+            else:
+                warp = matching[0]
         metrics = plan.metrics
         downstream = downstream_routes.get(warp, False)
         downstream_cost = downstream.estimated_cost if downstream not in (None, False) else 0
