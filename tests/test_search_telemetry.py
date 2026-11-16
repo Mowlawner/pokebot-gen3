@@ -82,5 +82,5 @@ def test_scripted_trainer_readiness_is_reported_once_per_distinct_answer():
             objective, **{**kwargs, "owner_locals": {"route_trainer_id": "trainer:x", "promoted_risk_trainer_id": None}}
         )
     assert len(printed) == 2
-    assert "CAMPAIGN_SCRIPTED_TRAINER_READINESS" in printed[0] and "route_analysis='absent'" in printed[0]
+    assert "CAMPAIGN_SCRIPTED_TRAINER_READINESS" in printed[0] and "route_analysis=absent" in printed[0]
     assert "route_trainer='trainer:x'" in printed[1]
