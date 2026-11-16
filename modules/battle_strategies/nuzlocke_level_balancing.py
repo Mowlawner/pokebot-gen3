@@ -69,6 +69,7 @@ _MIN_ACCEPTABLE_SURVIVAL_PROBABILITY = 0.85
 # The finisher of an EXP tag is the Pokémon that takes the foe's hit while the trainee rotates out, so it carries
 # a much stricter survival bar than an ordinary switch (docs/trainee-rotation-design.md).
 _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY = 0.97
+_EXP_TAG_FINISHER_MAX_FAINT = 0.01
 _CAP_UNSET = object()
 
 
@@ -1383,6 +1384,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         in-battle policy. Without an assessment the highest-level, largest-HP member leads.
         """
 
+        context.campaign_trainee_first_rotation = None
         objective_id = getattr(field_context, "objective_id", None)
         if not isinstance(objective_id, str) or objective_id != getattr(context, "campaign_mandatory_battle_objective", None):
             return None
@@ -1405,13 +1407,122 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 if isinstance(getattr(assessment, "party_index", None), int) and assessment.party_index in eligible
             ]
             if ranked:
-                return max(ranked, key=lambda assessment: assessment.rank).party_index
+                best = max(ranked, key=lambda assessment: assessment.rank)
+                trainee_lead = self._trainee_first_lead(best, eligible, objective_id)
+                return trainee_lead if trainee_lead is not None else best.party_index
             return max(
                 eligible,
                 key=lambda index: (int(getattr(party[index], "level", 0)), int(getattr(party[index], "total_hp", 0)), -index),
             )
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
             return None
+
+    def _trainee_first_lead(self, best, eligible: list[int], objective_id: str) -> int | None:
+        """Lead the lowest-level member when it can swap out before the first foe acts, else ``None``.
+
+        The trainee is on the field when the first foe is sent out, so it shares that foe's experience, and its
+        first action is a swap to ``best`` (the best-odds member), which takes the foe's hit instead. This is
+        decided *before* the trainee is in the fight: the foe's first Pokémon comes from the readiness roster, its
+        moves from the level-up envelope and its abilities from every ability slot, and any hazard (Pursuit, a
+        trapping ability) keeps the best-odds member in front. ``best`` must have a safe, complete assessment with
+        a very low faint probability. The in-battle step re-checks everything against the live foe.
+        """
+
+        from modules.battle_rotation_hazards import species_swap_out_hazards
+        from modules.pokemon import get_species_by_name
+
+        try:
+            party = get_party()
+            trainee = min(eligible, key=lambda index: (int(party[index].level), int(getattr(party[index], "total_exp", 0)), index))
+            if trainee == best.party_index:
+                return None
+            if not (best.safe and best.complete) or best.maximum_faint_probability > _EXP_TAG_FINISHER_MAX_FAINT:
+                return None
+            if int(party[trainee].level) >= int(party[best.party_index].level):
+                return None
+            first = best.lines[0]
+            foe_species = get_species_by_name(first.opponent_species)
+            hazards = species_swap_out_hazards(
+                foe_species,
+                int(first.opponent_level),
+                leaving_types=party[trainee].species.types,
+                leaving_ability=getattr(getattr(party[trainee], "ability", None), "name", None),
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        if hazards.blocks_swap_out:
+            diagnostic_print(
+                lambda: (
+                    "NUZLOCKE_TRAINEE_LEAD_REJECTED: "
+                    f"trainee={trainee!r} partner={best.party_index!r} first_foe={first.opponent_species!r} "
+                    f"reason={hazards.describe()!r}"
+                ),
+                trace=True,
+            )
+            return None
+        context.campaign_trainee_first_rotation = (trainee, best.party_index, objective_id)
+        diagnostic_print(
+            lambda: (
+                "NUZLOCKE_TRAINEE_LEAD: "
+                f"trainee={trainee!r} partner={best.party_index!r} first_foe={first.opponent_species!r} "
+                "reason='no swap-out hazard; the trainee swaps out on its first action'"
+            ),
+            trace=True,
+        )
+        return trainee
+
+    def _trainee_first_rotation_action(self, battle_state: BattleState, active_index: int | None):
+        """The trainee's first action: swap to the partner before the foe acts, after re-checking the live foe."""
+
+        marker = getattr(context, "campaign_trainee_first_rotation", None)
+        if marker is None or not getattr(battle_state, "is_trainer_battle", False):
+            return None
+        trainee, partner, objective = marker
+        context.campaign_trainee_first_rotation = None
+        if active_index != trainee or objective != getattr(context, "campaign_mandatory_battle_objective", None):
+            return None
+        from modules.battle_rotation_hazards import swap_out_hazards
+
+        try:
+            party = get_party()
+            opponent = battle_state.opponent.active_battler
+            util = BattleStrategyUtil(battle_state)
+            if not util.can_switch() or not self.pokemon_can_battle(party[partner]):
+                return None
+            moves = _opponent_move_names_for_safety(battle_state)
+            hazards = swap_out_hazards(
+                moves,
+                foe_ability=getattr(getattr(opponent, "ability", None), "name", None),
+                leaving_types=party[trainee].species.types,
+                leaving_ability=getattr(getattr(party[trainee], "ability", None), "name", None),
+                moves_complete=bool(moves),
+            )
+            if hazards.blocks_swap_out:
+                reason = hazards.describe()
+            elif not self._survives_visible_response(
+                util, opponent, party[partner], moves, min_survival=_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+            ):
+                reason = "the partner does not clear the stricter survival bar against the live foe"
+            elif not _participants_remain_cap_legal(battle_state, {trainee, partner}, opponent=opponent):
+                reason = "projected EXP would exceed the active cap"
+            else:
+                reason = None
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        if reason is not None:
+            diagnostic_print(
+                lambda: f"NUZLOCKE_TRAINEE_ROTATION_SKIPPED: trainee={trainee!r} partner={partner!r} reason={reason!r}",
+                trace=True,
+            )
+            return None
+        context.battle_decision_source = "NUZLOCKE TRAINEE ROTATION"
+        context.battle_decision_detail = (
+            f"trainee slot {trainee} shares the first foe's experience and swaps to partner slot {partner} "
+            "before the foe acts"
+        )
+        context.message = f"LEVELING: trainee slot {trainee} swaps to slot {partner} on its first action"
+        self._remember_battle_support(partner, battle_state=battle_state)
+        return TurnAction.rotate_lead(partner)
 
     def choose_field_lead(self, field_context: CampaignFieldLeadContext) -> CampaignFieldLeadDecision:
         """Choose the campaign overworld lead from explicit route context.
@@ -3192,6 +3303,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 prefix="NUZLOCKE_ACTION_EVALUATION",
             )
             return TurnAction.switch_to_manual()
+
+        trainee_rotation = self._trainee_first_rotation_action(battle_state, active_index)
+        if trainee_rotation is not None:
+            return trainee_rotation
 
         # Complete a previously authorized EXP-tag line before asking the
         # generic planner to choose an action for a Pokémon that may have no

@@ -39,10 +39,15 @@ class TrainingMapOption:
     reason: str
     # True when only a partner can survive this map; the trainee participates by rotating in and out.
     partner_led: bool = False
+    # Share (by encounter rate) of the table whose species could punish or block the trainee's swap-out, judged
+    # before any of them is on the field (Pursuit, Arena Trap, Shadow Tag, Magnet Pull).
+    swap_hazard_fraction: float = 0.0
 
     @property
     def score(self) -> float:
-        return self.expected_exp / (self.route_cost + ROUTE_COST_BASELINE)
+        base = self.expected_exp / (self.route_cost + ROUTE_COST_BASELINE)
+        # A partner-led map only pays the trainee when it can rotate, so hazardous encounters discount it.
+        return base * (1.0 - self.swap_hazard_fraction) if self.partner_led else base
 
 
 def expected_wild_exp(encounters) -> float:
@@ -68,6 +73,34 @@ def _full_hp(pokemon):
         current_hp=pokemon.total_hp,
         total_hp=pokemon.total_hp,
     )
+
+
+# A partner-led map whose table is mostly swap-hazard species gives the trainee no experience; drop it.
+MAX_PARTNER_LED_HAZARD_FRACTION = 0.5
+
+
+def swap_hazard_fraction(trainee, encounters) -> float:
+    """Encounter-rate share of ``encounters`` that could punish or block ``trainee`` swapping out."""
+
+    from modules.battle_rotation_hazards import species_swap_out_hazards
+
+    total = 0
+    hazardous = 0
+    for encounter in encounters or ():
+        rate = int(getattr(encounter, "encounter_rate", 0) or 0)
+        total += rate
+        try:
+            hazards = species_swap_out_hazards(
+                encounter.species,
+                int(encounter.max_level),
+                leaving_types=getattr(getattr(trainee, "species", None), "types", ()),
+                leaving_ability=getattr(getattr(trainee, "ability", None), "name", None),
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            continue
+        if hazards.blocks_swap_out:
+            hazardous += rate
+    return hazardous / total if total else 0.0
 
 
 def rank_training_maps(
@@ -99,6 +132,8 @@ def rank_training_maps(
                 continue
             assessment = viable[0]
             partner_led = True
+            if swap_hazard_fraction(trainee, encounters) > MAX_PARTNER_LED_HAZARD_FRACTION:
+                continue
         floor = assessment.floor
         options.append(
             TrainingMapOption(
@@ -108,6 +143,7 @@ def rank_training_maps(
                 worst_hit=(floor - 1) if floor is not None else 0,
                 reason=("partner-led: " if partner_led else "") + assessment.reason,
                 partner_led=partner_led,
+                swap_hazard_fraction=swap_hazard_fraction(trainee, encounters),
             )
         )
     options.sort(key=lambda option: (-option.score, -option.expected_exp, option.route_cost, option.map_id))

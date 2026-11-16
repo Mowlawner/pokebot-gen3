@@ -158,3 +158,19 @@ def test_proximity_competes_with_richness():
     # A slightly richer map far away loses to an almost-as-good map next door.
     ranked = rank_training_maps(torchic(), [((0, 1), 150, SAFE_RICH), ((0, 2), 5, SAFE_EASY)])
     assert [option.map_id for option in ranked] == [(0, 2), (0, 1)]
+
+
+def test_a_partner_led_map_full_of_trapping_species_is_dropped_before_any_is_on_the_field():
+    from modules.nuzlocke.training_maps import swap_hazard_fraction
+
+    trappers = table(("Trapinch", 14, 16, 100))
+    assert swap_hazard_fraction(torchic(), trappers) == 1.0
+    assert rank_training_maps(torchic(), [((0, 3), 10, trappers)], partners=[_strong_partner()]) == ()
+
+
+def test_hazard_species_discount_a_partner_led_map_without_dropping_it():
+    mixed = table(("Trapinch", 14, 16, 20), ("Wingull", 14, 16, 80))
+    ranked = rank_training_maps(torchic(), [((0, 3), 10, mixed)], partners=[_strong_partner()])
+    assert ranked and ranked[0].partner_led
+    assert 0.0 < ranked[0].swap_hazard_fraction < 0.5
+    assert ranked[0].score < ranked[0].expected_exp / (ranked[0].route_cost + 40)

@@ -1413,6 +1413,53 @@ def test_midfight_exp_tag_is_never_used_by_the_campaign():
         assert strategy._midfight_exp_tag_enabled() is True
 
 
+def _trainee_first_action(*, moves=("Tackle",), foe_ability=None, survives=True, marker=(0, 1, "obj"), active_index=0,
+                          is_trainer=True, objective="obj"):
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    species = SimpleNamespace(types=())
+    party = (SimpleNamespace(species=species, ability=None), SimpleNamespace(species=species, ability=None))
+    foe = SimpleNamespace(ability=SimpleNamespace(name=foe_ability) if foe_ability else None)
+    battle_state = SimpleNamespace(is_trainer_battle=is_trainer, opponent=SimpleNamespace(active_battler=foe))
+    fake_context = SimpleNamespace(campaign_trainee_first_rotation=marker, campaign_mandatory_battle_objective=objective)
+    with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=party),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._opponent_move_names_for_safety", return_value=moves),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._participants_remain_cap_legal", return_value=True),
+        patch.object(BattleStrategyUtil, "can_switch", return_value=True),
+        patch.object(strategy, "pokemon_can_battle", return_value=True),
+        patch.object(strategy, "_survives_visible_response", return_value=survives) as survival,
+        patch.object(strategy, "_remember_battle_support") as remember,
+    ):
+        action = strategy._trainee_first_rotation_action(battle_state, active_index)
+    return action, fake_context, survival, remember
+
+
+def test_trainee_first_rotation_swaps_to_the_partner_on_the_first_action():
+    from modules.battle_strategies.nuzlocke_level_balancing import _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+
+    action, fake_context, survival, remember = _trainee_first_action()
+    assert action == TurnAction.rotate_lead(1)
+    assert fake_context.campaign_trainee_first_rotation is None
+    assert survival.call_args.kwargs["min_survival"] == _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+    remember.assert_called_once()
+
+
+def test_trainee_first_rotation_is_skipped_for_a_live_hazard_or_a_weak_partner():
+    assert _trainee_first_action(moves=("Tackle", "Pursuit"))[0] is None
+    assert _trainee_first_action(foe_ability="Shadow Tag")[0] is None
+    assert _trainee_first_action(survives=False)[0] is None
+    assert _trainee_first_action(moves=())[0] is None
+
+
+def test_trainee_first_rotation_is_one_shot_and_scoped_to_its_trainer_battle():
+    for kwargs in ({"is_trainer": False}, {"active_index": 1}, {"objective": "other"}):
+        action, fake_context, _survival, _remember = _trainee_first_action(**kwargs)
+        assert action is None
+    assert _trainee_first_action(is_trainer=False)[1].campaign_trainee_first_rotation is not None
+    assert _trainee_first_action(active_index=1)[1].campaign_trainee_first_rotation is None
+
+
 def test_nuzlocke_free_trainer_switch_is_tracked_separately_from_voluntary_switches():
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     opponent = SimpleNamespace(party_index=1, level=5, species=SimpleNamespace(name="Nincada"))

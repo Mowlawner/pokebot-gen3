@@ -129,7 +129,57 @@ def swap_out_hazards(
     )
 
 
+def level_up_move_names(species: Any, level: int) -> set[str]:
+    """Moves ``species`` can know at ``level`` (the legal level-up envelope)."""
+
+    try:
+        return {
+            entry.move.name
+            for entry in getattr(getattr(species, "learnset", None), "level_up", ())
+            if int(getattr(entry, "level", 0) or 0) <= int(level) and getattr(getattr(entry, "move", None), "name", None)
+        }
+    except (AttributeError, TypeError, ValueError):
+        return set()
+
+
+def species_swap_out_hazards(
+    species: Any,
+    level: int,
+    *,
+    leaving_types: Iterable[Any] | None = None,
+    leaving_ability: str | None = None,
+    swap_is_first_action: bool = True,
+    effect_of: Callable[[str], Any] | None = None,
+) -> SwapOutHazards:
+    """Pre-fight worst case for a foe species before it is on the field.
+
+    The foe's exact moves and ability slot are not known yet, so this takes the level-up envelope at ``level`` and
+    every ability the species can have: a hazard that any possibility carries is reported. Use it to decide a lead
+    or a training map before the Pokémon is committed to the fight; the live check (``swap_out_hazards`` with the
+    battler's real moves and ability) still runs in battle.
+    """
+
+    moves = level_up_move_names(species, level)
+    abilities = [getattr(ability, "name", None) for ability in getattr(species, "abilities", ()) or ()]
+    worst = swap_out_hazards(
+        moves,
+        foe_ability=None,
+        leaving_types=leaving_types,
+        leaving_ability=leaving_ability,
+        moves_complete=bool(moves),
+        swap_is_first_action=swap_is_first_action,
+        effect_of=effect_of,
+    )
+    for name in abilities:
+        trap = trapping_ability_applies(name, leaving_types, leaving_ability)
+        if trap:
+            return SwapOutHazards(worst.pursuit, worst.trapping_moves, trap, worst.unknown_moves)
+    return worst
+
+
 __all__ = [
+    "level_up_move_names",
+    "species_swap_out_hazards",
     "PURSUIT_EFFECT",
     "SwapOutHazards",
     "TRAPPING_MOVE_EFFECTS",

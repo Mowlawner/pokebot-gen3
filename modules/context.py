@@ -119,6 +119,9 @@ class BotContext:
         # The objective id of a mounted objective that owns a mandatory trainer battle (None otherwise); the field lead
         # policy leads with the best fighter for it once preparation is over.
         self.campaign_mandatory_battle_objective: str | None = None
+        # (trainee party index, partner party index, objective id) when the lead was chosen so the trainee shares
+        # the first foe's experience and swaps out on its first action. One shot, cleared when used.
+        self.campaign_trainee_first_rotation: tuple[int, int, str] | None = None
         # Campaign-owned wild-battle intent consumed by the normalized
         # expectiminimax adapter.  ``None`` means no battle is mounted.
         self.campaign_wild_battle_intent: str | None = None

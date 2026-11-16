@@ -210,3 +210,67 @@ def test_the_best_lead_rule_applies_only_to_the_mandatory_objective():
 def test_equal_levels_without_assessments_prefer_the_larger_hp_pool():
     party = [member("Wurmple", 5, 20, 20), member("Poochyena", 5, 22, 22)]
     assert mandatory_lead(party) == 1
+
+
+def safe_assessment(party_index, first_foe, *, level=5, faint=0.0, safe=True, complete=True):
+    return SimpleNamespace(
+        party_index=party_index, safe=safe, complete=complete, maximum_faint_probability=faint,
+        rank=(safe, complete, 0.99, -faint, -party_index),
+        lines=(SimpleNamespace(opponent_species=first_foe, opponent_level=level),),
+    )
+
+
+def trainee_first_marker(party, assessments, **kwargs):
+    """Run the mandatory lead choice and return ``(lead, marker)`` where marker is the one-shot rotation."""
+
+    from modules.nuzlocke.field_lead import CampaignFieldLeadContext
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    objective = "complete_petalburg_woods"
+    field_context = CampaignFieldLeadContext(
+        objective_id=objective, current_map=(24, 11), objective_map=(24, 11), route_maps=((24, 11),),
+        threats=(), encounter_level_ceiling=None, route_cost=5, source="objective_route_corridor",
+    )
+    fake_context = SimpleNamespace(
+        campaign_mandatory_battle_objective=objective, campaign_preparation_ceiling=None,
+        campaign_trainer_readiness=SimpleNamespace(lead_assessments=assessments),
+        campaign_trainee_first_rotation=None,
+    )
+    with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
+        patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
+        patch.object(strategy, "pokemon_can_battle", return_value=True),
+    ):
+        lead = strategy._mandatory_battle_lead_candidate(field_context)
+    return lead, fake_context.campaign_trainee_first_rotation
+
+
+def test_the_trainee_leads_a_mandatory_trainer_when_it_can_swap_out_before_the_first_foe_acts():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    lead, marker = trainee_first_marker(party, [safe_assessment(1, "Zigzagoon")])
+    assert lead == 0
+    assert marker == (0, 1, "complete_petalburg_woods")
+
+
+def test_a_first_foe_with_a_trapping_ability_keeps_the_best_odds_member_in_front():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    lead, marker = trainee_first_marker(party, [safe_assessment(1, "Trapinch")])
+    assert lead == 1 and marker is None
+
+
+def test_a_partner_without_a_safe_complete_assessment_never_lets_the_trainee_lead():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    for assessment_ in (
+        safe_assessment(1, "Zigzagoon", safe=False),
+        safe_assessment(1, "Zigzagoon", faint=0.04),
+        safe_assessment(1, "Zigzagoon", complete=False),
+    ):
+        lead, marker = trainee_first_marker(party, [assessment_])
+        assert lead == 1 and marker is None
+
+
+def test_the_lead_stays_when_the_best_odds_member_is_already_the_lowest_level():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    lead, marker = trainee_first_marker(party, [safe_assessment(0, "Zigzagoon")])
+    assert lead == 0 and marker is None
