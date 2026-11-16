@@ -1046,6 +1046,55 @@ def _is_map_traversal_readiness_goal(goal) -> bool:
     )
 
 
+_last_scripted_trainer_readiness_signature: tuple | None = None
+
+
+def _report_scripted_trainer_readiness(
+    objective,
+    *,
+    owner_locals,
+    trainer_checkpoint,
+    trainer_readiness,
+    trainer_engagement_required,
+    route_analysis,
+    visible_trainer_facts,
+) -> None:
+    """Say how readiness resolved the trainer checkpoint of an objective that owns a scripted battle.
+
+    Run 33 reached the Petalburg Woods scene with readiness reporting ``CONTINUE: PARTY_HEALTHY`` and no trainer
+    plan, although the mandatory Aqua Grunt (Lv9 lead) was known as a trainer fact; run 29 had a plan at the same
+    point. The record shows which of the inputs was missing. Logged once per distinct answer.
+    """
+
+    global _last_scripted_trainer_readiness_signature
+    normal_route = getattr(route_analysis, "normal_route", None)
+    signature = (
+        getattr(objective, "objective_id", None),
+        owner_locals.get("route_trainer_id"),
+        owner_locals.get("promoted_risk_trainer_id"),
+        bool(trainer_engagement_required),
+        getattr(trainer_checkpoint, "checkpoint_id", None),
+        getattr(getattr(trainer_readiness, "status", None), "value", None),
+        normal_route is not None,
+        bool(getattr(normal_route, "forced_trainer_exposure", False)),
+        len(tuple(getattr(route_analysis, "trainer_risks", ()) or ())),
+        len(tuple(visible_trainer_facts or ())),
+    )
+    if signature == _last_scripted_trainer_readiness_signature:
+        return
+    _last_scripted_trainer_readiness_signature = signature
+    print_always(
+        lambda: (
+            "CAMPAIGN_SCRIPTED_TRAINER_READINESS: "
+            f"objective={signature[0]!r} route_trainer={signature[1]!r} promoted_risk_trainer={signature[2]!r} "
+            f"engagement_required={signature[3]!r} checkpoint={signature[4]!r} readiness={signature[5]!r} "
+            f"normal_route_found={signature[6]!r} normal_route_forced_exposure={signature[7]!r} "
+            f"route_trainer_risks={signature[8]} visible_trainer_facts={signature[9]} "
+            f"route_analysis={'present' if route_analysis is not None else 'absent'}"
+        )
+    )
+
+
 def _objective_owns_scripted_trainer_battle(objective) -> bool:
     """Return whether the objective's capability owns a story battle scene."""
 
@@ -3227,6 +3276,16 @@ class CampaignProgressionMode(BotMode):
                         context.campaign_trainer_checkpoint = trainer_checkpoint
                         context.campaign_trainer_readiness = trainer_readiness
 
+        if _objective_owns_scripted_trainer_battle(objective):
+            _report_scripted_trainer_readiness(
+                objective,
+                owner_locals=locals(),
+                trainer_checkpoint=trainer_checkpoint,
+                trainer_readiness=trainer_readiness,
+                trainer_engagement_required=trainer_engagement_required,
+                route_analysis=route_analysis,
+                visible_trainer_facts=visible_trainer_facts,
+            )
         capture_unsafe, capture_unprepared, capture_coverage = _capture_assessment_for_objective(objective)
         return build_progression_readiness_diagnostic(
             snapshot,

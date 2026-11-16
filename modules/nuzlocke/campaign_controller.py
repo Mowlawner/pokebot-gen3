@@ -828,6 +828,11 @@ def _stall_context(controller) -> str:
 _STALL_FIRST_REPORT_AFTER_SECONDS = 180.0
 _STALL_REPEAT_EVERY_SECONDS = 120.0
 _RECOVERY_STALL_HANDOFF_SECONDS = 180.0
+# The same tactical error this many times in a row backs the retry off, up to this many seconds.
+_TACTICAL_FAILURE_BACKOFF_AFTER = 3
+_TACTICAL_FAILURE_BACKOFF_MAX_SECONDS = 30.0
+# No physical progress (avatar, party EXP, objective, game state) for this long is reported whatever the controller says.
+_NO_PROGRESS_REPORT_SECONDS = 240.0
 # A stall whose longest controller step is at least this share of the stalled time is one blocked step.
 _BLOCKED_STEP_SHARE = 0.8
 _RECOVERY_STALL_MAX_HANDOFFS = 3
@@ -4994,6 +4999,78 @@ class CampaignController:
             ),
         )
 
+    def _note_tactical_failure(self, error: BaseException) -> None:
+        """Make a repeated tactical failure visible and stop it from spinning every frame.
+
+        A capability that raises (for example a navigation target that no legal route reaches under trainer
+        avoidance) is remounted by the next refresh and fails again. Run 33 sat in Petalburg Woods for 5.5 minutes
+        that way with nothing logged, because the failure was a trace-only record and the state flipped between
+        "failed" and "selected" so neither watchdog saw an unchanged state. The failure is now reported on its first
+        occurrence and each doubling, and repeats back off before the retry. Behavior is otherwise unchanged.
+        """
+
+        signature = (self.current_objective_id, type(error).__name__, str(error)[:160])
+        streaks = getattr(self, "_tactical_failure_streaks", None)
+        if streaks is None or getattr(self, "_tactical_failure_last", None) != signature:
+            streaks = self._tactical_failure_streaks = {}
+        self._tactical_failure_last = signature
+        count = streaks[signature] = streaks.get(signature, 0) + 1
+        if count & (count - 1) == 0:  # 1, 2, 4, 8, ...
+            print_always(
+                lambda: (
+                    "CAMPAIGN_TACTICAL_EXCEPTION: "
+                    f"objective={self.current_objective_id!r} repeats={count} "
+                    f"error={type(error).__name__}: {str(error)[:300]} "
+                    f"goal={self.current_tactical_goal!r} "
+                    f"{_stall_context(self)}"
+                )
+            )
+        if count >= _TACTICAL_FAILURE_BACKOFF_AFTER:
+            delay = min(_TACTICAL_FAILURE_BACKOFF_MAX_SECONDS, 2.0 ** (count - _TACTICAL_FAILURE_BACKOFF_AFTER + 1))
+            self._refresh_required = False
+            self._deferred_refresh_at = monotonic() + delay
+            self.transition_reason = (
+                f"tactical execution failed {count} times with the same error; retrying in {delay:.0f}s: "
+                f"{type(error).__name__}: {str(error)[:120]}"
+            )
+
+    def _observe_no_progress(self) -> None:
+        """Report when the avatar, party experience, objective and game state have not changed for minutes.
+
+        The idle and stall watchdogs key on controller state, which a remount loop keeps changing. This one keys only
+        on what the game shows, so a silent livelock (run 32 and run 33) is reported with where the controller is.
+        """
+
+        watchdog = getattr(self, "_progress_watchdog", None)
+        if watchdog is None:
+            watchdog = self._progress_watchdog = _ProgressWatchdog(
+                first_report_after=_NO_PROGRESS_REPORT_SECONDS, repeat_every=_NO_PROGRESS_REPORT_SECONDS
+            )
+            self._progress_sample_age = _PLAYER_SAMPLE_EVERY
+            self._progress_sample = None
+        self._progress_sample_age += 1
+        if self._progress_sample_age >= _PLAYER_SAMPLE_EVERY:
+            self._progress_sample_age = 0
+            self._progress_sample = (
+                _sample_player_location(),
+                _sample_party_exp(),
+                _live_game_state(),
+                self.current_objective_id,
+            )
+        seconds = watchdog.observe(self._progress_sample, active=True)
+        if seconds is None:
+            return
+        print_always(
+            lambda: (
+                "CAMPAIGN_NO_PROGRESS: nothing the game shows has changed "
+                f"for {seconds:.0f} seconds sample={self._progress_sample!r} phase={self._execution_phase!r} "
+                f"status={self.status.value!r} refresh_required={self._refresh_required!r} "
+                f"refresh_reason={self._refresh_required_reason!r} reason={self.transition_reason!r} "
+                f"tactical_failure={getattr(self, '_tactical_failure_last', None)!r} "
+                f"{_stall_context(self)}"
+            )
+        )
+
     def step(self) -> CampaignControllerState:
         """Advance one mounted capability and return its current status."""
 
@@ -5033,6 +5110,7 @@ class CampaignController:
                     f"suspended_at=[{_suspended_generator_chain(self._tactical_loop)}]"
                 )
             )
+        self._observe_no_progress()
         watchdog = getattr(self, "_idle_watchdog", None)
         if watchdog is None:
             watchdog = self._idle_watchdog = _ControllerIdleWatchdog()
@@ -5609,6 +5687,7 @@ class CampaignController:
             self._refresh_required_reason = "tactical_exception"
             self.status = CampaignControllerStatus.UNKNOWN
             self.transition_reason = f"tactical execution failed; will re-evaluate: {type(error).__name__}: {error!r}"
+            self._note_tactical_failure(error)
             diagnostic_print(
                 lambda: (
                     f"CAMPAIGN_STEP_RETURN: controller_id={id(self)!r} "

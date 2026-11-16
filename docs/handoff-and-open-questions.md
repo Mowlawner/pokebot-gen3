@@ -738,3 +738,23 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   `CAMPAIGN_ROUTE_ANALYSIS_TIMEOUT` now carries `queued_ms` (submission to worker start).
 - **Route-analysis timeouts, run 33:** six, each with 0 to 2 local searches, 0 to 45 nodes and 97 to 333 ms of worker time against 8 to 16 s
   budgets; the budget is spent before the worker starts. `queued_ms` will say whether it is queueing.
+
+### 2026-11-16 — offline work after run 33 (before run 34)
+
+- **Silent livelock found in code (explains the run 32 and run 33 silent stalls, not yet confirmed live):** a capability that raises
+  (run 33: the Woods scene's `ActivateTrigger(devon_goods_researcher)` search, `NavigationError` under AVOID, hazards include the
+  grunt's own scene trigger and two other trainers) takes the generic `except Exception` path in `CampaignController._step_impl`:
+  loop dropped, `refresh_required_reason='tactical_exception'`, status UNKNOWN, and only a trace-only record. The next refresh remounts
+  the same capability, which fails again; the planner caches the failed key so no new `NAVIGATION_SEARCH_FAILURE` prints after the
+  first ten. The controller state flips between "failed" and "selected", so neither the idle nor the stall watchdog sees an unchanged
+  state. (`capability_boundary`, the other remount path, has the same shape.)
+- **Readiness did not assess the Woods grunt in run 33.** The gate read `CONTINUE: PARTY_HEALTHY` with `required=2375 deficit=2375`
+  and a `Trainer facts` line for the Aqua Grunt but no `Trainer plan`; run 29 had a plan (Poochyena Lv9 lead, `prepare`) at the same
+  point. For objectives that own a scripted battle, route promotion is skipped by design
+  (`_objective_owns_scripted_trainer_battle`), so which input produced the checkpoint in run 29 and not in run 33 is open. The
+  capability's navigation policy allows forced trainer exposure only for `complete_intro_rival`.
+- **Added:** `CAMPAIGN_TACTICAL_EXCEPTION` (first failure and each doubling, with goal and suspended chain) and a retry backoff after
+  three identical failures (2 s doubling to 30 s); `CAMPAIGN_NO_PROGRESS` (avatar, party EXP, game state and objective unchanged for 240 s,
+  whatever the controller state does); a 24 s total and 6 s per-source budget on the trainer-source evaluation (a skipped or timed-out
+  source is reported not proven safe and stays unselected); `CAMPAIGN_SCRIPTED_TRAINER_READINESS` (route trainer, promoted trainer,
+  checkpoint, readiness status, route analysis facts) once per distinct answer for scripted-battle objectives.

@@ -59,3 +59,28 @@ def test_a_suspended_generator_chain_names_the_innermost_wait():
     first, second = chain.split(" -> ")
     assert first.split(":")[0].endswith("outer") and second.split(":")[0].endswith("inner")
     assert _suspended_generator_chain(None) == "none"
+
+
+def test_scripted_trainer_readiness_is_reported_once_per_distinct_answer():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.modes import campaign
+
+    printed = []
+    objective = SimpleNamespace(objective_id="complete_petalburg_woods")
+    kwargs = dict(
+        owner_locals={"route_trainer_id": None, "promoted_risk_trainer_id": None},
+        trainer_checkpoint=None, trainer_readiness=None, trainer_engagement_required=False,
+        route_analysis=None, visible_trainer_facts=(object(),),
+    )
+    campaign._last_scripted_trainer_readiness_signature = None
+    with patch.object(campaign, "print_always", lambda m: printed.append(m())):
+        campaign._report_scripted_trainer_readiness(objective, **kwargs)
+        campaign._report_scripted_trainer_readiness(objective, **kwargs)
+        campaign._report_scripted_trainer_readiness(
+            objective, **{**kwargs, "owner_locals": {"route_trainer_id": "trainer:x", "promoted_risk_trainer_id": None}}
+        )
+    assert len(printed) == 2
+    assert "CAMPAIGN_SCRIPTED_TRAINER_READINESS" in printed[0] and "route_analysis='absent'" in printed[0]
+    assert "route_trainer='trainer:x'" in printed[1]

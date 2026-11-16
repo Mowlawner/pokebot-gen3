@@ -94,3 +94,25 @@ class TrainerPreparationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_trainer_sources_share_a_total_time_budget_and_a_skipped_source_is_unselectable():
+    from unittest.mock import patch
+
+    from modules.nuzlocke import trainer_preparation as tp
+
+    calls = []
+
+    def fake_evaluate(source, party, **kwargs):
+        calls.append((source.trainer_id, kwargs.get("time_budget_seconds")))
+        clock[0] += 10.0
+        return tp.TrainerSourceEvaluation(source, None, 100, None, None, True, 100, rejection_reason="not proven")
+
+    clock = [0.0]
+    sources = tuple(tp.TrainerSource(f"t{index}", object()) for index in range(5))
+    with patch.object(tp, "evaluate_trainer_source", fake_evaluate), patch.object(tp.time, "monotonic", lambda: clock[0]):
+        selected, evaluations = tp.select_trainer_source(sources, (), per_source_seconds=6.0, total_seconds=25.0)
+    # Budgets: 6 s, 6 s, then the 5 s that remain; the last two sources are never evaluated.
+    assert [budget for _, budget in calls] == [6.0, 6.0, 5.0]
+    assert [item.rejection_reason for item in evaluations[3:]] == ["evaluation skipped: preparation time budget exhausted"] * 2
+    assert selected is None

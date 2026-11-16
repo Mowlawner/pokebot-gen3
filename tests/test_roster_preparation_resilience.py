@@ -527,3 +527,68 @@ def test_the_stall_records_carry_the_largest_gap_between_controller_steps():
     ):
         controller._observe_mounted_stall(SimpleNamespace(status=SimpleNamespace(value="ready")))
     assert any("max_step_gap=240s" in line for line in printed)
+
+
+class FakeFailureController:
+    _note_tactical_failure = cc.CampaignController._note_tactical_failure
+    _observe_no_progress = cc.CampaignController._observe_no_progress
+
+    def __init__(self):
+        self.current_objective_id = "complete_petalburg_woods"
+        self.current_tactical_goal = "goal"
+        self.transition_reason = ""
+        self._tactical_loop = None
+        self._refresh_required = True
+        self._refresh_required_reason = "tactical_exception"
+        self._execution_phase = "CAMPAIGN"
+        self.status = SimpleNamespace(value="unknown")
+
+
+def _failures(controller, count, message="No legal route from X"):
+    printed = []
+    with patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)):
+        for _ in range(count):
+            controller._refresh_required = True
+            controller._note_tactical_failure(RuntimeError(message))
+    return printed
+
+
+def test_a_repeated_tactical_failure_is_reported_on_doubling_and_backs_the_retry_off():
+    controller = FakeFailureController()
+    printed = _failures(controller, 5)
+    # Reported at repeats 1, 2 and 4 only.
+    assert [line for line in printed if "repeats=" in line].__len__() == 3
+    assert any("repeats=4" in line and "No legal route" in line for line in printed)
+    # From the third identical failure the immediate refresh is replaced by a deferred one.
+    assert controller._refresh_required is False and controller._deferred_refresh_at > 0
+    assert "failed 5 times" in controller.transition_reason
+
+
+def test_a_different_failure_restarts_the_count_and_keeps_the_immediate_refresh():
+    controller = FakeFailureController()
+    _failures(controller, 4)
+    _failures(controller, 1, message="a different error")
+    assert controller._refresh_required is True
+
+
+def test_no_progress_is_reported_whatever_the_controller_state_does():
+    controller = FakeFailureController()
+    clock = [0.0]
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
+    controller._progress_sample_age = 10_000
+    controller._progress_sample = None
+    printed = []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "_sample_player_location", lambda: ("map", (1, 2))),
+        patch.object(cc, "_sample_party_exp", lambda: 500),
+        patch.object(cc, "_live_game_state", lambda: "OVERWORLD"),
+    ):
+        for step in range(0, 300, 30):
+            clock[0] = float(step)
+            controller._progress_sample_age = 10_000
+            controller.transition_reason = f"flip {step % 2}"  # the controller state keeps changing
+            controller._observe_no_progress()
+    assert any("CAMPAIGN_NO_PROGRESS" in line and "OVERWORLD" in line for line in printed)

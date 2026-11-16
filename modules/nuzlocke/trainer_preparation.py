@@ -7,6 +7,7 @@ remain the battle-readiness engine's stochastic branches.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 from modules.nuzlocke.experience import gen3_battle_experience_reward
@@ -167,18 +168,28 @@ def build_exp_budget(
     return PreparationExpBudget(target_level, level_cap, required, unavoidable, headroom)
 
 
+# Evaluating a trainer source runs the battle-readiness search over the whole party against the trainer's roster,
+# synchronously on the frame thread. Unbounded, six Route 104 trainers held one controller step for 229 s (run 33).
+# A source whose evaluation does not finish in its budget is reported as not proven safe, which keeps it unselected.
+PER_SOURCE_BUDGET_SECONDS = 6.0
+TOTAL_BUDGET_SECONDS = 24.0
+
+
 def evaluate_trainer_source(
     source: TrainerSource,
     party,
     *,
     target_level: int | None = None,
     level_cap: int | None = None,
+    time_budget_seconds: float | None = None,
 ) -> TrainerSourceEvaluation:
     projected_exp = projected_trainer_experience(source.checkpoint)
     if projected_exp is None:
         return TrainerSourceEvaluation(source, None, None, None, None, False, 0, rejection_reason="trainer EXP is unknown")
     try:
-        readiness = assess_live_trainer_checkpoint(source.checkpoint, party, expected_exp=projected_exp)
+        readiness = assess_live_trainer_checkpoint(
+            source.checkpoint, party, expected_exp=projected_exp, time_budget_seconds=time_budget_seconds
+        )
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         readiness = None
     recipient, headroom, cap_safe = _cap_assignment(party, projected_exp, level_cap)
@@ -225,6 +236,8 @@ def select_trainer_source(
     *,
     target_level: int | None = None,
     level_cap: int | None = None,
+    per_source_seconds: float = PER_SOURCE_BUDGET_SECONDS,
+    total_seconds: float = TOTAL_BUDGET_SECONDS,
 ) -> tuple[TrainerSourceEvaluation | None, tuple[TrainerSourceEvaluation, ...]]:
     """Evaluate and select the safest useful trainer source.
 
@@ -233,10 +246,28 @@ def select_trainer_source(
     diagnostics and rejected by the hard cap policy.
     """
 
-    evaluations = tuple(
-        evaluate_trainer_source(source, party, target_level=target_level, level_cap=level_cap)
-        for source in sources
-    )
+    started = time.monotonic()
+    results = []
+    for source in sources:
+        remaining = total_seconds - (time.monotonic() - started)
+        if remaining <= 0:
+            results.append(
+                TrainerSourceEvaluation(
+                    source, None, None, None, None, False, 0,
+                    rejection_reason="evaluation skipped: preparation time budget exhausted",
+                )
+            )
+            continue
+        results.append(
+            evaluate_trainer_source(
+                source,
+                party,
+                target_level=target_level,
+                level_cap=level_cap,
+                time_budget_seconds=min(per_source_seconds, remaining),
+            )
+        )
+    evaluations = tuple(results)
     eligible = tuple(item for item in evaluations if item.safe and item.cap_safe is not None)
     selected = max(eligible, key=lambda item: item.rank, default=None)
     if selected is None:
