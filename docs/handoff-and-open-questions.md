@@ -646,3 +646,32 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   Petalburg Woods; the encounter stage only probes map connections. The exact cause is not established from this log.
 - Not exercised in run 31: `NUZLOCKE_TRAINEE_LEAD`, `training_rotation`, the skipped-preparation refresh path. The approach-map
   choice fired once (`planned=(0, 18) chosen=(0, 16)`).
+
+### 2026-11-16 — offline diagnosis of the open items (no run started)
+
+- **Route 104 stall (run 31): cause found.** `context.campaign_encounter_stage` is a global that nothing ever cleared or
+  attributed. Preparation's staged travel toward Route 116 published a blocked stage (`next_map=(0, 3)`, `avoid_and_ignore_unreachable`,
+  log line 29049, the only probe failure in the run). When the frontier then selected `obtain_encounter:0:19` on the same map, the
+  controller's `encounter_stage_blocks_owner` check (objective starts with `obtain_encounter:`, `blocked`, same `current_map`) accepted
+  that foreign evidence as the encounter capability's own block, never mounted the capability, and the escape (`travel_to_next_map`)
+  ran 52 times (52 `NavigationSearchCancelled`, 10 s each, about 520 s) with no stage probe in between. Fix: evidence now carries
+  `owner` (the objective of the loop being stepped, `context.campaign_tactical_owner`); a block owned by another objective is ignored.
+  Unit tested (`test_blocked_stage_published_by_another_objective_does_not_block_this_capability`); not yet live.
+- **Still open from that stall:** the escape's `SemanticTarget.map((0, 3))` AVOID search from the south half of Route 104 burns the full
+  10 s budget (3200 tiles, 53 hazard tiles from six trainers) instead of failing fast like the local probes (7 ms). It most likely expands
+  across the Woods through the warp; the log does not record the expanded count for a cancelled search. A genuine stage block would
+  still pay 10 s per escape.
+- **Advisory route analysis timeouts (run 31):** four, all `budget=8s`, each a distinct door candidate (Route 101 `(10, 1)` and the
+  three Petalburg City doors `(28, 18)`, `(19, 18)`, `(15, 17)` into the Gym `(8, 1)`, target `PetalburgCity_Gym_EventScript_Norman`).
+  The slow analyses are door-to-Gym interaction searches, not Rustboro. Backoff held; not harmful. Why a Gym interior search exceeds
+  8 s is not established (no expanded count in the timeout record).
+- **`CAMPAIGN_EXIT_GROUP_UNMATCHED`:** zero occurrences in runs 29, 30 and 31; the Petalburg PC two-door mismatch has not been
+  reproduced since the instrumentation. Nothing to diagnose until it fires.
+- **Run 28 watchdog delay (438 s):** no run since has produced a `CAMPAIGN_CONTROLLER_STALLED` record, so `max_step_gap` has no
+  data. The one 520 s stall seen (run 31) was the Route 104 escape loop above, whose steps were 10 s searches, which is consistent
+  with a long single step but is not proof for run 28.
+- **Confirmed live in run 31:** training battles during preparation (`CAMPAIGN_WILD_BATTLE_INTENT intent='training'`, source
+  `objective_preparation`); odds-based mandatory lead (`NUZLOCKE_CAMPAIGN_FIELD_LEAD ... best odds against the mandatory trainer
+  battle`, rival fight won); approach-map choice (`CAMPAIGN_PREPARATION_APPROACH_MAP`); the party grew to four.
+- **Not exercised live yet:** trainee-first lead, wild `training_rotation`, free-entry tag, the skipped-preparation refresh fix, the
+  reachable-map default for capture preparation.
