@@ -3501,7 +3501,11 @@ def execute_campaign_preparation(
                 if living:
                     trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
                     options = choose_training_map_options(
-                        trainee, original, exclude=tried, reachable_check=_campaign_can_reach_now
+                        trainee,
+                        original,
+                        exclude=tried,
+                        reachable_check=_campaign_can_reach_now,
+                        partners=[pokemon for pokemon in living if pokemon is not trainee],
                     )
                 if not options:
                     print_always(

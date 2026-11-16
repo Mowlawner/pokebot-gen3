@@ -64,7 +64,8 @@ def plan_capture_preparation(
     if lowest >= ceiling:
         return None, f"every living member is already at the next mandatory trainer's level ({ceiling})"
     trainee = min(living, key=lambda m: (int(m.level), int(getattr(m, "total_exp", 0))))
-    options = options_fn(trainee, target_map, exclude={target_map})
+    partners = [m for m in living if m is not trainee]
+    options = options_fn(trainee, target_map, exclude={target_map}, partners=partners)
     if not options:
         return None, "no safe training map from the encounter tables"
     best = options[0]

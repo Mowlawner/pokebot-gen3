@@ -1,7 +1,13 @@
 # Trainee rotation design (draft)
 
-Status: draft for review, 2026-11-16. Nothing here is implemented. It records the design discussed with the owner
-and the facts found in the code while drafting it.
+Status: implemented 2026-11-16 (stages 1-4 below), unit-tested with fixtures only; not yet validated live. It
+records the design discussed with the owner and the facts found in the code while drafting it.
+
+Implemented in: `modules/battle_rotation_hazards.py` (stage 1), `NuzlockeLevelBalancingStrategy` free-entry tag with
+`free_entry`, `_midfight_exp_tag_enabled` and `_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY` (stage 2),
+`choose_training_rotation` in `modules/battle_capture_planner.py` with `PlannerContext.swap_out_hazard` (stages 3
+and 4 for battle lines), and `partners=` plus `TrainingMapOption.score` in `modules/nuzlocke/training_maps.py`
+(map filter). Not done: approach-tile targets, and the lead choice for trainee-first trainer battles.
 
 ## Problem
 

@@ -3,8 +3,10 @@
 Preparation trains on the mandatory trainer's own map. When the member being
 trained cannot survive that map's wild table even at full HP, healing cannot
 help (`TrainingMapUnsafe`). This module ranks nearby maps that have land
-encounters by what they offer the member: only maps it can survive at full HP
-qualify, then the best expected experience wins, then the shortest route.
+encounters by what they offer the member. A map qualifies when the member can survive it at full HP, or when a healthy
+partner could lead and finish there while the member rotates in and out (docs/trainee-rotation-design.md).
+Qualifying maps are ranked by experience per unit of route cost, so a nearby map competes with a richer
+distant one; expected experience and then route cost break ties.
 
 Trainer sight lines are not judged here. The route to the chosen map is still
 mounted with `TrainerMode.AVOID`, so a map behind a trainer fails there and
@@ -23,6 +25,9 @@ from modules.nuzlocke.wild_threat import assess_training_health, land_encounters
 # trainer is not "nearby"; the selector never goes beyond this.
 DEFAULT_MAX_ROUTE_COST = 160
 MAX_OPTIONS_TRIED = 3
+# Route cost is a proxy for the time spent getting there. The baseline keeps a map that is right here from
+# scoring infinitely well: score = expected_exp / (route_cost + baseline).
+ROUTE_COST_BASELINE = 40
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +37,12 @@ class TrainingMapOption:
     expected_exp: float
     worst_hit: int
     reason: str
+    # True when only a partner can survive this map; the trainee participates by rotating in and out.
+    partner_led: bool = False
+
+    @property
+    def score(self) -> float:
+        return self.expected_exp / (self.route_cost + ROUTE_COST_BASELINE)
 
 
 def expected_wild_exp(encounters) -> float:
@@ -64,18 +75,30 @@ def rank_training_maps(
     candidates: Iterable[tuple[tuple[int, int], int, tuple]],
     *,
     exclude: Iterable[tuple[int, int]] = (),
+    partners: Iterable = (),
 ) -> tuple[TrainingMapOption, ...]:
-    """Rank ``(map_id, route_cost, encounters)`` options for ``trainee``."""
+    """Rank ``(map_id, route_cost, encounters)`` options for ``trainee``.
+
+    ``partners`` are the other living members. A map the trainee cannot survive still qualifies when a partner can
+    survive it at full HP: the partner leads and finishes, and the trainee rotates in only before the foe acts.
+    """
 
     excluded = set(exclude)
     healthy = _full_hp(trainee)
+    healthy_partners = [_full_hp(partner) for partner in partners or ()]
     options: list[TrainingMapOption] = []
     for map_id, route_cost, encounters in candidates:
         if map_id in excluded or not encounters:
             continue
         assessment = assess_training_health(healthy, encounters)
+        partner_led = False
         if not assessment.viable_when_healed:
-            continue
+            partner_assessments = [assess_training_health(partner, encounters) for partner in healthy_partners]
+            viable = [item for item in partner_assessments if item.viable_when_healed]
+            if not viable:
+                continue
+            assessment = viable[0]
+            partner_led = True
         floor = assessment.floor
         options.append(
             TrainingMapOption(
@@ -83,10 +106,11 @@ def rank_training_maps(
                 route_cost=int(route_cost),
                 expected_exp=expected_wild_exp(encounters),
                 worst_hit=(floor - 1) if floor is not None else 0,
-                reason=assessment.reason,
+                reason=("partner-led: " if partner_led else "") + assessment.reason,
+                partner_led=partner_led,
             )
         )
-    options.sort(key=lambda option: (-option.expected_exp, option.route_cost, option.map_id))
+    options.sort(key=lambda option: (-option.score, -option.expected_exp, option.route_cost, option.map_id))
     return tuple(options)
 
 
@@ -155,6 +179,7 @@ def choose_training_map_options(
     encounters_for: Callable = land_encounters_for_map,
     walkable_check: Callable | None = None,
     reachable_check: Callable | None = None,
+    partners: Iterable = (),
 ) -> tuple[TrainingMapOption, ...]:
     return rank_training_maps(
         trainee,
@@ -167,6 +192,7 @@ def choose_training_map_options(
             reachable_check=reachable_check,
         ),
         exclude=exclude,
+        partners=partners,
     )[:MAX_OPTIONS_TRIED]
 
 

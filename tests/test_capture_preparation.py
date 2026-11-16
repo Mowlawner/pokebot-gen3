@@ -16,7 +16,7 @@ def plan(party, *, ceiling=9, options=(OPTION,), objective="obtain_encounter:0:1
         objective,
         party,
         object(),
-        options_fn=lambda trainee, origin, *, exclude=(): tuple(options),
+        options_fn=lambda trainee, origin, *, exclude=(), partners=(): tuple(options),
         ceiling_fn=lambda facts: ceiling,
     )
 

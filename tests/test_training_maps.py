@@ -131,3 +131,30 @@ def test_the_runtime_reachability_check_follows_the_campaign_reachability_status
     monkeypatch.setattr(campaign_reachability, "assess_campaign_reachability", assess)
     assert resource_runtime._campaign_can_reach_now((0, 16)) is True
     assert resource_runtime._campaign_can_reach_now((24, 11)) is False
+
+
+def _strong_partner():
+    battler = _trainer_battler("Mudkip", 16)
+    return SimpleNamespace(
+        species=battler.species, level=16, stats=battler.stats, ability=None,
+        current_hp=battler.stats.hp, total_hp=battler.stats.hp,
+    )
+
+
+def test_a_map_only_a_partner_can_survive_qualifies_as_partner_led():
+    assert rank_training_maps(torchic(), [((0, 3), 10, TOO_STRONG)]) == ()
+    ranked = rank_training_maps(torchic(), [((0, 3), 10, TOO_STRONG)], partners=[_strong_partner()])
+    assert [option.map_id for option in ranked] == [(0, 3)]
+    assert ranked[0].partner_led
+    assert ranked[0].reason.startswith("partner-led:")
+
+
+def test_a_map_the_trainee_survives_is_not_marked_partner_led():
+    ranked = rank_training_maps(torchic(), [((0, 1), 10, SAFE_EASY)], partners=[_strong_partner()])
+    assert not ranked[0].partner_led
+
+
+def test_proximity_competes_with_richness():
+    # A slightly richer map far away loses to an almost-as-good map next door.
+    ranked = rank_training_maps(torchic(), [((0, 1), 150, SAFE_RICH), ((0, 2), 5, SAFE_EASY)])
+    assert [option.map_id for option in ranked] == [(0, 2), (0, 1)]
