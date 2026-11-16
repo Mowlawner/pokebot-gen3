@@ -1417,6 +1417,37 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 
+    def _optional_swap_out_is_punished(self, battle_state: BattleState, leaving_index: int) -> bool:
+        """Whether the live foe punishes or blocks the active member swapping out (Pursuit, a trapping ability).
+
+        Applies to the *optional* level-balance rotation only; an emergency switch keeps its own safety rules.
+        Foe moves that merely could trap later are not a reason to skip a swap that is happening now.
+        """
+
+        from modules.battle_rotation_hazards import swap_out_hazards
+
+        try:
+            leaving = get_party()[leaving_index]
+            opponent = battle_state.opponent.active_battler
+            hazards = swap_out_hazards(
+                _opponent_move_names_for_safety(battle_state),
+                foe_ability=getattr(getattr(opponent, "ability", None), "name", None),
+                leaving_types=leaving.species.types,
+                leaving_ability=getattr(getattr(leaving, "ability", None), "name", None),
+            )
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+            return False
+        punished = bool(hazards.pursuit or hazards.trapping_ability)
+        if punished:
+            diagnostic_print(
+                lambda: (
+                    "NUZLOCKE_LEVEL_BALANCE_SWITCH_SKIPPED: "
+                    f"active={leaving_index!r} reason={hazards.describe()!r}"
+                ),
+                trace=True,
+            )
+        return punished
+
     def _trainee_first_lead(self, best, eligible: list[int], objective_id: str) -> int | None:
         """Lead the lowest-level member when it can swap out before the first foe acts, else ``None``.
 
@@ -3430,6 +3461,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 and can_switch
                 and active_index is not None
                 and _participants_remain_cap_legal(battle_state, {active_index, safe_candidate})
+                and not self._optional_swap_out_is_punished(battle_state, active_index)
             ):
                 selected_profile = self._switch_candidate_risk(
                     battle_state,

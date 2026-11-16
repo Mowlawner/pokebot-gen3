@@ -635,6 +635,51 @@ def execute_heal_party() -> Iterator[object]:
         return
 
 
+def _approach_training_map_for(training_map):
+    """Prefer a map on the way to ``training_map`` that is at least as good a place to train.
+
+    Proximity is a good indicator of a suitable training tile (owner, 2026-11-16): grass the bot is already
+    standing next to costs no walking. The planned map keeps the job unless a map on its ROM-backed corridor
+    scores at least as well (``training_maps.choose_approach_training_map``). Never raises: any missing fact keeps
+    the planned map.
+    """
+
+    from .training_maps import choose_approach_training_map
+
+    try:
+        planned = _map_id_value(training_map)
+        living = [pokemon for pokemon in get_party() if not pokemon.is_egg and pokemon.current_hp > 0]
+        if not living:
+            return training_map
+        graph = get_world_map_graph()
+        current_map = get_player_location()[0]
+        route = _rom_backed_encounter_route(graph, current_map, planned)
+        route_maps = tuple(route.maps)
+        if len(route_maps) < 2 or route_maps[-1] != planned:
+            return training_map
+        trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
+        option = choose_approach_training_map(
+            trainee,
+            planned,
+            route_maps,
+            dict(graph.map_costs(current_map)),
+            partners=[pokemon for pokemon in living if pokemon is not trainee],
+            reachable_check=lambda map_id: map_id == current_map or _campaign_can_reach_now(map_id),
+        )
+    except (AttributeError, BotModeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return training_map
+    if option is None:
+        return training_map
+    print_always(
+        lambda: (
+            "CAMPAIGN_PREPARATION_APPROACH_MAP: "
+            f"planned={planned!r} chosen={option.map_id!r} expected_exp={option.expected_exp:.1f} "
+            f"route_cost={option.route_cost} reason='a map on the way to the planned map scores at least as well'"
+        )
+    )
+    return option.map_id
+
+
 def _preparation_training_location(training_map) -> tuple[tuple, tuple[tuple[int, int], ...]]:
     """Find ROM-authoritative encounter tiles on the selected training map.
 
@@ -3706,6 +3751,7 @@ def _execute_campaign_preparation(
     if target_reached():
         return
 
+    training_map = _approach_training_map_for(training_map)
     training_map, training_candidates = _preparation_training_location(training_map)
     diagnostic_print(
         lambda: (

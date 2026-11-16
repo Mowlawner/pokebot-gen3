@@ -115,9 +115,29 @@ Each stage is tested with pure fixtures first. Live validation follows once the 
 
 ## Open questions
 
-- Confirm `gSentPokesToOpponent` semantics in pokeemerald, including a Pokémon swapped out before the foe acts.
+- ~~Confirm `gSentPokesToOpponent` semantics in pokeemerald.~~ Confirmed 2026-11-16 against `src/battle_util.c`: a player
+  Pokémon's bit is OR'd in `Cmd_switchineffects` (every switch-in), and `OpponentSwitchInResetSentPokesToOpponentValue`
+  resets the mask to the player Pokémon on the field whenever a foe is sent out. A trainee on the field when the next
+  foe is sent out, or switched in while it is out, stays in the mask after it swaps out, and `Cmd_getexp` pays the mask.
 - Whether any condition other than a trainee with no damaging move should trigger rotation. The owner's view:
   it should serve any underleveled member, so the trigger is probably "trainee cannot finish the fight",
   not "has no attack".
 - How the campaign's own "rotate the intended lead directly" path relates to the EXP tag (why it was disabled
   and whether the reason still applies). Check the commit that disabled it before enabling anything.
+
+## Pre-fight checks (added after review)
+
+The owner prefers checking punish/block hazards before a Pokémon is committed to the fight:
+
+- Mandatory trainer lead: `_trainee_first_lead` leads the lowest-level member only when the best-odds member has a
+  safe, complete assessment with at most 1% faint risk and the first foe (from the readiness roster) carries no hazard
+  (`species_swap_out_hazards`: level-up move envelope and every ability slot). The live foe is re-checked on the first
+  action (`_trainee_first_rotation_action`); a failed check keeps the ordinary policy and logs
+  `NUZLOCKE_TRAINEE_ROTATION_SKIPPED`.
+- Wild maps: partner-led maps are screened by the share of their table whose species carry a hazard
+  (`swap_hazard_fraction`); more than half drops the map, less discounts it.
+- The optional level-balance swap is skipped for Pursuit or a trapping ability (`_optional_swap_out_is_punished`).
+- Approach maps: `choose_approach_training_map` lets a map on the corridor to the planned training map compete under
+  the same experience-per-route-cost score (`CAMPAIGN_PREPARATION_APPROACH_MAP`).
+
+A wild foe's exact ability and moves are only knowable once it is on the field, so wild rotation keeps its live check.

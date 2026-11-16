@@ -174,3 +174,40 @@ def test_hazard_species_discount_a_partner_led_map_without_dropping_it():
     assert ranked and ranked[0].partner_led
     assert 0.0 < ranked[0].swap_hazard_fraction < 0.5
     assert ranked[0].score < ranked[0].expected_exp / (ranked[0].route_cost + 40)
+
+
+def test_a_map_on_the_way_wins_when_the_richer_planned_map_is_not_worth_the_walk():
+    from modules.nuzlocke.training_maps import choose_approach_training_map
+
+    tables = {(0, 1): SAFE_EASY, (0, 2): SAFE_RICH, (0, 3): SAFE_RICH}
+    option = choose_approach_training_map(
+        torchic(), (0, 3), [(0, 1), (0, 2), (0, 3)], {(0, 1): 0, (0, 2): 6, (0, 3): 150},
+        encounters_for=lambda map_id: tables[map_id], walkable_check=lambda map_id: True,
+    )
+    assert option is not None and option.map_id == (0, 2)
+
+
+def test_the_planned_map_is_kept_when_it_is_the_best_place_to_train():
+    from modules.nuzlocke.training_maps import choose_approach_training_map
+
+    tables = {(0, 1): SAFE_EASY, (0, 2): SAFE_RICH}
+    assert choose_approach_training_map(
+        torchic(), (0, 2), [(0, 1), (0, 2)], {(0, 1): 0, (0, 2): 5},
+        encounters_for=lambda map_id: tables[map_id], walkable_check=lambda map_id: True,
+    ) is None
+
+
+def test_approach_maps_must_be_walkable_reachable_and_safe_for_the_trainee():
+    from modules.nuzlocke.training_maps import choose_approach_training_map
+
+    tables = {(0, 1): SAFE_RICH, (0, 2): TOO_STRONG, (0, 3): SAFE_EASY}
+    common = dict(encounters_for=lambda map_id: tables[map_id])
+    route = [(0, 1), (0, 2), (0, 3)]
+    costs = {(0, 1): 0, (0, 2): 3, (0, 3): 20}
+    assert choose_approach_training_map(
+        torchic(), (0, 3), route, costs, walkable_check=lambda map_id: map_id != (0, 1), **common
+    ) is None  # (0,1) has no standing room, (0,2) is too strong
+    assert choose_approach_training_map(
+        torchic(), (0, 3), route, costs, walkable_check=lambda map_id: True,
+        reachable_check=lambda map_id: map_id != (0, 1), **common
+    ) is None  # (0,1) is not reachable now

@@ -1460,6 +1460,25 @@ def test_trainee_first_rotation_is_one_shot_and_scoped_to_its_trainer_battle():
     assert _trainee_first_action(active_index=1)[1].campaign_trainee_first_rotation is None
 
 
+def _optional_swap_punished(moves, foe_ability=None):
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    leaving = SimpleNamespace(species=SimpleNamespace(types=()), ability=None)
+    foe = SimpleNamespace(ability=SimpleNamespace(name=foe_ability) if foe_ability else None)
+    battle_state = SimpleNamespace(opponent=SimpleNamespace(active_battler=foe))
+    with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=(leaving,)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._opponent_move_names_for_safety", return_value=moves),
+    ):
+        return strategy._optional_swap_out_is_punished(battle_state, 0)
+
+
+def test_the_optional_level_balance_swap_is_skipped_for_pursuit_or_a_trapping_ability_only():
+    assert _optional_swap_punished(("Tackle", "Pursuit"))
+    assert _optional_swap_punished(("Tackle",), foe_ability="Shadow Tag")
+    assert not _optional_swap_punished(("Tackle", "Mean Look"))
+    assert not _optional_swap_punished(())
+
+
 def test_nuzlocke_free_trainer_switch_is_tracked_separately_from_voluntary_switches():
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     opponent = SimpleNamespace(party_index=1, level=5, species=SimpleNamespace(name="Nincada"))

@@ -232,8 +232,48 @@ def choose_training_map_options(
     )[:MAX_OPTIONS_TRIED]
 
 
+def choose_approach_training_map(
+    trainee,
+    training_map: tuple[int, int],
+    route_maps: Iterable[tuple[int, int]],
+    route_costs: dict,
+    *,
+    partners: Iterable = (),
+    encounters_for: Callable = land_encounters_for_map,
+    walkable_check: Callable | None = None,
+    reachable_check: Callable | None = None,
+) -> TrainingMapOption | None:
+    """Train on a map the bot already walks through to reach ``training_map`` when it scores at least as well.
+
+    ``route_maps`` is the ROM-backed corridor from the current map to ``training_map``. Every map on it that has
+    land encounters, standing room on encounter tiles, a safe table for the trainee (or a partner), and that the
+    campaign can execute a route to competes with ``training_map`` itself under the same
+    experience-per-route-cost score, so proximity wins when the richer map is not worth the walk. Returns the
+    winning option when it is *not* ``training_map``, else ``None`` (keep the planned map).
+    """
+
+    if walkable_check is None:
+        walkable_check = has_encounter_tiles
+    candidates = []
+    for map_id in dict.fromkeys(route_maps or ()):
+        encounters = tuple(encounters_for(map_id) or ())
+        if not encounters:
+            continue
+        if map_id != training_map:
+            if not walkable_check(map_id):
+                continue
+            if reachable_check is not None and not reachable_check(map_id):
+                continue
+        candidates.append((map_id, int(route_costs.get(map_id, 0)), encounters))
+    ranked = rank_training_maps(trainee, candidates, partners=partners)
+    if not ranked or ranked[0].map_id == training_map:
+        return None
+    return ranked[0]
+
+
 __all__ = [
     "TrainingMapOption",
+    "choose_approach_training_map",
     "choose_training_map_options",
     "expected_wild_exp",
     "nearby_encounter_maps",
