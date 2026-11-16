@@ -3128,6 +3128,7 @@ class CampaignController:
                 and isinstance(objective_id, str)
                 and objective_id.startswith("obtain_encounter:")
                 and getattr(encounter_stage, "blocked", False)
+                and getattr(encounter_stage, "owner", None) in (None, objective_id)
                 and getattr(encounter_stage, "current_map", None) == getattr(evaluated, "current_map", None)
                 and not isinstance(promoted_goal, EngageTrainer)
                 and not (
@@ -4992,6 +4993,7 @@ class CampaignController:
                     ),
                     trace=True,
                 )
+                context.campaign_tactical_owner = self._tactical_loop_objective_id or self.current_objective_id
                 next(self._tactical_loop)
             except StopIteration:
                 completed_loop_id = id(self._tactical_loop) if self._tactical_loop is not None else None
@@ -5070,6 +5072,7 @@ class CampaignController:
                     lambda: f"CAMPAIGN_RECOVERY_GENERATOR: event=advance controller_id={id(self)!r} loop_id={id(self._tactical_loop)!r} frame={getattr(context, 'frame', None)!r}",
                     trace=True,
                 )
+                context.campaign_tactical_owner = self._tactical_loop_objective_id or self.current_objective_id
                 next(self._tactical_loop)
             except StopIteration:
                 completed_recovery_loop_id = id(self._tactical_loop) if self._tactical_loop is not None else None
@@ -5291,6 +5294,7 @@ class CampaignController:
                 ),
                 trace=True,
             )
+            context.campaign_tactical_owner = self._tactical_loop_objective_id or self.current_objective_id
             next(self._tactical_loop)
         except StopIteration:
             if self.last_execution is not None and self.last_execution.capability is not None:

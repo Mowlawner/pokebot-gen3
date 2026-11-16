@@ -89,6 +89,8 @@ class BotContext:
         # owner. Campaign readiness consumes this at the next boundary to
         # promote a known choke-point trainer or preserve an explicit unknown.
         self.campaign_encounter_stage = None
+        # Objective id of the tactical loop being stepped; stamps encounter-stage evidence with its owner.
+        self.campaign_tactical_owner: str | None = None
         self.campaign_capability_completion_latch: str | None = None
         self.campaign_preparation_exp_budget = None
         # Voluntary switch requests are matched against the next observed

@@ -2504,6 +2504,80 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(controller._refresh_required_reason, "encounter_stage_recovery_pending")
         self.assertIsNone(controller._tactical_loop)
 
+    def test_blocked_stage_published_by_another_objective_does_not_block_this_capability(self):
+        objective = CampaignObjective(
+            "obtain_encounter:0:19",
+            "Obtain the first encounter at Route 104",
+            (),
+            self.fixture.predicate("encounter_done", False),
+            destination=MapRSE.ROUTE104.value,
+            tactical_target=Goal(),
+        )
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "Route 104 encounter")
+        execution = CampaignExecutionResult(
+            objective,
+            CampaignExecutionStatus.READY,
+            "encounter capability",
+            tactical_goal=Goal(),
+            capability=lambda: iter(()),
+        )
+        stage = SimpleNamespace(
+            blocked=True,
+            current_map=MapRSE.ROUTE104.value,
+            next_map=MapRSE.PETALBURG_WOODS.value,
+            world_signature=("route104", 1),
+            known_hazard_ids=("trainer:route104:28",),
+            unresolved_hazard_ids=(),
+            reason="stage_unavailable",
+            owner="obtain_encounter:24:11",
+        )
+
+        def diagnostic(*, pending):
+            return ProgressionReadinessDiagnostic(
+                objective_id=objective.objective_id,
+                objective_status="ready",
+                destination=objective.destination,
+                navigation_goal=Goal(),
+                current_map=MapRSE.ROUTE104.value,
+                current_coordinates=(39, 63),
+                game_state="OVERWORLD",
+                campaign_mode="test",
+                party=(),
+                has_usable_pokemon=True,
+                healing_available=True,
+                recovery=SimpleNamespace(calculation_pending=pending),
+                trainers=(),
+                party_availability=Availability.KNOWN,
+                trainer_availability=Availability.KNOWN,
+                recovery_availability=Availability.UNKNOWN if pending else Availability.KNOWN,
+                navigation_availability=Availability.KNOWN,
+                overworld_availability=Availability.KNOWN,
+                resource_availability=Availability.KNOWN,
+                readiness_decision=ReadinessDecision.CONTINUE,
+                readiness_reason=ReadinessReason.PARTY_HEALTHY,
+            )
+
+        observations = iter((diagnostic(pending=True), diagnostic(pending=True)))
+        controller = CampaignController(
+            lambda: self.current,
+            selector=lambda _: selection,
+            adapter=lambda _: execution,
+            readiness_provider=lambda *_: next(observations),
+        )
+
+        previous_stage = getattr(context, "campaign_encounter_stage", None)
+        context.campaign_encounter_stage = stage
+        try:
+            first = controller.step()
+            second = controller.step()
+        finally:
+            context.campaign_encounter_stage = previous_stage
+
+        # Run 31: preparation travel published this blocked stage; it is not this objective's own block.
+        self.assertNotEqual(first.execution_phase, "RECOVERY_WAIT")
+        self.assertNotEqual(second.execution_phase, "RECOVERY_WAIT")
+        self.assertNotEqual(controller._refresh_required_reason, "encounter_stage_recovery_pending")
+
     def test_blocked_encounter_stage_mounts_completed_recovery_route(self):
         """A completed safe Center route must own a blocked encounter handoff."""
 

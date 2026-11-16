@@ -794,6 +794,11 @@ class EncounterStageEvidence:
     reason: str = ""
     blocked: bool = False
     shared_search: bool = False
+    # The objective whose tactical loop was running when this was published. Evidence is a fact about that
+    # owner's boundary: run 31 let preparation travel publish a blocked stage that the controller then read as
+    # the Route 104 encounter capability's own block, so the capability was never mounted. ``None`` (fixtures,
+    # legacy callers) keeps the previous unowned behavior.
+    owner: str | None = None
 
 
 def _encounter_stage_candidate_evidence(
@@ -1228,6 +1233,7 @@ def _publish_encounter_stage_evidence(
         reason=reason,
         blocked=blocked,
         shared_search=bool(safe_batch.shared_search or getattr(permissive_batch, "shared_search", False)),
+        owner=getattr(context, "campaign_tactical_owner", None),
     )
     previous = getattr(context, "campaign_encounter_stage", None)
     context.campaign_encounter_stage = evidence
