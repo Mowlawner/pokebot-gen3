@@ -828,6 +828,8 @@ def _stall_context(controller) -> str:
 _STALL_FIRST_REPORT_AFTER_SECONDS = 180.0
 _STALL_REPEAT_EVERY_SECONDS = 120.0
 _RECOVERY_STALL_HANDOFF_SECONDS = 180.0
+# A stall whose longest controller step is at least this share of the stalled time is one blocked step.
+_BLOCKED_STEP_SHARE = 0.8
 _RECOVERY_STALL_MAX_HANDOFFS = 3
 _PLAYER_SAMPLE_EVERY = 60
 
@@ -4920,6 +4922,21 @@ class CampaignController:
         max_gap_for_report = getattr(self, "_stall_max_gap", 0.0)
         self._stall_max_gap = 0.0
         self._stall_max_gap_reported = max_gap_for_report
+        blocked_step = stalled_seconds > 0 and max_gap_for_report >= _BLOCKED_STEP_SHARE * stalled_seconds
+        if blocked_step and self._execution_phase in {"PREPARATION", "RECOVERY"}:
+            # The "no change" time is one step that did not return (run 33: a 229 s synchronous trainer evaluation
+            # inside one controller step), not a capability that stopped making progress. Handing off would abandon
+            # a preparation or recovery that was working, so report it and start the clock again.
+            print_always(
+                lambda: (
+                    "CAMPAIGN_CONTROLLER_BLOCKED_STEP: "
+                    f"phase={self._execution_phase!r} objective={self.current_objective_id!r} "
+                    f"seconds={stalled_seconds:.0f} max_step_gap={max_gap_for_report:.0f}s "
+                    "action='no_handoff: one blocked step, not a stalled capability'"
+                )
+            )
+            self._stall_watchdog = None
+            return
         if self._execution_phase == "PREPARATION" and stalled_seconds >= _PREPARATION_STALL_HANDOFF_SECONDS:
             # Training that is neither moving nor earning experience is not progressing. Hand off to the battle plan
             # (the same handoff the unchanged-party stall uses) instead of waiting, and say so.

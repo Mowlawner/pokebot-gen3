@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import count
 import traceback
+from time import monotonic
 
 from modules.items import InvalidItemIndexError, get_item_bag, get_item_storage, get_item_by_name
 from modules.context import context
@@ -2471,12 +2472,22 @@ def _preparation_navigation_goal(
                 trace=True,
                 prefix="CAMPAIGN_PREPARATION_EXP_BUDGET",
             )
+            evaluation_started = monotonic()
             selected, evaluations = select_trainer_source(
                 catalog_sources,
                 party,
                 target_level=target_level,
                 level_cap=level_cap,
             )
+            evaluation_elapsed = monotonic() - evaluation_started
+            if evaluation_elapsed >= 1.0:
+                # Runs on the frame thread. Run 33 had a 229 s controller step around this evaluation.
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_TRAINER_SOURCE_EVALUATION_TIMING: "
+                        f"map={training_map!r} sources={len(catalog_sources)} elapsed_s={evaluation_elapsed:.1f}"
+                    )
+                )
             diagnostic_print(
                 lambda: (
                     "CAMPAIGN_TRAINER_SOURCE_EVALUATION: "

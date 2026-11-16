@@ -418,7 +418,9 @@ def test_a_status_boundary_keeps_the_preparation_target_only_while_the_preparati
 class FakeStallController:
     _observe_mounted_stall = cc.CampaignController._observe_mounted_stall
 
-    def __init__(self, phase, seconds):
+    def __init__(self, phase, seconds, max_gap=0.0):
+        self._stall_max_gap = max_gap
+        self._stall_last_call = None
         self._execution_phase = phase
         self._tactical_loop = object()
         self.transition_reason = "prepare"
@@ -456,6 +458,16 @@ def test_a_preparation_with_no_movement_or_experience_for_three_minutes_hands_of
     assert controller._execution_phase == "CAMPAIGN" and controller._refresh_required is True
     assert controller._stall_watchdog is None
     assert any("CAMPAIGN_TRAINER_PREPARATION_STALLED" in line and "source='watchdog'" in line for line in printed)
+
+
+def test_a_stall_that_is_one_blocked_step_is_reported_and_not_handed_off():
+    # Run 33: a 229 s synchronous evaluation inside one step, then a false preparation handoff.
+    for phase in ("PREPARATION", "RECOVERY"):
+        controller = FakeStallController(phase, 230.0, max_gap=229.5)
+        printed = _observe(controller)
+        assert controller.closed == [] and controller._trainer_preparation_force_handoff is False
+        assert controller._execution_phase == phase and controller._stall_watchdog is None
+        assert any("CAMPAIGN_CONTROLLER_BLOCKED_STEP" in line for line in printed)
 
 
 def test_a_recovery_route_that_makes_no_progress_is_dropped_and_replanned_a_bounded_number_of_times():

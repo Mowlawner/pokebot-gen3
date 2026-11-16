@@ -715,3 +715,26 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   change for 180 s (`CAMPAIGN_RECOVERY_STALLED`, with `suspended_at`), forces a refresh (`recovery_stalled`) so recovery is planned
   again, and does this at most three times per objective before it only reports. This treats the symptom of run 32's stall; the cause is
   still unknown until a stall prints its `suspended_at` chain.
+
+### 2026-11-16 — run 33 (HEAD 46a02bb6), killed 18:34 (`exit=143`) after a 5.5-minute silent stall in Petalburg Woods
+
+- **Reached:** party of 5 (Mudkip Lv8, Wurmple, Seedot, Poochyena Lv3, Marill Lv4 from Route 104), Petalburg Woods with objective
+  `complete_petalburg_woods` (Aqua Grunt `devon_goods_researcher` scene). 5 caught, 6 won, 9 ran, 0 lost in 42 minutes at 1x.
+- **Capture preparation never completed.** Two false `CAMPAIGN_TRAINER_PREPARATION_STALLED handoff='battle_plan'` records (230 s and 204 s,
+  `max_step_gap` 230 s and 200 s) abandoned it. One controller step ran 229.5 s and another 169.5 s inside the preparation generator with
+  only a few hundred frames elapsed, so the frame thread was blocked; the candidate is the synchronous trainer evaluation
+  (`select_trainer_source`, six Route 104 trainers). Not timed in run 33. Same pattern as run 28's 438 s delay.
+- **The stall:** the bot stood at `(21, 35)` in the Woods, `ActivateTrigger(devon_goods_researcher)` was searched ten times under
+  `trainer_mode=AVOID` and failed each time (`hazards=['devon_goods_researcher:8', 'trainer:Petalburg Woods (24, 11):10:9', ...:9:9]`,
+  about 40 ms each), and then the log stopped (last write 18:28:44, frame 101579). `sample` showed the same signature as run 32: frames
+  still advancing (about 68% of main-thread samples in the PortAudio frame pacing) and Python generators running, with no further record.
+  The 180 s `CAMPAIGN_CONTROLLER_STALLED` report never printed in 5.5 minutes, so either `step()` was not being called or the watchdog
+  signature kept changing. Readiness showed `required=2375 deficit=2375` EXP, i.e. the party was not ready for the grunt, and its
+  preparation had been abandoned by the false handoffs. Hypothesis, not verified: a mandatory scene whose only route is through the
+  trainer's own sight line has no transition from "unreachable under AVOID" to "readiness: exposure required, prepare", so the capability
+  waits silently. Run 29 fought the same grunt, so the AVOID search is not always unreachable there.
+- **Changes after the run:** the preparation and recovery stall watchdogs no longer hand off when the longest controller step is at least 80%
+  of the stalled time (`CAMPAIGN_CONTROLLER_BLOCKED_STEP`); `CAMPAIGN_TRAINER_SOURCE_EVALUATION_TIMING` reports any evaluation over 1 s;
+  `CAMPAIGN_ROUTE_ANALYSIS_TIMEOUT` now carries `queued_ms` (submission to worker start).
+- **Route-analysis timeouts, run 33:** six, each with 0 to 2 local searches, 0 to 45 nodes and 97 to 333 ms of worker time against 8 to 16 s
+  budgets; the budget is spent before the worker starts. `queued_ms` will say whether it is queueing.

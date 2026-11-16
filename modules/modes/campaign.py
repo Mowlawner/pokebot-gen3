@@ -1154,6 +1154,8 @@ class _SingleFlightBackgroundPlanner:
         # Navigation's trace/profiler hooks refer to the mutable frame trace
         # and process-wide timing state. Suppress those hooks only on this
         # worker; the route calculation itself remains unchanged.
+        job = self._jobs.get(key)
+        queued_ms = (time.monotonic() - job["started_at"]) * 1000.0 if job and "started_at" in job else None
         with suppress_background_instrumentation():
             search_telemetry.begin()
             budget.check()
@@ -1166,7 +1168,8 @@ class _SingleFlightBackgroundPlanner:
             except TimeoutError as error:
                 # The timeout is reported later on the frame thread, which cannot see this worker's tally.
                 try:
-                    error.search_stats = search_telemetry.summary()
+                    waited = "unknown" if queued_ms is None else f"{queued_ms:.0f}"
+                    error.search_stats = f"queued_ms={waited} {search_telemetry.summary()}"
                 except AttributeError:
                     pass
                 if budget.cancelled and not self._job_was_reported(key):
