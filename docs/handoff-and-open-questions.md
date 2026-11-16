@@ -288,6 +288,15 @@ Evidence is from W4 and W5. Code is in `modules/nuzlocke/resource_runtime.py` un
   over 8 s is not known. (3) The Petalburg Pokémon Center's unmatched two-door group is still unexplained; `CAMPAIGN_EXIT_GROUP_UNMATCHED`
   now prints the group plan's final action and the doors. (4) The preparation-target fix is not confirmed: the flees in run 29 were
   mostly transit (snapshots 'Settling navigation transition', 'Calculating recovery route'), by design. Unit-tested only.
+  Owner direction the same day: the mandatory-battle lead is chosen by best odds, not highest level (a Mudkip starter can be bad against a
+  Grass-type trainer): `_mandatory_battle_lead_candidate` takes the best-`rank` entry of `campaign_trainer_readiness.lead_assessments`
+  (safe line, complete coverage, minimum win probability, lowest faint chance) among members still eligible, and falls back to the
+  highest level and HP only when there is no assessment; the in-battle policy still earns experience in mandatory fights.
+  The 'trainer battles with no outcome row' were a parsing artifact: `BATTLE_KIND` is logged once per opposing Pokémon (10 lines for 8
+  trainer panels) and the outcome row follows the last. Added instrumentation for the remaining unknowns: `CAMPAIGN_WILD_BATTLE_INTENT`
+  (per wild battle: source, intent, preparation target, ceiling, controller phase, loop mounted), `max_step_gap` on the stall records
+  (a blocked controller step delays the watchdog: run 28 reported 438 s against a 180 s threshold), `CAMPAIGN_ROUTE_ANALYSIS_TIMEOUT`
+  (budget, map, edge, candidates, owner) on each advisory-analysis timeout, and `CAMPAIGN_EXIT_GROUP_UNMATCHED`.
 - **Capture coverage bar raised to 90% and made configurable (2026-11-09; owner request after the burned Woods encounter).** Run 28's
   Woods record read 80% against the 75% bar, so no capture preparation was mounted, and the Shroomish slice that the party could not
   carry arrived and was abandoned (burned). `capture_coverage_required_fraction` (`nuzlocke_rules.yml`, default 0.9, 0 to 1) is now read

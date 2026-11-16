@@ -262,6 +262,31 @@ def _capture_assessment_for_objective(objective):
         return None, None, None
 
 
+def _report_wild_battle_intent(source: str, intent, controller=None, objective=None) -> None:
+    """One record per wild battle naming the intent and every input that chose it.
+
+    Whether a wild battle is fought as training or escaped as transit depends on state that other code clears
+    (``campaign_preparation_target`` above all), and run 29's flees could not be told apart afterwards. The
+    controller phase and mounted loop show whether a preparation was running at the time.
+    """
+
+    try:
+        target = getattr(context, "campaign_preparation_target", None)
+        print_always(
+            lambda: (
+                "CAMPAIGN_WILD_BATTLE_INTENT: "
+                f"source={source!r} intent={getattr(intent, 'value', intent)!r} "
+                f"objective={getattr(objective, 'objective_id', None)!r} "
+                f"preparation_target={target!r} "
+                f"preparation_ceiling={getattr(context, 'campaign_preparation_ceiling', None)!r} "
+                f"phase={getattr(controller, '_execution_phase', None)!r} "
+                f"loop_mounted={getattr(controller, '_tactical_loop', None) is not None!r}"
+            )
+        )
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        pass
+
+
 def _checkpoint_is_cleared(campaign_facts, checkpoint) -> bool:
     """Return whether a checkpoint has an authoritative clearance fact."""
 
@@ -2128,6 +2153,15 @@ class CampaignProgressionMode(BotMode):
                 timeout_counts[key] = timeout_counts.get(key, 0) + 1
                 retry_deadlines[key] = time.monotonic() + _advisory_route_cooldown(timeout_counts[key])
                 retry_notices.discard(key)
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_ROUTE_ANALYSIS_TIMEOUT: "
+                        f"request_key={key[1]!r} timeouts={timeout_counts[key]} "
+                        f"budget={_advisory_route_budget(timeout_counts[key] - 1, getattr(planner, 'DEFAULT_TIMEOUT_SECONDS', 8.0)):g}s "
+                        f"map={getattr(world, 'map_id', None)!r} edge={diagnostic_edge!r} candidates={len(candidates)} "
+                        f"owner={trainer_owner_id!r}"
+                    )
+                )
                 if timeout_counts[key] == _ADVISORY_ROUTE_GIVE_UP_AFTER:
                     print_always(
                         lambda: (
@@ -3356,6 +3390,9 @@ class CampaignProgressionMode(BotMode):
                             ),
                         )
                     ).value
+                    _report_wild_battle_intent(
+                        "objective_preparation", context.campaign_wild_battle_intent, controller, objective
+                    )
             if objective.objective_id == "prepare_roxanne":
                 return NuzlockeLevelBalancingBattleStrategy()
             if objective.objective_id == "defeat_roxanne":
@@ -3431,6 +3468,7 @@ class CampaignProgressionMode(BotMode):
                 )
             )
             context.campaign_wild_battle_intent = intent.value
+            _report_wild_battle_intent("wild_boundary", intent, controller, objective)
             preparation_requested = bool(getattr(context, "campaign_preparation_target", None))
             party = None
             snapshot = None

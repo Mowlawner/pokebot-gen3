@@ -143,7 +143,7 @@ def test_a_heal_that_cannot_buy_coverage_is_not_requested():
 _UNSET = object()
 
 
-def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UNSET, ceiling=None):
+def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UNSET, ceiling=None, assessments=None):
     from modules.nuzlocke.field_lead import CampaignFieldLeadContext
 
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
@@ -154,6 +154,7 @@ def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UN
     fake_context = SimpleNamespace(
         campaign_mandatory_battle_objective=objective if mandatory is _UNSET else mandatory,
         campaign_preparation_ceiling=ceiling,
+        campaign_trainer_readiness=None if assessments is None else SimpleNamespace(lead_assessments=assessments),
     )
     with (
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
@@ -164,23 +165,48 @@ def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UN
         return strategy._mandatory_battle_lead_candidate(field_context)
 
 
-def test_a_mandatory_trainer_objective_leads_with_the_best_fighter_not_the_weakest():
-    # Live run 29: the Aqua Grunt fight began with a Lv2 Wurmple in front of a Lv9 Mudkip.
+def assessment(party_index, *, safe=False, complete=True, win=0.5, faint=0.2):
+    return SimpleNamespace(
+        party_index=party_index, rank=(safe, complete, win, -faint, -party_index),
+    )
+
+
+def test_a_mandatory_trainer_is_led_by_the_member_with_the_best_assessed_odds_not_the_highest_level():
+    # A Lv9 Mudkip loses to a Grass-type trainer; the readiness search says the Lv5 Wurmple has the better line.
+    party = [member("Wurmple", 5, 20, 20), member("Mudkip", 9, 28, 28)]
+    odds = [assessment(0, win=0.8, faint=0.05), assessment(1, win=0.3, faint=0.4)]
+    assert mandatory_lead(party, assessments=odds) == 0
+
+
+def test_safe_lines_outrank_a_higher_win_probability_without_one():
+    party = [member("Wurmple", 5, 20, 20), member("Mudkip", 9, 28, 28)]
+    odds = [assessment(0, safe=False, win=0.95), assessment(1, safe=True, win=0.9)]
+    assert mandatory_lead(party, assessments=odds) == 1
+
+
+def test_without_assessments_the_highest_level_largest_hp_member_leads():
     party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28), member("Poochyena", 3, 15, 15)]
     assert mandatory_lead(party) == 1
+    assert mandatory_lead(party, assessments=()) == 1
 
 
-def test_the_best_fighter_rule_waits_until_preparation_is_over():
+def test_an_assessed_lead_that_is_not_in_the_current_party_is_ignored():
+    party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28)]
+    odds = [assessment(-1, win=0.99), assessment(0, win=0.4)]
+    assert mandatory_lead(party, assessments=odds) == 0
+
+
+def test_the_best_lead_rule_waits_until_preparation_is_over():
     party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28)]
     assert mandatory_lead(party, ceiling=9) is None
 
 
-def test_the_best_fighter_rule_applies_only_to_the_mandatory_objective():
+def test_the_best_lead_rule_applies_only_to_the_mandatory_objective():
     party = [member("Wurmple", 2, 13, 13), member("Mudkip", 9, 28, 28)]
     assert mandatory_lead(party, mandatory=None) is None
     assert mandatory_lead(party, objective="obtain_encounter:0:16", mandatory="complete_petalburg_woods") is None
 
 
-def test_equal_levels_prefer_the_larger_hp_pool():
+def test_equal_levels_without_assessments_prefer_the_larger_hp_pool():
     party = [member("Wurmple", 5, 20, 20), member("Poochyena", 5, 22, 22)]
     assert mandatory_lead(party) == 1

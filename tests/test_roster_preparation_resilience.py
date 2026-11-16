@@ -482,3 +482,17 @@ def test_a_recursion_error_names_its_cycle_in_the_money_trainer_failure_hint():
     assert hint.startswith(" [frames: ") and "ping:" in hint and "pong:" in hint
     assert hint.count("ping:") == 1 and hint.count("pong:") == 1, "frames must be deduplicated"
     assert _traceback_hint(ValueError("no traceback")) == ""
+
+
+def test_the_stall_records_carry_the_largest_gap_between_controller_steps():
+    controller = FakeStallController("PREPARATION", 200.0)
+    controller._stall_last_call = 100.0
+    printed = []
+    with (
+        patch.object(cc, "monotonic", lambda: 340.0),
+        patch.object(cc, "print_always", lambda message: printed.append(message() if callable(message) else message)),
+        patch.object(cc, "_sample_player_location", lambda: ("map", (1, 2))),
+        patch.object(cc, "_sample_party_exp", lambda: 1234),
+    ):
+        controller._observe_mounted_stall(SimpleNamespace(status=SimpleNamespace(value="ready")))
+    assert any("max_step_gap=240s" in line for line in printed)

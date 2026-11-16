@@ -1852,3 +1852,23 @@ class AdvisoryRouteAnalysisBackoffTests(unittest.TestCase):
         # The 2nd call after the first timeout is pending (short cooldown); after the third timeout it says timed out.
         self.assertEqual(results[1], (None, True, False))
         self.assertEqual(results[5], (None, False, True))
+
+
+class WildBattleIntentRecordTests(unittest.TestCase):
+    def test_every_wild_battle_intent_names_its_inputs(self):
+        printed = []
+        controller = SimpleNamespace(_execution_phase="PREPARATION", _tactical_loop=object())
+        objective = SimpleNamespace(objective_id="obtain_encounter:24:11")
+        fake_context = SimpleNamespace(campaign_preparation_target="Route 102 grass", campaign_preparation_ceiling=9)
+        with (
+            patch.object(campaign_module, "context", fake_context),
+            patch.object(campaign_module, "print_always", lambda message: printed.append(message())),
+        ):
+            campaign_module._report_wild_battle_intent("wild_boundary", SimpleNamespace(value="training"), controller, objective)
+        self.assertEqual(len(printed), 1)
+        text = printed[0]
+        for fragment in (
+            "CAMPAIGN_WILD_BATTLE_INTENT", "intent='training'", "objective='obtain_encounter:24:11'",
+            "preparation_target='Route 102 grass'", "preparation_ceiling=9", "phase='PREPARATION'", "loop_mounted=True",
+        ):
+            self.assertIn(fragment, text)

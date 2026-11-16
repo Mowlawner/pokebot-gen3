@@ -4808,6 +4808,13 @@ class CampaignController:
             self._player_sample_age = _PLAYER_SAMPLE_EVERY
         if not hasattr(self, "_exp_sample"):
             self._exp_sample = None
+        # Time between controller steps: a step that blocks (a long search on the frame thread) delays the watchdog
+        # itself, which is how run 28's 180 s threshold reported at 438 s. The records carry the largest gap.
+        now = monotonic()
+        previous_call = getattr(self, "_stall_last_call", None)
+        if previous_call is not None:
+            self._stall_max_gap = max(getattr(self, "_stall_max_gap", 0.0), now - previous_call)
+        self._stall_last_call = now
         mounted = self._tactical_loop is not None
         if mounted:
             self._player_sample_age += 1
@@ -4829,6 +4836,9 @@ class CampaignController:
         )
         if stalled_seconds is None:
             return
+        max_gap_for_report = getattr(self, "_stall_max_gap", 0.0)
+        self._stall_max_gap = 0.0
+        self._stall_max_gap_reported = max_gap_for_report
         if self._execution_phase == "PREPARATION" and stalled_seconds >= _PREPARATION_STALL_HANDOFF_SECONDS:
             # Training that is neither moving nor earning experience is not progressing. Hand off to the battle plan
             # (the same handoff the unchanged-party stall uses) instead of waiting, and say so.
@@ -4836,7 +4846,8 @@ class CampaignController:
                 lambda: (
                     "CAMPAIGN_TRAINER_PREPARATION_STALLED: "
                     f"objective={self.current_objective_id!r} seconds={stalled_seconds:.0f} "
-                    f"player={self._player_sample!r} exp={self._exp_sample!r} handoff='battle_plan' source='watchdog'"
+                    f"player={self._player_sample!r} exp={self._exp_sample!r} "
+                    f"max_step_gap={max_gap_for_report:.0f}s handoff='battle_plan' source='watchdog'"
                 )
             )
             self._close_tactical_loop("preparation_stalled_watchdog")
@@ -4853,7 +4864,7 @@ class CampaignController:
                 f"for {stalled_seconds:.0f} seconds phase={self._execution_phase!r} "
                 f"status={result.status.value!r} objective={self.current_objective_id!r} "
                 f"goal={self.current_tactical_goal!r} player={self._player_sample!r} "
-                f"reason={self.transition_reason!r}"
+                f"max_step_gap={max_gap_for_report:.0f}s reason={self.transition_reason!r}"
             ),
         )
 
