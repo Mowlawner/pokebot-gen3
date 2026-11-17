@@ -84,3 +84,28 @@ def test_scripted_trainer_readiness_is_reported_once_per_distinct_answer():
     assert len(printed) == 2
     assert "CAMPAIGN_SCRIPTED_TRAINER_READINESS" in printed[0] and "route_analysis=absent" in printed[0]
     assert "route_trainer='trainer:x'" in printed[1]
+
+
+def test_land_tile_scan_answers_are_kept_on_disk_per_profile(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.nuzlocke import encounter_catalog as ec
+
+    fake_context = SimpleNamespace(profile=SimpleNamespace(path=tmp_path), rom=SimpleNamespace(id="ROM1"))
+    monkeypatch.setattr(ec, "context", fake_context)
+    monkeypatch.setattr(ec, "_land_tile_disk_cache", None)
+    ec._land_encounter_tiles_available.cache_clear()
+    scans = []
+    tile = SimpleNamespace(has_encounters=True)
+    monkeypatch.setattr(ec, "get_map_data", lambda location, offset: scans.append(location) or "map")
+    monkeypatch.setattr(ec, "get_map_all_tiles", lambda map_data: [tile])
+
+    assert ec._land_encounter_tiles_available((0, 16)) is True
+    assert scans == [(0, 16)]
+    assert (tmp_path / "land_encounter_tiles.json").exists()
+    # A new process: empty in-memory caches, same profile directory. No scan happens.
+    monkeypatch.setattr(ec, "_land_tile_disk_cache", None)
+    ec._land_encounter_tiles_available.cache_clear()
+    assert ec._land_encounter_tiles_available((0, 16)) is True
+    assert scans == [(0, 16)]
+    ec._land_encounter_tiles_available.cache_clear()

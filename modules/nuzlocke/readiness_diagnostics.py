@@ -1092,11 +1092,19 @@ def build_progression_readiness_diagnostic(
 
 
 def _readiness_calculation_pending(value) -> bool:
-    """Return whether a readiness value contains unfinished route work."""
+    """Return whether a readiness value contains unfinished route or battle-assessment work.
+
+    A trainer assessment running on the background worker reports ``PENDING_REASON``; like a pending route it
+    must be polled again, never cached as an answer (run 35: the scheduler cached the pending UNKNOWN, nothing
+    re-asked, and the bot idled for minutes in ``TRAINER_BATTLE_UNKNOWN``).
+    """
+
+    from modules.trainer_readiness import PENDING_REASON
 
     return bool(
         getattr(value, "route_analysis_pending", False)
         or getattr(getattr(value, "recovery", None), "calculation_pending", False)
+        or getattr(getattr(value, "trainer_readiness", None), "reason", None) == PENDING_REASON
     )
 
 

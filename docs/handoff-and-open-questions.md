@@ -816,3 +816,16 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   damage-race bound to skip roots that cannot change the decision; running the battle search on the background worker (the frame loop keeps
   running, decision latency unchanged); and precomputing trainer assessments while idle (for example in a Pokémon Center). The party-HP
   component of the assessment cache key makes every battle invalidate the cache; a coarser key for ranking-only questions is open.
+
+- **Run 35 (headless, -s 0, sampler on) killed after 6 minutes: a defect in the background-assessment change.** The bot idled at
+  `complete_intro_rival` with `UNKNOWN: TRAINER_BATTLE_UNKNOWN` (`readiness assessment calculation pending`), `CAMPAIGN_NO_PROGRESS` at
+  240 s, and 177,000 controller steps while the frame rate fell to about 29 fps. Cause: `ReadinessObservationScheduler` caches every result
+  that is not flagged `calculation_pending`, so the pending UNKNOWN was cached and the assessment was never polled again. Fixed:
+  `_readiness_calculation_pending` also reports a trainer readiness whose reason is `PENDING_REASON` (scheduler test added). Not yet seen
+  working live.
+- **First `FRAME_STALL` (0.8 s at frame 2907, objective 'Complete New Game Setup'):** the stack was `available_campaign_tasks` ->
+  `encounter_task.accessible` -> `_land_encounter_tiles_available` -> `get_map_all_tiles` -> `get_map_data`, i.e. a full tile scan of a
+  map through emulator reads on the frame thread. `_land_encounter_tiles_available` is a ROM constant; its answers are now persisted per
+  profile in `land_encounter_tiles.json` (first run pays per map, later runs do not) and the in-memory cache holds 512 maps instead of 128.
+  This is the first confirmed contributor to the map-transition pauses (slowdown B); the rest of A, B and C still needs more `FRAME_STALL`
+  records from a longer run.

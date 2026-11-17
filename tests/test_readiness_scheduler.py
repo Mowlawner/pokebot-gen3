@@ -226,3 +226,27 @@ class ReadinessSchedulerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PendingAssessmentTests(unittest.TestCase):
+    def test_a_pending_trainer_assessment_is_polled_again_not_cached(self):
+        # Run 35: the scheduler cached the pending UNKNOWN, nothing asked the assessment again, and the bot idled.
+        from modules.trainer_readiness import PENDING_REASON
+
+        pending = SimpleNamespace(trainer_readiness=SimpleNamespace(reason=PENDING_REASON), recovery=None)
+        settled = SimpleNamespace(trainer_readiness=SimpleNamespace(reason="done"), recovery=None)
+        answers = [pending, pending, settled]
+        calls = []
+
+        def provider(objective, goal):
+            calls.append(1)
+            return answers[len(calls) - 1]
+
+        scheduler = ReadinessObservationScheduler(provider, lambda: ("OVERWORLD",), max_age_ticks=30)
+        self.assertIs(scheduler.observe("objective", "goal"), pending)
+        self.assertIs(scheduler.observe("objective", "goal"), pending)
+        self.assertIs(scheduler.observe("objective", "goal"), settled)
+        self.assertEqual(len(calls), 3)
+        # The settled answer is then reused as usual.
+        self.assertIs(scheduler.observe("objective", "goal"), settled)
+        self.assertEqual(len(calls), 3)

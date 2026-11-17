@@ -33,16 +33,76 @@ _world_encounter_locations_cache: dict[tuple[int, str], tuple[tuple[int, int], .
 CAMPAIGN_EXECUTABLE_ENCOUNTER_METHODS = frozenset({EncounterMethod.LAND})
 
 
-@lru_cache(maxsize=128)
+_LAND_TILE_CACHE_FILE = "land_encounter_tiles.json"
+_land_tile_disk_cache: dict | None = None
+
+
+def _land_tile_cache_path():
+    """The per-profile file holding this ROM's answers, or ``None`` outside a live profile."""
+
+    try:
+        return context.profile.path / _LAND_TILE_CACHE_FILE
+    except (AttributeError, TypeError):
+        return None
+
+
+def _land_tile_cache_key(location: tuple[int, int]) -> str:
+    return f"{getattr(getattr(context, 'rom', None), 'id', None)}:{location[0]}:{location[1]}"
+
+
+def _load_land_tile_disk_cache() -> dict:
+    global _land_tile_disk_cache
+    if _land_tile_disk_cache is None:
+        _land_tile_disk_cache = {}
+        path = _land_tile_cache_path()
+        if path is not None and path.exists():
+            try:
+                import json
+
+                loaded = json.loads(path.read_text())
+                if isinstance(loaded, dict):
+                    _land_tile_disk_cache = {key: bool(value) for key, value in loaded.items()}
+            except (OSError, ValueError):
+                _land_tile_disk_cache = {}
+    return _land_tile_disk_cache
+
+
+def _remember_land_tile_answer(location: tuple[int, int], answer: bool) -> None:
+    cache = _load_land_tile_disk_cache()
+    cache[_land_tile_cache_key(location)] = answer
+    path = _land_tile_cache_path()
+    if path is None:
+        return
+    try:
+        import json
+
+        path.write_text(json.dumps(cache, sort_keys=True))
+    except OSError:
+        pass  # a cache that cannot be written only costs the scan again next run
+
+
+@lru_cache(maxsize=512)
 def _land_encounter_tiles_available(location: tuple[int, int]) -> bool:
-    """Return whether the ROM map exposes a tile for the land executor."""
+    """Return whether the ROM map exposes a tile for the land executor.
+
+    The answer is a ROM constant, but computing it builds a ``MapLocation`` for every tile of the map through
+    emulator reads (0.5 to 1 s of frame time per map; run 35's stall sampler caught the first scan inside
+    ``available_campaign_tasks``). Answers are kept per profile on disk so only the first run pays for each map.
+    """
+
+    disk = _load_land_tile_disk_cache()
+    key = _land_tile_cache_key(location)
+    if key in disk:
+        return disk[key]
     try:
         map_data = get_map_data(location, (0, 0))
-        return any(tile.has_encounters for tile in get_map_all_tiles(map_data))
+        answer = any(tile.has_encounters for tile in get_map_all_tiles(map_data))
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         # Offline fixtures can provide encounter tables without a tile map.
         # Preserve their catalog behavior; live profiles have this metadata.
         return True
+    _remember_land_tile_answer(location, answer)
+    return answer
 
 
 def _party_has_move(state: CampaignState, move_name: str) -> bool:
