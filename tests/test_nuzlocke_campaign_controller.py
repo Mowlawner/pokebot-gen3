@@ -3961,3 +3961,115 @@ def test_a_skipped_capture_preparation_invalidates_the_cached_readiness_verdict(
     finally:
         context.campaign_capture_prep_done.discard(objective_id)
         context.campaign_capture_prep_attempts.pop(objective_id, None)
+
+
+class ControllerInvariantTests(unittest.TestCase):
+    """Properties the controller must keep whatever the readiness provider says (runs 30, 35, 36 broke them)."""
+
+    def setUp(self):
+        self.fixture = CampaignObjectiveTests()
+        self.fixture.setUp()
+        self.current = self.fixture.state(
+            campaign_facts=self.fixture.facts(
+                text_speed_fast=True,
+                new_game_setup_complete=True,
+                wall_clock_set=True,
+                rival_met=True,
+                birch_rescued=True,
+                starter_obtained=True,
+            )
+        )
+
+    def tearDown(self):
+        self.fixture.tearDown()
+
+    def _diagnostic(self, objective, *, decision, reason):
+        return ProgressionReadinessDiagnostic(
+            objective_id=objective.objective_id,
+            objective_status="ready",
+            destination=objective.destination,
+            navigation_goal=Goal(),
+            current_map=MapRSE.ROUTE104.value,
+            current_coordinates=(39, 63),
+            game_state="OVERWORLD",
+            campaign_mode="test",
+            party=(),
+            has_usable_pokemon=True,
+            healing_available=True,
+            recovery=SimpleNamespace(calculation_pending=False),
+            trainers=(),
+            party_availability=Availability.KNOWN,
+            trainer_availability=Availability.KNOWN,
+            recovery_availability=Availability.KNOWN,
+            navigation_availability=Availability.KNOWN,
+            overworld_availability=Availability.KNOWN,
+            resource_availability=Availability.KNOWN,
+            readiness_decision=decision,
+            readiness_reason=reason,
+        )
+
+    def test_a_cached_unprepared_verdict_cannot_make_the_controller_skip_forever(self):
+        objective_id = "obtain_encounter:0:98"
+        objective = CampaignObjective(
+            objective_id, "Obtain the first encounter", (), self.fixture.predicate("encounter_done", False),
+            destination=MapRSE.ROUTE104.value, tactical_target=Goal(),
+        )
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "encounter")
+        executions = []
+
+        def adapter(_):
+            executions.append(1)
+            return CampaignExecutionResult(
+                objective, CampaignExecutionStatus.READY, "capability", tactical_goal=Goal(), capability=lambda: iter(())
+            )
+
+        provider_calls = []
+        test_case = self
+
+        class CachingProvider:
+            """Reuses its last verdict until invalidated, like the readiness scheduler does for an unchanged key."""
+
+            cached = None
+
+            def observe(self, obj, goal):
+                if self.cached is None:
+                    provider_calls.append(1)
+                    # Mirrors _capture_assessment_for_objective: unprepared until the objective is recorded as handled.
+                    if objective_id in context.campaign_capture_prep_done:
+                        self.cached = test_case._diagnostic(
+                            objective, decision=ReadinessDecision.CONTINUE, reason=ReadinessReason.PARTY_HEALTHY
+                        )
+                    else:
+                        self.cached = test_case._diagnostic(
+                            objective, decision=ReadinessDecision.PREPARE, reason=ReadinessReason.CAPTURE_PARTY_UNPREPARED
+                        )
+                return self.cached
+
+            def invalidate(self, reason):
+                self.cached = None
+
+        scheduler = CachingProvider()
+        controller = CampaignController(
+            lambda: self.current, selector=lambda _: selection, adapter=adapter, readiness_provider=scheduler.observe
+        )
+        context.campaign_capture_prep_done.discard(objective_id)
+        context.campaign_capture_prep_attempts.pop(objective_id, None)
+        plan_calls = []
+        try:
+            with patch(
+                "modules.nuzlocke.capture_preparation.plan_capture_preparation",
+                side_effect=lambda *a, **k: plan_calls.append(1) or (None, "already at the level"),
+            ), patch(
+                "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+                return_value=SimpleNamespace(campaign_facts=None),
+            ), patch("modules.pokemon_party.get_party", return_value=()):
+                for _ in range(40):
+                    controller.step()
+        finally:
+            handled = objective_id in context.campaign_capture_prep_done
+            context.campaign_capture_prep_done.discard(objective_id)
+            context.campaign_capture_prep_attempts.pop(objective_id, None)
+        # The skip happens once; the verdict is then re-read from the provider, not from a stale cache.
+        self.assertTrue(handled)
+        self.assertLessEqual(len(plan_calls), 2, f"preparation was planned {len(plan_calls)} times")
+        self.assertGreaterEqual(len(executions), 1)
