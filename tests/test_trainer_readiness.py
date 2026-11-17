@@ -574,3 +574,99 @@ def test_deepening_is_limited_per_assessment(monkeypatch):
         tr._search_pre_battle_line(object(), None, budget)
     deep = [turns for turns in calls if turns == tr._PRE_BATTLE_DEEP_TURNS]
     assert len(deep) == 2 and len(calls) == 4 + 2
+
+
+def test_a_background_assessment_returns_pending_then_the_settled_result_and_caches_it(monkeypatch):
+    import time as _time
+    from types import SimpleNamespace
+
+    from modules import trainer_readiness as tr
+    from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
+
+    checkpoint = TrainerCheckpoint("bg:test", (0, 17), "trainer:bg", "BG", (TrainerPokemon("Poochyena", 5, ("Tackle",)),))
+    pokemon = SimpleNamespace(
+        is_egg=False, current_hp=20, total_hp=20, level=9, name="Starter",
+        species=SimpleNamespace(name="Treecko"), stats=SimpleNamespace(speed=30), moves=(),
+    )
+    calls = []
+
+    def slow_assess(*args, **kwargs):
+        calls.append(kwargs.get("time_budget_seconds"))
+        _time.sleep(0.2)
+        return BattleReadiness("bg:test", BattleReadinessStatus.READY, reason="settled")
+
+    monkeypatch.setattr(tr, "assess_trainer_checkpoint", slow_assess)
+    monkeypatch.setattr(tr, "BACKGROUND_ASSESSMENT", True)
+    tr._live_assessment_cache.clear()
+    tr._assessment_futures.clear()
+    tr._assessment_latest.clear()
+
+    first = tr.assess_live_trainer_checkpoint(checkpoint, [pokemon])
+    assert first.status is BattleReadinessStatus.UNKNOWN and first.reason == tr.PENDING_REASON
+    # Asking again while it runs does not start a second search.
+    assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon]).reason == tr.PENDING_REASON
+    deadline = _time.monotonic() + 3
+    result = first
+    while result.reason == tr.PENDING_REASON and _time.monotonic() < deadline:
+        _time.sleep(0.05)
+        result = tr.assess_live_trainer_checkpoint(checkpoint, [pokemon])
+    assert result.status is BattleReadinessStatus.READY and result.reason == "settled"
+    assert calls == [tr.BACKGROUND_ASSESSMENT_SECONDS]
+    # Settled results are cached like synchronous ones.
+    assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon]).reason == "settled"
+    assert len(calls) == 1
+
+
+def test_the_synchronous_path_is_unchanged_when_background_assessment_is_off(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules import trainer_readiness as tr
+    from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
+
+    checkpoint = TrainerCheckpoint("sync:test", (0, 17), "trainer:sync", "S", (TrainerPokemon("Poochyena", 5, ("Tackle",)),))
+    pokemon = SimpleNamespace(
+        is_egg=False, current_hp=20, total_hp=20, level=9, name="Starter",
+        species=SimpleNamespace(name="Treecko"), stats=SimpleNamespace(speed=30), moves=(),
+    )
+    monkeypatch.setattr(tr, "BACKGROUND_ASSESSMENT", False)
+    monkeypatch.setattr(
+        tr, "assess_trainer_checkpoint", lambda *a, **k: BattleReadiness("sync:test", BattleReadinessStatus.READY, reason="now")
+    )
+    tr._live_assessment_cache.clear()
+    assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon]).reason == "now"
+
+
+def test_a_queued_assessment_for_an_older_party_state_is_skipped():
+    from modules import trainer_readiness as tr
+    from modules.battle_readiness import BattleReadinessStatus
+
+    checkpoint = TrainerCheckpoint("stale:test", (0, 17), "trainer:stale", "S", ())
+    tr._assessment_latest["stale:test"] = "newer-key"
+    result = tr._assessment_worker("older-key", checkpoint, (), None, 0.5)
+    assert result.status is BattleReadinessStatus.UNKNOWN and result.reason == tr.SUPERSEDED_REASON
+
+
+def test_a_deep_search_gets_a_bounded_slice_of_time(monkeypatch):
+    from modules import trainer_readiness as tr
+    from modules.battle_expectiminimax import SearchResultCategory
+
+    seen = []
+
+    class FakeResult:
+        category = SearchResultCategory.HORIZON_PROJECTION
+
+    class FakeSearch:
+        def __init__(self, config):
+            seen.append((config.max_turns, config.max_duration_seconds))
+
+        def evaluate(self, state):
+            return FakeResult()
+
+    monkeypatch.setattr(tr, "Expectiminimax", FakeSearch)
+    monkeypatch.setattr(tr, "_horizon_line_is_sufficient", lambda result: False)
+    tr._search_pre_battle_line(object(), None, None)
+    assert seen[0][0] == tr._PRE_BATTLE_SEARCH_TURNS
+    assert seen[1] == (tr._PRE_BATTLE_DEEP_TURNS, tr._PRE_BATTLE_DEEP_SECONDS)
+    seen.clear()
+    tr._search_pre_battle_line(object(), 100.0, None)
+    assert seen[1][1] <= tr._PRE_BATTLE_DEEP_SECONDS

@@ -57,6 +57,7 @@ _PRE_BATTLE_DEEP_NODES = 60_000
 # The deeper search costs several seconds per line on the frame thread, so one assessment may run
 # it for at most this many lines (the rest keep their short-horizon result).
 _PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT = 2
+_PRE_BATTLE_DEEP_SECONDS = 6.0
 # A pre-battle gate has to decide whether preparation is useful, not demand a
 # terminal proof of a complete battle before allowing an unavoidable trainer.
 # A bounded line must nevertheless include explicit immediate progress and
@@ -448,7 +449,11 @@ def _search_pre_battle_line(
         if deep_budget[0] <= 0:
             return result
         deep_budget[0] -= 1
-    deeper = run(_PRE_BATTLE_DEEP_TURNS, _PRE_BATTLE_DEEP_NODES, remaining)
+    # A matchup the short search left entirely unresolved can burn the whole node budget for nothing (a Lv6 Marill
+    # against a Lv5 starter: 20 s of deep search, still no terminal mass). The deep search is only worth a bounded
+    # slice; a result it cannot finish in time is not accepted below anyway.
+    deep_seconds = _PRE_BATTLE_DEEP_SECONDS if remaining is None else min(remaining, _PRE_BATTLE_DEEP_SECONDS)
+    deeper = run(_PRE_BATTLE_DEEP_TURNS, _PRE_BATTLE_DEEP_NODES, deep_seconds)
     deeper_category = getattr(deeper, "category", None)
     if deeper_category is SearchResultCategory.TERMINAL_COMPLETE or (
         deeper_category is SearchResultCategory.HORIZON_PROJECTION and _horizon_line_is_sufficient(deeper)
@@ -852,6 +857,82 @@ def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):
         return None
 
 
+# The readiness search is pure Python and takes seconds to minutes (run 33: a 229 s controller step; run 34: 24 s
+# steps repeated for six trainers). With ``BACKGROUND_ASSESSMENT`` on (the live campaign turns it on at startup) a live
+# assessment runs on one worker thread and the caller gets an explicit UNKNOWN "calculation pending" result until it
+# is done, so the frame loop keeps running instead of freezing. Settled results enter the same cache as before.
+BACKGROUND_ASSESSMENT = False
+BACKGROUND_ASSESSMENT_SECONDS = 150.0
+PENDING_REASON = "readiness assessment calculation pending"
+SUPERSEDED_REASON = "readiness assessment superseded by a newer party state"
+_assessment_executor = None
+_assessment_futures: dict = {}
+# The newest requested key per checkpoint. Party HP is part of the key and changes every battle, so a queued
+# assessment for an older party state is skipped instead of spending worker time on an answer nobody will read.
+_assessment_latest: dict = {}
+
+
+def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio):
+    from modules import search_telemetry
+    from modules.stutter_trace import suppress_background_instrumentation
+
+    if _assessment_latest.get(getattr(checkpoint, "checkpoint_id", None)) != key:
+        return BattleReadiness(
+            getattr(checkpoint, "checkpoint_id", None),
+            BattleReadinessStatus.UNKNOWN,
+            expected_exp=expected_exp,
+            reason=SUPERSEDED_REASON,
+        )
+    with suppress_background_instrumentation():
+        search_telemetry.begin()
+        return assess_trainer_checkpoint(
+            checkpoint,
+            members,
+            expected_exp=expected_exp,
+            required_hp_ratio=required_hp_ratio,
+            time_budget_seconds=BACKGROUND_ASSESSMENT_SECONDS,
+        )
+
+
+def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ratio) -> BattleReadiness:
+    global _assessment_executor
+    from concurrent.futures import ThreadPoolExecutor
+
+    future = _assessment_futures.get(key)
+    if future is not None and future.done():
+        _assessment_futures.pop(key, None)
+        try:
+            result = future.result()
+        except Exception as error:  # a failed search is UNKNOWN, never a frame-loop exception
+            return BattleReadiness(
+                getattr(checkpoint, "checkpoint_id", None),
+                BattleReadinessStatus.UNKNOWN,
+                expected_exp=expected_exp,
+                reason=f"readiness assessment failed: {type(error).__name__}: {error}",
+            )
+        reason = str(getattr(result, "reason", "") or "")
+        # A budget-limited answer is cached too in background mode: an uncached one would be recomputed from scratch
+        # on every refresh, an endless loop of full-length searches. It stays until the party key changes.
+        if reason != SUPERSEDED_REASON:
+            if len(_live_assessment_cache) >= _LIVE_ASSESSMENT_CACHE_LIMIT:
+                _live_assessment_cache.clear()
+            _live_assessment_cache[key] = result
+        return result
+    if future is None:
+        if _assessment_executor is None:
+            _assessment_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nuzbot-assessment")
+        _assessment_latest[getattr(checkpoint, "checkpoint_id", None)] = key
+        _assessment_futures[key] = _assessment_executor.submit(
+            _assessment_worker, key, checkpoint, members, expected_exp, required_hp_ratio
+        )
+    return BattleReadiness(
+        getattr(checkpoint, "checkpoint_id", None),
+        BattleReadinessStatus.UNKNOWN,
+        expected_exp=expected_exp,
+        reason=PENDING_REASON,
+    )
+
+
 def assess_live_trainer_checkpoint(
     checkpoint,
     party,
@@ -884,6 +965,8 @@ def assess_live_trainer_checkpoint(
     key = None if pc_members else _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio)
     if key is not None and key in _live_assessment_cache:
         return _live_assessment_cache[key]
+    if BACKGROUND_ASSESSMENT and key is not None and time_budget_seconds is None:
+        return _assess_in_background(key, checkpoint, tuple(members), expected_exp, required_hp_ratio)
     result = assess_trainer_checkpoint(
         checkpoint,
         tuple(members),

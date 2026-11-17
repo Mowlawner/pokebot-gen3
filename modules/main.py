@@ -1,3 +1,4 @@
+import os
 import queue
 import sys
 import time
@@ -131,7 +132,12 @@ def main_loop() -> None:
         last_field_message_key = None
 
         from modules import stall_sampler
+        from modules import trainer_readiness as _trainer_readiness
         from modules.console import print_always
+
+        # Live runs compute trainer readiness off the frame thread (set POKEBOT_SYNC_ASSESSMENT=1 to restore the
+        # old synchronous behavior for a comparison run).
+        _trainer_readiness.BACKGROUND_ASSESSMENT = os.environ.get("POKEBOT_SYNC_ASSESSMENT") != "1"
 
         stall_sampler.start_from_environment(
             lambda message: print_always(lambda: message),
