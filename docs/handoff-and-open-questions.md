@@ -785,3 +785,34 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   engagement, and any use of the allow-list for them. A bystander that blocks the route is an `EngageTrainer` case under the existing
   promotion machinery, which skips scripted-battle objectives. If `CAMPAIGN_SCRIPTED_TRAINER_READINESS` shows the bystanders in
   `route_trainer_risks`, the next change is to promote them (preparation first, then engage in ENGAGE mode, which clears them), not to allow them.
+
+### 2026-11-17 — run 34 result, bystander promotion, stall sampler, and battle-search profiling (before run 35)
+
+- **Run 34 (unthrottled, GUI window, 22 minutes) reached the Woods in about 13 minutes** with a party of 6, then stalled for more than
+  4 minutes inside the new bounded retry (`CAMPAIGN_TACTICAL_EXCEPTION` repeats 1..16, `CAMPAIGN_NO_PROGRESS` at 240 s). The final
+  `CAMPAIGN_SCRIPTED_TRAINER_READINESS` record showed `readiness='ready'` for the grunt, `route_analysis=present`,
+  `normal_route_found=True`, `route_trainer_risks=3` (the grunt plus the two bystanders). Nothing promoted the bystanders because
+  scripted-battle objectives skipped promotion. Fixed: for a scripted-battle objective the objective's own trainer ids are excluded from
+  `_trainer_risk_selected_for_engagement`, and a promoted bystander is prepared for and engaged in ENGAGE mode first (its own checkpoint
+  follows once the bystanders are defeated). Unit tested at the selection function only; the readiness integration is not yet seen live.
+- **Where the freezes come from (offline `tools/profile_readiness.py`, run with `PYTHONPATH=. python tools/profile_readiness.py [rival|grunt|route104] [--profile]`):**
+  - The readiness search (`assess_trainer_checkpoint`) ran 43.0 s (rival), 5.3 s (grunt), 36.6 s (Route 104, 3 trainers) for a run-34-like
+    party. One hopeless matchup (a Lv6 Marill against the Lv5 rival starter) took 24 s on its own: the 5-turn search leaves 100% of the mass
+    unresolved and the 9-turn deep search again returns a horizon projection, so 20 s bought nothing.
+  - `dataclasses.replace` copying the 41-field `SearchState` was 38 of 80 profiled seconds (2.3M calls).
+  - A trainer battle turn costs the full 3.00 s campaign search budget (`_CAMPAIGN_SEARCH_CONFIG.max_duration_seconds`) for a 6-member
+    party with a bench (measured with `BattlePlanner().plan` on a fixture: 3.01 s twice). Each trainer-battle decision is a visible pause.
+- **Changes:** (1) `battle_expectiminimax.replace` copies a `SearchState` through its slot descriptors with an unrolled generated function
+  (identical results, tested against `dataclasses.replace`); (2) the readiness deep search gets at most 6 s per matchup
+  (`_PRE_BATTLE_DEEP_SECONDS`); together 43.0 -> 15.6 s (rival), 5.3 -> 3.6 s (grunt), 36.6 -> 19.3 s (Route 104), same statuses and reasons;
+  (3) in live runs `trainer_readiness.BACKGROUND_ASSESSMENT` is on (set in `modules/main.py`; `POKEBOT_SYNC_ASSESSMENT=1` restores the
+  synchronous path): `assess_live_trainer_checkpoint` runs on one worker thread, returns UNKNOWN `readiness assessment calculation pending`
+  until done, caches settled and budget-limited results (150 s budget), and skips queued assessments for an older party state;
+  (4) `modules/stall_sampler.py`: `POKEBOT_STALL_SAMPLER_MS=<ms>` starts a watcher that samples the main thread's Python stack while a
+  frame is overdue and prints `FRAME_STALL: duration_s=... stacks=[...]` (function and line, innermost first) with the frame, mode and
+  objective; combine with `--stutter-trace --stutter-threshold-ms <ms>` (writes `stutter_trace.jsonl` in the profile directory).
+- **Not done (options, with measurements to take first):** the in-battle search is still bounded by wall time rather than by need. Options:
+  iterative deepening that stops when the best root action is stable or one root is terminal-complete and safe; a cheap analytic
+  damage-race bound to skip roots that cannot change the decision; running the battle search on the background worker (the frame loop keeps
+  running, decision latency unchanged); and precomputing trainer assessments while idle (for example in a Pokémon Center). The party-HP
+  component of the assessment cache key makes every battle invalidate the cache; a coarser key for ranking-only questions is open.
