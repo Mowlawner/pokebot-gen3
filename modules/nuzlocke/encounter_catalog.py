@@ -67,18 +67,43 @@ def _load_land_tile_disk_cache() -> dict:
     return _land_tile_disk_cache
 
 
-def _remember_land_tile_answer(location: tuple[int, int], answer: bool) -> None:
-    cache = _load_land_tile_disk_cache()
-    cache[_land_tile_cache_key(location)] = answer
+_land_tile_last_write = 0.0
+_land_tile_flush_registered = False
+_LAND_TILE_WRITE_INTERVAL_SECONDS = 20.0
+
+
+def _flush_land_tile_cache() -> None:
     path = _land_tile_cache_path()
-    if path is None:
+    if path is None or _land_tile_disk_cache is None:
         return
     try:
         import json
 
-        path.write_text(json.dumps(cache, sort_keys=True))
+        path.write_text(json.dumps(_land_tile_disk_cache, sort_keys=True))
     except OSError:
         pass  # a cache that cannot be written only costs the scan again next run
+
+
+def _remember_land_tile_answer(location: tuple[int, int], answer: bool) -> None:
+    """Record one answer; the file is rewritten at most every 20 s and at exit.
+
+    Writing the whole file after every map was itself a frame stall (0.9 s in run 36).
+    """
+
+    global _land_tile_last_write, _land_tile_flush_registered
+    import time
+
+    cache = _load_land_tile_disk_cache()
+    cache[_land_tile_cache_key(location)] = answer
+    if not _land_tile_flush_registered:
+        import atexit
+
+        atexit.register(_flush_land_tile_cache)
+        _land_tile_flush_registered = True
+    now = time.monotonic()
+    if now - _land_tile_last_write >= _LAND_TILE_WRITE_INTERVAL_SECONDS:
+        _land_tile_last_write = now
+        _flush_land_tile_cache()
 
 
 @lru_cache(maxsize=512)

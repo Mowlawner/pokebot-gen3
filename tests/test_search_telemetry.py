@@ -94,6 +94,7 @@ def test_land_tile_scan_answers_are_kept_on_disk_per_profile(tmp_path, monkeypat
     fake_context = SimpleNamespace(profile=SimpleNamespace(path=tmp_path), rom=SimpleNamespace(id="ROM1"))
     monkeypatch.setattr(ec, "context", fake_context)
     monkeypatch.setattr(ec, "_land_tile_disk_cache", None)
+    monkeypatch.setattr(ec, "_land_tile_last_write", 0.0)
     ec._land_encounter_tiles_available.cache_clear()
     scans = []
     tile = SimpleNamespace(has_encounters=True)
@@ -109,3 +110,19 @@ def test_land_tile_scan_answers_are_kept_on_disk_per_profile(tmp_path, monkeypat
     assert ec._land_encounter_tiles_available((0, 16)) is True
     assert scans == [(0, 16)]
     ec._land_encounter_tiles_available.cache_clear()
+
+
+def test_land_tile_cache_writes_are_batched(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.nuzlocke import encounter_catalog as ec
+
+    monkeypatch.setattr(ec, "context", SimpleNamespace(profile=SimpleNamespace(path=tmp_path), rom=SimpleNamespace(id="ROM2")))
+    monkeypatch.setattr(ec, "_land_tile_disk_cache", None)
+    monkeypatch.setattr(ec, "_land_tile_last_write", 0.0)
+    monkeypatch.setattr(ec, "_land_tile_flush_registered", True)  # do not register an exit hook from a test
+    writes = []
+    monkeypatch.setattr(ec, "_flush_land_tile_cache", lambda: writes.append(1))
+    for number in range(5):
+        ec._remember_land_tile_answer((0, number), True)
+    assert len(writes) == 1  # the first answer is written, the next four wait for the interval
