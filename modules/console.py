@@ -2001,6 +2001,9 @@ def print_always(message: str | Callable[[], str]) -> None:
     """
 
     rendered = message() if callable(message) else message
+    from modules import event_log
+
+    event_log.record_text(rendered)
     # Diagnostic text is plain: a bracketed list such as ``[none uncovered]`` or a ``[map=(…)]`` suffix
     # would otherwise be parsed as Rich markup and silently dropped from the log.
     console.print(escape(format_map_ids_in_text(rendered)))
