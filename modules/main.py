@@ -139,13 +139,13 @@ def main_loop() -> None:
         # old synchronous behavior for a comparison run).
         _trainer_readiness.BACKGROUND_ASSESSMENT = os.environ.get("POKEBOT_SYNC_ASSESSMENT") != "1"
 
-        stall_sampler.start_from_environment(
-            lambda message: print_always(lambda: message),
-            lambda: (
-                f"frame={context.frame} bot_mode={context.bot_mode!r} "
-                f"objective={getattr(getattr(context, 'campaign_status', None), 'objective', None)!r}"
-            ),
+        _sampler_context = lambda: (  # noqa: E731
+            f"frame={context.frame} bot_mode={context.bot_mode!r} "
+            f"objective={getattr(getattr(context, 'campaign_status', None), 'objective', None)!r} "
+            f"map={getattr(getattr(context, 'campaign_status', None), 'target', None)!r}"[:260]
         )
+        stall_sampler.start_from_environment(lambda message: print_always(lambda: message), _sampler_context)
+        stall_sampler.start_rate_from_environment(lambda message: print_always(lambda: message), _sampler_context)
 
         while True:
             stall_sampler.beat()
