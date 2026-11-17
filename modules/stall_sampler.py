@@ -243,6 +243,30 @@ def start_rate_from_environment(emit: Callable[[str], None], context_fn: Callabl
     return _rate_sampler
 
 
+# The interpreter hands the GIL to a waiting thread only every ``sys.getswitchinterval()`` (5 ms by default). The
+# emulator thread releases the GIL on every frame step, so a CPU-bound background search (route analysis, readiness
+# assessment, navigation) takes it and the frame thread then waits up to 5 ms to get it back, several times per
+# frame. Measured with a stand-in loop: 1,760 frames/s alone, 150 with a busy background thread, 494 with the 1 ms
+# yield per 5 ms of work, and 1,402 with a 0.2 ms switch interval plus that yield, while the background thread
+# keeps 92% of its throughput. That is the half-speed frame rate seen entering Route 103 (where the route and
+# readiness workers run).
+DEFAULT_SWITCH_INTERVAL_SECONDS = 0.0002
+
+
+def configure_switch_interval() -> float:
+    """Apply ``POKEBOT_SWITCH_INTERVAL_MS`` (default 0.2) and return the interval now in effect."""
+
+    raw = os.environ.get("POKEBOT_SWITCH_INTERVAL_MS")
+    try:
+        interval = float(raw) / 1000.0 if raw else DEFAULT_SWITCH_INTERVAL_SECONDS
+    except ValueError:
+        interval = DEFAULT_SWITCH_INTERVAL_SECONDS
+    if interval <= 0:
+        interval = DEFAULT_SWITCH_INTERVAL_SECONDS
+    sys.setswitchinterval(interval)
+    return sys.getswitchinterval()
+
+
 def beat() -> None:
     if _sampler is not None:
         _sampler.beat()
@@ -250,4 +274,4 @@ def beat() -> None:
         _rate_sampler.beat()
 
 
-__all__ = ["RateSampler", "start_rate_from_environment", "StallSampler", "beat", "capture_stack", "configured_threshold_seconds", "start_from_environment"]
+__all__ = ["DEFAULT_SWITCH_INTERVAL_SECONDS", "configure_switch_interval", "RateSampler", "start_rate_from_environment", "StallSampler", "beat", "capture_stack", "configured_threshold_seconds", "start_from_environment"]

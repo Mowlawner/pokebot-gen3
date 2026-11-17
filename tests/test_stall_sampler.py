@@ -91,3 +91,22 @@ def test_the_rate_sampler_stays_off_unless_asked(monkeypatch):
     assert stall_sampler.start_rate_from_environment(lambda message: None) is None
     monkeypatch.setenv("POKEBOT_SLOW_RATE_RATIO", "1.5")
     assert stall_sampler.start_rate_from_environment(lambda message: None) is None
+
+
+def test_the_gil_switch_interval_is_shortened_and_configurable(monkeypatch):
+    import sys
+
+    from modules import stall_sampler
+
+    original = sys.getswitchinterval()
+    try:
+        monkeypatch.delenv("POKEBOT_SWITCH_INTERVAL_MS", raising=False)
+        assert abs(stall_sampler.configure_switch_interval() - 0.0002) < 1e-6
+        monkeypatch.setenv("POKEBOT_SWITCH_INTERVAL_MS", "1")
+        assert abs(stall_sampler.configure_switch_interval() - 0.001) < 1e-6
+        monkeypatch.setenv("POKEBOT_SWITCH_INTERVAL_MS", "garbage")
+        assert abs(stall_sampler.configure_switch_interval() - 0.0002) < 1e-6
+        monkeypatch.setenv("POKEBOT_SWITCH_INTERVAL_MS", "-3")
+        assert abs(stall_sampler.configure_switch_interval() - 0.0002) < 1e-6
+    finally:
+        sys.setswitchinterval(original)

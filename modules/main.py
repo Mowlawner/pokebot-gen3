@@ -139,6 +139,7 @@ def main_loop() -> None:
         # old synchronous behavior for a comparison run).
         _trainer_readiness.BACKGROUND_ASSESSMENT = os.environ.get("POKEBOT_SYNC_ASSESSMENT") != "1"
 
+        print_always(lambda: f"GIL_SWITCH_INTERVAL: {stall_sampler.configure_switch_interval() * 1000:.2f} ms")
         _sampler_context = lambda: (  # noqa: E731
             f"frame={context.frame} bot_mode={context.bot_mode!r} "
             f"objective={getattr(getattr(context, 'campaign_status', None), 'objective', None)!r} "

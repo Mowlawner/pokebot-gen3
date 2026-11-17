@@ -844,3 +844,17 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
     observation built through emulator reads, in memory only, on the frame thread), and 0.8 s to 0.9 s in the land tile scan (now on disk).
   - C, Route 102 catch: not observed yet (neither run got that far).
   - The disk cache for land tile scans rewrites its whole JSON on every new map and itself showed up as a 0.9 s stall; writes should be batched.
+
+### 2026-11-17 — half-speed frame rate entering Route 103: cause found (GIL switch interval)
+
+- **Symptom:** the frame rate drops to about half speed when the bot enters Route 103 on the way to the rival (user observation, not a single long pause).
+- **Measurement (run 37, `POKEBOT_SLOW_RATE_RATIO=0.7`, 46 `SLOW_RATE` windows):** the main thread spent its samples in `Core.run_frame`
+  (the emulation itself); the windows that fell to 423 of 616 fps and 428 of 1,008 fps had the `nuzbot-route` (route analysis),
+  `nuzbot-assessment` (readiness search) or `pokebot-navigation` worker active in `GoalAwareNavigator.plan` /
+  `plan_many_locations`. Route 103 is where these workers run continuously (rival readiness, route trainer analysis).
+- **Mechanism (reproduced with a stand-in loop, not the real bot):** the frame thread releases the GIL on every emulator step; a CPU-bound
+  worker takes it, and the default 5 ms `sys.getswitchinterval()` means the frame thread waits up to 5 ms to get it back, several times per
+  frame. Stand-in numbers: 1,760 frames/s alone, 150 with a busy worker, 494 with the existing 1 ms yield per 5 ms of work, 856 with a 0.5 ms
+  switch interval, 1,402 with a 0.2 ms interval plus the yield (worker keeps 92% of its throughput), 1,703 with 0.1 ms.
+- **Fix:** `stall_sampler.configure_switch_interval()` sets the interval to 0.2 ms at startup (`POKEBOT_SWITCH_INTERVAL_MS` overrides,
+  logged as `GIL_SWITCH_INTERVAL`). Not yet validated on the real bot.
