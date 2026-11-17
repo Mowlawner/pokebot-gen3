@@ -35,6 +35,7 @@ from modules.navigation import (
     NavigationWorld,
     resolve_trainer_engagement_plan,
 )
+from modules.game_clock import game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
 from modules.modes.util.lead_rotation import CampaignTrainerLeadFailure, ensure_campaign_trainer_lead
 
@@ -825,6 +826,8 @@ def _stall_context(controller) -> str:
     )
 
 
+# The stall, recovery-stall and no-progress thresholds below are GAME seconds (frames / 60, modules/game_clock.py): the
+# same amount of game at 1x, unthrottled or under load. Slow-step and step-gap records stay on the wall clock.
 _STALL_FIRST_REPORT_AFTER_SECONDS = 180.0
 _STALL_REPEAT_EVERY_SECONDS = 120.0
 _RECOVERY_STALL_HANDOFF_SECONDS = 180.0
@@ -4906,6 +4909,7 @@ class CampaignController:
             watchdog = self._stall_watchdog = _ProgressWatchdog(
                 first_report_after=_STALL_FIRST_REPORT_AFTER_SECONDS,
                 repeat_every=_STALL_REPEAT_EVERY_SECONDS,
+                clock=game_seconds,
             )
             self._player_sample = None
             self._exp_sample = None
@@ -5060,7 +5064,9 @@ class CampaignController:
         watchdog = getattr(self, "_progress_watchdog", None)
         if watchdog is None:
             watchdog = self._progress_watchdog = _ProgressWatchdog(
-                first_report_after=_NO_PROGRESS_REPORT_SECONDS, repeat_every=_NO_PROGRESS_REPORT_SECONDS
+                first_report_after=_NO_PROGRESS_REPORT_SECONDS,
+                repeat_every=_NO_PROGRESS_REPORT_SECONDS,
+                clock=game_seconds,
             )
             self._progress_sample_age = _PLAYER_SAMPLE_EVERY
             self._progress_sample = None
