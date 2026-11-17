@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields as _dataclass_fields, replace as _dataclass_replace
 from enum import Enum
+from functools import lru_cache
 from time import monotonic
 from typing import Callable
 
@@ -256,14 +257,17 @@ _MISSING = object()
 
 
 def _build_state_copier():
-    """Generate an unrolled copier: direct attribute reads and slot writes, no per-call field lookup."""
+    """Generate an unrolled copier: every field is copied by a direct read and slot write, then only the few
+    changed fields are overwritten (a copy used to do one ``dict.get`` per field, 41 per copy)."""
 
-    namespace = {"_new": object.__new__, "SearchState": SearchState, "_MISSING": _MISSING}
-    lines = ["def _copy_state(instance, changes):", "    new = _new(SearchState)", "    get = changes.get"]
+    namespace = {"_new": object.__new__, "SearchState": SearchState, "_SETTERS": dict(_STATE_FIELD_SETTERS)}
+    lines = ["def _copy_state(instance, changes):", "    new = _new(SearchState)"]
     for index, (name, setter) in enumerate(_STATE_FIELD_SETTERS):
         namespace[f"_set{index}"] = setter
-        lines.append(f"    value = get({name!r}, _MISSING)")
-        lines.append(f"    _set{index}(new, instance.{name} if value is _MISSING else value)")
+        lines.append(f"    _set{index}(new, instance.{name})")
+    lines.append("    if changes:")
+    lines.append("        for name, value in changes.items():")
+    lines.append("            _SETTERS[name](new, value)")
     lines.append("    return new")
     exec("\n".join(lines), namespace)  # noqa: S102 - generated from the dataclass field names only
     return namespace["_copy_state"]
@@ -861,6 +865,20 @@ def _clamp_probability(value: float) -> float:
 
 
 def _move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tuple[_MoveOutcome, ...]:
+    """Return damage and secondary-effect branches without choosing one (cached: a pure function of frozen inputs)."""
+
+    try:
+        return _move_outcomes_cached(move, attacker_is_player)
+    except TypeError:  # an unhashable move fact: compute directly
+        return _compute_move_outcomes(move, attacker_is_player=attacker_is_player)
+
+
+@lru_cache(maxsize=4096)
+def _move_outcomes_cached(move: SearchMove, attacker_is_player: bool) -> tuple[_MoveOutcome, ...]:
+    return _compute_move_outcomes(move, attacker_is_player=attacker_is_player)
+
+
+def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tuple[_MoveOutcome, ...]:
     """Return damage and secondary-effect branches without choosing one.
 
     ``attacker_is_player`` is retained in the adapter signature for callers
@@ -948,6 +966,18 @@ def _move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tuple[_Move
 
 
 def _is_bide_move(move: SearchMove) -> bool:
+    try:
+        return _is_bide_move_cached(move)
+    except TypeError:
+        return _compute_is_bide_move(move)
+
+
+@lru_cache(maxsize=4096)
+def _is_bide_move_cached(move: SearchMove) -> bool:
+    return _compute_is_bide_move(move)
+
+
+def _compute_is_bide_move(move: SearchMove) -> bool:
     return str(move.name or "").strip().casefold() == "bide" or str(
         move.secondary_effect or ""
     ).strip().upper() == "BIDE"
@@ -1046,9 +1076,23 @@ def _stat_effect_info(move: SearchMove, *, attacker_is_player: bool) -> tuple[bo
     return target_is_player, stat, delta
 
 
+_STAGE_MULTIPLIERS = {
+    stage: (2.0 + stage) / 2.0 if stage >= 0 else 2.0 / (2.0 - stage) for stage in range(-6, 7)
+}
+
+
 def _stage_multiplier(stage: int) -> float:
-    stage = max(-6, min(6, int(stage)))
-    return (2.0 + stage) / 2.0 if stage >= 0 else 2.0 / (2.0 - stage)
+    return _STAGE_MULTIPLIERS[max(-6, min(6, int(stage)))]
+
+
+def _stage_value(stages: tuple[tuple[str, int], ...], stat: str) -> int:
+    """One stat's stage, as ``_stage_map(stages).get(stat, 0)`` (later entries win, clamped), without the dict."""
+
+    value = 0
+    for name, stage in stages:
+        if str(name) == stat:
+            value = max(-6, min(6, int(stage)))
+    return value
 
 
 def _stage_map(stages: tuple[tuple[str, int], ...]) -> dict[str, int]:
@@ -1070,14 +1114,18 @@ def _effective_speed(state: SearchState, *, player: bool) -> float | None:
 def _relative_damage(state: SearchState, move: SearchMove, damage: int, *, attacker_is_player: bool) -> int:
     """Apply forecast stat-stage changes to the already-live damage range."""
 
+    attacker_stages = state.player_stat_stages if attacker_is_player else state.opponent_stat_stages
+    defender_stages = state.opponent_stat_stages if attacker_is_player else state.player_stat_stages
+    if not attacker_stages and not defender_stages:
+        return max(0, int(round(max(0, damage) * 1.0)))
     stat = move.damage_stat or "attack"
     defense_stat = {
         "attack": "defense",
         "special_attack": "special_defense",
     }.get(stat, "defense")
-    attacker_stages = _stage_map(state.player_stat_stages if attacker_is_player else state.opponent_stat_stages)
-    defender_stages = _stage_map(state.opponent_stat_stages if attacker_is_player else state.player_stat_stages)
-    multiplier = _stage_multiplier(attacker_stages.get(stat, 0)) / _stage_multiplier(defender_stages.get(defense_stat, 0))
+    multiplier = _stage_multiplier(_stage_value(attacker_stages, stat)) / _stage_multiplier(
+        _stage_value(defender_stages, defense_stat)
+    )
     return max(0, int(round(max(0, damage) * multiplier)))
 
 
