@@ -62,3 +62,31 @@ def test_sight_line_trainers_and_plain_npcs_are_not_reported_and_the_report_is_s
     second = format_report(scan(tmp_path))
     assert first == second  # deterministic output regardless of filesystem order
     assert "TRAINER_SIGHT" not in first and "Villager" not in first and "NOT COVERED" in first
+
+
+def test_the_done_switch_is_what_the_script_tests_before_the_fight_and_sets_after_it(tmp_path):
+    maps = tmp_path / "data" / "maps" / "TestGym"
+    maps.mkdir(parents=True)
+    (tmp_path / "data" / "scripts").mkdir(parents=True)
+    (maps / "map.json").write_text(json.dumps({
+        "id": "MAP_TEST_GYM", "name": "TestGym", "coord_events": [], "bg_events": [],
+        "object_events": [{"trainer_type": "TRAINER_TYPE_NONE", "script": "TestGym_EventScript_Leader"}],
+    }))
+    (maps / "scripts.inc").write_text(
+        "TestGym_EventScript_Leader::\n"
+        "\tgoto_if_set FLAG_DEFEATED_TEST_GYM, TestGym_EventScript_Done\n"
+        "\tgoto_if_eq VAR_RESULT, 1, TestGym_EventScript_Done\n"
+        "\ttrainerbattle_single TRAINER_LEADER, Text_A, Text_B, TestGym_EventScript_Won\n"
+        "\tend\n\n"
+        "TestGym_EventScript_Won::\n"
+        "\tsetvar VAR_RESULT, 2\n"
+        "\tsetflag FLAG_DEFEATED_TEST_GYM\n"
+        "\tsetflag FLAG_BADGE99_GET\n"
+        "\tend\n\n"
+        "TestGym_EventScript_Done::\n"
+        "\tend\n"
+    )
+    (battle,) = scan(tmp_path)
+    assert battle.guards == ("FLAG_DEFEATED_TEST_GYM",)  # scratch VAR_RESULT is not evidence
+    assert battle.sets_after_battle == ("setflag FLAG_DEFEATED_TEST_GYM", "setflag FLAG_BADGE99_GET")
+    assert battle.completion_candidates == ("FLAG_DEFEATED_TEST_GYM",)

@@ -23,6 +23,7 @@ _FOLLOW = {"call", "goto", "call_if_set", "call_if_unset", "goto_if_set", "goto_
            "goto_if_eq", "goto_if_ne", "goto_if_lt", "goto_if_ge", "goto_if_gt", "goto_if_le"}
 _SETTERS = {"setflag": 0, "setvar": 0, "addvar": 0}
 MAX_DEPTH = 5
+_SCRATCH = ("VAR_0x", "VAR_RESULT", "VAR_TEMP_")  # script scratch variables, never completion evidence
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,12 +35,24 @@ class ScriptedBattle:
     trainers: tuple[str, ...]
     sets: tuple[str, ...]
     covered_by: str | None
+    # Flags and variables the scripts test BEFORE the battle starts (a set "done" flag usually skips the fight), and
+    # those they set AFTER it. A guard that is also set afterwards is the strongest static completion-evidence candidate.
+    guards: tuple[str, ...] = ()
+    sets_after_battle: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
         return {
             "map": self.map_id, "event": self.event, "script": self.entry_script, "trainers": list(self.trainers),
-            "sets": list(self.sets), "covered_by": self.covered_by,
+            "sets": list(self.sets), "covered_by": self.covered_by, "guards": list(self.guards),
+            "sets_after_battle": list(self.sets_after_battle),
         }
+
+    @property
+    def completion_candidates(self) -> tuple[str, ...]:
+        """Names tested before the battle and set after it: what the game flips to say this fight is done."""
+
+        after = {entry.split(" ", 1)[1] for entry in self.sets_after_battle if " " in entry}
+        return tuple(name for name in self.guards if name in after)
 
 
 def _parse_scripts(root: Path) -> dict[str, tuple[tuple[str, str], ...]]:
@@ -61,26 +74,39 @@ def _parse_scripts(root: Path) -> dict[str, tuple[tuple[str, str], ...]]:
     return {key: tuple(value) for key, value in labels.items()}
 
 
-def _walk(label: str, scripts, seen: set, depth: int, found_trainers: list, sets: list) -> None:
+def _walk(label: str, scripts, seen: set, depth: int, found_trainers: list, sets: list, state=None) -> None:
     if depth > MAX_DEPTH or label in seen or label not in scripts:
         return
     seen.add(label)
+    if state is None:
+        state = {"battle": False, "guards": [], "after": []}
     for command, arguments in scripts[label]:
         parts = [part.strip() for part in arguments.split(",") if part.strip()]
+        if command in _FOLLOW and parts and not state["battle"] and ("_if_" in command):
+            guard = parts[0]
+            if guard.startswith(("FLAG_", "VAR_")) and not guard.startswith(_SCRATCH):
+                state["guards"].append(guard)
         if command.startswith("trainerbattle") and parts:
+            state["battle"] = True
             trainer = parts[0] if command != "trainerbattle" else parts[1] if len(parts) > 1 else parts[0]
             if trainer.startswith("TRAINER_"):
                 found_trainers.append(trainer)
             # Continuation scripts named by the battle command are followed too.
             for part in parts[1:]:
                 if re.fullmatch(r"[A-Za-z0-9_]+", part) and part in scripts:
-                    _walk(part, scripts, seen, depth + 1, found_trainers, sets)
+                    _walk(part, scripts, seen, depth + 1, found_trainers, sets, state)
         elif command in _SETTERS and parts:
             sets.append(f"{command} {parts[0]}")
+            if state["battle"] and not parts[0].startswith(_SCRATCH):
+                state["after"].append(f"{command} {parts[0]}")
+        elif command == "case" and len(parts) >= 2:
+            # ``switch VAR_X`` / ``case 0, Label``: the jump tables pret uses for per-starter and per-gender branches.
+            if parts[-1] in scripts:
+                _walk(parts[-1], scripts, seen, depth + 1, found_trainers, sets, state)
         elif command in _FOLLOW and parts:
             target = parts[-1]
             if target in scripts:
-                _walk(target, scripts, seen, depth + 1, found_trainers, sets)
+                _walk(target, scripts, seen, depth + 1, found_trainers, sets, state)
 
 
 def scan(source_root: str | Path, known_checkpoints=()) -> tuple[ScriptedBattle, ...]:
@@ -114,12 +140,14 @@ def scan(source_root: str | Path, known_checkpoints=()) -> tuple[ScriptedBattle,
                 continue
             trainers: list[str] = []
             sets: list[str] = []
-            _walk(entry, scripts, set(), 0, trainers, sets)
+            state = {"battle": False, "guards": [], "after": []}
+            _walk(entry, scripts, set(), 0, trainers, sets, state)
             if trainers:
                 results.append(
                     ScriptedBattle(
                         data.get("name", map_json.parent.name), data.get("id", ""), kind, entry,
                         tuple(dict.fromkeys(trainers)), tuple(dict.fromkeys(sets)), known_by_script.get(entry),
+                        tuple(dict.fromkeys(state["guards"])), tuple(dict.fromkeys(state["after"])),
                     )
                 )
     return tuple(sorted(results, key=lambda item: (item.map_id, item.entry_script)))
@@ -132,6 +160,8 @@ def format_report(battles: tuple[ScriptedBattle, ...]) -> str:
     for item in battles:
         mark = f"covered by {item.covered_by}" if item.covered_by else "NOT COVERED"
         lines.append(f"  {item.map_id:34s} {item.entry_script:58s} {','.join(item.trainers)} [{mark}]")
+        if item.completion_candidates:
+            lines.append(f"      likely done-switch: {', '.join(item.completion_candidates)}")
         if item.sets:
             lines.append(f"      sets: {', '.join(item.sets[:6])}")
     return "\n".join(lines)

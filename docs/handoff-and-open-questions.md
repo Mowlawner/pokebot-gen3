@@ -900,3 +900,12 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   `gate_compilation` as diagnostic (non-claiming) checkpoints with their set flags as completion-evidence candidates, and promotes one only when live
   observation confirms the flag changed across the fight. The rival on Route 103 is absent from the scan (its battle is reached some other way) and
   needs a look.
+
+- **Correction to the scanner's headline number (2026-11-17):** the first report said 43 "scripted trainer battles"; that counted (map, entry script) pairs
+  and missed jump tables (`switch`/`case`), which hid the Route 103 rival and Norman. With `case` followed it is 62 entry points and 65 distinct trainer
+  symbols, 3 covered by the registry. These are entry points, not distinct story fights: one fight can have several (left and right triggers, a variant
+  per starter and gender, rematch stages; Gabby and Ty alone are 16), and some are optional. The scanner now also reports, per entry, the flags and
+  variables tested before the battle (`guards`) and set after it (`sets_after_battle`); a name in both is its likely "done" switch (19 of 62 have one;
+  gym leaders and the Rusturf grunt show only after-battle sets such as `FLAG_DEFEATED_RUSTBORO_GYM`, `FLAG_BADGE01_GET`, `FLAG_RECOVERED_DEVON_GOODS`).
+  Script scratch variables (`VAR_RESULT`, `VAR_0x*`, `VAR_TEMP_*`) are excluded. The live half (snapshot event flags and variables before and after a
+  fight and report what flipped) is not built.
