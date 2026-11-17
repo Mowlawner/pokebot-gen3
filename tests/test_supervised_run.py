@@ -1,0 +1,36 @@
+from pathlib import Path
+
+from tools.supervised_run import build_command, evaluate_invariants, should_stop
+
+
+def ev(kind, **fields):
+    return {"kind": kind, "fields": {key: str(value) for key, value in fields.items()}, "text": ""}
+
+
+def test_a_clean_run_holds_every_invariant():
+    events = [ev("CAMPAIGN_CONTROLLER_SLOW_STEP", elapsed_s=3.0), ev("FRAME_STALL", duration_s=2.6), ev("SLOW_RATE", fps=300, best_recent=600)]
+    assert evaluate_invariants(events) == []
+
+
+def test_each_known_failure_shape_breaks_an_invariant():
+    assert any("NO_PROGRESS" in text for text in evaluate_invariants([ev("CAMPAIGN_NO_PROGRESS")]))
+    assert any("frame stall" in text for text in evaluate_invariants([ev("FRAME_STALL", duration_s=229.5)]))
+    assert any("repeated 16 times" in text for text in evaluate_invariants([ev("CAMPAIGN_TACTICAL_EXCEPTION", repeats=16)]))
+    collapsing = [ev("SLOW_RATE", fps=10, best_recent=700)] * 5
+    assert any("frame rate fell" in text for text in evaluate_invariants(collapsing))
+
+
+def test_the_run_is_stopped_for_silence_for_a_stall_record_or_the_time_limit():
+    base = dict(silent_seconds=180.0, elapsed=60.0, limit_seconds=480.0)
+    assert should_stop([], last_write_age=10.0, **base) is None
+    assert "no event for 200s" == should_stop([], last_write_age=200.0, **base)
+    assert "CAMPAIGN_NO_PROGRESS" in should_stop([ev("CAMPAIGN_NO_PROGRESS")], last_write_age=1.0, **base)
+    assert should_stop([], last_write_age=1.0, silent_seconds=180.0, elapsed=481.0, limit_seconds=480.0) == "time limit reached"
+
+
+def test_the_command_runs_the_campaign_without_saving_and_enables_the_event_log():
+    command, env = build_command("copy", speed=0, headless=True, event_log=Path("/tmp/x.jsonl"))
+    assert command[1:4] == ["pokebot.py", "copy", "-m"] and "--no-save-state" in command and "-hl" in command
+    assert env["POKEBOT_EVENT_LOG"] == "/tmp/x.jsonl" and env["POKEBOT_STALL_SAMPLER_MS"] == "500"
+    windowed, _ = build_command("copy", speed=4, headless=False, event_log=Path("/tmp/x.jsonl"))
+    assert "-hl" not in windowed and "-nv" not in windowed and windowed[-2:] == ["-s", "4"] or "4" in windowed

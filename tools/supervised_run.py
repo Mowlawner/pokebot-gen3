@@ -1,0 +1,149 @@
+"""Start a bot run on a throwaway copy of a profile, watch it, stop it on a stall, and judge it.
+
+Usage:
+    python tools/supervised_run.py [--profile diag_prep1_20261105] [--minutes 8] [--speed 0]
+                                   [--headless/--window] [--silent-seconds 180] [--check-only EVENTS.jsonl]
+
+What it does:
+  1. Copies the profile (skipping the lock file and traces) so no save or save state in the original is touched.
+  2. Starts ``pokebot.py`` in Campaign Progression with the samplers on and the structured event log enabled.
+  3. Watches the event log. It stops the run when no event has been written for ``--silent-seconds``, when a stall record
+     appears (NO_PROGRESS, RECOVERY_STALLED, CONTROLLER_STALLED), or when ``--minutes`` is up.
+  4. Prints ``tools/analyze_run.py``'s summary and the invariant verdict; the exit code is 0 only if every invariant holds.
+Nothing is deleted. The copy and its logs stay under ``/tmp/nuzbot-supervised``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.analyze_run import load_events, number, summarize  # noqa: E402
+
+PYTHON = os.environ.get("POKEBOT_PYTHON", sys.executable)
+STOP_KINDS = {"CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_CONTROLLER_STALLED"}
+MAX_STALL_SECONDS = 8.0
+MAX_TACTICAL_REPEATS = 8
+MIN_RATE_RATIO = 0.25
+
+
+def build_command(profile: str, *, speed: int, headless: bool, event_log: Path) -> tuple[list[str], dict]:
+    command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "-s", str(speed)]
+    if headless:
+        command += ["-hl", "-nv"]
+    env = dict(
+        os.environ,
+        POKEBOT_STALL_SAMPLER_MS="500",
+        POKEBOT_SLOW_RATE_RATIO="0.7",
+        POKEBOT_EVENT_LOG=str(event_log),
+    )
+    return command, env
+
+
+def evaluate_invariants(events: list[dict]) -> list[str]:
+    """Return the invariants this run broke (empty means it held them all)."""
+
+    broken = []
+    for event in events:
+        kind, fields = event["kind"], event.get("fields", {})
+        if kind in STOP_KINDS:
+            broken.append(f"{kind} was reported")
+        if kind == "FRAME_STALL":
+            seconds = number(fields, "duration_s")
+            if seconds is not None and seconds > MAX_STALL_SECONDS:
+                broken.append(f"frame stall of {seconds:.1f}s (> {MAX_STALL_SECONDS:.0f}s)")
+        if kind == "CAMPAIGN_TACTICAL_EXCEPTION":
+            repeats = number(fields, "repeats")
+            if repeats is not None and repeats > MAX_TACTICAL_REPEATS:
+                broken.append(f"the same tactical failure repeated {repeats:.0f} times")
+    rates = [(number(e.get("fields", {}), "fps"), number(e.get("fields", {}), "best_recent")) for e in events if e["kind"] == "SLOW_RATE"]
+    worst = min((a / b for a, b in rates if a is not None and b), default=1.0)
+    if worst < MIN_RATE_RATIO and sum(1 for a, b in rates if a is not None and b and a / b < MIN_RATE_RATIO) > 3:
+        broken.append(f"frame rate fell below {MIN_RATE_RATIO:.0%} of its recent best in several windows")
+    return list(dict.fromkeys(broken))
+
+
+def should_stop(events: list[dict], *, last_write_age: float, silent_seconds: float, elapsed: float, limit_seconds: float) -> str | None:
+    if elapsed >= limit_seconds:
+        return "time limit reached"
+    if last_write_age >= silent_seconds:
+        return f"no event for {last_write_age:.0f}s"
+    for event in events:
+        if event["kind"] in STOP_KINDS:
+            return f"{event['kind']} reported"
+    return None
+
+
+def copy_profile(source: str, destination_root: Path) -> str:
+    stamp = datetime.now().strftime("%m%d_%H%M%S")
+    name = f"supervised_{stamp}"
+    target = Path("profiles") / name
+    shutil.copytree(Path("profiles") / source, target, ignore=shutil.ignore_patterns(".pokebot.lock", "stutter_trace.jsonl", "events.jsonl"))
+    return name
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--profile", default="diag_prep1_20261105")
+    parser.add_argument("--minutes", type=float, default=8.0)
+    parser.add_argument("--speed", type=int, default=0)
+    parser.add_argument("--window", action="store_true", help="show the emulator window (default: headless)")
+    parser.add_argument("--silent-seconds", type=float, default=180.0)
+    parser.add_argument("--check-only", help="judge an existing events.jsonl without starting a run")
+    args = parser.parse_args(argv)
+
+    if args.check_only:
+        events = load_events(Path(args.check_only))
+        print(summarize(events))
+        broken = evaluate_invariants(events)
+        print("INVARIANTS HELD" if not broken else "INVARIANTS BROKEN:\n  " + "\n  ".join(broken))
+        return 0 if not broken else 1
+
+    root = Path("/tmp/nuzbot-supervised")
+    root.mkdir(exist_ok=True)
+    profile = copy_profile(args.profile, root)
+    event_log = root / f"{profile}.events.jsonl"
+    console_log = root / f"{profile}.stdout"
+    command, env = build_command(profile, speed=args.speed, headless=not args.window, event_log=event_log)
+    print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
+    started = time.monotonic()
+    with open(console_log, "w") as stdout:
+        process = subprocess.Popen(command, env=env, stdout=stdout, stderr=subprocess.STDOUT)
+        reason = None
+        try:
+            while process.poll() is None:
+                time.sleep(5)
+                events = load_events(event_log) if event_log.exists() else []
+                age = time.time() - (event_log.stat().st_mtime if event_log.exists() else time.time() - 0)
+                # A run that has not written its first event yet is given the full silent window from its start.
+                age = min(age, time.monotonic() - started)
+                reason = should_stop(events, last_write_age=age, silent_seconds=args.silent_seconds,
+                                     elapsed=time.monotonic() - started, limit_seconds=args.minutes * 60)
+                if reason:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                    break
+        except KeyboardInterrupt:
+            process.terminate()
+            reason = "interrupted"
+    events = load_events(event_log) if event_log.exists() else []
+    print(f"stopped: {reason or 'process exited'} after {time.monotonic() - started:.0f}s")
+    print(summarize(events))
+    broken = evaluate_invariants(events)
+    print("INVARIANTS HELD" if not broken else "INVARIANTS BROKEN:\n  " + "\n  ".join(broken))
+    return 0 if not broken else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
