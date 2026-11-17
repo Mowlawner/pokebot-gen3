@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from modules.cache_contract import ContractCache
 
@@ -39,3 +40,19 @@ def test_the_trainer_assessment_cache_refuses_a_pending_answer():
         tr._live_assessment_cache[index] = value
     assert list(tr._live_assessment_cache) == [2]
     tr._live_assessment_cache.clear("test")
+
+
+def test_background_assessment_age_tracks_unfinished_work_only():
+    from concurrent.futures import Future
+
+    from modules import trainer_readiness as tr
+
+    pending, done = Future(), Future()
+    done.set_result(None)
+    with patch.dict(tr._assessment_futures, {"a": pending, "b": done}, clear=True), patch.dict(
+        tr._assessment_started, {"a": tr.time.monotonic() - 12.0, "b": tr.time.monotonic() - 99.0}, clear=True
+    ):
+        age = tr.background_assessment_age()
+    assert age is not None and 11.5 < age < 13.0
+    with patch.dict(tr._assessment_futures, {"b": done}, clear=True), patch.dict(tr._assessment_started, {"b": 0.0}, clear=True):
+        assert tr.background_assessment_age() is None

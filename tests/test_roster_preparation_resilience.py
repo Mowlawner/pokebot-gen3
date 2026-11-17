@@ -592,3 +592,35 @@ def test_no_progress_is_reported_whatever_the_controller_state_does():
             controller.transition_reason = f"flip {step % 2}"  # the controller state keeps changing
             controller._observe_no_progress()
     assert any("CAMPAIGN_NO_PROGRESS" in line and "OVERWORLD" in line for line in printed)
+
+
+def _no_progress_run(pending_age):
+    controller = FakeFailureController()
+    clock = [0.0]
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
+    controller._progress_sample_age = 10_000
+    controller._progress_sample = None
+    printed = []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "_sample_player_location", lambda: ("map", (1, 2))),
+        patch.object(cc, "_sample_party_exp", lambda: 500),
+        patch.object(cc, "_live_game_state", lambda: "OVERWORLD"),
+        patch.object(cc, "background_assessment_age", lambda: pending_age),
+    ):
+        for step in range(0, 300, 30):  # 300 game seconds pass, as in a fast unthrottled run
+            clock[0] = float(step)
+            controller._progress_sample_age = 10_000
+            controller._observe_no_progress()
+    return printed
+
+
+def test_no_progress_is_not_reported_while_a_background_assessment_is_inside_its_budget():
+    assert not any("CAMPAIGN_NO_PROGRESS" in line for line in _no_progress_run(pending_age=15.0))
+
+
+def test_no_progress_is_reported_when_the_background_assessment_is_past_its_budget():
+    hung = cc.BACKGROUND_ASSESSMENT_SECONDS + cc._PENDING_ASSESSMENT_GRACE_SECONDS + 1
+    assert any("CAMPAIGN_NO_PROGRESS" in line for line in _no_progress_run(pending_age=hung))

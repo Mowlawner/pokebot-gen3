@@ -874,6 +874,7 @@ PENDING_REASON = "readiness assessment calculation pending"
 SUPERSEDED_REASON = "readiness assessment superseded by a newer party state"
 _assessment_executor = None
 _assessment_futures: dict = {}
+_assessment_started: dict = {}  # key -> monotonic submit time, for the age of work still on the worker
 # The newest requested key per checkpoint. Party HP is part of the key and changes every battle, so a queued
 # assessment for an older party state is skipped instead of spending worker time on an answer nobody will read.
 _assessment_latest: dict = {}
@@ -901,6 +902,22 @@ def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio
         )
 
 
+def background_assessment_age() -> float | None:
+    """Wall seconds the oldest unfinished background assessment has been running, or ``None`` when none is.
+
+    The assessment budget is wall time while the progress watchdogs run on game time, so an unthrottled run can burn the
+    whole watchdog threshold in seconds of wall time while the worker is still inside its budget (supervised run 1).
+    """
+
+    now = time.monotonic()
+    ages = [
+        now - _assessment_started[key]
+        for key, future in list(_assessment_futures.items())
+        if key in _assessment_started and not future.done()
+    ]
+    return max(ages) if ages else None
+
+
 def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ratio) -> BattleReadiness:
     global _assessment_executor
     from concurrent.futures import ThreadPoolExecutor
@@ -908,6 +925,7 @@ def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ra
     future = _assessment_futures.get(key)
     if future is not None and future.done():
         _assessment_futures.pop(key, None)
+        _assessment_started.pop(key, None)
         try:
             result = future.result()
         except Exception as error:  # a failed search is UNKNOWN, never a frame-loop exception
@@ -929,6 +947,7 @@ def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ra
         if _assessment_executor is None:
             _assessment_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nuzbot-assessment")
         _assessment_latest[getattr(checkpoint, "checkpoint_id", None)] = key
+        _assessment_started[key] = time.monotonic()
         _assessment_futures[key] = _assessment_executor.submit(
             _assessment_worker, key, checkpoint, members, expected_exp, required_hp_ratio
         )

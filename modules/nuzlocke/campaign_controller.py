@@ -8,6 +8,7 @@ from typing import Callable, Generator, Iterator, Any
 import json
 import traceback
 from time import monotonic
+from modules.trainer_readiness import BACKGROUND_ASSESSMENT_SECONDS, background_assessment_age
 from functools import lru_cache
 
 from modules.agent_control import AgentControlLoop, observe_agent
@@ -836,6 +837,8 @@ _TACTICAL_FAILURE_BACKOFF_AFTER = 3
 _TACTICAL_FAILURE_BACKOFF_MAX_SECONDS = 30.0
 # No physical progress (avatar, party EXP, objective, game state) for this long is reported whatever the controller says.
 _NO_PROGRESS_REPORT_SECONDS = 240.0
+# A trainer assessment still on the background worker this long past its wall budget is hung, not working.
+_PENDING_ASSESSMENT_GRACE_SECONDS = 30.0
 # A stall whose longest controller step is at least this share of the stalled time is one blocked step.
 _BLOCKED_STEP_SHARE = 0.8
 _RECOVERY_STALL_MAX_HANDOFFS = 3
@@ -5081,6 +5084,15 @@ class CampaignController:
             )
         seconds = watchdog.observe(self._progress_sample, active=True)
         if seconds is None:
+            return
+        pending_age = background_assessment_age()
+        if pending_age is not None and pending_age < BACKGROUND_ASSESSMENT_SECONDS + _PENDING_ASSESSMENT_GRACE_SECONDS:
+            # Waiting on wall-clock-bound work that is still inside its budget is not a stall, however many frames
+            # an unthrottled emulator ran meanwhile. Past the budget the report fires as usual.
+            diagnostic_print(
+                lambda: f"CAMPAIGN_NO_PROGRESS_DEFERRED: assessment_age_s={pending_age:.1f} game_seconds={seconds:.0f}",
+                trace=True,
+            )
             return
         print_always(
             lambda: (
