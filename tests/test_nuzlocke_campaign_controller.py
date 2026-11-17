@@ -2382,6 +2382,90 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(mounted, [trainer_goal])
         self.assertIsNotNone(controller._tactical_loop)
 
+    def test_a_pending_trainer_assessment_is_repolled_until_it_finishes(self):
+        """Supervised run 2: the assessment finished (ready) but the controller stayed parked for 14,000 frames."""
+
+        from modules.trainer_readiness import PENDING_REASON
+
+        objective = CampaignObjective(
+            "obtain_encounter:0:17",
+            "Obtain the first encounter at Route 102",
+            (),
+            self.fixture.predicate("route102_done", False),
+            destination=(0, 17),
+            tactical_target=NavigationGoal(SemanticTarget.map((0, 17))),
+        )
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "Route 102 encounter")
+        trainer_goal = NavigationGoal(EngageTrainer("trainer:(0, 17):2"))
+        mounted = []
+
+        def tactical_loop_factory(goal):
+            mounted.append(goal)
+
+            def loop():
+                while True:
+                    yield
+
+            return loop()
+
+        def diagnostic(reason, decision, trainer_readiness=None):
+            return ProgressionReadinessDiagnostic(
+                objective_id=objective.objective_id,
+                objective_status="ready",
+                destination=objective.destination,
+                navigation_goal=trainer_goal,
+                current_map=(0, 10),
+                current_coordinates=(14, 7),
+                game_state="OVERWORLD",
+                campaign_mode="test",
+                party=(PartyReadinessMember(0, "Mudkip", 25, 25, 1.0, False, True, "none"),),
+                has_usable_pokemon=True,
+                healing_available=True,
+                recovery=None,
+                trainers=(),
+                party_availability=Availability.KNOWN,
+                trainer_availability=Availability.KNOWN,
+                recovery_availability=Availability.KNOWN,
+                navigation_availability=Availability.KNOWN,
+                overworld_availability=Availability.KNOWN,
+                resource_availability=Availability.KNOWN,
+                readiness_decision=decision,
+                readiness_reason=reason,
+                trainer_readiness=trainer_readiness,
+            )
+
+        pending = diagnostic(
+            ReadinessReason.TRAINER_BATTLE_UNKNOWN,
+            ReadinessDecision.UNKNOWN,
+            SimpleNamespace(reason=PENDING_REASON),
+        )
+        finished = diagnostic(ReadinessReason.PARTY_HEALTHY, ReadinessDecision.CONTINUE)
+        calls = []
+
+        def provider(*_):
+            calls.append(1)
+            return pending if len(calls) <= 3 else finished  # the worker finishes after a few frames
+
+        execution = CampaignExecutionResult(
+            objective,
+            CampaignExecutionStatus.READY,
+            "encounter capability",
+            tactical_goal=objective.tactical_target,
+            capability=lambda: iter(()),
+        )
+        controller = CampaignController(
+            lambda: self.current,
+            tactical_loop_factory=tactical_loop_factory,
+            selector=lambda _: selection,
+            adapter=lambda _: execution,
+            readiness_provider=provider,
+        )
+
+        for _ in range(8):  # no request_readiness_recheck: the controller must keep asking by itself
+            controller.step()
+        self.assertGreater(len(calls), 3, "the controller never asked again after the pending answer")
+        self.assertEqual(mounted, [trainer_goal])
+
     def test_pending_recovery_blocks_activate_trigger_for_mandatory_trainer(self):
         objective = next(
             item for item in initial_emerald_campaign() if item.objective_id == "complete_intro_rival"

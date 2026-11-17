@@ -3935,15 +3935,23 @@ class CampaignController:
                     self.current_objective_id = objective_id
                     self.current_tactical_goal = execution.tactical_goal
                     self._deferred_handoff_requires_refresh = False
-                    self._refresh_required = False
-                    self._refresh_required_reason = None
+                    # A background trainer assessment that has not finished is not an answer: poll it every frame
+                    # until it lands. Parking here without a refresh left the controller idle for 14,000 frames after
+                    # the worker had already reported ``ready`` (supervised run 2).
+                    assessment_pending = input_pending or evaluated_pending
+                    self._refresh_required = assessment_pending
+                    self._refresh_required_reason = "trainer_assessment_pending" if assessment_pending else None
                     self.status = CampaignControllerStatus.UNKNOWN
                     self._publish_status_for_execution(
                         execution.objective,
                         execution.tactical_goal,
                         "Waiting for mandatory trainer roster",
                     )
-                    self.transition_reason = "mandatory trainer roster unresolved; waiting for re-observation"
+                    self.transition_reason = (
+                        "mandatory trainer assessment running; polling for its result"
+                        if assessment_pending
+                        else "mandatory trainer roster unresolved; waiting for re-observation"
+                    )
                     diagnostic_print(
                         lambda: (
                             "CAMPAIGN_TRAINER_HANDOFF_BLOCKED: "
@@ -5469,6 +5477,12 @@ class CampaignController:
                     completion_projection_pending = self._refresh_required_reason == "completion_projection_pending"
                     navigation_transition_pending = self._navigation_transition_owned()
                     encounter_stage_refresh_pending = self._refresh_required_reason in _REFRESH_REASONS_KEPT_WHEN_READY
+                    # A background trainer assessment still running keeps polling; once its answer lands the status
+                    # leaves UNKNOWN and the flag clears like any other consumed refresh (supervised run 2).
+                    trainer_assessment_polling = (
+                        self._refresh_required_reason == "trainer_assessment_pending"
+                        and self.status is CampaignControllerStatus.UNKNOWN
+                    )
                     if (
                         not self._advisory_route_polling
                         and
@@ -5477,6 +5491,7 @@ class CampaignController:
                         and not completion_projection_pending
                         and not navigation_transition_pending
                         and not encounter_stage_refresh_pending
+                        and not trainer_assessment_polling
                     ):
                         self._refresh_required = False
                         self._refresh_required_reason = None
