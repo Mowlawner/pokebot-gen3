@@ -781,3 +781,28 @@ class TrainerHazardGeometryExactnessTests(unittest.TestCase):
         self.assertFalse(exact("Normal", "NONE", "sideways"))
         self.assertFalse(exact("Normal", "WALK_UP_AND_DOWN", "Up"))
         self.assertFalse(exact(None, "FACE_UP", "Up"))
+
+
+def test_the_tile_index_is_shared_within_a_frame_and_rebuilt_for_new_tiles():
+    from modules.map_path import Direction
+    from modules.overworld import ObjectObservation, TileObservation, _tile_index, trainer_hazard_locations
+
+    map_id = (0, 18)
+
+    def tiles_with_wall(wall):
+        return tuple(
+            TileObservation((map_id, (x, y)), (x, y) == wall, frozenset(Direction)) for x in range(8) for y in range(8)
+        )
+
+    trainer = ObjectObservation(
+        1, (map_id, (1, 1)), script="T", facing="East", movement_type="FACE_RIGHT",
+        trainer_type="Normal", trainer_range=5, trainer_defeated=False,
+    )
+    open_tiles = tiles_with_wall(None)
+    assert _tile_index(open_tiles) is _tile_index(open_tiles)  # one index per tile collection
+    open_hazard = trainer_hazard_locations(trainer, open_tiles, (trainer,))
+    assert (map_id, (5, 1)) in open_hazard
+    # A different tile collection (a wall at x=3) must not reuse the stale index.
+    walled_hazard = trainer_hazard_locations(trainer, tiles_with_wall((3, 1)), (trainer,))
+    assert (map_id, (2, 1)) in walled_hazard and (map_id, (5, 1)) not in walled_hazard
+    assert trainer_hazard_locations(trainer, open_tiles, (trainer,)) == open_hazard

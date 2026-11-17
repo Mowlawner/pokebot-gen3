@@ -858,3 +858,17 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   switch interval, 1,402 with a 0.2 ms interval plus the yield (worker keeps 92% of its throughput), 1,703 with 0.1 ms.
 - **Fix:** `stall_sampler.configure_switch_interval()` sets the interval to 0.2 ms at startup (`POKEBOT_SWITCH_INTERVAL_MS` overrides,
   logged as `GIL_SWITCH_INTERVAL`). Not yet validated on the real bot.
+
+### 2026-11-17 — unthrottled speed halving at Route 103 (second cause: per-frame geometry cost scales with trainers)
+
+- **Observation (user):** unthrottled, the bot runs above 2x and drops to about 1x on entering Route 103 for the rival, after the GIL switch interval
+  fix (that fix roughly doubled the average frame rate, 158 -> 352 fps, but did not remove this).
+- **Measurement:** in run 38 the `SLOW_RATE` windows during `complete_intro_rival` (frames 14,187 to 26,330) ran at 113 to 464 fps against a recent
+  best of 692 to 837, and the main-thread samples in the slowest ones were in `overworld.trainer_hazard_locations` and
+  `overworld.resolve_object_activation_positions`, both called from `_perceive_overworld_uncached` once per object per frame.
+- **Cause:** each of those helpers, and `_trainer_hazard_locations_for_centers`, rebuilt `{tile.location: tile}` over every tile of the map on every
+  call. Offline (`tools/profile_perception.py`): 10.5 ms per perception frame for 3,600 tiles and 12 trainers, 4.1 ms for 2,000 tiles and 8 trainers,
+  against a 16.7 ms frame at 60 fps and about 1 to 2 ms of emulation. Cost scales with trainers times tiles, so trainer-heavy maps (Route 103) cost
+  several times what Route 101 does.
+- **Fix:** `overworld._tile_index` builds the index once per tile collection (identity and length keyed). Same benchmark: 0.2 ms and 0.1 ms. Unit
+  test covers sharing and rebuild on new tiles. Not yet validated on the real bot.
