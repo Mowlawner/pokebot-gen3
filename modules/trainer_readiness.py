@@ -891,15 +891,39 @@ def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio
             expected_exp=expected_exp,
             reason=SUPERSEDED_REASON,
         )
+    wall_started, cpu_started = time.monotonic(), time.thread_time()
     with suppress_background_instrumentation():
         search_telemetry.begin()
-        return assess_trainer_checkpoint(
+        result = assess_trainer_checkpoint(
             checkpoint,
             members,
             expected_exp=expected_exp,
             required_hp_ratio=required_hp_ratio,
             time_budget_seconds=BACKGROUND_ASSESSMENT_SECONDS,
         )
+    _report_assessment_timing(checkpoint, result, time.monotonic() - wall_started, time.thread_time() - cpu_started)
+    return result
+
+
+def _report_assessment_timing(checkpoint, result, wall_seconds: float, cpu_seconds: float) -> None:
+    """Say how long an assessment took in wall time and in CPU time on its own thread.
+
+    A wall time far above the CPU time means the worker was starved (the emulator thread holding the interpreter), not
+    that the search was expensive. Supervised run 1 showed a pending assessment of 20 s that takes 0.6 s offline.
+    """
+
+    try:
+        from modules.console import print_always
+
+        print_always(
+            lambda: (
+                "BACKGROUND_ASSESSMENT_DONE: "
+                f"checkpoint={getattr(checkpoint, 'checkpoint_id', None)!r} wall_s={wall_seconds:.2f} "
+                f"cpu_s={cpu_seconds:.2f} status={getattr(getattr(result, 'status', None), 'value', None)!r}"
+            )
+        )
+    except Exception:  # a timing record must never fail an assessment
+        pass
 
 
 def background_assessment_age() -> float | None:

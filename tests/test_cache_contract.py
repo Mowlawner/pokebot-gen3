@@ -56,3 +56,18 @@ def test_background_assessment_age_tracks_unfinished_work_only():
     assert age is not None and 11.5 < age < 13.0
     with patch.dict(tr._assessment_futures, {"b": done}, clear=True), patch.dict(tr._assessment_started, {"b": 0.0}, clear=True):
         assert tr.background_assessment_age() is None
+
+
+def test_a_background_assessment_reports_wall_and_cpu_time():
+    from modules import trainer_readiness as tr
+
+    printed = []
+    checkpoint = SimpleNamespace(checkpoint_id="route102:x")
+    key = ("k",)
+    with (
+        patch.dict(tr._assessment_latest, {"route102:x": key}, clear=True),
+        patch.object(tr, "assess_trainer_checkpoint", lambda *a, **k: SimpleNamespace(status=SimpleNamespace(value="ready"))),
+        patch("modules.console.print_always", lambda m: printed.append(m() if callable(m) else m)),
+    ):
+        tr._assessment_worker(key, checkpoint, (), None, 0.5)
+    assert any("BACKGROUND_ASSESSMENT_DONE" in line and "wall_s=" in line and "cpu_s=" in line for line in printed)

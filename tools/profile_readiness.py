@@ -47,9 +47,22 @@ SCENARIOS = {
 }
 
 
-def build_party():
+# Supervised run 1: the party that waited on Calvin (Route 102) for 20 s of wall time.
+CALVIN_PARTY = (
+    ("Treecko", 7, ("Pound", "Leer", "Absorb")),
+    ("Poochyena", 2, ("Tackle",)),
+    ("Wingull", 2, ("Growl", "Water Gun")),
+    ("Zigzagoon", 3, ("Tackle", "Growl")),
+)
+SCENARIOS["calvin"] = TrainerCheckpoint(
+    "route102:first_poochyena", (0, 17), "trainer:Route 102 (0, 17):2", "Calvin", (TrainerPokemon("Poochyena", 5, ("Tackle", "Howl")),)
+)
+PARTIES = {"calvin": CALVIN_PARTY}
+
+
+def build_party(name: str = ""):
     members = []
-    for index, (species, level, moves) in enumerate(PARTY):
+    for index, (species, level, moves) in enumerate(PARTIES.get(name, PARTY)):
         battler = _trainer_battler(species, level)
         learned = tuple(SimpleNamespace(move=get_move_by_name(name), pp=20) for name in moves)
         members.append(
@@ -62,7 +75,7 @@ def build_party():
 
 def run(name: str, profile: bool) -> None:
     checkpoint = SCENARIOS[name]
-    party = build_party()
+    party = build_party(name)
     profiler = cProfile.Profile() if profile else None
     started = time.perf_counter()
     if profiler:
