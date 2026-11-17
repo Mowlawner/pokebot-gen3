@@ -885,3 +885,18 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   2.63 s). The node cap normally ends the search, so effort no longer depends on CPU load. The exact stop is kept: deepening ends when every root is
   terminal-complete. The two differing scenarios have all verdicts unsafe; a lead with a bench in a hard matchup still returns an incomplete, unsafe result
   either way (that is a modelling limit, not a budget one).
+
+### 2026-11-17 — what "hand-authored scope" actually is, and a scanner for it
+
+- **Ordinary sight-line trainers are already derived generically** from the ROM's object events and rosters (`trainer_checkpoints_for_overworld`,
+  `source=active_rom`). What is hand-listed is the scripted story battles that start from a coordinate event or an interaction, not a sight line:
+  `KNOWN_TRAINER_CHECKPOINTS` has four entries (Route 102 Poochyena, the Route 103 rival, the Petalburg Woods grunt, the Rusturf grunt), plus the
+  objective list (`initial_emerald_campaign`).
+- **`tools/scripted_battle_report.py /path/to/pokeemerald`** (`modules/nuzlocke/scripted_battle_scan.py`) finds every coordinate event, background event
+  or no-trainer-type object whose script reaches a `trainerbattle_*` command (following calls and continuations to depth 5), with the flags and variables
+  those scripts set and whether the registry covers it. On the pinned source it reports 43, 3 covered. It reports; it does not promote (AGENTS.md:
+  route impact, completion evidence and semantic confidence are still required before a checkpoint claims route ownership).
+- **Not built, needs a decision:** automatic promotion. The honest version feeds the uncovered scripted battles that lie on the progression corridor into
+  `gate_compilation` as diagnostic (non-claiming) checkpoints with their set flags as completion-evidence candidates, and promotes one only when live
+  observation confirms the flag changed across the fight. The rival on Route 103 is absent from the scan (its battle is reached some other way) and
+  needs a look.
