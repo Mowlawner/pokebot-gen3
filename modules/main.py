@@ -130,7 +130,19 @@ def main_loop() -> None:
         last_message_pointer = None
         last_field_message_key = None
 
+        from modules import stall_sampler
+        from modules.console import print_always
+
+        stall_sampler.start_from_environment(
+            lambda message: print_always(lambda: message),
+            lambda: (
+                f"frame={context.frame} bot_mode={context.bot_mode!r} "
+                f"objective={getattr(getattr(context, 'campaign_status', None), 'objective', None)!r}"
+            ),
+        )
+
         while True:
+            stall_sampler.beat()
             loop_start = profile_now()
             profile_count("main_loop_iterations")
             # Process work queue, which can be used to get the main thread to access the emulator
