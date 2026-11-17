@@ -148,8 +148,14 @@ _CAMPAIGN_SEARCH_CONFIG = SearchConfig(
     # capture odds, switches, and damage lines. The evaluator checks its
     # deadline cooperatively at every expansion, so this remains bounded while
     # giving a capture or trainer root enough time to finish its comparison.
-    max_nodes=120_000,
-    max_duration_seconds=3.00,
+    #
+    # The campaign search used to run until a 3.00 s deadline on nearly every trainer or wild decision with a bench
+    # (a 2 to 3 s freeze per turn). Against that 3 s result on 40 random scenarios, a 9,000 node cap with a 1.5 s
+    # safety deadline picked the same action in 38 and gave the same safety verdict in all 40, in about a third of the
+    # time; the node cap is what normally ends the search, so effort no longer depends on CPU load
+    # (tools/compare_early_stop.py, tools/profile_battle_search.py).
+    max_nodes=9_000,
+    max_duration_seconds=1.50,
     # A voluntary rotation costs a turn and exposes the incoming member.
     # Trainer replacement prompts carry ``free_switch=True`` and remain a
     # deliberate EXP-training opportunity without this ordinary-turn cost.

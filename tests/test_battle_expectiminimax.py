@@ -2427,3 +2427,24 @@ def test_the_fast_state_copy_is_identical_to_dataclasses_replace():
         bx.replace(state, not_a_field=1)
     move = SearchMove(0, "Tackle", 10, 10)
     assert bx.replace(move, accuracy=0.5) == dataclasses.replace(move, accuracy=0.5)
+
+
+def test_deepening_stops_once_every_root_is_terminal_complete():
+    state = SearchState(
+        player_hp=40, player_max_hp=40, opponent_hp=4, opponent_max_hp=40,
+        player_moves=(SearchMove(0, "Strike", 10, 10),), opponent_moves=(SearchMove(0, "Tackle", 2, 2),),
+        player_speed=30, opponent_speed=5,
+    )
+    search = Expectiminimax(SearchConfig(max_turns=8, max_nodes=50_000, max_duration_seconds=None))
+    result = search.evaluate(state)
+    assert result.category is SearchResultCategory.TERMINAL_COMPLETE
+    assert search.early_stop_reason == "every root is terminal-complete"
+
+
+def test_the_campaign_battle_search_budget_is_node_bound_and_short():
+    from modules import battle_planner
+
+    config = battle_planner._CAMPAIGN_SEARCH_CONFIG
+    # 9,000 nodes normally end the search; the deadline is only a safety net. The old budget (120,000 nodes, 3 s) ran
+    # to its deadline on nearly every decision with a bench.
+    assert config.max_nodes <= 12_000 and config.max_duration_seconds <= 2.0

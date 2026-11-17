@@ -872,3 +872,16 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   several times what Route 101 does.
 - **Fix:** `overworld._tile_index` builds the index once per tile collection (identity and length keyed). Same benchmark: 0.2 ms and 0.1 ms. Unit
   test covers sharing and rebuild on new tiles. Not yet validated on the real bot.
+
+### 2026-11-17 — in-battle search budget (slowdowns A and C)
+
+- **Cause of the 2 to 3 s pauses in the rival fight and on Route 102 (run 39 `FRAME_STALL` stacks all in `battle_expectiminimax` on the main thread):** the campaign
+  search ran until its 3.00 s deadline on nearly every decision with a bench; the full-depth round never finishes there, so the time bought nothing. In the
+  benchmark scenarios the category and the action did not change from 0.25 s to 3 s.
+- **Measured on 40 random scenarios against the old budget (3 s, 120,000 nodes), `tools/compare_early_stop.py`:** a stability early stop (skip the full-depth
+  round when the leader is unchanged across the shallow rounds) saved 74% of the time but changed the action or safety verdict in 5 of 40, so it was rejected
+  and removed. Budgets without it: 0.5 s picks the same action in 37/40, 1.0 s in 38/40, 1.5 s in 39/40, with the same safety verdict in 40/40.
+- **Shipped:** `_CAMPAIGN_SEARCH_CONFIG` is now 9,000 nodes with a 1.5 s safety deadline (38/40 same action, 40/40 same safety verdict, mean 1.07 s against
+  2.63 s). The node cap normally ends the search, so effort no longer depends on CPU load. The exact stop is kept: deepening ends when every root is
+  terminal-complete. The two differing scenarios have all verdicts unsafe; a lead with a bench in a hard matchup still returns an incomplete, unsafe result
+  either way (that is a modelling limit, not a budget one).

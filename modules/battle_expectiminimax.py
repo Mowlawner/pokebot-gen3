@@ -1534,7 +1534,17 @@ class Expectiminimax:
             if global_deadline is None or len(depth_rounds) == 1
             else global_deadline - (self.config.max_duration_seconds * 0.35)
         )
+        self.early_stop_reason = None
         for round_number, turn_limit in enumerate(depth_rounds):
+            # Exact stop: when every root already has a terminal-complete value, a deeper round searches the same
+            # finished trees and cannot change them. A stability heuristic ("the leader did not change between the
+            # shallow rounds") was tried and rejected: it changed the action or the safety verdict in 5 of 40
+            # random scenarios (tools/compare_early_stop.py).
+            if round_number > 0 and best_by_root and all(
+                candidate[4] is SearchResultCategory.TERMINAL_COMPLETE for candidate in best_by_root.values()
+            ):
+                self.early_stop_reason = "every root is terminal-complete"
+                break
             phase_end = shallow_phase_end if round_number == 0 else global_deadline
             remaining_roots = list(root_actions)
             while remaining_roots:
