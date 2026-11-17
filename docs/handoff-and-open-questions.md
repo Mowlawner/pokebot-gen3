@@ -829,3 +829,18 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   profile in `land_encounter_tiles.json` (first run pays per map, later runs do not) and the in-memory cache holds 512 maps instead of 128.
   This is the first confirmed contributor to the map-transition pauses (slowdown B); the rest of A, B and C still needs more `FRAME_STALL`
   records from a longer run.
+
+- **Run 36 (headless, -s 0) killed at 11:51 after an endless skip loop at the Oldale Mart.** The pending-assessment fix worked (the bot passed
+  the rival fight and the Pokédex step in 5 minutes at about 103 frames per second). Then `CAMPAIGN_CAPTURE_PREPARATION_SKIPPED` repeated about
+  200,000 controller steps (log 28 MB -> 68 MB in 5 minutes, `CAMPAIGN_NO_PROGRESS` at 240 and 480 s, `CAMPAIGN_CONTROLLER_IDLE` x57, objective
+  None, `refresh_reason='capture_preparation_skipped'`). This is run 30's stall. The earlier fix (keep the refresh pending) was necessary but not
+  sufficient: the readiness scheduler reuses its cached diagnostic, which still said `CAPTURE_PARTY_UNPREPARED`, so every refresh re-read the
+  stale verdict and skipped again even though `campaign_capture_prep_done` already held the objective. Fixed: the skip path invalidates the
+  scheduler, and a repeat skip no longer prints (test added).
+- **`FRAME_STALL` records from runs 35 and 36 (map to the three slowdowns):**
+  - A, rival fight: 0.9 s inside `Expectiminimax._next_turn` ... `_apply_move_damage` (the in-battle campaign search, 3.00 s budget per decision).
+  - B, map transitions: 0.7 s and 5.8 s inside `overworld.prewarm_static_map_observation` <- `static_map_transitions` <-
+    `campaign_objectives._rom_backed_campaign_route` <- `available_campaign_tasks` / `evaluate_encounter_opportunity` (a full per-map static
+    observation built through emulator reads, in memory only, on the frame thread), and 0.8 s to 0.9 s in the land tile scan (now on disk).
+  - C, Route 102 catch: not observed yet (neither run got that far).
+  - The disk cache for land tile scans rewrites its whole JSON on every new map and itself showed up as a 0.9 s stall; writes should be batched.

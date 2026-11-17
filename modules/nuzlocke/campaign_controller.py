@@ -1485,7 +1485,18 @@ class CampaignController:
             preparation, reason = None, "preparation could not be planned"
         coverage = getattr(evaluated, "capture_coverage", None)
         if preparation is None:
+            already_recorded = objective_id in context.campaign_capture_prep_done
             context.campaign_capture_prep_done.add(objective_id)
+            # The readiness scheduler reuses its last diagnostic until told otherwise, and that diagnostic still says
+            # CAPTURE_PARTY_UNPREPARED (computed before this objective was recorded as handled). Without this the
+            # next refresh reads the stale verdict, skips again, and repeats forever: runs 30 and 36 sat in that
+            # loop (200,000 controller steps, 38 MB of identical SKIPPED records).
+            scheduler = getattr(self._readiness_provider, "__self__", None)
+            invalidate = getattr(scheduler, "invalidate", None)
+            if callable(invalidate):
+                invalidate("capture_preparation_skipped")
+            if already_recorded:
+                return False  # a repeat is a loop, not news; the first record already explained it
             print_always(
                 lambda: (
                     "CAMPAIGN_CAPTURE_PREPARATION_SKIPPED: "

@@ -3922,3 +3922,42 @@ class PreparationStallDecisionTests(unittest.TestCase):
 
         signature = (("Mudkip", 7, 25),)
         self.assertEqual(_preparation_stall_decision(False, signature, signature, 5), (0, False))
+
+
+def test_a_skipped_capture_preparation_invalidates_the_cached_readiness_verdict():
+    """Runs 30 and 36: the scheduler's cached CAPTURE_PARTY_UNPREPARED made the controller skip forever."""
+
+    from modules.nuzlocke.campaign_controller import CampaignController
+
+    class Scheduler:
+        def __init__(self):
+            self.invalidated = []
+
+        def observe(self, *args):
+            return None
+
+        def invalidate(self, reason):
+            self.invalidated.append(reason)
+
+    scheduler = Scheduler()
+    controller = CampaignController.__new__(CampaignController)
+    controller._readiness_provider = scheduler.observe
+    controller._CAPTURE_PREPARATION_MAX_MOUNTS = 3
+    objective_id = "obtain_encounter:0:99"
+    context.campaign_capture_prep_done.discard(objective_id)
+    context.campaign_capture_prep_attempts.pop(objective_id, None)
+    try:
+        with patch(
+            "modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(None, "already at the level")
+        ), patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)), patch(
+            "modules.pokemon_party.get_party", return_value=()
+        ):
+            mounted = controller._mount_capture_preparation(
+                SimpleNamespace(capture_coverage=None), SimpleNamespace(objective=None, tactical_goal=None), objective_id, None
+            )
+        assert mounted is False
+        assert objective_id in context.campaign_capture_prep_done
+        assert scheduler.invalidated == ["capture_preparation_skipped"]
+    finally:
+        context.campaign_capture_prep_done.discard(objective_id)
+        context.campaign_capture_prep_attempts.pop(objective_id, None)
