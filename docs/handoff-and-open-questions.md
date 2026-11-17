@@ -909,3 +909,20 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   gym leaders and the Rusturf grunt show only after-battle sets such as `FLAG_DEFEATED_RUSTBORO_GYM`, `FLAG_BADGE01_GET`, `FLAG_RECOVERED_DEVON_GOODS`).
   Script scratch variables (`VAR_RESULT`, `VAR_0x*`, `VAR_TEMP_*`) are excluded. The live half (snapshot event flags and variables before and after a
   fight and report what flipped) is not built.
+
+### 2026-11-17 — source-derived requirement graph (up to Roxanne), first cut
+
+- `modules/nuzlocke/requirement_graph.py` and `tools/requirement_report.py /path/to/pokeemerald` build, from the game source alone: the map graph
+  (connections and warps), every entry point (coordinate, object, background events and map-script frame tables) with its activation guard
+  (`var == value`), its effects (flags and variables set, trainer and wild battles reached through calls, gotos and case tables), blockers (a guarded
+  trigger whose script only pushes the player back), producers (which entry points move a variable off a blocking value, recursively), cut maps (maps
+  every route crosses) and pass-through detours (a map with two different warps back onto the route).
+- **Result for LITTLEROOT_TOWN -> Roxanne:** the derived chain recovers the user's example: Oldale's blocker (`VAR_OLDALE_TOWN_STATE == 0`) is lifted by
+  the Birch lab Pokédex event, which needs `VAR_BIRCH_LAB_STATE == 4`, which the Route 103 rival battle sets; Route 101's `PreventExit*` blockers need the
+  Birch rescue scripts; the Petalburg gym-guide trigger needs the Wally tutorial. Cut maps are Route 101, Oldale Town and Rustboro City. Petalburg Woods
+  appears only as a detour with its grunt scene (`VAR_PETALBURG_WOODS_STATE == 0`).
+- **Known limits (reported, not hidden):** (1) tile geometry is not in the source graph, so the Woods is not provably mandatory from it; that needs the
+  bot's ROM-backed counterfactual routing (block the trigger's tiles, test reachability), or a tile-level parse of `map.bin`; (2) the Petalburg
+  `ShowGymToPlayer*` triggers are mislabelled blockers (a scene whose state change happens in a later script); (3) AND/OR alternatives are listed as
+  producers, not yet intersected into a proven "mandatory" verdict; (4) variable values are matched exactly, with no ordering semantics; (5) optional
+  sidequest opt-in (the user's idea: take optional fights that unlock milestones) is not modelled yet.
