@@ -764,8 +764,12 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
     return None
 
 
-def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy):
-    """Choose the strongest route risk promoted by campaign policy."""
+def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset()):
+    """Choose the strongest route risk promoted by campaign policy.
+
+    ``exclude_trainer_ids`` drops trainers the objective itself owns: a scripted battle's own trainer is the
+    objective, not a route risk to prepare for first.
+    """
 
     if route_analysis is None:
         return None
@@ -774,6 +778,7 @@ def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy):
         risk
         for risk in risks
         if getattr(risk, "confidence", "known") == "known"
+        and getattr(risk, "trainer_id", None) not in exclude_trainer_ids
         and getattr(readiness_policy, "trainer_risk_requires_engagement", lambda _: False)(risk)
     )
     if not candidates:
@@ -3181,24 +3186,37 @@ class CampaignProgressionMode(BotMode):
                     prefix="CAMPAIGN_MANDATORY_TRAINER_FALLBACK",
                 )
         encounter_objective = getattr(objective, "objective_id", "").startswith("obtain_encounter:")
+        scripted_objective = _objective_owns_scripted_trainer_battle(objective)
+        # The objective's own battle is not a route risk. Any OTHER trainer whose sight line the route to it must
+        # cross is: it is prepared for and engaged deliberately first, which clears it (run 34: two Petalburg Woods
+        # bystanders cut the route to the grunt while route analysis listed all three as risks).
+        own_trainer_ids = (
+            frozenset(checkpoint.trainer_affordance_id for checkpoint in objective_owned_checkpoints(objective))
+            if scripted_objective
+            else frozenset()
+        )
         promoted_risk_trainer_id = _trainer_risk_selected_for_engagement(
             route_analysis,
             readiness_policy,
+            exclude_trainer_ids=own_trainer_ids,
         )
         # An encounter route owns movement only while it can avoid the
         # trainer. A route risk that reaches the preparation threshold changes
         # ownership: the campaign must prepare for that ROM-backed trainer
         # before mounting the encounter capability. Cheaply avoidable Cindy
         # style sight lines remain encounter-owned and are routed around.
-        selected_route_trainer_id = (
-            promoted_risk_trainer_id
-            if encounter_objective
-            else route_trainer_id or promoted_risk_trainer_id
-        )
+        if encounter_objective:
+            selected_route_trainer_id = promoted_risk_trainer_id
+        elif scripted_objective:
+            # Bystanders first; the objective's own trainer follows once they are cleared.
+            selected_route_trainer_id = promoted_risk_trainer_id or route_trainer_id
+        else:
+            selected_route_trainer_id = route_trainer_id or promoted_risk_trainer_id
+        promote_bystander = scripted_objective and promoted_risk_trainer_id is not None
         if (
             selected_route_trainer_id is not None
             and not isinstance(readiness_goal, EngageTrainer)
-            and not _objective_owns_scripted_trainer_battle(objective)
+            and (not scripted_objective or promote_bystander)
         ):
             readiness_goal = NavigationGoal(
                 EngageTrainer(selected_route_trainer_id),
