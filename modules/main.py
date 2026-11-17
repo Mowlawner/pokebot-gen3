@@ -139,6 +139,17 @@ def main_loop() -> None:
         # old synchronous behavior for a comparison run).
         _trainer_readiness.BACKGROUND_ASSESSMENT = os.environ.get("POKEBOT_SYNC_ASSESSMENT") != "1"
 
+        if os.environ.get("POKEBOT_SOURCE_POOL") != "0":
+            # Trainer-source evaluation runs on worker processes so a preparation choice never freezes the frame loop.
+            import atexit
+
+            from modules.nuzlocke import trainer_preparation as _trainer_preparation
+            from modules.nuzlocke.source_evaluation_pool import SourceEvaluationPool
+
+            _source_pool = SourceEvaluationPool()
+            _trainer_preparation.set_source_pool(_source_pool)
+            atexit.register(_source_pool.shutdown)
+
         from modules import event_log
 
         event_log.configure_from_environment(context.profile.path if context.profile is not None else None)

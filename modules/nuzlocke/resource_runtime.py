@@ -106,6 +106,7 @@ from .trainer_preparation import (
     projected_trainer_experience,
     select_trainer_source,
 )
+from modules.nuzlocke.source_evaluation_pool import SourceEvaluationPending
 from .campaign_preparation_loop import (
     CampaignPreparationLoopController,
     TrainingMapUnreachable,
@@ -3357,12 +3358,14 @@ def execute_campaign_encounter(
             yield
             continue
         unsettled_observations = 0
-        navigation_goal, error = _preparation_navigation_goal(
-            overworld,
-            map_id,
-            encounter_candidates,
-            allow_wild=True,
-            trainer_mode=TrainerMode.AVOID,
+        navigation_goal, error = yield from _poll_until_evaluated(
+            lambda: _preparation_navigation_goal(
+                overworld,
+                map_id,
+                encounter_candidates,
+                allow_wild=True,
+                trainer_mode=TrainerMode.AVOID,
+            )
         )
         if navigation_goal is None:
             if error and "mandatory trainer" in error:
@@ -3400,6 +3403,26 @@ def execute_campaign_encounter(
         # until BattleListener observes the desired wild battle.
         yield from _acquire_campaign_encounter(map_id)
         return
+
+
+# While trainer sources are being evaluated on the worker pool, ask again at most this often (wall seconds).
+_SOURCE_EVALUATION_POLL_SECONDS = 0.25
+
+
+def _poll_until_evaluated(call):
+    """Run ``call``; while its trainer sources are still evaluating on the worker pool, yield frames between retries.
+
+    Source evaluation used to run on the frame thread (24 s freezes in supervised run 3). The pool answers
+    ``SourceEvaluationPending`` until the sources are done, so the game keeps running while the bot waits.
+    """
+
+    while True:
+        try:
+            return call()
+        except SourceEvaluationPending:
+            retry_at = monotonic() + _SOURCE_EVALUATION_POLL_SECONDS
+            while monotonic() < retry_at:
+                yield
 
 
 def _publish_preparation_target(navigation_goal, overworld):
@@ -3838,13 +3861,15 @@ def _execute_campaign_preparation(
         if target_reached():
             return
         encounter_resolved = _preparation_encounter_resolved(training_map)
-        navigation_goal, last_error = _preparation_goal_for_area(
-            overworld,
-            training_map,
-            training_candidates,
-            encounter_resolved=encounter_resolved,
-            target_level=target_level,
-            excluded_trainer_ids=frozenset(trainer_guard.excluded),
+        navigation_goal, last_error = yield from _poll_until_evaluated(
+            lambda: _preparation_goal_for_area(
+                overworld,
+                training_map,
+                training_candidates,
+                encounter_resolved=encounter_resolved,
+                target_level=target_level,
+                excluded_trainer_ids=frozenset(trainer_guard.excluded),
+            )
         )
         if navigation_goal is None:
             diagnostic_print(
@@ -3972,13 +3997,15 @@ def _execute_campaign_preparation(
         # The area's first encounter is resolved here, so trainers are preferred and
         # grass is the fallback; re-picking after growth (below) lets a trainer that
         # was not feasible earlier be chosen once the party can handle it.
-        trainer_goal, last_error = _preparation_goal_for_area(
-            overworld,
-            training_map,
-            training_candidates,
-            encounter_resolved=True,
-            target_level=target_level,
-            excluded_trainer_ids=frozenset(continuation_guard.excluded),
+        trainer_goal, last_error = yield from _poll_until_evaluated(
+            lambda: _preparation_goal_for_area(
+                overworld,
+                training_map,
+                training_candidates,
+                encounter_resolved=True,
+                target_level=target_level,
+                excluded_trainer_ids=frozenset(continuation_guard.excluded),
+            )
         )
         if trainer_goal is None:
             raise BotModeError(

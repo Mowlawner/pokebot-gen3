@@ -1,0 +1,332 @@
+import pickle
+from concurrent.futures import Future
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from modules import trainer_readiness as tr
+from modules.nuzlocke import source_evaluation_pool as pool_module
+from modules.nuzlocke import trainer_preparation as tp
+from modules.nuzlocke.source_evaluation_pool import SourceEvaluationPending, SourceEvaluationPool
+from modules.trainer_readiness import BattleReadiness, BattleReadinessStatus, TrainerReadinessMember
+
+BUDGET_REASON = "readiness assessment exceeded its 6.0s time budget; no ready line was established"
+
+
+def member(index=0, hp=20):
+    return TrainerReadinessMember(
+        index,
+        "Mudkip",
+        "Mudkip",
+        8,
+        hp,
+        28,
+        10,
+        (SimpleNamespace(move=SimpleNamespace(name="Tackle"), pp=20),),
+        SimpleNamespace(hp=28, attack=12, defence=11, speed=10, special_attack=9, special_defence=9),
+    )
+
+
+def checkpoint(name="cp"):
+    return SimpleNamespace(checkpoint_id=name, party=(SimpleNamespace(species="Zigzagoon", level=7, moves=("Tackle",)),))
+
+
+def ready(name="cp"):
+    return BattleReadiness(name, BattleReadinessStatus.READY, reason="roster plan covers it")
+
+
+def limited(name="cp"):
+    return BattleReadiness(name, BattleReadinessStatus.UNKNOWN, reason=BUDGET_REASON)
+
+
+@pytest.fixture(autouse=True)
+def clean_caches():
+    for cache in (tr._budget_limited_cache,):
+        cache.clear()
+    tr._live_assessment_cache.clear()
+    tr._age_providers.clear()
+    yield
+    tr._budget_limited_cache.clear()
+    tr._live_assessment_cache.clear()
+    tr._age_providers.clear()
+
+
+# --- option 3: budget-limited answers are remembered with the budget that produced them -------------------------
+
+
+def test_a_budget_limited_answer_is_reused_for_the_same_or_a_smaller_budget_only():
+    key = ("k",)
+    tr.remember_assessment(key, limited(), 6.0)
+    assert tr.cached_assessment(key, 6.0) is not None
+    assert tr.cached_assessment(key, 3.0) is not None
+    assert tr.cached_assessment(key, 12.0) is None  # a bigger budget could do better, so it searches again
+    assert tr.cached_assessment(key, None) is None  # an unbounded ask never accepts a truncated answer
+
+
+def test_a_settled_answer_beats_a_budget_limited_one_and_is_reused_for_any_budget():
+    key = ("k",)
+    tr.remember_assessment(key, limited(), 6.0)
+    tr.remember_assessment(key, ready(), 6.0)
+    assert tr.cached_assessment(key, 99.0).status is BattleReadinessStatus.READY
+    assert tr.cached_assessment(key, None).status is BattleReadinessStatus.READY
+
+
+def test_the_synchronous_live_path_does_not_repeat_a_budget_limited_search():
+    calls = []
+
+    def fake_assess(*args, **kwargs):
+        calls.append(kwargs.get("time_budget_seconds"))
+        return limited()
+
+    party = [SimpleNamespace(is_egg=False, current_hp=20, total_hp=28, level=8, species=SimpleNamespace(name="Mudkip"), name="M", moves=(), stats=SimpleNamespace(hp=28, attack=12, defence=11, speed=10, special_attack=9, special_defence=9))]
+    with patch.object(tr, "assess_trainer_checkpoint", fake_assess), patch.object(tr, "BACKGROUND_ASSESSMENT", False):
+        for budget in (6.0, 6.0, 3.0, 12.0):
+            tr.assess_live_trainer_checkpoint(checkpoint(), party, expected_exp=50, time_budget_seconds=budget)
+    assert calls == [6.0, 12.0]
+
+
+# --- plain inputs cross the process boundary ------------------------------------------------------------------
+
+
+def test_plain_members_and_jobs_are_picklable():
+    plain = tr.to_plain_member(member())
+    restored = pickle.loads(pickle.dumps((checkpoint("cp").checkpoint_id, plain)))
+    assert restored[1].stats.attack == 12 and restored[1].moves[0].move.name == "Tackle"
+
+
+# --- the pool -------------------------------------------------------------------------------------------------
+
+
+class ManualExecutor:
+    """Executor whose futures the test resolves by hand."""
+
+    def __init__(self):
+        self.futures = []
+
+    def submit(self, fn, *args):
+        future = Future()
+        self.futures.append((future, args))
+        return future
+
+    def shutdown(self, **kwargs):
+        pass
+
+
+def make_pool(clock):
+    executor = ManualExecutor()
+    return SourceEvaluationPool(max_workers=2, executor_factory=lambda n: executor, clock=lambda: clock[0]), executor
+
+
+def requests(count=2, hp=20):
+    return [(checkpoint(f"cp{index}"), [member(hp=hp)], 50) for index in range(count)]
+
+
+def test_pending_until_every_source_is_done_then_returns_answers_in_order():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(), per_source_seconds=6.0, total_seconds=24.0)
+    assert len(executor.futures) == 2
+    executor.futures[0][0].set_result(ready("cp0"))
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(), per_source_seconds=6.0, total_seconds=24.0)
+    assert len(executor.futures) == 2  # nothing was submitted twice
+    executor.futures[1][0].set_result(limited("cp1"))
+    answers = pool.evaluate_many(requests(), per_source_seconds=6.0, total_seconds=24.0)
+    assert [a.checkpoint_id for a in answers] == ["cp0", "cp1"]
+    assert answers[0].status is BattleReadinessStatus.READY
+
+
+def test_a_source_that_outlives_the_total_budget_is_not_proven_safe_and_is_not_retried():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    clock[0] = 25.0
+    answers = pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    assert answers[0].status is BattleReadinessStatus.UNKNOWN and "time budget" in answers[0].reason
+    again = pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)  # cached, no new job
+    assert again[0].status is BattleReadinessStatus.UNKNOWN
+    assert len(executor.futures) == 1
+
+
+def test_an_unchanged_party_is_answered_from_the_cache_without_any_job():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    executor.futures[0][0].set_result(limited("cp0"))  # the done-callback stores it
+    pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    assert len(executor.futures) == 1
+    with pytest.raises(SourceEvaluationPending):  # a different party (HP changed) is a new question
+        pool.evaluate_many(requests(1, hp=19), per_source_seconds=6.0, total_seconds=24.0)
+    assert len(executor.futures) == 2
+
+
+def test_a_pool_that_cannot_start_reports_none_so_the_caller_runs_sequentially():
+    def broken_factory(n):
+        raise OSError("cannot spawn")
+
+    pool = SourceEvaluationPool(executor_factory=broken_factory)
+    assert pool.evaluate_many(requests(), per_source_seconds=6.0, total_seconds=24.0) is None
+    assert pool.broken
+    assert pool.evaluate_many(requests(), per_source_seconds=6.0, total_seconds=24.0) is None
+
+
+def test_a_crashed_worker_falls_back_instead_of_failing():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    executor.futures[0][0].set_exception(RuntimeError("worker died"))
+    assert pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0) is None
+
+
+def test_pending_work_reports_its_age_to_the_watchdogs():
+    clock = [0.0]
+    pool, _executor = make_pool(clock)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    clock[0] = 7.0
+    assert tr.background_assessment_age() >= 7.0
+
+
+# --- selection through the pool -------------------------------------------------------------------------------
+
+
+class FakePool:
+    def __init__(self, answers=None, pending=False):
+        self.answers, self.pending, self.calls = answers, pending, []
+
+    def evaluate_many(self, reqs, **kwargs):
+        self.calls.append((len(reqs), kwargs))
+        if self.pending:
+            raise SourceEvaluationPending("waiting")
+        return self.answers
+
+
+def sources_and_party():
+    growth = SimpleNamespace(get_experience_needed_for_level=lambda level: 1000)
+    party = (
+        SimpleNamespace(
+            is_egg=False, current_hp=20, total_hp=20, level=4, total_exp=100, name="M",
+            species=SimpleNamespace(level_up_type=growth, name="Mudkip"), moves=(),
+            stats=SimpleNamespace(hp=20, attack=9, defence=9, speed=9, special_attack=9, special_defence=9),
+        ),
+    )
+    cp = SimpleNamespace(checkpoint_id="a", party=(SimpleNamespace(species="Poochyena", level=5),))
+    return (tp.TrainerSource("a", cp), tp.TrainerSource("b", cp)), party
+
+
+def test_selection_through_the_pool_matches_sequential_selection():
+    sources, party = sources_and_party()
+    safe = SimpleNamespace(status=BattleReadinessStatus.READY, win_probability=0.9, catastrophic_probability=0.02)
+    unsure = SimpleNamespace(status=BattleReadinessStatus.UNKNOWN, win_probability=0.0, catastrophic_probability=0.0)
+    species = SimpleNamespace(base_experience_yield=50)
+    with patch.object(tp, "get_species_by_name", return_value=species):
+        with patch.object(tp, "assess_live_trainer_checkpoint", side_effect=(unsure, safe)):
+            sequential = tp.select_trainer_source(sources, party, level_cap=5)
+        pool = FakePool(answers=[unsure, safe])
+        tp.set_source_pool(pool)
+        try:
+            pooled = tp.select_trainer_source(sources, party, level_cap=5)
+        finally:
+            tp.set_source_pool(None)
+    assert pooled[0].source.trainer_id == sequential[0].source.trainer_id == "b"
+    assert [e.rejection_reason for e in pooled[1]] == [e.rejection_reason for e in sequential[1]]
+    assert pool.calls and pool.calls[0][0] == 2
+
+
+def test_selection_raises_pending_while_the_pool_is_still_working():
+    sources, party = sources_and_party()
+    tp.set_source_pool(FakePool(pending=True))
+    try:
+        with patch.object(tp, "get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)):
+            with pytest.raises(SourceEvaluationPending):
+                tp.select_trainer_source(sources, party, level_cap=5)
+    finally:
+        tp.set_source_pool(None)
+
+
+def test_selection_falls_back_to_sequential_when_the_pool_is_unusable():
+    sources, party = sources_and_party()
+    safe = SimpleNamespace(status=BattleReadinessStatus.READY, win_probability=0.9, catastrophic_probability=0.02)
+    tp.set_source_pool(FakePool(answers=None))
+    try:
+        with patch.object(tp, "get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)), patch.object(
+            tp, "assess_live_trainer_checkpoint", return_value=safe
+        ):
+            selected, evaluations = tp.select_trainer_source(sources, party, level_cap=5)
+    finally:
+        tp.set_source_pool(None)
+    assert selected is not None and len(evaluations) == 2
+
+
+# --- the preparation loop yields frames while it waits ---------------------------------------------------------
+
+
+def test_the_preparation_loop_yields_frames_while_sources_are_pending_then_returns_the_goal():
+    from modules.nuzlocke import resource_runtime as rr
+
+    attempts = [0]
+
+    def call():
+        attempts[0] += 1
+        if attempts[0] < 3:
+            raise SourceEvaluationPending("waiting")
+        return ("goal", None)
+
+    clock = [0.0]
+
+    def fake_monotonic():
+        clock[0] += 0.1
+        return clock[0]
+
+    with patch.object(rr, "monotonic", fake_monotonic):
+        loop = rr._poll_until_evaluated(call)
+        yields = 0
+        try:
+            while True:
+                next(loop)
+                yields += 1
+        except StopIteration as done:
+            result = done.value
+    assert result == ("goal", None)
+    assert attempts[0] == 3 and yields >= 2
+
+
+# --- a real worker process gives the same answer as the sequential search --------------------------------------
+
+
+def test_a_real_process_pool_matches_the_sequential_answer():
+    from types import SimpleNamespace as NS
+
+    from modules.pokemon import get_move_by_name
+    from modules.trainer_checkpoints import TrainerCheckpoint, TrainerPokemon
+    from modules.trainer_readiness import _trainer_battler
+
+    battler = _trainer_battler("Mudkip", 8)
+    live = TrainerReadinessMember(
+        0, "Mudkip", "Mudkip", 8, battler.stats.hp, battler.stats.hp, battler.stats.speed,
+        (NS(move=get_move_by_name("Tackle"), pp=20),), battler.stats,
+    )
+    cp = TrainerCheckpoint("t:magikarp", (0, 19), "trainer:t", "T", (TrainerPokemon("Magikarp", 5, ("Splash",)),))
+    expected = tr.assess_trainer_checkpoint(cp, (tr.to_plain_member(live),), expected_exp=40)
+    pool = SourceEvaluationPool(max_workers=1)
+    try:
+        import time
+
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                answers = pool.evaluate_many([(cp, [live], 40)], per_source_seconds=6.0, total_seconds=60.0)
+                break
+            except SourceEvaluationPending:
+                assert time.monotonic() < deadline
+                time.sleep(0.05)
+    finally:
+        pool.shutdown()
+    assert answers is not None
+    assert repr(answers[0]) == repr(expected)

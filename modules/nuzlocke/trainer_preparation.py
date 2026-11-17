@@ -174,6 +174,22 @@ def build_exp_budget(
 PER_SOURCE_BUDGET_SECONDS = 6.0
 TOTAL_BUDGET_SECONDS = 24.0
 
+_COMPUTE = object()  # "assess it yourself", as distinct from an assessment that failed (None)
+
+# The live campaign installs a worker pool here at startup. With one, ``select_trainer_source`` evaluates the sources in
+# parallel off the frame thread and raises ``SourceEvaluationPending`` until they are done; without one (tests, tools)
+# it evaluates them in sequence as before.
+_source_pool = None
+
+
+def set_source_pool(pool) -> None:
+    global _source_pool
+    _source_pool = pool
+
+
+def get_source_pool():
+    return _source_pool
+
 
 def evaluate_trainer_source(
     source: TrainerSource,
@@ -182,16 +198,20 @@ def evaluate_trainer_source(
     target_level: int | None = None,
     level_cap: int | None = None,
     time_budget_seconds: float | None = None,
+    readiness=_COMPUTE,
 ) -> TrainerSourceEvaluation:
+    """Evaluate one source. ``readiness`` carries an answer already computed elsewhere (the worker pool)."""
+
     projected_exp = projected_trainer_experience(source.checkpoint)
     if projected_exp is None:
         return TrainerSourceEvaluation(source, None, None, None, None, False, 0, rejection_reason="trainer EXP is unknown")
-    try:
-        readiness = assess_live_trainer_checkpoint(
-            source.checkpoint, party, expected_exp=projected_exp, time_budget_seconds=time_budget_seconds
-        )
-    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
-        readiness = None
+    if readiness is _COMPUTE:
+        try:
+            readiness = assess_live_trainer_checkpoint(
+                source.checkpoint, party, expected_exp=projected_exp, time_budget_seconds=time_budget_seconds
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+            readiness = None
     recipient, headroom, cap_safe = _cap_assignment(party, projected_exp, level_cap)
     if target_level is None:
         useful_exp = projected_exp
@@ -246,6 +266,11 @@ def select_trainer_source(
     diagnostics and rejected by the hard cap policy.
     """
 
+    pool = _source_pool
+    if pool is not None:
+        pooled = _select_with_pool(pool, sources, party, target_level, level_cap, per_source_seconds, total_seconds)
+        if pooled is not None:
+            return pooled
     started = time.monotonic()
     results = []
     for source in sources:
@@ -267,7 +292,42 @@ def select_trainer_source(
                 time_budget_seconds=min(per_source_seconds, remaining),
             )
         )
-    evaluations = tuple(results)
+    return _choose(tuple(results))
+
+
+def _select_with_pool(pool, sources, party, target_level, level_cap, per_source_seconds, total_seconds):
+    """Selection from parallel evaluations, or ``None`` when the pool cannot be used (sequential fallback).
+
+    Raises ``SourceEvaluationPending`` while the workers are still running.
+    """
+
+    from modules.trainer_readiness import live_members_with_exact_stats
+
+    sources = tuple(sources)
+    try:
+        members = live_members_with_exact_stats(party)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    expected = [projected_trainer_experience(source.checkpoint) for source in sources]
+    wanted = [index for index, exp in enumerate(expected) if exp is not None]
+    answers = pool.evaluate_many(
+        [(sources[index].checkpoint, members, expected[index]) for index in wanted],
+        per_source_seconds=per_source_seconds,
+        total_seconds=total_seconds,
+    )
+    if answers is None:
+        return None
+    by_index = dict(zip(wanted, answers))
+    evaluations = tuple(
+        evaluate_trainer_source(
+            source, party, target_level=target_level, level_cap=level_cap, readiness=by_index.get(index)
+        )
+        for index, source in enumerate(sources)
+    )
+    return _choose(evaluations)
+
+
+def _choose(evaluations):
     eligible = tuple(item for item in evaluations if item.safe and item.cap_safe is not None)
     selected = max(eligible, key=lambda item: item.rank, default=None)
     if selected is None:
@@ -288,6 +348,8 @@ def select_trainer_source(
 
 
 __all__ = [
+    "get_source_pool",
+    "set_source_pool",
     "PreparationExpBudget",
     "TrainerSource",
     "TrainerSourceEvaluation",

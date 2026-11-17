@@ -926,3 +926,22 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   `ShowGymToPlayer*` triggers are mislabelled blockers (a scene whose state change happens in a later script); (3) AND/OR alternatives are listed as
   producers, not yet intersected into a proven "mandatory" verdict; (4) variable values are matched exactly, with no ordering semantics; (5) optional
   sidequest opt-in (the user's idea: take optional fights that unlock milestones) is not modelled yet.
+
+### 2026-11-17 — supervised runs 1-3 and trainer-source evaluation off the frame thread
+
+- **Run 1 and 2 stalled at `complete_petalburg_wally`.** Not the search and not starvation: Calvin's assessment took 2 s of wall time and returned `ready`.
+  With a healthy party, a still-pending background assessment made readiness UNKNOWN (`TRAINER_BATTLE_UNKNOWN`); the controller parked with
+  `refresh_required=False` and nothing re-asked it. Fixed in `03e1d8ce` (poll while pending; flag kept only while status is UNKNOWN).
+  The game-time no-progress watchdog also defers while a background assessment is inside its wall budget (`7d64248f`).
+- **Run 3 passed Wally** (frame 99,400, no stall reports) but broke the 8 s frame-stall invariant four times (24.1, 24.1, 24.1, 48.1 s). Cause: the
+  preparation step evaluated six Route 104 trainer sources in sequence on the frame thread, each capped at 6 s, 24 s in total; four of the six cannot be
+  proven safe within 6 s (a lone Zigzagoon Lv7 takes 15.7 s to settle as `prepare`). The same evaluation then repeated for an unchanged party.
+- **Fix, built and tested offline, not yet live:** `modules/nuzlocke/source_evaluation_pool.py` evaluates the sources on worker processes in parallel
+  (24.2 s -> 6.7 s wall, identical answers; the longest call on the caller thread was 43 ms) and `select_trainer_source` raises
+  `SourceEvaluationPending` until they are done; the three preparation loops in `resource_runtime` yield frames meanwhile
+  (`_poll_until_evaluated`). A budget-limited answer is now cached with the budget that produced it (`remember_assessment` / `cached_assessment`), so an
+  unchanged party is answered at once and a larger budget searches again. A pool that cannot start or crashes falls back to the sequential path.
+  `POKEBOT_SOURCE_POOL=0` turns the pool off. Log record to look for: `CAMPAIGN_SOURCE_EVALUATION_POOL`.
+- **Still open:** the Woods loop (flee, train, re-evaluate for 24,000 frames; the lead cannot survive Taillow's Peck), the 5.9 s static-map warm-up stall at
+  the Pokémart, and the one `Could not find the template for local object #255` refresh exception.
+- Tools: `tools/profile_source_evaluation.py` reproduces the stall offline from a pokeemerald tree.

@@ -818,6 +818,52 @@ def _assessment_is_final(result) -> bool:
 
 _live_assessment_cache = ContractCache("live_trainer_assessment", limit=_LIVE_ASSESSMENT_CACHE_LIMIT, is_final=_assessment_is_final)
 
+# A search cut short by its time budget is not a settled answer, so it never enters the cache above. It is still a fact:
+# "no ready line within B seconds for exactly this party and trainer". Asking again with the same or a smaller budget
+# cannot do better, so repeating it only repeated the stall (supervised run 3 paid the same 24 s evaluation five times
+# for two unchanged parties). A larger budget misses and searches again.
+_BUDGET_LIMITED_CACHE_LIMIT = 256
+_budget_limited_cache: dict = {}  # key -> (budget_seconds, result)
+budget_limited_hits = 0
+
+
+def _is_budget_limited(result) -> bool:
+    return "time budget" in str(getattr(result, "reason", "") or "")
+
+
+def cached_assessment(key, budget_seconds: float | None):
+    """A settled answer, or a budget-limited one that a search with ``budget_seconds`` could not improve on."""
+
+    global budget_limited_hits
+    if key is None:
+        return None
+    if key in _live_assessment_cache:
+        return _live_assessment_cache[key]
+    entry = _budget_limited_cache.get(key)
+    if entry is not None and budget_seconds is not None and budget_seconds <= entry[0]:
+        budget_limited_hits += 1
+        return entry[1]
+    return None
+
+
+def remember_assessment(key, result, budget_seconds: float | None) -> None:
+    """Keep a settled answer, or a budget-limited one together with the budget that produced it."""
+
+    if key is None:
+        return
+    if _is_budget_limited(result):
+        if budget_seconds is None:
+            return
+        if len(_budget_limited_cache) >= _BUDGET_LIMITED_CACHE_LIMIT:
+            _budget_limited_cache.clear()
+        previous = _budget_limited_cache.get(key)
+        if previous is None or budget_seconds > previous[0]:
+            _budget_limited_cache[key] = (float(budget_seconds), result)
+        return
+    if len(_live_assessment_cache) >= _LIVE_ASSESSMENT_CACHE_LIMIT:
+        _live_assessment_cache.clear()
+    _live_assessment_cache[key] = result
+
 
 def clear_live_assessment_cache() -> None:
     _live_assessment_cache.clear()
@@ -926,6 +972,16 @@ def _report_assessment_timing(checkpoint, result, wall_seconds: float, cpu_secon
         pass
 
 
+_age_providers: list = []
+
+
+def register_age_provider(provider) -> None:
+    """Let another worker pool report how long its unfinished work has been running (for the watchdogs)."""
+
+    if provider not in _age_providers:
+        _age_providers.append(provider)
+
+
 def background_assessment_age() -> float | None:
     """Wall seconds the oldest unfinished background assessment has been running, or ``None`` when none is.
 
@@ -939,6 +995,13 @@ def background_assessment_age() -> float | None:
         for key, future in list(_assessment_futures.items())
         if key in _assessment_started and not future.done()
     ]
+    for provider in list(_age_providers):
+        try:
+            extra = provider()
+        except Exception:  # an age report must never raise
+            extra = None
+        if extra is not None:
+            ages.append(extra)
     return max(ages) if ages else None
 
 
@@ -983,6 +1046,62 @@ def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ra
     )
 
 
+def live_members_with_exact_stats(party) -> list[TrainerReadinessMember]:
+    """Living party members as search inputs, carrying each Pokémon's exact stats."""
+
+    members = []
+    for index, pokemon in enumerate(party or ()):
+        if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
+            continue
+        member = _party_member_from_live(pokemon, index)
+        members.append(
+            TrainerReadinessMember(
+                member.party_index,
+                member.name,
+                member.species,
+                member.level,
+                member.current_hp,
+                member.max_hp,
+                member.speed,
+                member.moves,
+                pokemon.stats,
+            )
+        )
+    return members
+
+
+_STAT_NAMES = ("hp", "attack", "defence", "speed", "special_attack", "special_defence")
+
+
+def to_plain_member(member: TrainerReadinessMember) -> TrainerReadinessMember:
+    """The same member with only picklable plain values: exact stats as a namespace, moves as (move, pp).
+
+    The live objects reference emulator memory, so they cannot be sent to another process as they are.
+    """
+
+    stats = SimpleNamespace(**{name: _stat_value(member.stats, name) for name in _STAT_NAMES})
+    moves = tuple(
+        SimpleNamespace(move=learned.move, pp=getattr(learned, "pp", 1))
+        for learned in member.moves
+        if getattr(learned, "move", None) is not None
+    )
+    return TrainerReadinessMember(
+        member.party_index, member.name, member.species, member.level, member.current_hp, member.max_hp, member.speed, moves, stats
+    )
+
+
+def assess_plain_job(checkpoint, plain_members, expected_exp, required_hp_ratio, budget_seconds):
+    """Process-pool entry point: one trainer-checkpoint assessment from plain inputs."""
+
+    return assess_trainer_checkpoint(
+        checkpoint,
+        tuple(plain_members),
+        expected_exp=expected_exp,
+        required_hp_ratio=required_hp_ratio,
+        time_budget_seconds=budget_seconds,
+    )
+
+
 def assess_live_trainer_checkpoint(
     checkpoint,
     party,
@@ -994,27 +1113,14 @@ def assess_live_trainer_checkpoint(
 ) -> BattleReadiness:
     """Build readiness facts from live party objects with their exact stats."""
 
-    members = []
-    for index, pokemon in enumerate(party or ()):
-        if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
-            continue
-        member = _party_member_from_live(pokemon, index)
-        member = TrainerReadinessMember(
-            member.party_index,
-            member.name,
-            member.species,
-            member.level,
-            member.current_hp,
-            member.max_hp,
-            member.speed,
-            member.moves,
-            pokemon.stats,
-        )
-        members.append(member)
+    members = live_members_with_exact_stats(party)
     pc_members = tuple(pc_candidates or ())
     key = None if pc_members else _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio)
     if key is not None and key in _live_assessment_cache:
         return _live_assessment_cache[key]
+    cached = cached_assessment(key, time_budget_seconds)
+    if cached is not None:
+        return cached
     if BACKGROUND_ASSESSMENT and key is not None and time_budget_seconds is None:
         return _assess_in_background(key, checkpoint, tuple(members), expected_exp, required_hp_ratio)
     result = assess_trainer_checkpoint(
@@ -1025,9 +1131,5 @@ def assess_live_trainer_checkpoint(
         required_hp_ratio=required_hp_ratio,
         time_budget_seconds=time_budget_seconds,
     )
-    # A search cut short by its time budget is not a settled answer; do not keep it.
-    if key is not None and "time budget" not in str(getattr(result, "reason", "") or ""):
-        if len(_live_assessment_cache) >= _LIVE_ASSESSMENT_CACHE_LIMIT:
-            _live_assessment_cache.clear()
-        _live_assessment_cache[key] = result
+    remember_assessment(key, result, time_budget_seconds)
     return result
