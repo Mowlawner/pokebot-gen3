@@ -1,0 +1,41 @@
+from types import SimpleNamespace
+
+from modules.cache_contract import ContractCache
+
+
+def test_only_final_values_are_stored_and_rejections_are_counted():
+    cache = ContractCache("t", is_final=lambda value: value != "pending")
+    assert cache.put("a", "done") is True
+    assert cache.put("b", "pending") is False
+    cache["c"] = "pending"
+    assert "a" in cache and "b" not in cache and "c" not in cache
+    assert cache.get("a") == "done" and len(cache) == 1 and cache.rejected == 2
+
+
+def test_invalidation_is_counted_by_reason_and_can_be_selective():
+    cache = ContractCache("t")
+    for key in ("x1", "x2", "y1"):
+        cache[key] = key
+    assert cache.invalidate("party_changed", lambda key, value: key.startswith("x")) == 2
+    assert list(cache) == ["y1"]
+    cache.clear("new_run")
+    assert cache.stats()["invalidations"] == {"party_changed": 2, "new_run": 1} and len(cache) == 0
+
+
+def test_the_limit_evicts_instead_of_growing_without_bound():
+    cache = ContractCache("t", limit=2)
+    cache["a"], cache["b"], cache["c"] = 1, 2, 3
+    assert cache.evictions == 1 and list(cache) == ["c"]
+
+
+def test_the_trainer_assessment_cache_refuses_a_pending_answer():
+    from modules import trainer_readiness as tr
+
+    tr._live_assessment_cache.clear("test")
+    pending = SimpleNamespace(reason=tr.PENDING_REASON)
+    superseded = SimpleNamespace(reason=tr.SUPERSEDED_REASON)
+    settled = SimpleNamespace(reason="roster plan covers 1/1")
+    for index, value in enumerate((pending, superseded, settled)):
+        tr._live_assessment_cache[index] = value
+    assert list(tr._live_assessment_cache) == [2]
+    tr._live_assessment_cache.clear("test")

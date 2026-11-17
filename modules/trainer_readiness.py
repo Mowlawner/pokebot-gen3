@@ -24,6 +24,7 @@ from modules.battle_expectiminimax import (
     SearchResultCategory,
     SearchState,
 )
+from modules.cache_contract import ContractCache
 from modules.battle_readiness import (
     BattleReadiness,
     BattleReadinessStatus,
@@ -809,7 +810,13 @@ def assess_trainer_checkpoint(
 
 
 _LIVE_ASSESSMENT_CACHE_LIMIT = 256
-_live_assessment_cache: dict = {}
+def _assessment_is_final(result) -> bool:
+    """A pending or superseded assessment is not an answer and must never be cached."""
+
+    return str(getattr(result, "reason", "") or "") not in (PENDING_REASON, SUPERSEDED_REASON)
+
+
+_live_assessment_cache = ContractCache("live_trainer_assessment", limit=_LIVE_ASSESSMENT_CACHE_LIMIT, is_final=_assessment_is_final)
 
 
 def clear_live_assessment_cache() -> None:
