@@ -3,6 +3,7 @@ import shutil
 from typing import Generator, Optional, TYPE_CHECKING
 
 from modules.config import Config
+from modules.campaign_session import CampaignSession, install_legacy_properties
 from modules.runtime import get_base_path
 
 if TYPE_CHECKING:
@@ -42,6 +43,9 @@ class BotContext:
     def __init__(self, initial_bot_mode: str = "Manual"):
         _initialise_config()
         self.config = Config()
+        # All campaign session state (the former ``campaign_*`` attributes) lives in this one object; the legacy names
+        # remain as delegating properties installed below. See modules.campaign_session.py.
+        self.campaign = CampaignSession()
 
         self.emulator: Optional["LibmgbaEmulator"] = None
         self.gui: Optional["PokebotGui"] = None
@@ -70,29 +74,17 @@ class BotContext:
         self.battle_capture_success_probability = None
         self.battle_capture_probability_for_state = None
         self.battle_readiness = None
-        self.campaign_trainer_checkpoint = None
-        self.campaign_trainer_readiness = None
         # Campaign lead rotation owns the party menu while a trainer
         # exposure generator is suspended.  Readiness may temporarily lose
         # the overworld during that menu transaction, but must not replace
         # the generator that will close the menu and resume exposure.
-        self.campaign_trainer_lead_rotation = None
-        self.campaign_readiness_diagnostic = None
         # ROM-backed facts for all undefeated trainer hazards visible at the
         # current readiness boundary. The singular checkpoint above remains
         # the trainer that owns preparation and battle entry.
-        self.campaign_trainer_facts = ()
-        self.campaign_defeated_trainer_ids: set[tuple] = set()
-        self.campaign_defeated_trainer_session_id = None
-        self.campaign_active_trainer_checkpoint = None
         # Immutable AVOID-versus-IGNORE evidence from the encounter-stage
         # owner. Campaign readiness consumes this at the next boundary to
         # promote a known choke-point trainer or preserve an explicit unknown.
-        self.campaign_encounter_stage = None
         # Objective id of the tactical loop being stepped; stamps encounter-stage evidence with its owner.
-        self.campaign_tactical_owner: str | None = None
-        self.campaign_capability_completion_latch: str | None = None
-        self.campaign_preparation_exp_budget = None
         # Voluntary switch requests are matched against the next observed
         # PokemonSwitched event by the battle handler.  This is diagnostic
         # state used to reconcile one dispatched switch with the observed
@@ -108,46 +100,30 @@ class BotContext:
         self.battle_empty_root_replan_used: bool = False
         self.battle_planner_retry_requested: bool = False
         self.battle_planner_retry_count: int = 0
-        self.campaign_preparation_target: str | None = None
         # Level a known mandatory trainer's preparation is aiming for. Lead
         # selection treats members below it as the ones to train; members at
         # or above it are used when they are needed, not as the default.
-        self.campaign_preparation_ceiling: int | None = None
         # Encounter objectives whose baseline capture preparation has already been
         # tried (or ruled out), so it is attempted at most once per objective.
-        self.campaign_capture_prep_done: set = set()
         # Mounts per objective: an interrupted preparation (a recovery trip) is remounted, up to a bound.
-        self.campaign_capture_prep_attempts: dict = {}
         # The objective id of a mounted objective that owns a mandatory trainer battle (None otherwise); the field lead
         # policy leads with the best fighter for it once preparation is over.
-        self.campaign_mandatory_battle_objective: str | None = None
         # Affordance ids of the trainer(s) the mandatory-battle objective itself owns; the only trainers its
         # navigation may be exposed to (empty for every other objective).
-        self.campaign_objective_trainer_ids: frozenset = frozenset()
         # (trainee party index, partner party index, objective id) when the lead was chosen so the trainee shares
         # the first foe's experience and swaps out on its first action. One shot, cleared when used.
-        self.campaign_trainee_first_rotation: tuple[int, int, str] | None = None
         # Campaign-owned wild-battle intent consumed by the normalized
         # expectiminimax adapter.  ``None`` means no battle is mounted.
-        self.campaign_wild_battle_intent: str | None = None
         # Routine EXP tagging is deliberately disabled.  The campaign
         # training scheduler should lead the intended trainee directly;
         # callers must opt in explicitly for an exceptional free-switch plan.
-        self.campaign_allow_exp_tag: bool = True
         # Recovery and navigation handoffs are explicit session state. Keep
         # them initialized so a fresh context cannot inherit a stale marker
         # from a previous controller or recovery attempt.
-        self.campaign_recovery_phase = None
-        self.campaign_recovery_observed_triggers = None
-        self.campaign_recovery_pc_target = None
-        self.campaign_recovery_pc_status = None
-        self.campaign_recovery_retry_count = 0
-        self.campaign_continuation_route = None
         self.battle_authoritative_faints = []
         # A resource capability may defer an unaffordable restock after it has
         # verified that no fundable trainer is available on the current map.
         # Campaign selection clears/ignores this marker when the map changes.
-        self.campaign_restock_deferral: tuple[str, tuple[int, int]] | None = None
         # The currently suspended AgentControlLoop, if any. Campaign
         # capabilities often yield through a navigation loop, so the campaign
         # controller cannot inspect that loop directly from its outer
@@ -305,5 +281,7 @@ class BotContext:
         if self.gui:
             self.gui.on_settings_updated()
 
+
+install_legacy_properties(BotContext)
 
 context = BotContext()
