@@ -316,6 +316,34 @@ KNOWN_TRAINER_CHECKPOINTS: tuple[TrainerCheckpoint, ...] = (
 )
 
 
+def completion_fact_name(completion) -> str | None:
+    """The registered campaign fact an objective's completion predicate reads (``campaign_fact:<name>``)."""
+
+    predicate_id = getattr(completion, "predicate_id", None)
+    prefix = "campaign_fact:"
+    if isinstance(predicate_id, str) and predicate_id.startswith(prefix):
+        return predicate_id[len(prefix):] or None
+    return None
+
+
+def objective_owned_checkpoints(objective) -> tuple[TrainerCheckpoint, ...]:
+    """Mandatory checkpoints whose clearance fact is the fact this objective completes.
+
+    An objective that owns a scripted battle IS that battle. Linking the two through the checkpoint's own
+    ``clearance_fact`` needs no per-trainer entry and does not depend on route analysis succeeding, which is how run
+    33 reached the Petalburg Woods scene with readiness never assessing the Aqua Grunt.
+    """
+
+    fact = completion_fact_name(getattr(objective, "completion", None))
+    if fact is None:
+        return ()
+    return tuple(
+        checkpoint
+        for checkpoint in KNOWN_TRAINER_CHECKPOINTS
+        if checkpoint.mandatory and checkpoint.clearance_fact == fact
+    )
+
+
 def trainer_checkpoint_for_id(trainer_affordance_id: str | None) -> TrainerCheckpoint | None:
     if trainer_affordance_id is None:
         return None

@@ -113,6 +113,7 @@ from modules.nuzlocke.field_lead import build_campaign_field_lead_context
 from modules.trainer_checkpoints import (
     KNOWN_TRAINER_CHECKPOINTS,
     merge_trainer_checkpoints,
+    objective_owned_checkpoints,
     trainer_checkpoint_identity,
     trainer_checkpoint_for_battle,
     trainer_checkpoint_for_source,
@@ -3276,6 +3277,53 @@ class CampaignProgressionMode(BotMode):
                         context.campaign_trainer_checkpoint = trainer_checkpoint
                         context.campaign_trainer_readiness = trainer_readiness
 
+        if trainer_readiness is None and _objective_owns_scripted_trainer_battle(objective):
+            # The objective IS the battle: its checkpoint is the one whose clearance fact the objective completes,
+            # so readiness assesses it whether or not route analysis found a route (run 33 skipped it entirely and
+            # the gate read CONTINUE: PARTY_HEALTHY). An unresolved roster stays UNKNOWN, never an open route.
+            owned_checkpoints = objective_owned_checkpoints(objective)
+            if owned_checkpoints:
+                registered = owned_checkpoints[0]
+                trainer_engagement_required = True
+                owned = trainer_checkpoint_for_source(
+                    registered.trainer_affordance_id, script_symbol=registered.script_symbol
+                )
+                if owned is None or not getattr(owned, "party", ()):
+                    trainer_checkpoint = owned or registered
+                    trainer_readiness = BattleReadiness(
+                        registered.checkpoint_id,
+                        BattleReadinessStatus.UNKNOWN,
+                        reason="the objective's own trainer checkpoint has no resolved roster yet",
+                    )
+                else:
+                    trainer_checkpoint = owned
+                    try:
+                        trainer_readiness = assess_live_trainer_checkpoint(
+                            owned,
+                            get_party(),
+                            expected_exp=projected_trainer_experience(owned),
+                            pc_candidates=_pc_trainer_readiness_candidates(),
+                        )
+                    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+                        trainer_readiness = BattleReadiness(
+                            owned.checkpoint_id,
+                            BattleReadinessStatus.UNKNOWN,
+                            reason="the objective's own trainer checkpoint could not be evaluated from current party facts",
+                        )
+                context.campaign_trainer_checkpoint = trainer_checkpoint
+                _remember_campaign_trainer_fact(trainer_checkpoint)
+                context.campaign_trainer_readiness = trainer_readiness
+                diagnostic_print(
+                    lambda: (
+                        "CAMPAIGN_OBJECTIVE_OWNED_TRAINER_READINESS: "
+                        f"objective={getattr(objective, 'objective_id', None)!r} "
+                        f"checkpoint={getattr(trainer_checkpoint, 'checkpoint_id', None)!r} "
+                        f"status={getattr(getattr(trainer_readiness, 'status', None), 'value', None)!r} "
+                        f"reason={getattr(trainer_readiness, 'reason', None)!r}"
+                    ),
+                    trace=True,
+                    prefix="CAMPAIGN_OBJECTIVE_OWNED_TRAINER_READINESS",
+                )
         if _objective_owns_scripted_trainer_battle(objective):
             _report_scripted_trainer_readiness(
                 objective,

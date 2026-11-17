@@ -35,7 +35,7 @@ from modules.navigation import (
     NavigationWorld,
     resolve_trainer_engagement_plan,
 )
-from modules.trainer_checkpoints import trainer_checkpoint_for_id
+from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
 from modules.modes.util.lead_rotation import CampaignTrainerLeadFailure, ensure_campaign_trainer_lead
 
 from .campaign_execution import CampaignExecutionResult, CampaignExecutionStatus, adapt_campaign_execution
@@ -1743,6 +1743,11 @@ class CampaignController:
             context.campaign_preparation_target = None
         context.campaign_mandatory_battle_objective = (
             getattr(objective, "objective_id", None) if _objective_requires_trainer_battle(objective) else None
+        )
+        context.campaign_objective_trainer_ids = (
+            frozenset(checkpoint.trainer_affordance_id for checkpoint in objective_owned_checkpoints(objective))
+            if _objective_requires_trainer_battle(objective)
+            else frozenset()
         )
 
         if objective is None:

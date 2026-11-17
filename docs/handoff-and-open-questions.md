@@ -758,3 +758,30 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   whatever the controller state does); a 24 s total and 6 s per-source budget on the trainer-source evaluation (a skipped or timed-out
   source is reported not proven safe and stays unselected); `CAMPAIGN_SCRIPTED_TRAINER_READINESS` (route trainer, promoted trainer,
   checkpoint, readiness status, route analysis facts) once per distinct answer for scripted-battle objectives.
+
+### 2026-11-16 — scripted-battle readiness and the trainer allow-list (before run 34)
+
+- **Correction to an earlier reading of run 33.** The search that failed at Petalburg Woods `(21, 35)` was not blocked by the objective's own
+  trigger. `GoalAwareNavigator._goal_trigger_ids` already exempts an `ActivateTrigger` goal's own hazard (live run 22). The hazard summary
+  lists every trainer with sight-line tiles whether or not the goal exempts it: `devon_goods_researcher:8` (exempt), plus
+  `trainer:Petalburg Woods (24, 11):10:9` and `:9:9`, the two bystander trainers. The two bystanders' sight lines (9 tiles each) are what
+  cut the route under AVOID. Run 29 listed only trainer 10 at the same point and had a route.
+- **Why readiness missed the grunt (code path, not yet observed live):** `_known_trainer_checkpoint_on_route` returns nothing when
+  `route_analysis.normal_route` is `None`, which is what an AVOID search that finds no route produces; scripted-battle objectives are also
+  excluded from route-trainer promotion. With nothing identified the gate read `CONTINUE: PARTY_HEALTHY`. `_trainer_risks` can still
+  list trainers via an IGNORE baseline route, so whether the bystanders appeared in `route_analysis.trainer_risks` is open;
+  `CAMPAIGN_SCRIPTED_TRAINER_READINESS` records it.
+- **Built:**
+  - `objective_owned_checkpoints(objective)` (`trainer_checkpoints.py`): the mandatory registry checkpoint whose `clearance_fact` is the
+    fact the objective completes. Resolves `complete_intro_rival`, `complete_petalburg_woods` and `recover_devon_goods`; `defeat_roxanne`
+    owns none (no registry checkpoint), so its behavior is unchanged.
+  - Readiness now assesses that checkpoint for a scripted-battle objective whenever no other route trainer was assessed, independent of
+    route analysis; an unresolved roster or failed assessment is `UNKNOWN`, never open (`campaign.py`).
+  - `GoalConstraints.allow_trainer_ids`: an empty-by-default allow-list; trainers outside it remain hard hazards under AVOID. It is part of
+    the navigation request keys. The campaign capability passes only the objective's own trainer ids
+    (`context.campaign_objective_trainer_ids`, set by the controller). The `allow_forced_trainer_exposure` IGNORE-all fallback still exists
+    and is still used only for `complete_intro_rival`; nothing else uses it.
+- **Not built (needs a live observation first):** promotion of bystander trainers on a scripted objective's route to prepared, deliberate
+  engagement, and any use of the allow-list for them. A bystander that blocks the route is an `EngageTrainer` case under the existing
+  promotion machinery, which skips scripted-battle objectives. If `CAMPAIGN_SCRIPTED_TRAINER_READINESS` shows the bystanders in
+  `route_trainer_risks`, the next change is to promote them (preparation first, then engage in ENGAGE mode, which clears them), not to allow them.

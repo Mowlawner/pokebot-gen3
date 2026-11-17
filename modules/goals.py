@@ -165,6 +165,10 @@ class GoalConstraints:
     # this to measure one trainer's detour without conflating it with every
     # other sight line on the map.
     avoid_trainer_ids: frozenset[str] = frozenset()
+    # The explicit allow-list of trainers a route may expose the player to while trainer avoidance is active.
+    # Empty by default, so every trainer is avoided; a trainer enters only through a readiness verdict about that
+    # specific checkpoint (docs/trainee-rotation-design.md era decision, 2026-11-16: fail closed, never "ignore all").
+    allow_trainer_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

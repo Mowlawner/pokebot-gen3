@@ -4390,6 +4390,13 @@ def observation_driven_emerald_campaign(objective_id: str | None = None) -> Iter
                 constraints=GoalConstraints(
                     trainer_mode=TrainerMode.AVOID,
                     allow_forced_trainer_exposure=objective_id == "complete_intro_rival",
+                    # The objective's own battle is the one trainer this route may reach; every other trainer stays
+                    # a hard hazard until readiness has prepared for it and it is engaged deliberately.
+                    allow_trainer_ids=(
+                        frozenset(getattr(context, "campaign_objective_trainer_ids", ()) or ())
+                        if getattr(context, "campaign_mandatory_battle_objective", None) == objective_id
+                        else frozenset()
+                    ),
                 ),
             )
         if (

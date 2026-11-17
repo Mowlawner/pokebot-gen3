@@ -359,6 +359,7 @@ def _semantic_plan_cache_key(world: "NavigationWorld", start: Location, goal: Na
         tuple(sorted(constraints.avoid_trigger_ids)),
         tuple(sorted(constraints.avoid_locations, key=repr)),
         tuple(sorted(getattr(constraints, "avoid_trainer_ids", ()))),
+        tuple(sorted(getattr(constraints, "allow_trainer_ids", ()))),
         getattr(getattr(constraints, "trainer_mode", None), "value", None),
         bool(getattr(constraints, "allow_forced_trainer_exposure", False)),
         goal.encounter_mode.value,
@@ -4876,6 +4877,7 @@ class GoalAwareNavigator:
                     goal_trigger_ids
                     and (trigger.trigger_id in goal_trigger_ids or getattr(trigger, "affordance_id", None) in goal_trigger_ids)
                 )
+                and getattr(trigger, "affordance_id", None) not in getattr(constraints, "allow_trainer_ids", ())
                 and (
                     location in trigger.hazard_locations
                     # An adjacent interaction position is only a movement

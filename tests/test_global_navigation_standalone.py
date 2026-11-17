@@ -640,3 +640,65 @@ class GlobalNavigationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AllowTrainerIdsTests(unittest.TestCase):
+    """The allow-list is fail-closed: only listed trainers stop being hazards (docs, 2026-11-16)."""
+
+    MAP = (57, 0)
+
+    def _world(self, *affordance_ids):
+        tiles = {
+            (self.MAP, (x, 0)): NavigableTile((self.MAP, (x, 0)), False, frozenset(Direction)) for x in range(6)
+        }
+        triggers = tuple(
+            TriggerObservation(
+                affordance_id,
+                frozenset({(self.MAP, (x, 0))}),
+                hazard_locations=frozenset({(self.MAP, (x, 0))}),
+                hazard_kind="trainer",
+                affordance_id=affordance_id,
+            )
+            for affordance_id, x in zip(affordance_ids, (2, 4))
+        )
+        return NavigationWorld(tiles=tiles, triggers=triggers, facing=Direction.East)
+
+    def _plan(self, observed, allow=frozenset()):
+        goal = NavigationGoal(
+            ReachLocation((self.MAP, (5, 0))),
+            constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID, allow_trainer_ids=frozenset(allow)),
+        )
+        return GoalAwareNavigator(observed).plan((self.MAP, (0, 0)), goal)
+
+    def test_every_trainer_blocks_a_one_tile_corridor_by_default(self):
+        from modules.navigation import NavigationError
+
+        with self.assertRaises(NavigationError):
+            self._plan(self._world("trainer:a", "trainer:b"))
+
+    def test_an_unlisted_trainer_still_blocks_when_another_is_allowed(self):
+        from modules.navigation import NavigationError
+
+        with self.assertRaises(NavigationError):
+            self._plan(self._world("trainer:a", "trainer:b"), allow={"trainer:a"})
+
+    def test_allowing_every_trainer_on_the_corridor_opens_it(self):
+        plan = self._plan(self._world("trainer:a", "trainer:b"), allow={"trainer:a", "trainer:b"})
+        self.assertIsNotNone(plan)
+
+    def test_the_allow_list_is_part_of_the_request_identity(self):
+        from modules.agent_control import _navigation_request_key
+
+        observed = self._world("trainer:a")
+        keys = {
+            _navigation_request_key(
+                (self.MAP, (0, 0)),
+                NavigationGoal(
+                    ReachLocation((self.MAP, (5, 0))),
+                    constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID, allow_trainer_ids=frozenset(allow)),
+                ),
+                observed,
+            )
+            for allow in ((), ("trainer:a",))
+        }
+        self.assertEqual(len(keys), 2)

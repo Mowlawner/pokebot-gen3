@@ -167,7 +167,8 @@ def _navigation_world_summary(world, start, goal) -> str:
                 continue
             total += len(locations)
             label = getattr(trigger, "affordance_id", None) or getattr(trigger, "trigger_id", None)
-            hazards.append(f"{label}:{len(locations)}")
+            allowed = getattr(trigger, "affordance_id", None) in (getattr(constraints, "allow_trainer_ids", ()) or ())
+            hazards.append(f"{label}:{len(locations)}" + ("(allowed)" if allowed else ""))
             if start in locations:
                 start_in.append(str(label))
         tiles = len(getattr(world, "tiles", ()) or ())
@@ -612,6 +613,7 @@ def _navigation_goal_identity(goal):
                 getattr(getattr(constraints, "trainer_mode", None), "name", None),
                 bool(getattr(constraints, "allow_forced_trainer_exposure", False)),
                 tuple(sorted(getattr(constraints, "avoid_trainer_ids", ()))),
+                tuple(sorted(getattr(constraints, "allow_trainer_ids", ()))),
             ),
             getattr(goal.encounter_mode, "name", goal.encounter_mode),
             goal.encounter_penalty,
@@ -657,6 +659,7 @@ def _navigation_policy_identity(goal) -> tuple:
         bool(getattr(constraints, "allow_forced_trainer_exposure", False)),
         tuple(sorted(getattr(constraints, "avoid_trigger_ids", ()))),
         tuple(sorted(getattr(constraints, "avoid_trainer_ids", ()))),
+        tuple(sorted(getattr(constraints, "allow_trainer_ids", ()))),
         getattr(getattr(goal, "encounter_mode", None), "name", None),
         getattr(goal, "encounter_penalty", None),
     )
