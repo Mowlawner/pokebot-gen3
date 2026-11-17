@@ -8,7 +8,7 @@ next random value.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields as _dataclass_fields, replace as _dataclass_replace
 from enum import Enum
 from time import monotonic
 from typing import Callable
@@ -242,6 +242,42 @@ def _item_cures_status(item: SearchItem, status: str | None) -> bool:
         return False
     coverage = {_normalized_status(value) for value in item.status_healed}
     return not coverage or "all" in coverage or _normalized_status(status) in coverage
+
+
+
+# ``dataclasses.replace`` introspects every field on each call. A search copies a 41-field state millions of times
+# (2.0M copies and 38 of 80 profiled seconds for one Route 103 rival assessment), so copy it through the slot
+# descriptors instead. Results are identical: the state has no ``__post_init__`` and no ``init=False`` field.
+_STATE_FIELD_SETTERS = tuple((field.name, getattr(SearchState, field.name).__set__) for field in _dataclass_fields(SearchState))
+_STATE_FIELD_NAMES = frozenset(name for name, _ in _STATE_FIELD_SETTERS)
+
+
+_MISSING = object()
+
+
+def _build_state_copier():
+    """Generate an unrolled copier: direct attribute reads and slot writes, no per-call field lookup."""
+
+    namespace = {"_new": object.__new__, "SearchState": SearchState, "_MISSING": _MISSING}
+    lines = ["def _copy_state(instance, changes):", "    new = _new(SearchState)", "    get = changes.get"]
+    for index, (name, setter) in enumerate(_STATE_FIELD_SETTERS):
+        namespace[f"_set{index}"] = setter
+        lines.append(f"    value = get({name!r}, _MISSING)")
+        lines.append(f"    _set{index}(new, instance.{name} if value is _MISSING else value)")
+    lines.append("    return new")
+    exec("\n".join(lines), namespace)  # noqa: S102 - generated from the dataclass field names only
+    return namespace["_copy_state"]
+
+
+_copy_state = _build_state_copier()
+
+
+def replace(instance, **changes):
+    """``dataclasses.replace`` with a fast path for :class:`SearchState`."""
+
+    if type(instance) is SearchState and _STATE_FIELD_NAMES.issuperset(changes):
+        return _copy_state(instance, changes)
+    return _dataclass_replace(instance, **changes)
 
 
 @dataclass(frozen=True, slots=True)

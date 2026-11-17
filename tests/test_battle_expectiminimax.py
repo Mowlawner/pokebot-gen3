@@ -2404,3 +2404,26 @@ def test_opponent_bide_charge_turn_stores_damage_before_the_release():
         branch.result != "BIDE_RELEASE"
         for branch in result.immediate_projection.opponent_responses
     )
+
+
+def test_the_fast_state_copy_is_identical_to_dataclasses_replace():
+    import dataclasses
+
+    from modules import battle_expectiminimax as bx
+
+    state = SearchState(
+        player_hp=20, player_max_hp=20, opponent_hp=10, opponent_max_hp=10,
+        player_moves=(SearchMove(0, "Tackle", 10, 10),), opponent_moves=(SearchMove(0, "Tackle", 5, 5),),
+    )
+    for changes in ({}, {"opponent_hp": 3}, {"player_hp": 1, "opponent_bide_damage": 7, "opponent_bide_target": "player"}):
+        fast = bx.replace(state, **changes)
+        slow = dataclasses.replace(state, **changes)
+        assert fast == slow and hash(fast) == hash(slow)
+        assert fast is not state and type(fast) is type(state)
+    # Unknown fields still raise like dataclasses.replace, and other dataclasses use the generic path.
+    import pytest
+
+    with pytest.raises(TypeError):
+        bx.replace(state, not_a_field=1)
+    move = SearchMove(0, "Tackle", 10, 10)
+    assert bx.replace(move, accuracy=0.5) == dataclasses.replace(move, accuracy=0.5)
