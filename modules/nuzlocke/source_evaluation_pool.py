@@ -42,12 +42,37 @@ def default_worker_count() -> int:
     return max(1, min(6, (os.cpu_count() or 2) - 2))
 
 
+def _exit_with_parent() -> None:
+    """Worker initializer: end this process when the bot ends.
+
+    A killed or crashed bot leaves idle spawn workers (and a resource tracker) behind, because they only notice the
+    call queue closing when the parent shuts the pool down cleanly (supervised run 4 left six).
+    """
+
+    import multiprocessing
+    import threading
+
+    parent = multiprocessing.parent_process()
+    if parent is None:
+        return
+
+    def watch() -> None:
+        parent.join()  # returns when the parent process is gone
+        os._exit(0)
+
+    threading.Thread(target=watch, name="exit-with-parent", daemon=True).start()
+
+
 def _default_executor_factory(max_workers: int):
     import multiprocessing
     from concurrent.futures import ProcessPoolExecutor
 
     # "spawn" gives clean workers that import only what they need; the entry script is guarded by __main__.
-    return ProcessPoolExecutor(max_workers=max_workers, mp_context=multiprocessing.get_context("spawn"))
+    return ProcessPoolExecutor(
+        max_workers=max_workers,
+        mp_context=multiprocessing.get_context("spawn"),
+        initializer=_exit_with_parent,
+    )
 
 
 class SourceEvaluationPool:
@@ -67,6 +92,7 @@ class SourceEvaluationPool:
         self.submitted = 0
         self.completed = 0
         self._batch_started: float | None = None
+        self._batch_submitted = 0
         register_age_provider(self.oldest_pending_age)
 
     def oldest_pending_age(self) -> float | None:
@@ -138,6 +164,7 @@ class SourceEvaluationPool:
                     return None
                 self._inflight[key] = (future, now, per_source_seconds)
                 self.submitted += 1
+                self._batch_submitted += 1
                 future.add_done_callback(self._record(key, per_source_seconds))
             waiting.append(index)
         pending = []
@@ -169,8 +196,11 @@ class SourceEvaluationPool:
                 remember_assessment(key, timeout, per_source_seconds)
                 results[index] = timeout
         if self._batch_started is not None:
-            self._report(len(keyed), len(waiting), self._clock() - self._batch_started, timed_out=len(pending))
+            self._report(
+                len(keyed), self._batch_submitted, self._clock() - self._batch_started, timed_out=len(pending)
+            )
             self._batch_started = None
+            self._batch_submitted = 0
         return [result for result in results]  # type: ignore[misc]
 
     def _report(self, sources: int, evaluated: int, wall_seconds: float, *, timed_out: int) -> None:

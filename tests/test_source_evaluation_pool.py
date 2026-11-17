@@ -330,3 +330,46 @@ def test_a_real_process_pool_matches_the_sequential_answer():
         pool.shutdown()
     assert answers is not None
     assert repr(answers[0]) == repr(expected)
+
+
+def test_pool_workers_exit_when_the_bot_is_killed(tmp_path):
+    """Supervised run 4 left six idle workers behind after the bot was killed."""
+
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    script = tmp_path / "start_pool.py"
+    script.write_text(
+        "import os, sys, time\n"
+        f"sys.path.insert(0, {os.getcwd()!r})\n"
+        "from modules.nuzlocke.source_evaluation_pool import _default_executor_factory\n"
+        "if __name__ == '__main__':\n"
+        "    pool = _default_executor_factory(2)\n"
+        "    pids = {pool.submit(os.getpid).result(timeout=60) for _ in range(8)}\n"
+        "    print(' '.join(str(pid) for pid in sorted(pids)), flush=True)\n"
+        "    time.sleep(120)\n"
+    )
+    child = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True)
+    try:
+        worker_pids = [int(pid) for pid in child.stdout.readline().split()]
+        assert worker_pids
+        os.kill(child.pid, signal.SIGKILL)  # no clean shutdown
+        child.wait(timeout=10)
+
+        def alive(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            return True
+
+        deadline = time.monotonic() + 15
+        while any(alive(pid) for pid in worker_pids) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert not any(alive(pid) for pid in worker_pids), "workers outlived the killed bot"
+    finally:
+        if child.poll() is None:
+            child.kill()
