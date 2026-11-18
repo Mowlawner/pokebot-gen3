@@ -997,3 +997,24 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   itself done at frame 1 with nothing built (an empty order list counts as done), so it contributed nothing live; (4) the step-gap and preparation-stall
   watchdogs count battle time (decided: pause during battle, do not reset on its boundaries).
 
+### 2026-11-18 — owner's batch after run 6 (built, not yet validated live)
+
+- **Training planner refusal drives recovery** (`_training_declined_needs_recovery`, `modules/modes/campaign.py`): an escape from a training-intent wild fight
+  with the lead below full HP requests recovery (`training_planner_declined`, log `CAMPAIGN_TRAINING_DECLINED_RECOVERY`); a lead that fled at full HP was
+  refused at its best, so nothing is requested. The old rule (min HP at battle start <= 75%) is unchanged. The call site in `on_battle_ended` has no
+  direct behavior test (the pure decision does).
+- **Capture preparation is judged by the carry** (`carry_preparation_finished`, `plan_capture_preparation`, `execute_campaign_preparation(carry_rule=True)`): it ends
+  when capture coverage is ready or the strongest member reaches the level cap, and it starts unless the carry is already at the cap. Weaker members never hold
+  it open. **Consequence to watch:** the carry can now train past the next trainer's top level (the old no-overleveling target) when coverage needs it, as it
+  did in run 6 (Mudkip Lv9 to Lv13). Trainer preparation is unchanged (whole living party); making its weak members actually gain experience through rotation is
+  not done.
+- **Map warmer** retries after a pause when the player's map gives no build order (it declared itself done at frame 1 in run 6).
+- **Watchdogs pause during battle** (`modules/game_clock.py`: `battle_started`/`battle_ended`, `active_game_seconds`, `battle_wall_seconds`; capped at 20 game
+  minutes per battle): the stall and no-progress watchdogs and the step-gap check exclude battle time; a flee loop is still caught. The step-gap wall-clock
+  change has no direct test.
+- **Encounter outlook** (`modules/nuzlocke/encounter_outlook.py`, diagnostic only, log `CAMPAIGN_ENCOUNTER_OUTLOOK`): per encounter area, every species with its slot
+  share, its chance of being the encounter (the table renormalized over species not owned, Wurmple fractional), a utility score, the target (best species that can
+  still happen), the most likely species, the expected utility and a guaranteed species when only one is left. Utility = 0.5 matchup against the next boss's ROM
+  roster (offence with its own types, defence against theirs) + 0.3 base-stat potential (own and best of family) + 0.2 type novelty versus the party; the weights are
+  constants at the top of the module, not tuned. It never influences the game's random numbers (owner's rule).
+

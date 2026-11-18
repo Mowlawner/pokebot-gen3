@@ -464,6 +464,32 @@ def species_clause_conflict_reason(
     return f"previous encounter was already obtained species/evolution line: {captured}" if captured else None
 
 
+# Personality values that fall on each side of Wurmple's 50/50 branch split (the upper 16 bits modulo ten).
+_SILCOON_PERSONALITY = 0 << 16
+_CASCOON_PERSONALITY = 5 << 16
+
+
+def species_clause_availability(
+    state: NuzlockeCampaignState,
+    species: str,
+    wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
+) -> float:
+    """Chance that an encounter of ``species`` is eligible (not a duplicate) before its personality is known.
+
+    0.0 or 1.0 for ordinary species. A Wurmple under the branch policy is the one fractional case: its branch is a fair
+    coin, so it is 0.5 when exactly one branch is still free, 1.0 when both are, and 0.0 when neither is. Used to plan
+    where to take an encounter; the exact check at battle start is ``species_clause_conflict_reason``.
+    """
+
+    if _normalize_species(species) == "wurmple" and wurmple_clause is WurmpleClausePolicy.BRANCH:
+        return sum(
+            0.5
+            for personality in (_SILCOON_PERSONALITY, _CASCOON_PERSONALITY)
+            if _species_clause_conflict(state, (species,), (personality,), wurmple_clause) is None
+        )
+    return 0.0 if _species_clause_conflict(state, (species,), None, wurmple_clause) is not None else 1.0
+
+
 def _opponent_personalities(event) -> tuple[int | None, ...] | None:
     """Personality values of a battle's opponents, aligned with ``opponent_species``, or ``None`` when unavailable."""
 

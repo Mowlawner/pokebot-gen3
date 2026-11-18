@@ -211,6 +211,28 @@ def _runtime_campaign_facts_or_none():
         return None
 
 
+def _print_encounter_outlook(objective_id, map_id) -> None:
+    """Log the area's encounter outlook (odds, utility ranking, target) whenever what it depends on changes.
+
+    A read-only diagnostic: it depends only on the map's wild table, the species already owned and the party's types, so
+    it is printed when the owned species change, not on every HP change. Never raises.
+    """
+
+    try:
+        from modules.nuzlocke.encounter_outlook import live_outlook
+
+        owned = tuple(sorted(str(getattr(getattr(p, "species", None), "name", "")) for p in get_party()))
+        signature = (objective_id, owned)
+        if signature == getattr(_print_encounter_outlook, "_last", None):
+            return
+        _print_encounter_outlook._last = signature
+        outlook = live_outlook(map_id)
+        if outlook is not None:
+            print_always(lambda: f"CAMPAIGN_ENCOUNTER_OUTLOOK: objective={objective_id!r} {outlook.describe()}")
+    except Exception as error:  # a diagnostic must never affect the campaign
+        print_always(lambda: f"CAMPAIGN_ENCOUNTER_OUTLOOK_FAILED: {type(error).__name__}: {error}")
+
+
 def _capture_assessment_for_objective(objective):
     """Return ``(unsafe, unprepared, coverage)`` for a first-encounter objective.
 
@@ -234,6 +256,7 @@ def _capture_assessment_for_objective(objective):
         from modules.nuzlocke.capture_coverage import heal_is_worthwhile
 
         party = get_party()
+        _print_encounter_outlook(objective_id, (int(group), int(number)))
         coverage = assess_capture_coverage(party, encounters)
         current_coverage = assess_capture_coverage(party, encounters, at_current_hp=True)
         unsafe = heal_is_worthwhile(current_coverage, coverage, party)
