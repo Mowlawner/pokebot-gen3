@@ -945,3 +945,30 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
 - **Still open:** the Woods loop (flee, train, re-evaluate for 24,000 frames; the lead cannot survive Taillow's Peck), the 5.9 s static-map warm-up stall at
   the Pokémart, and the one `Could not find the template for local object #255` refresh exception.
 - Tools: `tools/profile_source_evaluation.py` reproduces the stall offline from a pokeemerald tree.
+
+### 2026-11-18 — duplicates, Wurmple, training maps, map warm-up; the Woods route diagnosis
+
+- **Duplicate flag (fixed, `d979c1e8`).** `capture_eligibility_for` checked the species clause before the area's encounter state, so an owned
+  species was a "duplicate" even in an area whose encounter was captured, lost or fainted; the wild-battle intent then chose AVOID over
+  preparation's TRAIN (supervised runs 4 and 5 fled 15 of 16 preparation fights). A duplicate is now reported only while the encounter can
+  still be taken, and only with the species clause active. An UNKNOWN outcome is not "spent" (stays conservative).
+- **Wurmple (`d979c1e8`).** Never two Wurmple; never two of one branch (Silcoon+Beautifly, or a Silcoon-branch Wurmple+Silcoon); one of each branch
+  is fine (Cascoon+Beautifly). A wild Wurmple's personality is read only when one branch is already settled by an evolved form and no Wurmple is
+  owned; unknown personality or unknown stored branch is a conflict. `wurmple_clause: branch|family` (default branch) in the nuzlocke rules config.
+- **Training maps (`929e033e`).** `NuzlockeRuntime.area_encounter_open` (unknown counts as open; before the Pokédex or without the one-encounter
+  rule nothing is open) keeps a map whose first encounter is still open out of every training-map selection (`_campaign_can_train_on`).
+  Watch the next run for `CAPTURE_PREPARATION_SKIPPED` if no consumed map is near: that is the new failure mode.
+- **Map warm-up (`4e2a1c6f`).** The 6 s Pokémart freeze was the planner building most of the 309-map world model at once (7.1 s of Python in total,
+  0.01-0.6 s per map, +327 MB); run 5's 11-12 fps stretches were the same build on the route worker thread starving the emulator.
+  `modules/map_warmer.py` builds one map per step, nearest first, on the main thread at a 25% duty cycle (34 s wall, longest hitch 0.53 s).
+  `POKEBOT_MAP_WARMER=0` turns it off; log record `MAP_WARMER_DONE`. Not yet validated live.
+- **Run 5 ended at `complete_petalburg_woods`: Woods (21, 35) to the researcher trigger had "No legal route" under AVOID.** Geometry
+  (`tile_geometry`, approximate) shows the only walkable route runs along row 32 through (9, 32) and (10, 32), inside Lyle's sight range
+  (Lyle at (7, 32), range 3, faces down/left/right); with his sight line blocked the trigger is unreachable. So Lyle is unavoidable on the way to
+  the grunt scene. The bot logged `route_trainer_risks=3`, `promoted_risk_trainer=None`: the route analysis classified the bystanders below
+  `practically_unavoidable`, most likely because its AVOID comparison targets the Woods map, not the trigger inside it (hypothesis, not yet
+  confirmed in code). **Decision needed:** prove "unavoidable" from live evidence (the objective's own AVOID search fails and a permissive search
+  shows the exposure, as the encounter stage already does) or from source geometry; either must still prepare for Lyle before engaging.
+- **Agreed, not built yet:** watchdogs pause during a battle instead of resetting on its boundaries (so a flee loop is still caught);
+  the encounter outlook (per-area target species and species-utility ranking, diagnostic first; no RNG or lookahead, see the project rules).
+- Tools: `tools/profile_map_build.py` times the per-map build on a booted idle emulator.
