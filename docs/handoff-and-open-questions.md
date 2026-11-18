@@ -1150,3 +1150,19 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   either the original capability or a generic trainer route"): moving on before the gate answers could carry the bot into the trainer's sight line. The wait is shortened instead (pool, line cache, prefetch).
 - **Unknown until a live run:** the emulator's frame rate while up to six worker processes are busy (`default_worker_count` leaves two cores), and whether the prefetch's gate call matches the gate's key for every checkpoint (the grunt's does by construction;
   other known checkpoints use the same registry party).
+
+### 2026-11-18 — supervised run 9 (windowed, `-t`; stopped by the user's go-ahead after an encounter-flee stretch)
+
+- **What worked:** assessments came back in 0.02-2.0 s (run 8: 3-25 s) with `cpu_s=0.00` on the assessment thread (the work ran on the pool); the capture preparation and trainer targets logged
+  (`CAMPAIGN_TRAINER_PREPARATION_TARGETS`); `CAMPAIGN_TRAVEL_ROUTE_EVIDENCE` fired twice at Littleroot with `probed=()` (harmless, noisy). Not reached before the stop: the Woods exit, Lyle, James, the Aqua Grunt scene (the Woods scene objective was just starting).
+  The stop came from a stale reading: by the time the process was killed the bot had already left the flee stretch (preparation ended on `CAMPAIGN_PREPARATION_READY`) and was on the Woods scene objective.
+- **Where Treecko's levels came from** (log `EXP gained` lines; captures grant none): Lv5-7 two early wild training fights and rival May; Lv7 -> 8 Calvin's trainer battle (58 EXP); Lv8 -> 9 Tiana's and Allen's trainer battles (80 and 62 EXP, Poochyena 25 of each); Lv9 -> 10 during the preparation.
+  The plan only holds members back while a preparation is mounted, so route trainer fights are not covered by it. Not changed.
+- **The flee stretch (fixed, not yet validated live):** `plan_capture_training` called a member independent when it survives the map's worst hit (`viable_when_healed`). The live training decision (`choose_training_fight`) takes a fight only when the lead can FINISH it within the faint bound, so
+  the planned trainee (Wingull Lv3: finishes 4% of Route 102's table by encounter rate; Poochyena Lv4 4%, Zigzagoon Lv3 24%, Shroomish Lv6 55%, Treecko Lv9 100%) fled 42 of the first ~65 encounters while Treecko, at its target, was blocked as lead and partner.
+  `modules/nuzlocke/training_independence.py` (`assess_trainee`, `finish_share`) asks the live decision's own question of each species in the map's wild table; a member is independent only above `SOLO_MINIMUM_SHARE` (0.5). It is the default `health` of the plan and of `_planned_trainee_index`.
+  Offline, run 9's states: Treecko Lv9 -> old plan "Wingull trains alone to 8", new plan "Treecko trains alone to 10, flagged `exceeds the next trainer's level`"; Treecko Lv8 -> old "Zigzagoon alone", new "Wingull assisted by Treecko (headroom 1)" with Treecko's target raised to 9.
+  The restore-the-old-rule mutations of both call sites are caught by tests (`tests/test_training_independence.py`, `tests/test_training_wiring.py`).
+- **Loop breaker (observation, `modules/nuzlocke/training_stall.py`):** the preparation loop counts consecutive encounters in which the party's total experience did not change while a plan's targets are active; after 6 it releases the targets (members at their targets may fight again)
+  and logs `CAMPAIGN_TRAINING_TARGETS_RELEASED` with the reason. It bounds what any plan/live mismatch can cost; it does not replace fixing the plan.
+- **Not done:** the plan is still computed once per mount (it does not account for trainer-fight experience gained while preparing); the travel-evidence log line still prints when there are no hazard trainers to probe; the GUI render stalls (`tkinter.Misc.update`, 15-60 fps stretches) are not investigated further (candidate: an adaptive render throttle).

@@ -78,11 +78,11 @@ def plan_capture_training(
     from modules.nuzlocke.capture_coverage import _member_at_level, coverage_steps
     from modules.nuzlocke.encounter_outlook import matchup_score
     from modules.nuzlocke.training_maps import expected_wild_exp
-    from modules.nuzlocke.wild_threat import assess_training_health
+    from modules.nuzlocke.training_independence import assess_trainee
 
     member_steps = member_steps or coverage_steps
     member_at_level = member_at_level or _member_at_level
-    health = health or assess_training_health
+    health = health or assess_trainee  # independent = survives AND can finish the fights (see training_independence)
     wild_exp = wild_exp or expected_wild_exp
     matchup = matchup or matchup_score
     started = clock()

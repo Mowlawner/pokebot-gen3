@@ -31,6 +31,7 @@ from modules.modes.util import (
 )
 from modules.player import get_player_location
 from modules.pokemon_party import get_party
+from modules.nuzlocke.training_stall import FruitlessEncounterTracker
 from modules.nuzlocke.wild_threat import assess_training_health, land_encounters_for_map
 from modules.console import print_always
 
@@ -99,8 +100,36 @@ class CampaignPreparationLoopController:
         self._leave_pokemon_center = False
         self._unsafe_reason: str | None = None
         self._last_health_reason: str | None = None
+        self._fruitless = FruitlessEncounterTracker()
 
     _LEAD_CHECK_EVERY_FRAMES = 30
+
+    @staticmethod
+    def _party_total_experience() -> int | None:
+        try:
+            return sum(int(pokemon.total_exp) for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return None
+
+    def _release_stalled_plan(self) -> None:
+        """After encounter after encounter with no experience, stop holding members back (a flagged exception)."""
+
+        if not getattr(context, "campaign_training_targets", None):
+            self._fruitless.reset()  # no plan is holding anyone back: nothing to release
+            return
+        if self._fruitless.end(self._party_total_experience()):
+            count = self._fruitless.fruitless
+            context.campaign_training_targets = {}
+            context.campaign_training_plan = None
+            self._fruitless.reset()
+            self._lead_stale = False
+            print_always(
+                lambda: (
+                    "CAMPAIGN_TRAINING_TARGETS_RELEASED: "
+                    f"reason='{count} encounters in a row without any experience gained under the plan' "
+                    "action='members at their targets may fight again (flagged exception)'"
+                )
+            )
 
     def _planned_lead_index(self) -> int | None:
         if self._lead_provider is None:
@@ -168,10 +197,12 @@ class CampaignPreparationLoopController:
     def on_battle_started(self, encounter: "EncounterInfo | None") -> BattleAction | BattleStrategy | None:
         if encounter is None:
             return None
+        self._fruitless.begin(self._party_total_experience())
         action = handle_encounter(encounter, enable_auto_battle=True)
         return self.battle_strategy() if action is BattleAction.Fight else action
 
     def on_battle_ended(self) -> None:
+        self._release_stalled_plan()
         lead_pokemon = get_party().non_eggs[0]
         if not self.battle_strategy().pokemon_can_battle(lead_pokemon):
             lead_knows_damaging_moves = any(

@@ -3584,15 +3584,16 @@ def _planned_trainee_index() -> int | None:
     targets = getattr(context, "campaign_training_targets", None)
     if not targets:
         return None
+    from .training_independence import assess_trainee
     from .training_targets import desired_trainee_index
-    from .wild_threat import assess_training_health, land_encounters_for_map
+    from .wild_threat import land_encounters_for_map
 
     return desired_trainee_index(
         get_party(),
         targets,
         land_encounters_for_map(get_player_location()[0]),
         identity_of=PokemonIdentity.from_pokemon,
-        health=assess_training_health,
+        health=assess_trainee,
     )
 
 

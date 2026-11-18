@@ -127,7 +127,7 @@ def test_the_planned_trainee_reader_uses_the_live_party_map_and_targets():
             patch.object(rr, "get_player_location", lambda: ((0, 17), (1, 1))),
             patch("modules.nuzlocke.wild_threat.land_encounters_for_map", lambda map_id: ["table"]),
             patch.object(rr.PokemonIdentity, "from_pokemon", staticmethod(lambda p: ids[id(p)])),
-            patch("modules.nuzlocke.wild_threat.assess_training_health", lambda p, enc: SimpleNamespace(viable_when_healed=True)),
+            patch("modules.nuzlocke.training_independence.assess_trainee", lambda p, enc: SimpleNamespace(viable_when_healed=True)),
         ):
             assert rr._planned_trainee_index() == 1
         context.campaign_training_targets = {}
