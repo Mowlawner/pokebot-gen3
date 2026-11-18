@@ -1056,6 +1056,7 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Not covered by tests:** the closure in `target_reached` (its pure parts are tested), the map-switch partner filtering, and the real emulator flow.
   The simulator's safety model is the one-hit floor; the live training planner uses the full-fight faint bound, so a trainee the plan expects to train
   may be declined live (then the existing training-declined recovery applies). Re-planning on party change happens at each remount only.
-- **Found while checking:** `battle_planner._capture_decision` references `search_config` in code that looks unreachable (a probe with a non-capture
-  wild context returned normally); it predates this work and was left alone.
-
+- **Dead code removed (2026-11-18):** `BattlePlanner._capture_decision` ended in an unconditional `return`, followed by about 590 lines kept "as a reference"
+  for the pre-expectiminimax fact checks (comment: "unreachable by design"). They read an undefined `search_config`. Removed with the unused
+  `search_config` assignment in `_plan`; the live path is `_plan` -> `_capture_decision` / `_training_decision` / `_expectiminimax_decision`
+  (`_LIVE_SEARCH_CONFIG`: 20,000 nodes, 0.50 s; `_CAMPAIGN_SEARCH_CONFIG`: 9,000 nodes, 1.50 s). Full suite unchanged (2825 passed).
