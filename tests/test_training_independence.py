@@ -127,9 +127,11 @@ def test_a_weak_member_that_cannot_finish_the_fights_is_assisted_by_the_carry_no
     assert outcome(None).first == new.first
 
 
-def test_when_the_carry_is_already_at_its_level_the_plan_is_a_flagged_fallback_not_a_flee_loop(monkeypatch):
+def test_when_the_carry_is_already_at_its_level_nobody_flees_alone_and_the_overshoot_is_flagged(monkeypatch):
     outcome = _plans(monkeypatch, 9)
     old, new = outcome(assess_training_health), outcome(assess_trainee)
     assert old.first.trainee == "Wingull" and old.first.independent  # run 9's live state: the loop
-    assert new.first.trainee == "Treecko"  # the only member that can finish the fights trains, instead of Wingull fleeing
+    # nobody is sent to train alone on a map where it cannot finish the fights: the weak member is assisted by the carry
+    assert not new.first.independent and new.first.partner == "Treecko"
+    assert new.plan.target_of("Treecko") == 10  # the carry is given the room to assist
     assert new.plan.exceeds_trainer_level  # flagged: it passes the next trainer's level, on purpose and visibly

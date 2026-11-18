@@ -9,10 +9,11 @@ source is a parameter, so it is tested with fakes; the controller passes the liv
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
 from modules.nuzlocke.training_plan import CoveragePlan, MemberCoverage, plan_coverage
+from modules.nuzlocke.training_reserve import DEFAULT_RESERVE_GAP, ReserveOutcome, raise_to_floor, reserve_floor
 from modules.nuzlocke.training_schedule import Assignment, NoRoute, TrainRoute, choose_assignment, simulate
 
 
@@ -24,6 +25,7 @@ class TrainingPlanOutcome:
     fights: int
     seconds: float
     importance: tuple[tuple[str, float], ...]
+    reserve: ReserveOutcome | None = None
 
     @property
     def targets(self) -> dict[str, int]:
@@ -38,7 +40,9 @@ class TrainingPlanOutcome:
             first = "nothing to train"
         return (
             f"{self.plan.describe()} carried_out={self.carried_out} sim_fights={self.fights} "
-            f"importance={{{', '.join(f'{n}: {v:.2f}' for n, v in self.importance)}}} {first} computed_in={self.seconds:.2f}s"
+            f"importance={{{', '.join(f'{n}: {v:.2f}' for n, v in self.importance)}}} "
+            + (f"{self.reserve.describe()} " if self.reserve is not None else "")
+            + f"{first} computed_in={self.seconds:.2f}s"
         )
 
 
@@ -68,6 +72,7 @@ def plan_capture_training(
     wild_exp: Callable | None = None,
     matchup: Callable | None = None,
     exp_to_reach: Callable | None = None,
+    reserve_gap: int | None = DEFAULT_RESERVE_GAP,
     clock: Callable[[], float] = time.perf_counter,
 ) -> TrainingPlanOutcome | None:
     """The plan to reach ``required`` capture coverage on ``encounters``, or ``None`` when no plan can.
@@ -115,16 +120,24 @@ def plan_capture_training(
     tables = [(map_id, tuple(table)) for map_id, table in train_maps]
     exp_to_reach = exp_to_reach or _default_exp_to_reach(by_name)
 
+    viability_cache: dict = {}
+
+    def viable(name: str, level: int, map_id, table) -> bool:
+        # The schedule is simulated many times (and again for the reserve floor), each time asking the same question about the same
+        # member at the same level on the same map: remember the answer.
+        key = (name, level, map_id)
+        if key not in viability_cache:
+            viability_cache[key] = bool(health(member_at_level(by_name[name], level), table).viable_when_healed)
+        return viability_cache[key]
+
     def routes_at(name: str, levels):
         found = []
         for map_id, table in tables:
             if not table:
                 continue
-            solo = bool(health(member_at_level(by_name[name], levels[name]), table).viable_when_healed)
+            solo = viable(name, levels[name], map_id, table)
             partners = tuple(
-                other
-                for other in levels
-                if other != name and health(member_at_level(by_name[other], levels[other]), table).viable_when_healed
+                other for other in levels if other != name and viable(other, levels[other], map_id, table)
             )
             if solo or partners:
                 found.append(TrainRoute(map_id, solo, partners, float(wild_exp(table))))
@@ -140,6 +153,30 @@ def plan_capture_training(
     )
     if plan is None:
         return None
+    reserve = None
+    if reserve_gap is not None:
+        try:
+            # The reserve floor (``training_reserve``): after coverage, raise the weakest members toward the higher of the area's top
+            # wild level and the carry's level minus the gap, as far as the schedule can carry it out.
+            # "Immediate area" is the objective's own wild table (where the capture happens), not every map the campaign could train on.
+            area_top = max([int(getattr(e, "max_level", 0) or 0) for e in encounters], default=None)
+            floor = reserve_floor(max(start.values()), area_top, level_cap, reserve_gap)
+
+            def reserve_trainable(candidate) -> bool:
+                outcome = simulate(start, dict(candidate), routes_at, exp_to_reach)
+                return outcome.reached and not outcome.exceeded
+
+            reserve = raise_to_floor(dict(plan.targets), start, floor, reserve_trainable, clock=clock)
+            if reserve.raised:
+                new_targets = dict(reserve.targets)
+                plan = replace(
+                    plan,
+                    targets=reserve.targets,
+                    trainees=tuple(name for name, _ in reserve.targets if new_targets[name] > start.get(name, new_targets[name])),
+                    levels_gained=sum(max(0, new_targets[name] - level) for name, level in start.items() if name in new_targets),
+                )
+        except Exception:  # the floor is an aid: the coverage plan stands without it
+            reserve = None
     targets = dict(plan.targets)
     first = choose_assignment(start, targets, lambda name: routes_at(name, start))
     result = simulate(start, targets, routes_at, exp_to_reach)
@@ -150,6 +187,7 @@ def plan_capture_training(
         fights=result.fights,
         seconds=clock() - started,
         importance=tuple(sorted(importance.items())),
+        reserve=reserve,
     )
 
 

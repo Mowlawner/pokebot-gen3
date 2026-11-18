@@ -1166,3 +1166,15 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Loop breaker (observation, `modules/nuzlocke/training_stall.py`):** the preparation loop counts consecutive encounters in which the party's total experience did not change while a plan's targets are active; after 6 it releases the targets (members at their targets may fight again)
   and logs `CAMPAIGN_TRAINING_TARGETS_RELEASED` with the reason. It bounds what any plan/live mismatch can cost; it does not replace fixing the plan.
 - **Not done:** the plan is still computed once per mount (it does not account for trainer-fight experience gained while preparing); the travel-evidence log line still prints when there are no hazard trainers to probe; the GUI render stalls (`tkinter.Misc.update`, 15-60 fps stretches) are not investigated further (candidate: an adaptive render throttle).
+
+### 2026-11-18 — reserve floor (owner policy; not yet validated live)
+
+- **Policy (owner, 2026-11-18):** every member should be roughly as high as the top wild level in the immediate area, and within about five levels of the carry. Real top levels (ROM tables): Route 101 Lv3, Routes 102 and 103 Lv4, Route 104 Lv5, Petalburg Woods Lv6.
+- **Implementation (`modules/nuzlocke/training_reserve.py`, wired in `plan_capture_training`):** floor = min(level cap, carry, max(area top, carry - 5)), where "area" is the objective's own wild table.
+  It is the second stage of the plan, not part of its cost: after coverage is decided, each member below the floor (weakest first) is raised as far as `simulate` can carry out without anyone passing their target (`ReserveOutcome`: raised / skipped with reasons);
+  a member that cannot be raised is skipped and logged, never forced. The plan's `describe()` (the `CAMPAIGN_TRAINING_PLAN` line) now ends with `reserve_floor=N raised=[...] skipped=[...]`.
+  `routes_at` caches the trainability answer per (member, level, map): without it the reserve search took 4-7 s; with it a plan is ~0.2 s.
+- **Offline, run 9's party** (Treecko, Poochyena Lv4, Wingull Lv3, Zigzagoon Lv3; the Woods objective): Treecko Lv9 -> floor 6, Wingull 3 -> 6 and Zigzagoon 3 -> 5 raised, Poochyena skipped (no route it can finish alone and no partner with headroom left); Treecko Lv8 -> floor 6, nothing raised
+  (the carry's own headroom is 1, which the coverage plan already uses), Zigzagoon and Poochyena skipped with that reason.
+- **Known limit:** an assisted route needs a partner with headroom and the reserve stage never raises the carry's target, so a bench that cannot finish fights alone stays low when the carry has no room; a lower-level training map the weak members can finish alone (Route 101) would fix that,
+  but only the maps the planner is given are considered. Trainer preparation already lifts every member to its ceiling and is unchanged. The floor is not importance-weighted.
