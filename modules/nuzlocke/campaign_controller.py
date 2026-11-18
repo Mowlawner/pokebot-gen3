@@ -36,7 +36,7 @@ from modules.navigation import (
     NavigationWorld,
     resolve_trainer_engagement_plan,
 )
-from modules.game_clock import game_seconds
+from modules.game_clock import active_game_seconds, battle_wall_seconds, game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
 from modules.modes.util.lead_rotation import CampaignTrainerLeadFailure, ensure_campaign_trainer_lead
 
@@ -4942,7 +4942,7 @@ class CampaignController:
             watchdog = self._stall_watchdog = _ProgressWatchdog(
                 first_report_after=_STALL_FIRST_REPORT_AFTER_SECONDS,
                 repeat_every=_STALL_REPEAT_EVERY_SECONDS,
-                clock=game_seconds,
+                clock=active_game_seconds,
             )
             self._player_sample = None
             self._exp_sample = None
@@ -4952,10 +4952,14 @@ class CampaignController:
         # Time between controller steps: a step that blocks (a long search on the frame thread) delays the watchdog
         # itself, which is how run 28's 180 s threshold reported at 438 s. The records carry the largest gap.
         now = monotonic()
+        battle_now = battle_wall_seconds()
         previous_call = getattr(self, "_stall_last_call", None)
         if previous_call is not None:
-            self._stall_max_gap = max(getattr(self, "_stall_max_gap", 0.0), now - previous_call)
+            # Time spent inside a battle is not controller idleness: the controller is not stepped during one.
+            gap = now - previous_call - max(0.0, battle_now - getattr(self, "_stall_battle_wall", battle_now))
+            self._stall_max_gap = max(getattr(self, "_stall_max_gap", 0.0), gap)
         self._stall_last_call = now
+        self._stall_battle_wall = battle_now
         mounted = self._tactical_loop is not None
         if mounted:
             self._player_sample_age += 1
@@ -5099,7 +5103,7 @@ class CampaignController:
             watchdog = self._progress_watchdog = _ProgressWatchdog(
                 first_report_after=_NO_PROGRESS_REPORT_SECONDS,
                 repeat_every=_NO_PROGRESS_REPORT_SECONDS,
-                clock=game_seconds,
+                clock=active_game_seconds,
             )
             self._progress_sample_age = _PLAYER_SAMPLE_EVERY
             self._progress_sample = None
@@ -5148,13 +5152,20 @@ class CampaignController:
         )
         step_started = monotonic()
         previous_exit = getattr(self, "_last_step_exit_at", None)
-        if previous_exit is not None and step_started - previous_exit >= _STEP_GAP_REPORT_SECONDS:
+        step_gap = (
+            step_started
+            - previous_exit
+            - max(0.0, battle_wall_seconds() - getattr(self, "_battle_wall_at_exit", battle_wall_seconds()))
+            if previous_exit is not None
+            else 0.0
+        )
+        if previous_exit is not None and step_gap >= _STEP_GAP_REPORT_SECONDS:
             # Time spent outside the controller between two steps (the frame loop, a battle, a menu, another
             # mode). Run 28 lost 438 s without a record of where it went.
             print_always(
                 lambda: (
                     "CAMPAIGN_CONTROLLER_STEP_GAP: "
-                    f"gap_s={step_started - previous_exit:.1f} phase={self._execution_phase!r} "
+                    f"gap_s={step_gap:.1f} phase={self._execution_phase!r} "
                     f"status={self.status.value!r} objective={self.current_objective_id!r} "
                     f"loop_mounted={self._tactical_loop is not None!r} "
                     f"game_state={_live_game_state()!r} "
@@ -5164,6 +5175,7 @@ class CampaignController:
         result = self._step_impl()
         step_elapsed = monotonic() - step_started
         self._last_step_exit_at = monotonic()
+        self._battle_wall_at_exit = battle_wall_seconds()
         if step_elapsed >= _SLOW_STEP_REPORT_SECONDS:
             print_always(
                 lambda: (

@@ -9,6 +9,7 @@ from typing import Generator
 import traceback
 
 from modules import search_telemetry
+from modules import game_clock
 from modules.context import context
 from modules.agent_control import navigation_background_search_active, notify_battle_ended
 from modules.map_formatting import format_location
@@ -3437,6 +3438,7 @@ class CampaignProgressionMode(BotMode):
 
     def on_battle_started(self, encounter) -> BattleAction | BattleStrategy:
         """Choose campaign battle policy, leaving execution to the listener."""
+        game_clock.battle_started()  # watchdogs pause while a battle runs (see modules/game_clock.py)
         self._active_battle_wild = encounter is not None
         self._active_trainer_checkpoints = ()
         context.campaign_wild_battle_intent = None
@@ -3753,6 +3755,7 @@ class CampaignProgressionMode(BotMode):
     def on_battle_ended(self, outcome) -> None:
         """Invalidate readiness after a battle changes party or route state."""
 
+        game_clock.battle_ended()
         if outcome is BattleOutcome.Won and getattr(self, "_active_battle_wild", None) is not True:
             checkpoints = tuple(getattr(self, "_active_trainer_checkpoints", ()) or ())
             if not checkpoints:
