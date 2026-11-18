@@ -102,7 +102,31 @@ def test_a_graph_that_cannot_be_read_is_tried_again_later():
 
     w = MapWarmer(duty=1.0, order=flaky, is_built=h.is_built, build=h.build, clock=h.clock)
     assert w.step("x") is False
-    assert w.step("y") is True  # a different map triggers the refresh; the first failure did not poison it
+    h.now += 1.1  # an unreadable graph is retried after a short pause
+    assert w.step("y") is True  # the first failure did not poison it
+
+
+def test_an_empty_order_is_not_done_and_is_asked_again_after_a_pause():
+    """Supervised run 6: the player's map gave no order at frame 1, and the warmer declared itself done with nothing built."""
+
+    h = Harness(["a", "b"])
+    answers = iter([[], [], ["a", "b"]])
+    w = MapWarmer(
+        duty=1.0,
+        order=lambda current: next(answers),
+        is_built=h.is_built,
+        build=h.build,
+        clock=h.clock,
+        report=h.reports.append,
+    )
+    assert w.step("opening") is False
+    assert not w.done and h.reports == []  # not finished, not announced
+    assert not w.ready()  # throttled: it does not ask again on the very next frame
+    h.now += 1.1
+    assert w.step("opening") is False and not w.done  # the second empty answer
+    h.now += 1.1
+    assert w.step("opening") is True  # the real order arrives; building starts on the same map
+    assert h.build_log == ["a"]
 
 
 def test_it_reports_once_when_the_work_is_done():

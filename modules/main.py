@@ -531,7 +531,8 @@ def main_loop() -> None:
                 trace.mark("emulator_advance_start_wall_ns", time.time_ns())
             if map_warmer is not None and map_warmer.ready() and context.bot_mode == "Campaign Progression":
                 try:
-                    map_warmer.step(get_player_location()[0])
+                    current_map = get_player_location()[0]
+                    map_warmer.step(getattr(current_map, "value", current_map))
                 except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
                     pass  # mid-transition or unreadable: try again on a later frame
             inputs_each_frame.append(context.emulator.get_inputs())

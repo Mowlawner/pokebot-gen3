@@ -17,6 +17,7 @@ import time
 from typing import Callable, Iterable
 
 DEFAULT_DUTY = 0.25  # share of wall time the warmer may take while it has work
+RETRY_AFTER_NO_ORDER_SECONDS = 1.0  # when the player's map gives no build order, ask again after this long
 
 
 def _default_order(current_map) -> list:
@@ -75,7 +76,13 @@ class MapWarmer:
     def _refresh_queue(self, current_map) -> None:
         try:
             ordered = list(self._order(current_map))
-        except Exception:  # an unknown map or an unreadable graph: try again on the next change
+        except Exception:  # an unreadable graph
+            ordered = []
+        if not ordered:
+            # An unknown map (the game's opening, a transition) or a graph that cannot be read yields no order. That is
+            # not "nothing left to build": supervised run 6 declared itself done at frame 1 with nothing built and never
+            # warmed anything. Stay unordered and ask again after a pause.
+            self._next_allowed = self._clock() + RETRY_AFTER_NO_ORDER_SECONDS
             return
         self._ordered_from = current_map
         self._queue = [map_id for map_id in ordered if map_id not in self.failed and not self._is_built(map_id)]
@@ -90,6 +97,8 @@ class MapWarmer:
             return False
         if current_map != self._ordered_from:
             self._refresh_queue(current_map)
+            if self._ordered_from is None:
+                return False
         while self._queue and (self._queue[0] in self.failed or self._is_built(self._queue[0])):
             self._queue.pop(0)
         if not self._queue:
