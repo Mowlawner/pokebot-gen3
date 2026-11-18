@@ -149,6 +149,10 @@ def main_loop() -> None:
 
             _source_pool = SourceEvaluationPool()
             _trainer_preparation.set_source_pool(_source_pool)
+            # The live trainer-readiness gate searches its matchups on the same workers (in parallel, and away from the
+            # emulator thread's interpreter lock), and the workers are started now rather than at the first assessment.
+            _trainer_readiness.set_line_executor_provider(_source_pool.executor)
+            _source_pool.warm()
             atexit.register(_source_pool.shutdown)
 
         if os.environ.get("POKEBOT_MAP_WARMER") != "0":

@@ -423,6 +423,35 @@ def live_storage_readiness_members(storage) -> tuple[TrainerReadinessMember, ...
     return tuple(result)
 
 
+def _run_search(state: SearchState, turns: int, nodes: int, seconds: float | None) -> SearchResult:
+    """One bounded search of a matchup. Module level so a worker process can run it (it is also the in-process path)."""
+
+    return Expectiminimax(
+        SearchConfig(
+            opponent_policy=OpponentPolicy.CONSERVATIVE,
+            max_turns=turns,
+            max_nodes=nodes,
+            max_duration_seconds=seconds,
+        )
+    ).evaluate(state)
+
+
+def _deeper_is_accepted(deeper: SearchResult) -> bool:
+    """A deeper search replaces the short one only when it settled the line (or projected a sufficient one)."""
+
+    category = getattr(deeper, "category", None)
+    return category is SearchResultCategory.TERMINAL_COMPLETE or (
+        category is SearchResultCategory.HORIZON_PROJECTION and _horizon_line_is_sufficient(deeper)
+    )
+
+
+def _needs_deepening(result: SearchResult) -> bool:
+    return (
+        getattr(result, "category", None) is SearchResultCategory.HORIZON_PROJECTION
+        and not _horizon_line_is_sufficient(result)
+    )
+
+
 def _search_pre_battle_line(
     state: SearchState, search_seconds: float | None, deep_budget: list | None = None, outcome: dict | None = None
 ) -> SearchResult:
@@ -439,14 +468,7 @@ def _search_pre_battle_line(
             outcome["cacheable"] = False
 
     def run(turns: int, nodes: int, seconds: float | None) -> SearchResult:
-        return Expectiminimax(
-            SearchConfig(
-                opponent_policy=OpponentPolicy.CONSERVATIVE,
-                max_turns=turns,
-                max_nodes=nodes,
-                max_duration_seconds=seconds,
-            )
-        ).evaluate(state)
+        return _run_search(state, turns, nodes, seconds)
 
     started = time.monotonic()
     result = run(_PRE_BATTLE_SEARCH_TURNS, _PRE_BATTLE_SEARCH_NODES, search_seconds)
@@ -468,10 +490,7 @@ def _search_pre_battle_line(
     # slice; a result it cannot finish in time is not accepted below anyway.
     deep_seconds = _PRE_BATTLE_DEEP_SECONDS if remaining is None else min(remaining, _PRE_BATTLE_DEEP_SECONDS)
     deeper = run(_PRE_BATTLE_DEEP_TURNS, _PRE_BATTLE_DEEP_NODES, deep_seconds)
-    deeper_category = getattr(deeper, "category", None)
-    if deeper_category is SearchResultCategory.TERMINAL_COMPLETE or (
-        deeper_category is SearchResultCategory.HORIZON_PROJECTION and _horizon_line_is_sufficient(deeper)
-    ):
+    if _deeper_is_accepted(deeper):
         return deeper
     return result
 
@@ -539,6 +558,137 @@ def _cached_line_search(
     return result
 
 
+def _line_state(member: "TrainerReadinessMember", trainer_member, defender, expected_exp) -> SearchState | None:
+    """The search root for one member against one foe slot, or ``None`` when either side has no usable move."""
+
+    attacker_species = get_species_by_name(member.species)
+    # The live object is not retained here, so calculate stats from its public values and conservative species
+    # fallbacks. The adapter supplies exact stats through ``stats`` when it constructs this normalized member.
+    attacker = SimpleNamespace(
+        species=attacker_species,
+        level=member.level,
+        stats=member.stats or _neutral_stats(attacker_species, member.level),
+        types=attacker_species.types,
+        current_hp=member.current_hp,
+        total_hp=member.max_hp,
+    )
+    player_moves = tuple(
+        _search_move(learned.move, attacker, defender, index)
+        for index, learned in enumerate(member.moves)
+        if getattr(learned, "move", None) is not None
+    )
+    opponent_moves = tuple(
+        _search_move(get_move_by_name(move_name), defender, attacker, index)
+        for index, move_name in enumerate(trainer_member.moves)
+    )
+    if not player_moves or not opponent_moves:
+        return None
+    return SearchState(
+        member.current_hp,
+        member.max_hp,
+        defender.current_hp,
+        defender.total_hp,
+        player_moves,
+        opponent_moves,
+        member.speed,
+        defender.stats.speed,
+        player_party_index=member.party_index,
+        experience_reward=int(expected_exp or 0),
+        battle_objective="defeat",
+        campaign_owned=True,
+    )
+
+
+def warm_worker() -> bool:
+    """Do nothing in a worker process; unpickling this reference imports the module there, so the first real job is not slow."""
+
+    return True
+
+
+def _prefetch_lines_parallel(executor, checkpoint, members, expected_exp, deadline, memo: dict) -> None:
+    """Search every distinct, not yet known matchup of an assessment on worker processes, and fill ``memo`` with the results.
+
+    It reproduces the sequential path's answers: every line's short search runs at once, and the deeper search is granted
+    in the same order and with the same allowance (``_PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT``) as ``_search_pre_battle_line``
+    would, but each deep search starts as soon as its own short search is known instead of after every earlier line has
+    finished. The wall time is that of the longest chain (one short plus at most one deep search), not the sum.
+
+    The sequential loop that follows then finds each line in the memo. Anything that cannot be prefetched (a pool that fails,
+    a job that does not finish before the deadline, a line without a key) is left for that loop, which keeps its own budget
+    handling, so this never changes what an assessment reports, only how long it takes.
+    """
+
+    def remaining() -> float | None:
+        return None if deadline is None else deadline - time.monotonic()
+
+    entries: list = []  # (key, state, short future)
+    for trainer_member in getattr(checkpoint, "party", ()):
+        try:
+            defender = _trainer_battler(trainer_member.species, trainer_member.level)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+            continue
+        for member in members:
+            key = _line_key(member, trainer_member, expected_exp)
+            if key is None or key in memo or key in _line_cache or any(entry[0] == key for entry in entries):
+                continue
+            seconds = remaining()
+            if seconds is not None and seconds <= 0:
+                break
+            try:
+                state = _line_state(member, trainer_member, defender, expected_exp)
+                if state is None:
+                    continue
+                future = executor.submit(_run_search, state, _PRE_BATTLE_SEARCH_TURNS, _PRE_BATTLE_SEARCH_NODES, seconds)
+            except Exception:  # a broken pool must not fail the assessment: the sequential loop searches the rest
+                break
+            entries.append((key, state, future))
+
+    def wait_for(future):
+        left = remaining()
+        return future.result(timeout=None if left is None else max(0.0, left))
+
+    deep_left = _PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT
+    staged: list = []  # (key, short result, deep future or None, cacheable)
+    for key, state, future in entries:
+        try:
+            short = wait_for(future)
+        except Exception:  # unfinished or failed: left to the sequential loop
+            future.cancel()
+            continue
+        cacheable = getattr(short, "budget_exhaustion", None) != "time"
+        deep_future = None
+        if _needs_deepening(short):
+            left = remaining()
+            if left is not None and left <= 0:
+                cacheable = False
+            elif deep_left > 0:
+                deep_left -= 1
+                deep_seconds = _PRE_BATTLE_DEEP_SECONDS if left is None else min(left, _PRE_BATTLE_DEEP_SECONDS)
+                try:
+                    deep_future = executor.submit(
+                        _run_search, state, _PRE_BATTLE_DEEP_TURNS, _PRE_BATTLE_DEEP_NODES, deep_seconds
+                    )
+                except Exception:
+                    deep_future = None
+        staged.append((key, short, deep_future, cacheable))
+    for key, short, deep_future, cacheable in staged:
+        result = short
+        if deep_future is not None:
+            try:
+                deeper = wait_for(deep_future)
+            except Exception:
+                deep_future.cancel()
+                cacheable = False  # the deep search did not report in time: do not remember a short-only answer
+            else:
+                if _deeper_is_accepted(deeper):
+                    result = deeper
+        memo[key] = result
+        if cacheable:
+            if len(_line_cache) >= _LINE_CACHE_LIMIT:
+                _line_cache.clear()
+            _line_cache[key] = result
+
+
 def assess_trainer_checkpoint(
     checkpoint,
     party: Iterable[object] | Iterable[TrainerReadinessMember],
@@ -547,8 +697,12 @@ def assess_trainer_checkpoint(
     pc_candidates: Iterable[TrainerReadinessMember] = (),
     required_hp_ratio: float = 0.5,
     time_budget_seconds: float | None = None,
+    line_executor=None,
 ) -> BattleReadiness:
     """Assess whether the living roster has a safe checkpoint plan.
+
+    ``line_executor`` (a process pool) searches the distinct matchups in parallel before the sequential assembly below, so
+    the wall time is that of the longest matchup and the emulator thread is not competed with.
 
     ``time_budget_seconds`` bounds the wall-clock cost of the whole party
     assessment. When it is spent, the result is ``UNKNOWN`` and says so; a
@@ -587,6 +741,8 @@ def assess_trainer_checkpoint(
     deadline = None if time_budget_seconds is None else time.monotonic() + float(time_budget_seconds)
     deep_budget = [_PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT]
     line_memo: dict = {}
+    if line_executor is not None:
+        _prefetch_lines_parallel(line_executor, checkpoint, members, expected_exp, deadline, line_memo)
     budget_spent = False
     for trainer_member in getattr(checkpoint, "party", ()):
         if budget_spent:
@@ -603,46 +759,12 @@ def assess_trainer_checkpoint(
                     budget_spent = True
                     break
             try:
-                attacker_species = get_species_by_name(member.species)
-                # The live object is not retained here, so calculate stats from
-                # its public values and conservative species fallbacks. The
-                # adapter below supplies exact stats through ``stats`` when it
-                # constructs this normalized member.
-                attacker = SimpleNamespace(
-                    species=attacker_species,
-                    level=member.level,
-                    stats=member.stats or _neutral_stats(attacker_species, member.level),
-                    types=attacker_species.types,
-                    current_hp=member.current_hp,
-                    total_hp=member.max_hp,
-                )
-                player_moves = tuple(
-                    _search_move(learned.move, attacker, defender, index)
-                    for index, learned in enumerate(member.moves)
-                    if getattr(learned, "move", None) is not None
-                )
-                opponent_moves = tuple(
-                    _search_move(get_move_by_name(move_name), defender, attacker, index)
-                    for index, move_name in enumerate(trainer_member.moves)
-                )
-                if not player_moves or not opponent_moves:
+                state = _line_state(member, trainer_member, defender, expected_exp)
+                if state is None:
                     continue
                 result = _cached_line_search(
                     _line_key(member, trainer_member, expected_exp),
-                    SearchState(
-                        member.current_hp,
-                        member.max_hp,
-                        defender.current_hp,
-                        defender.total_hp,
-                        player_moves,
-                        opponent_moves,
-                        member.speed,
-                        defender.stats.speed,
-                        player_party_index=member.party_index,
-                        experience_reward=int(expected_exp or 0),
-                        battle_objective="defeat",
-                        campaign_owned=True,
-                    ),
+                    state,
                     search_seconds,
                     deep_budget,
                     line_memo,
@@ -999,6 +1121,26 @@ BACKGROUND_ASSESSMENT_SECONDS = 150.0
 PENDING_REASON = "readiness assessment calculation pending"
 SUPERSEDED_REASON = "readiness assessment superseded by a newer party state"
 _assessment_executor = None
+# Where the background assessment sends its matchup searches. ``None`` (or a provider that returns ``None``) means the
+# searches run on the assessment thread, as before. The campaign wires the source-evaluation pool here at startup.
+_line_executor_provider = None
+
+
+def set_line_executor_provider(provider) -> None:
+    global _line_executor_provider
+    _line_executor_provider = provider
+
+
+def _line_executor():
+    provider = _line_executor_provider
+    if provider is None:
+        return None
+    try:
+        return provider()
+    except Exception:  # a pool that cannot start must never fail an assessment
+        return None
+
+
 _assessment_futures: dict = {}
 _assessment_started: dict = {}  # key -> monotonic submit time, for the age of work still on the worker
 # The newest requested key per checkpoint. Party HP is part of the key and changes every battle, so a queued
@@ -1026,6 +1168,7 @@ def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio
             expected_exp=expected_exp,
             required_hp_ratio=required_hp_ratio,
             time_budget_seconds=BACKGROUND_ASSESSMENT_SECONDS,
+            line_executor=_line_executor(),
         )
     _report_assessment_timing(checkpoint, result, time.monotonic() - wall_started, time.thread_time() - cpu_started)
     return result

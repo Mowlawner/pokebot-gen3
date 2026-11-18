@@ -128,3 +128,126 @@ def test_the_search_is_not_cacheable_only_when_the_assessments_remaining_time_sh
     monkeypatch.setattr(tr.time, "monotonic", iter([0.0, 5.0, 5.0, 5.0, 5.0]).__next__)  # no time left to deepen
     tr._search_pre_battle_line(object(), 1.0, [1], spent)
     assert spent.get("cacheable") is False
+
+
+# --- the parallel prefetch: same answers as the sequential path, in less wall time ---------------------------------
+
+from concurrent.futures import Future  # noqa: E402
+
+
+class InlineExecutor:
+    """Runs every job at submission, so the order of submissions is observable and nothing needs a process."""
+
+    def __init__(self):
+        self.jobs = []
+
+    def submit(self, fn, *args):
+        self.jobs.append(args[1:3])  # (turns, nodes)
+        future = Future()
+        try:
+            future.set_result(fn(*args))
+        except Exception as error:  # pragma: no cover - mirrors a worker failure
+            future.set_exception(error)
+        return future
+
+
+class BrokenExecutor:
+    def submit(self, fn, *args):
+        raise RuntimeError("pool is gone")
+
+
+def settled(win, category=SearchResultCategory.TERMINAL_COMPLETE, budget=None):
+    return SimpleNamespace(
+        category=category,
+        is_safe=True,
+        complete=True,
+        win_probability=win,
+        loss_probability=0.0,
+        catastrophic_probability=0.0,
+        active_faint_probability=0.0,
+        action_name="Tackle",
+        budget_exhaustion=budget,
+        reason="",
+        experience_utility=0.0,
+        expected_experience=0.0,
+        party_wipe_probability=0.0,
+        run_loss_probability=0.0,
+        projection_safe=False,
+    )
+
+
+@pytest.fixture
+def fake_search(monkeypatch):
+    """Every member's short search is an unresolved horizon; the deep search settles it with the member's own win value."""
+
+    tr.clear_live_assessment_cache()
+    monkeypatch.setattr(tr, "_horizon_line_is_sufficient", lambda result: False)
+
+    def run(state, turns, nodes, seconds):
+        if turns == tr._PRE_BATTLE_SEARCH_TURNS:
+            return settled(0.1 * (state.player_party_index + 1), SearchResultCategory.HORIZON_PROJECTION)
+        return settled(0.9 - 0.1 * state.player_party_index)
+
+    monkeypatch.setattr(tr, "_run_search", run)
+    yield
+    tr.clear_live_assessment_cache()
+
+
+def test_the_parallel_path_gives_the_same_answer_as_the_sequential_path(fake_search):
+    sequential = tr.assess_trainer_checkpoint(lyle(), party())
+    tr.clear_live_assessment_cache()
+    parallel = tr.assess_trainer_checkpoint(lyle(), party(), line_executor=InlineExecutor())
+    assert parallel == sequential
+
+
+def test_the_deep_allowance_is_granted_in_line_order_and_each_distinct_line_is_submitted_once(fake_search):
+    executor = InlineExecutor()
+    tr.assess_trainer_checkpoint(lyle(), party(), line_executor=executor)
+    short = [job for job in executor.jobs if job[0] == tr._PRE_BATTLE_SEARCH_TURNS]
+    deep = [job for job in executor.jobs if job[0] == tr._PRE_BATTLE_DEEP_TURNS]
+    assert len(short) == 3  # three members, four identical foes: three distinct lines
+    assert len(deep) == tr._PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT  # and only the first lines in order get a deep search
+
+
+def test_a_broken_pool_falls_back_to_the_sequential_search(fake_search):
+    sequential = tr.assess_trainer_checkpoint(lyle(), party())
+    tr.clear_live_assessment_cache()
+    assert tr.assess_trainer_checkpoint(lyle(), party(), line_executor=BrokenExecutor()) == sequential
+
+
+def test_a_job_that_never_reports_is_left_to_the_sequential_loop(fake_search):
+    class Hanging:
+        def submit(self, fn, *args):
+            return Future()  # never completes
+
+    sequential = tr.assess_trainer_checkpoint(lyle(), party())
+    tr.clear_live_assessment_cache()
+    result = tr.assess_trainer_checkpoint(lyle(), party(), time_budget_seconds=0.2, line_executor=Hanging())
+    assert result.status.value == "unknown" and "time budget" in result.reason
+    tr.clear_live_assessment_cache()
+    assert sequential.status.value != "unknown"
+
+
+def test_parallel_results_are_cached_for_the_next_assessment(fake_search):
+    executor = InlineExecutor()
+    tr.assess_trainer_checkpoint(lyle(), party(), line_executor=executor)
+    first = len(executor.jobs)
+    tr.assess_trainer_checkpoint(lyle(), party(), line_executor=executor)
+    assert len(executor.jobs) == first
+
+
+def test_a_real_worker_process_returns_the_same_search_result_as_this_process():
+    """The inputs and the result cross a real process boundary (spawn) unchanged."""
+
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    tr.clear_live_assessment_cache()
+    checkpoint = lyle()
+    unit = member(0, "Mudkip", 7)
+    defender = tr._trainer_battler("Wurmple", 3)
+    state = tr._line_state(unit, checkpoint.party[0], defender, 0)
+    local = tr._run_search(state, tr._PRE_BATTLE_SEARCH_TURNS, 2000, None)
+    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        remote = pool.submit(tr._run_search, state, tr._PRE_BATTLE_SEARCH_TURNS, 2000, None).result(timeout=60)
+    assert remote == local

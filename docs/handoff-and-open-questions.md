@@ -1133,3 +1133,20 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   because the freed deep-search allowance goes to it). `tests/test_readiness_line_cache.py` (mutation-checked).
 - **Not done:** the assessment still runs on one thread (wall 1.3-1.5x its CPU time in run 8 from GIL contention); the controller still idles during `trainer_assessment_pending`; a deep search that cannot settle a line still costs
   its 6 s slice once per distinct member state; the assessment is only requested once the checkpoint is on the objective, not ahead of time. The `rom:BPEE0:114` assessment (25 s in run 8) was not reproduced (its trainer was not identified).
+
+### 2026-11-18 — assessment latency, second pass (all offline; not yet validated live)
+
+- **`rom:BPEE0:114` is Cindy (Route 104, one Lv7 Zigzagoon).** Reproduced offline with run 8's party: 18.5 s cold serial. The cost is not the foe count: Shroomish's short search alone is ~4.9 s (13,650 nodes) and two deep searches take 4.7 s and 5.5 s.
+  The search engine itself is flat-profiled (state copies, hashing, `_is_bide_move`, damage resolution); a 20-30% micro-optimization was not attempted.
+- **Matchups now run on the worker pool in parallel (`_prefetch_lines_parallel`).** The background assessment passes the pool's executor (`set_line_executor_provider`, wired in `modules/main.py`; `SourceEvaluationPool.executor()` and `.warm()`,
+  workers are started and import the readiness module at startup). All distinct short searches run at once; the deep search is granted in the same order and with the same allowance of two as the serial path, but each deep search starts as soon
+  as its own short search is known (pipelined), so the wall time is the longest chain, not the sum. Real spawn workers, cold, identical `BattleReadiness` to the serial path field by field:
+  Cindy 18.5 s -> 6.3 s, Lyle 5.4 s -> 2.3 s, Aqua Grunt 1.3 s -> 0.66 s. A first version without the allowance was slower for cheap assessments (Lyle 8.3 s) and was replaced.
+  Anything the pool cannot do (broken pool, a job that does not report in time) is left to the sequential loop, which keeps its own budget handling. Running on processes also removes the GIL contention that made run 8's assessments 1.3-1.5x their CPU time.
+- **Prefetch (`modules/nuzlocke/readiness_prefetch.py`, hooked at the top of `CampaignController._step_impl`):** every 3 s of wall time, with background assessment on, the first uncleared mandatory checkpoint in campaign order (roster resolved,
+  never skipping ahead) is assessed against the live party with the gate's own arguments (`projected_trainer_experience`), so on arrival the gate finds a whole-party cache hit, or only the members whose state changed are searched again.
+  Bystander trainers (Lyle, James, Cindy) are not prefetched: they are only known once route analysis or the evidence names them; they benefit from the line cache and the pool.
+- **Not built, deliberately: keeping the controller busy during `trainer_assessment_pending`.** The standstill is the safety boundary the controller documents ("a mandatory trainer with no resolved roster is a hard safety boundary ... do not mount
+  either the original capability or a generic trainer route"): moving on before the gate answers could carry the bot into the trainer's sight line. The wait is shortened instead (pool, line cache, prefetch).
+- **Unknown until a live run:** the emulator's frame rate while up to six worker processes are busy (`default_worker_count` leaves two cores), and whether the prefetch's gate call matches the gate's key for every checkpoint (the grunt's does by construction;
+  other known checkpoints use the same registry party).

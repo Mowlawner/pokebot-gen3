@@ -997,6 +997,9 @@ class CampaignController:
         self._deferred_refresh_at: float | None = None
         self._roster_prep_failures = 0
         self._roster_prep_suppressed_until = 0.0
+        from modules.nuzlocke.readiness_prefetch import ReadinessPrefetcher
+
+        self._readiness_prefetcher = ReadinessPrefetcher()
         # A capability may have been selected before route analysis resolved a
         # mandatory trainer. Retain the promoted trainer goal across that
         # calculation boundary so the capability cannot remount and walk into
@@ -1629,6 +1632,34 @@ class CampaignController:
             print_always(lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} boss={boss_name!r} {outcome.describe()}")
         except Exception as error:  # planning is an aid; the preparation must run without it
             print_always(lambda: f"CAMPAIGN_TRAINING_PLAN_FAILED: objective={objective_id!r} {type(error).__name__}: {error}")
+
+    def _prefetch_next_trainer_readiness(self) -> None:
+        """Request the next mandatory trainer's assessment in the background before its objective is mounted.
+
+        See ``readiness_prefetch``: the same call the gate makes later, answered from the caches. Only when background
+        assessment is on (otherwise the call would run on the frame thread). Never raises.
+        """
+
+        try:
+            from modules import trainer_readiness
+            from modules.nuzlocke.readiness_prefetch import ReadinessPrefetcher  # noqa: F401
+            from modules.nuzlocke.trainer_preparation import projected_trainer_experience
+            from modules.pokemon_party import get_party
+            from modules.trainer_checkpoints import KNOWN_TRAINER_CHECKPOINTS, trainer_checkpoint_for_source
+
+            self._readiness_prefetcher.poll(
+                enabled=bool(trainer_readiness.BACKGROUND_ASSESSMENT),
+                campaign_facts=runtime_campaign_state().campaign_facts,
+                party_provider=lambda: tuple(get_party()),
+                assess=trainer_readiness.assess_live_trainer_checkpoint,
+                checkpoints=KNOWN_TRAINER_CHECKPOINTS,
+                resolver=lambda checkpoint: trainer_checkpoint_for_source(
+                    checkpoint.trainer_affordance_id, script_symbol=checkpoint.script_symbol
+                ),
+                expected_exp=projected_trainer_experience,
+            )
+        except Exception:  # an aid: the controller must not depend on it
+            pass
 
     def _publish_trainer_preparation_targets(self, objective_id, target_level) -> None:
         """Give every member the preparation ceiling as its target, so no one is trained past it (supervised run 8).
@@ -5353,6 +5384,7 @@ class CampaignController:
             # navigation generator while the battle transition tasks are live.
             return self.state
         self._battle_transition_signature = None
+        self._prefetch_next_trainer_readiness()
         if self._encounter_stage_retry_waiting():
             return self.state
         if self._execution_phase == "PREPARATION" and self._wild_battle_recovery_pending:

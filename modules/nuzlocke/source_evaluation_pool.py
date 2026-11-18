@@ -105,6 +105,31 @@ class SourceEvaluationPool:
             self._executor = self._factory(self._max_workers)
         return self._executor
 
+    def executor(self):
+        """The worker executor for callers that run their own jobs on the pool, or ``None`` once the pool is unusable."""
+
+        if self.broken:
+            return None
+        try:
+            return self._ensure_executor()
+        except Exception:
+            self.broken = True
+            return None
+
+    def warm(self) -> None:
+        """Start every worker and import the readiness module in it now, so the first real assessment is not the slow one."""
+
+        from modules.trainer_readiness import warm_worker
+
+        executor = self.executor()
+        if executor is None:
+            return
+        try:
+            for _ in range(self._max_workers):
+                executor.submit(warm_worker)
+        except Exception:
+            self.broken = True
+
     def shutdown(self) -> None:
         executor, self._executor = self._executor, None
         if executor is not None:
