@@ -574,6 +574,13 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
 
     def _load(self, map_id) -> dict[Location, NavigableTile]:
         map_id = canonical_map_id(map_id)
+        if map_id in self._loaded:
+            # Built once per search. This runs for every tile lookup, and it used to re-copy the static model (for maps
+            # passed as ``static_models``) and re-merge every observed tile each time: the observed tiles never change
+            # after ``__init__``, so a route search on the current map spent seconds copying thousands of tiles per
+            # lookup, holding the interpreter while the emulator crawled at 22-28 fps (supervised run 7).
+            profile_count("global_navigation_cached_map_model_lookups")
+            return self._models.get(map_id, {})
         if map_id in self._static_models:
             self._models[map_id] = dict(self._static_models[map_id])
             self._loaded.add(map_id)
