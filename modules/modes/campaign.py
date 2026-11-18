@@ -765,6 +765,33 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
     return None
 
 
+def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
+    """Whether a training fight that ended in an escape should send the party to recover.
+
+    Under training intent the training planner takes a fight while the lead's exact faint risk for the whole fight is
+    inside its bound, and re-checks that bound every turn. After a bad exchange the lead can fall below what the planner
+    accepts, and the battle ends in an escape: HP spent, no experience (13 of 15 pre-rival escapes in supervised run 6).
+    The fixed 75% start-of-battle recovery rule cannot see that. The planner declining a fight it started is itself the
+    evidence that the lead needs healing, so recover, but only when healing can help: a lead that fled at full HP was
+    refused at its best, and recovering would only loop.
+    """
+
+    if wild is not True or outcome is not BattleOutcome.RanAway or intent != WildBattleIntent.TRAIN.value:
+        return False
+    lead = next(
+        (
+            pokemon
+            for pokemon in party or ()
+            if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+        ),
+        None,
+    )
+    if lead is None:
+        return False
+    total = getattr(lead, "total_hp", 0)
+    return total > 0 and lead.current_hp < total
+
+
 def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset()):
     """Choose the strongest route risk promoted by campaign policy.
 
@@ -3790,6 +3817,21 @@ class CampaignProgressionMode(BotMode):
             if getattr(pokemon, "current_hp", 0) <= 0
             and (identity := PokemonIdentity.from_pokemon(pokemon)) is not None
         )
+        if _training_declined_needs_recovery(
+            outcome,
+            getattr(context, "campaign_wild_battle_intent", None),
+            getattr(self, "_active_battle_wild", None),
+            party,
+        ):
+            request_recovery = getattr(getattr(self, "controller", None), "request_recovery_after_wild_battle", None)
+            if callable(request_recovery):
+                request_recovery("training_planner_declined")
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_TRAINING_DECLINED_RECOVERY: "
+                        "a training fight ended in an escape with the lead hurt; going to recover before training again"
+                    )
+                )
 
         # Campaign tactical loops are suspended while BattleListener owns the
         # battle. Trainer battles can move/defeat an overworld object, so the
