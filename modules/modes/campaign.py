@@ -3589,6 +3589,7 @@ class CampaignProgressionMode(BotMode):
                         is_wild=True,
                         is_trainer=False,
                         species=(encounter_species,),
+                        personalities=(getattr(getattr(encounter, "pokemon", None), "personality_value", None),),
                     )
                     duplicate_encounter = bool(getattr(eligibility, "duplicate", False))
             except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):

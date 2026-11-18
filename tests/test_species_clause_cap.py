@@ -6,7 +6,11 @@ from modules.nuzlocke.identity import PokemonIdentity
 from modules.nuzlocke.persistence import deserialize_event, serialize_event
 from modules.nuzlocke.rule_config import CampaignRuleId, CampaignRulesConfig
 from modules.nuzlocke.rules import (
+    CAPTURED,
+    FAINTED,
+    LOST,
     PENDING,
+    UNKNOWN,
     LocationEncounter,
     NuzlockeCampaignState,
     NuzlockeRulesProjection,
@@ -194,6 +198,45 @@ class SpeciesClauseCapRuntimeTests(unittest.TestCase):
 
         self.assertTrue(result.eligible)
         self.assertFalse(result.duplicate)
+
+
+class DuplicateOnlyMattersWhileTheAreaIsOpenTests(unittest.TestCase):
+    """A duplicate is a capture concept: once the area's encounter is spent it is an ordinary wild battle.
+
+    Supervised runs 4 and 5 fled 15 of 16 preparation fights against species the bot already owned, because the
+    species clause was checked before the area's encounter state and flagged them as duplicates in a spent area.
+    """
+
+    def _eligibility(self, status, *, rules=("one_encounter_per_area", "species_clause")):
+        from tests.test_nuzlocke_runtime import InventorySnapshot, ItemQuantity, snapshot
+        from modules.nuzlocke.runtime import NuzlockeRuntime
+
+        runtime = NuzlockeRuntime(rule_config=CampaignRulesConfig.from_names(list(rules)))
+        balls = InventorySnapshot((), (ItemQuantity("Poké Ball", 3),), ())
+        runtime.update(replace(snapshot(1, pokedex_received=True), inventory=balls))
+        runtime.rules_projection._state = NuzlockeCampaignState(
+            encounters=(LocationEncounter(AREA, status, eligible=True),),
+            captured_species=("Poochyena",),
+        )
+        return runtime.capture_eligibility_for(AREA, is_wild=True, is_trainer=False, species=("Poochyena",))
+
+    def test_an_owned_species_is_a_duplicate_while_the_encounter_is_open(self):
+        result = self._eligibility(PENDING)
+        self.assertFalse(result.eligible)
+        self.assertTrue(result.duplicate)
+
+    def test_an_owned_species_is_not_a_duplicate_once_the_area_encounter_is_spent(self):
+        for status in (CAPTURED, LOST, FAINTED):
+            with self.subTest(status=status):
+                result = self._eligibility(status)
+                self.assertFalse(result.eligible)  # nothing can be captured here any more
+                self.assertFalse(result.duplicate)  # and there is nothing to re-roll, so it must not make the bot run
+
+    def test_an_unknown_outcome_is_not_treated_as_spent(self):
+        self.assertTrue(self._eligibility(UNKNOWN).duplicate)
+
+    def test_no_duplicate_is_reported_when_the_species_clause_is_not_active(self):
+        self.assertFalse(self._eligibility(PENDING, rules=("one_encounter_per_area",)).duplicate)
 
 
 if __name__ == "__main__":

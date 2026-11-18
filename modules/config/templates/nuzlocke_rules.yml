@@ -24,6 +24,12 @@ pokeball_upper_target: 10
 # duplicate.
 species_clause_max_duplicates_per_area: null
 
+# How the Species Clause treats Wurmple, whose personality decides whether it becomes Silcoon or Cascoon.
+#   branch: each branch is its own line (default). You can own one Silcoon-line and one Cascoon-line Pokémon, but
+#           never two Wurmple and never two of the same branch.
+#   family: the standard clause; the whole Wurmple family shares one slot.
+wurmple_clause: branch
+
 # How a Pokémon you did not catch in a wild encounter (a starter or other gift) interacts with the areas.
 #   exempt:       gifts never use up an area (default).
 #   met_location: the game's met location decides; a gift claims the area it was met in, so a wild first

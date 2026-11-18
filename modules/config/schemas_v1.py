@@ -115,6 +115,9 @@ class NuzlockeRules(BaseConfig):
     # Share of an area's wild table the party must be able to carry (within the faint bound) before a first-encounter
     # capture; below it the campaign trains first. A burned first encounter is permanent, so this is high by default.
     capture_coverage_required_fraction: Annotated[float, Field(ge=0.0, le=1.0)] = 0.9
+    # "branch": Wurmple's personality-chosen branch is its own line (Silcoon-line and Cascoon-line may both be owned,
+    # never two Wurmple, never two of one branch). "family": the standard clause, one slot for the whole family.
+    wurmple_clause: Literal["branch", "family"] = "branch"
 
     @model_validator(mode="after")
     def validate_pokeball_thresholds(self):

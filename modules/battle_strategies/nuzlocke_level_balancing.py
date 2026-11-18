@@ -4332,6 +4332,11 @@ class NuzlockeCaptureStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
                     for pokemon in getattr(opponent_side, "active_battlers", ())
                     if getattr(getattr(pokemon, "species", None), "name", None)
                 ) or None,
+                personalities=tuple(
+                    getattr(pokemon, "personality_value", None)
+                    for pokemon in getattr(opponent_side, "active_battlers", ())
+                    if getattr(getattr(pokemon, "species", None), "name", None)
+                ) or None,
             )
             self._capture_veto_message = (
                 f"Capture {'authorized' if eligibility.eligible else 'rejected'} at {location}: "

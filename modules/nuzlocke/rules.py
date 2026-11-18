@@ -24,7 +24,7 @@ from .events import (
     NuzlockeStarted,
 )
 from .identity import PokemonIdentity
-from .rule_config import CampaignRuleId, CampaignRulesConfig
+from .rule_config import CampaignRuleId, CampaignRulesConfig, WurmpleClausePolicy
 from .persistence import JsonEventStore, deserialize_event
 from modules.pokemon import get_species_by_index, get_species_by_name
 
@@ -358,15 +358,20 @@ def _species_family(species: str | None) -> frozenset[str]:
         return frozenset({normalized})
 
 
+def _branch_from_personality(personality_value: int) -> str:
+    """Wurmple's evolution branch: Pokemon.wurmple_evolution uses the upper 16 bits modulo ten."""
+
+    return "silcoon" if ((personality_value >> 16) & 0xFFFF) % 10 <= 4 else "cascoon"
+
+
 def _wurmple_branch(species: str | None, identity: PokemonIdentity | None = None) -> str | None:
-    """Return a Wurmple branch, preserving the personality-based split."""
+    """Return a Wurmple-family branch, preserving the personality-based split."""
 
     normalized = _normalize_species(species)
     if normalized == "wurmple" and identity is not None:
-        # Pokemon.wurmple_evolution uses the upper 16 bits of the personality
-        # value, modulo ten. Capture events retain that stable identity even
-        # though they intentionally do not retain emulator-facing Pokémon data.
-        return "silcoon" if ((identity.personality_value >> 16) & 0xFFFF) % 10 <= 4 else "cascoon"
+        # Capture events retain the stable identity even though they intentionally do not retain emulator-facing
+        # Pokémon data.
+        return _branch_from_personality(identity.personality_value)
     if normalized in {"silcoon", "beautifly"}:
         return "silcoon"
     if normalized in {"cascoon", "dustox"}:
@@ -386,22 +391,36 @@ def _captured_branch(state: NuzlockeCampaignState, species: str) -> str | None:
     return _wurmple_branch(species)
 
 
-def _species_clause_conflict(state: NuzlockeCampaignState, species: tuple[str, ...]) -> str | None:
+def _species_clause_conflict(
+    state: NuzlockeCampaignState,
+    species: tuple[str, ...],
+    personalities: tuple[int | None, ...] | None = None,
+    wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
+) -> str | None:
     """Return the prior capture that makes a candidate species ineligible.
 
-    Normal evolutionary families share one clause slot. Wurmple is the
-    deliberate exception: its personality-selected branch blocks Wurmple and
-    that branch's descendants, while leaving the alternate branch available.
-    The common ancestor itself is always blocked once any Wurmple-family
-    capture exists.
+    Normal evolutionary families share one clause slot. Wurmple is the deliberate exception under the ``BRANCH``
+    policy, where its personality-selected branch is its own line:
+
+    * never two Wurmple, whatever their branches;
+    * never two of one branch (a Silcoon and a Beautifly, or a Silcoon-branch Wurmple and a Silcoon);
+    * one of each branch is fine (a Cascoon and a Beautifly).
+
+    A wild Wurmple's own branch is read from its personality, and only when that decides the answer: some owned
+    family member settles exactly one branch and no Wurmple is owned. If the personality is unavailable the result is
+    the conservative one (a conflict). ``FAMILY`` keeps the standard single slot for the whole family.
     """
 
-    for candidate in species:
+    for index, candidate in enumerate(species):
         candidate_name = _normalize_species(candidate)
         if candidate_name is None:
             continue
         candidate_family = _species_family(candidate)
-        candidate_branch = _wurmple_branch(candidate)
+        personality = personalities[index] if personalities is not None and index < len(personalities) else None
+        if candidate_name == "wurmple":
+            candidate_branch = _branch_from_personality(personality) if personality is not None else None
+        else:
+            candidate_branch = _wurmple_branch(candidate)
         for captured in state.captured_species:
             captured_name = _normalize_species(captured)
             if captured_name is None:
@@ -413,15 +432,10 @@ def _species_clause_conflict(state: NuzlockeCampaignState, species: tuple[str, .
                 return captured
             if "wurmple" not in candidate_family or "wurmple" not in captured_family:
                 return captured
-            # Wurmple itself is the shared ancestor, regardless of the branch
-            # selected by the individual that was caught.
-            if candidate_name == "wurmple" or captured_name == "wurmple":
-                captured_branch = _captured_branch(state, captured)
-                if candidate_name == "wurmple" or captured_branch is None:
-                    return captured
-                if candidate_branch == captured_branch:
-                    return captured
-                continue
+            if wurmple_clause is WurmpleClausePolicy.FAMILY:
+                return captured
+            # Branch policy. The captured side's branch: a Wurmple's is the stored personality-derived branch (unknown
+            # means conflict); an evolved form's follows from its species.
             captured_branch = _captured_branch(state, captured)
             if candidate_branch is None or captured_branch is None or candidate_branch == captured_branch:
                 return captured
@@ -434,6 +448,8 @@ def species_clause_conflict_reason(
     *,
     location: tuple[int, int] | None = None,
     max_duplicates: int | None = None,
+    personalities: tuple[int | None, ...] | None = None,
+    wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
 ) -> str | None:
     """Return a user-facing Species Clause explanation, if one applies.
 
@@ -442,16 +458,31 @@ def species_clause_conflict_reason(
     encounter counts even if it is a duplicate.  ``None`` means unlimited.
     """
 
-    captured = _species_clause_conflict(state, species)
+    captured = _species_clause_conflict(state, species, personalities, wurmple_clause)
     if captured and max_duplicates is not None and state.duplicates_at(location) >= max_duplicates:
         return None
     return f"previous encounter was already obtained species/evolution line: {captured}" if captured else None
 
 
-def _species_is_captured(state: NuzlockeCampaignState, species: tuple[str, ...]) -> bool:
+def _opponent_personalities(event) -> tuple[int | None, ...] | None:
+    """Personality values of a battle's opponents, aligned with ``opponent_species``, or ``None`` when unavailable."""
+
+    identities = getattr(event, "opponent_pokemon_identities", ()) or ()
+    species = getattr(event, "opponent_species", ()) or ()
+    if not identities or len(identities) != len(species):
+        return None
+    return tuple(getattr(identity, "personality_value", None) for identity in identities)
+
+
+def _species_is_captured(
+    state: NuzlockeCampaignState,
+    species: tuple[str, ...],
+    personalities: tuple[int | None, ...] | None = None,
+    wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
+) -> bool:
     """Return whether any observed opponent species is already captured."""
 
-    return _species_clause_conflict(state, species) is not None
+    return _species_clause_conflict(state, species, personalities, wurmple_clause) is not None
 
 
 class SpeciesClauseRule:
@@ -620,7 +651,12 @@ class NuzlockeRulesProjection:
             and event.is_wild
             and not event.is_trainer
             and self._rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE)
-            and _species_is_captured(state, event.opponent_species)
+            and _species_is_captured(
+                state,
+                event.opponent_species,
+                _opponent_personalities(event),
+                self._rule_config.wurmple_clause,
+            )
         ):
             # Species Clause changes encounter ownership, not battle legality:
             # the duplicate may still be fought or fled from, but it cannot

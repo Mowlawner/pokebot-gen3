@@ -325,6 +325,7 @@ class NuzlockeRuntime:
         is_wild: bool,
         is_trainer: bool,
         species: tuple[str, ...] | None = None,
+        personalities: tuple[int | None, ...] | None = None,
     ) -> CaptureEligibility:
         """Return a structured, read-only capture authorization decision.
 
@@ -341,6 +342,15 @@ class NuzlockeRuntime:
                 for pokemon in getattr(snapshot_battle, "opponent_active", ())
                 if getattr(pokemon, "species", None)
             )
+        if species is None and personalities is None:
+            snapshot_battle = getattr(self._latest_snapshot, "battle", None)
+            opponents = tuple(
+                pokemon
+                for pokemon in getattr(snapshot_battle, "opponent_active", ())
+                if getattr(pokemon, "species", None)
+            )
+            if opponents and all(getattr(pokemon, "identity", None) is not None for pokemon in opponents):
+                personalities = tuple(pokemon.identity.personality_value for pokemon in opponents)
         species = tuple(species or ())
 
         def result(
@@ -392,18 +402,29 @@ class NuzlockeRuntime:
         if gift_claim.status.value == "unknown":
             return result(False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}")
 
-        if projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE) and species:
+        encounters = tuple(item for item in projection.state.encounters if item.location == location)
+        encounter = next((item for item in encounters if item.eligible), None)
+        # A duplicate only matters for capture, and only while the area's encounter can still be taken. Once it is
+        # captured, lost or fainted the area is spent: a species you already own is then an ordinary wild battle, not
+        # something to run from (supervised runs 4 and 5 fled 15 of 16 preparation fights this way). An unknown
+        # outcome is not "spent", so the duplicate flag stays on and the bot stays conservative.
+        area_encounter_spent = encounter is not None and encounter.status in (CAPTURED, LOST, FAINTED)
+        if (
+            projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE)
+            and species
+            and not area_encounter_spent
+        ):
             conflict = species_clause_conflict_reason(
                 projection.state,
                 species,
                 location=location,
                 max_duplicates=projection.rule_config.species_clause_max_duplicates_per_area,
+                personalities=personalities,
+                wurmple_clause=projection.rule_config.wurmple_clause,
             )
             if conflict is not None:
                 return result(False, conflict, duplicate=True)
 
-        encounters = tuple(item for item in projection.state.encounters if item.location == location)
-        encounter = next((item for item in encounters if item.eligible), None)
         if encounter is None:
             if encounters:
                 return result(False, "encounter was recorded as ineligible", encounters[-1].status)
@@ -425,6 +446,7 @@ class NuzlockeRuntime:
         is_wild: bool,
         is_trainer: bool,
         species: tuple[str, ...] | None = None,
+        personalities: tuple[int | None, ...] | None = None,
     ) -> bool:
         """Compatibility boolean wrapper around :meth:`capture_eligibility_for`."""
 
@@ -433,6 +455,7 @@ class NuzlockeRuntime:
             is_wild=is_wild,
             is_trainer=is_trainer,
             species=species,
+            personalities=personalities,
         ).eligible
 
     def update(self, snapshot: NuzlockeSnapshot | None = None) -> tuple[Event, ...]:

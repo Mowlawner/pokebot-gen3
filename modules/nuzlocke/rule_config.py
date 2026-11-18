@@ -28,6 +28,16 @@ class CampaignRuleId(str, Enum):
     WHITEOUT_FAILURE = "whiteout_failure"
 
 
+class WurmpleClausePolicy(Enum):
+    """How the Species Clause treats Wurmple's two evolution branches."""
+
+    # Wurmple's personality fixes whether it becomes Silcoon or Cascoon. Each branch is its own line: you may own one
+    # Silcoon-line and one Cascoon-line Pokémon, but never two Wurmple and never two of the same branch.
+    BRANCH = "branch"
+    # The standard clause: every Wurmple-family Pokémon shares one slot.
+    FAMILY = "family"
+
+
 class GiftEncounterPolicy(str, Enum):
     """How a Pokémon the player did not catch in a wild encounter (a starter or other gift) interacts with the areas.
 
@@ -72,6 +82,7 @@ class CampaignRulesConfig:
     # Share of an area's wild table (by encounter rate) the party must be able to carry within the faint bound
     # before a first-encounter capture is attempted; below it the campaign trains first.
     capture_coverage_required_fraction: float = 0.9
+    wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -85,6 +96,8 @@ class CampaignRulesConfig:
             raise ValueError("capture_coverage_required_fraction must be a number between 0 and 1")
         if not isinstance(self.gift_encounter_policy, GiftEncounterPolicy):
             raise ValueError("gift_encounter_policy must be a GiftEncounterPolicy")
+        if not isinstance(self.wurmple_clause, WurmpleClausePolicy):
+            raise ValueError("wurmple_clause must be a WurmpleClausePolicy")
         cap = self.species_clause_max_duplicates_per_area
         if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
             raise ValueError("species_clause_max_duplicates_per_area must be a positive integer or None")
@@ -104,6 +117,7 @@ class CampaignRulesConfig:
         species_clause_max_duplicates_per_area: int | None = None,
         gift_encounter_policy: str | GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT,
         capture_coverage_required_fraction: float = 0.9,
+        wurmple_clause: str | WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 
@@ -120,6 +134,7 @@ class CampaignRulesConfig:
             species_clause_max_duplicates_per_area,
             GiftEncounterPolicy(gift_encounter_policy),
             capture_coverage_required_fraction,
+            WurmpleClausePolicy(wurmple_clause),
         )
 
     @classmethod

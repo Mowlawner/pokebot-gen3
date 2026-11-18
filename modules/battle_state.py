@@ -295,10 +295,12 @@ class BattleState:
         try:
             location = get_player_avatar().map_group_and_number
             species = ()
+            personalities = None
             try:
                 opponent = self.opponent.active_battler
                 if opponent is not None:
                     species = (opponent.species.name,)
+                    personalities = (opponent.personality_value,)
             except (AttributeError, IndexError, RuntimeError, TypeError, ValueError):
                 # A battle-start callback can precede a complete battler
                 # buffer. The runtime can still use its latest immutable
@@ -310,6 +312,8 @@ class BattleState:
             }
             if species:
                 capture_query["species"] = species
+                if personalities is not None:
+                    capture_query["personalities"] = personalities
             result = runtime.capture_target_for(location, **capture_query)
             diagnostic_print(
                 lambda: (
@@ -340,6 +344,7 @@ class BattleState:
                 is_wild=True,
                 is_trainer=False,
                 species=species,
+                personalities=(opponent.personality_value,) if opponent is not None else None,
             )
             return bool(getattr(eligibility, "duplicate", False))
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
