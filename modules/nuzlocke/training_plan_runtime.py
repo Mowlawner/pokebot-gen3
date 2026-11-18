@@ -1,0 +1,156 @@
+"""Build the no-overleveling training plan for a real party: the glue between the live party and the pure planner.
+
+``plan_capture_training`` turns the living party, the area's wild table, the training maps the campaign can use, the next
+boss's roster and the level limits into a ``TrainingPlanOutcome``: per-member target levels (``training_plan``), whether the
+plan can actually be carried out (``training_schedule.simulate`` on the real maps), and the first assignment. Every data
+source is a parameter, so it is tested with fakes; the controller passes the live ones.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Callable, Iterable
+
+from modules.nuzlocke.training_plan import CoveragePlan, MemberCoverage, plan_coverage
+from modules.nuzlocke.training_schedule import Assignment, NoRoute, TrainRoute, choose_assignment, simulate
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingPlanOutcome:
+    plan: CoveragePlan
+    first: Assignment | NoRoute | None
+    carried_out: bool  # the simulation reached every target without anyone passing theirs
+    fights: int
+    seconds: float
+    importance: tuple[tuple[str, float], ...]
+
+    @property
+    def targets(self) -> dict[str, int]:
+        return dict(self.plan.targets)
+
+    def describe(self) -> str:
+        if isinstance(self.first, Assignment):
+            first = f"first: {self.first.reason} on {self.first.map_id!r}"
+        elif isinstance(self.first, NoRoute):
+            first = f"NO ROUTE: {self.first.reason}"
+        else:
+            first = "nothing to train"
+        return (
+            f"{self.plan.describe()} carried_out={self.carried_out} sim_fights={self.fights} "
+            f"importance={{{', '.join(f'{n}: {v:.2f}' for n, v in self.importance)}}} {first} computed_in={self.seconds:.2f}s"
+        )
+
+
+def _name(member) -> str:
+    return str(getattr(member, "nickname", None) or getattr(getattr(member, "species", None), "name", "member"))
+
+
+def _default_exp_to_reach(member_by_name):
+    def exp_to_reach(name: str, level: int) -> int:
+        return int(member_by_name[name].species.level_up_type.get_experience_needed_for_level(level))
+
+    return exp_to_reach
+
+
+def plan_capture_training(
+    party,
+    encounters,
+    *,
+    trainer_level: int | None,
+    level_cap: int | None,
+    required: float,
+    boss_types: Iterable = (),
+    train_maps: Iterable[tuple[object, Iterable]] = (),
+    member_steps: Callable | None = None,
+    member_at_level: Callable | None = None,
+    health: Callable | None = None,
+    wild_exp: Callable | None = None,
+    matchup: Callable | None = None,
+    exp_to_reach: Callable | None = None,
+    clock: Callable[[], float] = time.perf_counter,
+) -> TrainingPlanOutcome | None:
+    """The plan to reach ``required`` capture coverage on ``encounters``, or ``None`` when no plan can.
+
+    ``train_maps`` is ``(map_id, encounters)`` for each map the campaign could train on now.
+    """
+
+    from modules.nuzlocke.capture_coverage import _member_at_level, coverage_steps
+    from modules.nuzlocke.encounter_outlook import matchup_score
+    from modules.nuzlocke.training_maps import expected_wild_exp
+    from modules.nuzlocke.wild_threat import assess_training_health
+
+    member_steps = member_steps or coverage_steps
+    member_at_level = member_at_level or _member_at_level
+    health = health or assess_training_health
+    wild_exp = wild_exp or expected_wild_exp
+    matchup = matchup or matchup_score
+    started = clock()
+
+    members = [
+        member
+        for member in (party or ())
+        if not getattr(member, "is_egg", False) and int(getattr(member, "current_hp", 0)) > 0
+    ]
+    by_name = {_name(member): member for member in members}
+    if not by_name or not encounters:
+        return None
+    weights: dict[str, int] = {}
+    for encounter in encounters:
+        weights[encounter.species.name] = weights.get(encounter.species.name, 0) + int(
+            getattr(encounter, "encounter_rate", 1) or 1
+        )
+    boss_types = tuple(boss_types)
+    importance: dict[str, float] = {}
+    options = []
+    for name, member in by_name.items():
+        steps = member_steps(member, encounters)
+        if not steps:
+            continue
+        score = matchup(tuple(getattr(member.species, "types", ()) or ()), boss_types) if boss_types else None
+        importance[name] = 0.5 if score is None else float(score)
+        options.append(MemberCoverage(name, int(member.level), tuple(steps), importance[name]))
+    if not options:
+        return None
+    tables = [(map_id, tuple(table)) for map_id, table in train_maps]
+    exp_to_reach = exp_to_reach or _default_exp_to_reach(by_name)
+
+    def routes_at(name: str, levels):
+        found = []
+        for map_id, table in tables:
+            if not table:
+                continue
+            solo = bool(health(member_at_level(by_name[name], levels[name]), table).viable_when_healed)
+            partners = tuple(
+                other
+                for other in levels
+                if other != name and health(member_at_level(by_name[other], levels[other]), table).viable_when_healed
+            )
+            if solo or partners:
+                found.append(TrainRoute(map_id, solo, partners, float(wild_exp(table))))
+        return found
+
+    start = {option.name: option.level for option in options}
+
+    def trainable(plan: CoveragePlan) -> bool:
+        return simulate(start, dict(plan.targets), routes_at, exp_to_reach).reached
+
+    plan = plan_coverage(
+        options, weights, required=required, trainer_top_level=trainer_level, level_cap=level_cap, trainable=trainable
+    )
+    if plan is None:
+        return None
+    targets = dict(plan.targets)
+    first = choose_assignment(start, targets, lambda name: routes_at(name, start))
+    result = simulate(start, targets, routes_at, exp_to_reach)
+    return TrainingPlanOutcome(
+        plan=plan,
+        first=first,
+        carried_out=result.reached and not result.exceeded,
+        fights=result.fights,
+        seconds=clock() - started,
+        importance=tuple(sorted(importance.items())),
+    )
+
+
+__all__ = ["TrainingPlanOutcome", "plan_capture_training"]

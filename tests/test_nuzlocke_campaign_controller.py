@@ -479,6 +479,43 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(rotations, [1])
         self.assertEqual(events[-1], "engaged")
 
+    def test_capture_training_plan_publishes_targets_by_identity_and_never_raises(self):
+        from modules.nuzlocke.training_plan import CoveragePlan
+        from modules.nuzlocke.training_plan_runtime import TrainingPlanOutcome
+
+        plan = CoveragePlan((("Mudkip", 9), ("Wurmple", 8)), 0.95, (), ("Wurmple",), 4, False, False, (0, 0, 1, 4, 0))
+        outcome = TrainingPlanOutcome(plan, None, True, 16, 0.1, (("Mudkip", 0.7),))
+        party = (
+            SimpleNamespace(nickname="Mudkip", species=SimpleNamespace(name="Mudkip")),
+            SimpleNamespace(nickname="Wurmple", species=SimpleNamespace(name="Wurmple")),
+        )
+        controller = self.controller()
+        preparation = SimpleNamespace(training_map=(0, 17))
+        printed = []
+        with (
+            patch("modules.pokemon_party.get_party", return_value=party),
+            patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)),
+            patch("modules.nuzlocke.training_maps.nearby_encounter_maps", return_value=()),
+            patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()),
+            patch("modules.nuzlocke.encounter_outlook.active_boss_roster", return_value=("Roxanne", ())),
+            patch("modules.nuzlocke.trainer_ceiling.next_mandatory_trainer_ceiling", return_value=9),
+            patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
+            patch("modules.nuzlocke.training_plan_runtime.plan_capture_training", return_value=outcome),
+            patch("modules.nuzlocke.identity.PokemonIdentity.from_pokemon", side_effect=lambda p: ("id", p.nickname)),
+            patch("modules.nuzlocke.campaign_controller.print_always", lambda m: printed.append(m() if callable(m) else m)),
+        ):
+            controller._plan_capture_training("obtain_encounter:24:11", (), preparation)
+            self.assertEqual(context.campaign_training_targets, {("id", "Mudkip"): 9, ("id", "Wurmple"): 8})
+            self.assertIs(context.campaign_training_plan, outcome)
+            self.assertTrue(any("CAMPAIGN_TRAINING_PLAN:" in line and "Wurmple->8" in line for line in printed))
+            with patch("modules.nuzlocke.training_plan_runtime.plan_capture_training", side_effect=RuntimeError("boom")):
+                controller._plan_capture_training("obtain_encounter:24:11", (), preparation)
+            self.assertIsNone(context.campaign_training_plan)
+            self.assertEqual(context.campaign_training_targets, {})
+            self.assertTrue(any("TRAINING_PLAN_FAILED" in line for line in printed))
+        context.campaign_training_plan = None
+        context.campaign_training_targets = {}
+
     def test_trainer_staging_handoff_does_not_rerank_from_the_staging_tile(self):
         trainer_id = "trainer:(0, 17):2"
         start = ((0, 17), (6, 5))

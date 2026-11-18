@@ -42,6 +42,10 @@ class PreparationState:
     # Encounter objectives whose baseline capture preparation was tried (or ruled out), and mounts per objective.
     capture_prep_done: set = field(default_factory=set)
     capture_prep_attempts: dict = field(default_factory=dict)
+    # The no-overleveling plan for the mounted capture preparation (``training_plan_runtime.TrainingPlanOutcome``), and
+    # each planned member's target level by Pokémon identity. A member at its target must not take part in the fights.
+    training_plan: Any = None
+    training_targets: dict = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -144,6 +148,8 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_trainee_first_rotation": ("trainer", "trainee_first_rotation"),
     "campaign_preparation_target": ("preparation", "target"),
     "campaign_preparation_ceiling": ("preparation", "ceiling"),
+    "campaign_training_plan": ("preparation", "training_plan"),
+    "campaign_training_targets": ("preparation", "training_targets"),
     "campaign_preparation_exp_budget": ("preparation", "exp_budget"),
     "campaign_capture_prep_done": ("preparation", "capture_prep_done"),
     "campaign_capture_prep_attempts": ("preparation", "capture_prep_attempts"),

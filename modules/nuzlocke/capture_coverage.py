@@ -289,6 +289,42 @@ def covering_levels(party, coverage: CaptureCoverage | None, encounters, *, boun
     return found
 
 
+def coverage_steps(member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, span: int = _COVERING_LEVEL_SEARCH_SPAN):
+    """The species ``member`` can carry as it levels: ``((level, frozenset(species)), ...)`` where the set changes.
+
+    The first entry is the member's current level. Judged at full HP with the member's current moves, IVs, EVs and nature,
+    like ``covering_levels`` (so a member that would learn a better move on the way is under-estimated, never over-estimated).
+    Used by the training planner to combine coverage across members.
+    """
+
+    species_by_name: dict = {}
+    wild_levels: dict = {}
+    for encounter in encounters or ():
+        name = encounter.species.name
+        species_by_name[name] = encounter.species
+        wild_levels[name] = max(wild_levels.get(name, 0), int(encounter.max_level))
+    steps = []
+    previous = None
+    for level in range(int(member.level), int(member.level) + span + 1):
+        try:
+            projected = _member_at_level(member, level)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            break
+        covered = set()
+        for name, species in species_by_name.items():
+            try:
+                outcome = best_capture_faint(projected, species, wild_levels[name])
+            except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
+                continue
+            if outcome is not None and outcome[0] <= bound:
+                covered.add(name)
+        frozen = frozenset(covered)
+        if frozen != previous:
+            steps.append((level, frozen))
+            previous = frozen
+    return tuple(steps)
+
+
 def describe_covering_levels(levels) -> str:
     """Name, for each uncovered species, the level every member would need."""
 

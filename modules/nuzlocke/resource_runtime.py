@@ -3666,6 +3666,8 @@ def execute_campaign_preparation(
                 current = choice.map_id
     finally:
         context.campaign_preparation_ceiling = None
+        context.campaign_training_plan = None
+        context.campaign_training_targets = {}
 
 
 def _execute_campaign_preparation(

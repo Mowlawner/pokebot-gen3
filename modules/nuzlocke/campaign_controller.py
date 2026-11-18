@@ -1541,6 +1541,7 @@ class CampaignController:
 
         from .resource_runtime import execute_campaign_preparation
 
+        self._plan_capture_training(objective_id, encounters, preparation)
         self._campaign_plan = plan
         self.interrupted_objective_id = objective_id
         self._tactical_loop = execute_campaign_preparation(
@@ -1570,6 +1571,64 @@ class CampaignController:
             )
         )
         return True
+
+    def _plan_capture_training(self, objective_id, encounters, preparation) -> None:
+        """Plan which members to train for this capture, to what level, without overleveling anyone; log it; publish targets.
+
+        Computed once per mount (it takes well under a second). It never raises: a failure leaves no plan and the
+        preparation runs as before. The targets are published by Pokémon identity for the battle strategy's ceiling guard.
+        """
+
+        context.campaign_training_plan = None
+        context.campaign_training_targets = {}
+        try:
+            from modules.nuzlocke.capture_coverage import configured_required_fraction
+            from modules.nuzlocke.capture_preparation import objective_map_id
+            from modules.nuzlocke.encounter_outlook import active_boss_roster
+            from modules.nuzlocke.identity import PokemonIdentity
+            from modules.nuzlocke.trainer_ceiling import next_mandatory_trainer_ceiling
+            from modules.nuzlocke.training_maps import DEFAULT_MAX_ROUTE_COST, nearby_encounter_maps
+            from modules.nuzlocke.training_plan_runtime import plan_capture_training
+            from modules.nuzlocke.wild_threat import land_encounters_for_map
+            from modules.pokemon_party import get_party
+
+            from .resource_runtime import _active_preparation_level_cap_for_runtime, _campaign_can_train_on
+
+            party = tuple(get_party())
+            facts = runtime_campaign_state().campaign_facts
+            maps = {
+                map_id: table
+                for map_id, _cost, table in nearby_encounter_maps(
+                    objective_map_id(objective_id), max_route_cost=DEFAULT_MAX_ROUTE_COST, reachable_check=_campaign_can_train_on
+                )
+            }
+            maps.setdefault(preparation.training_map, land_encounters_for_map(preparation.training_map))
+            boss_name, boss_types = active_boss_roster()
+            outcome = plan_capture_training(
+                party,
+                encounters,
+                trainer_level=next_mandatory_trainer_ceiling(facts),
+                level_cap=_active_preparation_level_cap_for_runtime(),
+                required=configured_required_fraction(),
+                boss_types=boss_types,
+                train_maps=maps.items(),
+            )
+            if outcome is None:
+                print_always(lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} no plan reaches the required coverage")
+                return
+            by_name = {
+                str(getattr(p, "nickname", None) or getattr(getattr(p, "species", None), "name", "")): p for p in party
+            }
+            targets = {}
+            for name, level in outcome.plan.targets:
+                identity = PokemonIdentity.from_pokemon(by_name[name]) if name in by_name else None
+                if identity is not None:
+                    targets[identity] = level
+            context.campaign_training_plan = outcome
+            context.campaign_training_targets = targets
+            print_always(lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} boss={boss_name!r} {outcome.describe()}")
+        except Exception as error:  # planning is an aid; the preparation must run without it
+            print_always(lambda: f"CAMPAIGN_TRAINING_PLAN_FAILED: objective={objective_id!r} {type(error).__name__}: {error}")
 
     _ROSTER_PREPARATION_MAX_FAILURES = 3
     _ROSTER_PREPARATION_COOLDOWN_SECONDS = 300.0

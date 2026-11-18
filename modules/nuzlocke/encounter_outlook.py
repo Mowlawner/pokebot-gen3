@@ -238,15 +238,7 @@ def live_outlook(map_id) -> EncounterOutlook | None:
         if not getattr(pokemon, "is_egg", False)
         for t in getattr(getattr(pokemon, "species", None), "types", ()) or ()
     }
-    boss_name = None
-    boss_types: tuple = ()
-    try:
-        definition = active_emerald_boss(runtime_campaign_state().campaign_facts).active_boss
-        if definition is not None:
-            boss_name = definition.display_name
-            boss_types = _boss_roster_types(boss_name)
-    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
-        pass
+    boss_name, boss_types = active_boss_roster()
     return build_outlook(
         map_id,
         encounters,
@@ -255,6 +247,21 @@ def live_outlook(map_id) -> EncounterOutlook | None:
         boss=boss_name,
         boss_member_types=boss_types,
     )
+
+
+def active_boss_roster() -> tuple[str | None, tuple]:
+    """The next boss's display name and one tuple of types per roster member; ``(None, ())`` when unknown."""
+
+    from modules.nuzlocke.campaign_controller import runtime_campaign_state
+    from modules.nuzlocke.emerald_campaign_registry import active_emerald_boss
+
+    try:
+        definition = active_emerald_boss(runtime_campaign_state().campaign_facts).active_boss
+        if definition is not None:
+            return definition.display_name, _boss_roster_types(definition.display_name)
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        pass
+    return None, ()
 
 
 def _boss_roster_types(boss_name: str) -> tuple:
@@ -270,4 +277,4 @@ def _boss_roster_types(boss_name: str) -> tuple:
     return ()
 
 
-__all__ = ["EncounterOutlook", "SpeciesOutlook", "build_outlook", "live_outlook", "matchup_score"]
+__all__ = ["EncounterOutlook", "SpeciesOutlook", "active_boss_roster", "build_outlook", "live_outlook", "matchup_score"]
