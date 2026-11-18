@@ -565,6 +565,9 @@ class PlannerContext:
     # Why swapping the active Pokémon out would be punished or impossible (Pursuit, a trapping ability, foe moves
     # not fully known). ``None`` means no hazard was found. See ``modules/battle_rotation_hazards.py``.
     swap_out_hazard: str | None = None
+    # Party slots the no-overleveling plan forbids as optional participants (at or above their planned target). The
+    # training rotation never picks one as its partner; safety switches are decided elsewhere and are not limited by this.
+    ceiling_blocked_indices: tuple[int, ...] = ()
 
 
 class BattlePlanner:
@@ -3411,6 +3414,24 @@ def _capture_ball_multiplier(battle_state: Any, ball: Any) -> float:
     return multiplier
 
 
+def _training_ceiling_blocked_indices() -> tuple[int, ...]:
+    """Party slots at or above their planned training target, only while a planned capture preparation is mounted."""
+
+    if getattr(context, "campaign_preparation_ceiling", None) is None:
+        return ()
+    targets = getattr(context, "campaign_training_targets", None)
+    if not targets:
+        return ()
+    try:
+        from modules.nuzlocke.identity import PokemonIdentity
+        from modules.nuzlocke.training_targets import blocked_party_indices
+        from modules.pokemon_party import get_party
+
+        return blocked_party_indices(get_party(), targets, identity_of=PokemonIdentity.from_pokemon)
+    except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return ()
+
+
 def _swap_out_hazard_reason(active: Any, opponent: Any, response_names: Any, *, moves_complete: bool) -> str | None:
     """Why swapping ``active`` out would be punished or blocked by ``opponent``; ``None`` when nothing is found."""
 
@@ -3876,6 +3897,7 @@ def plan_battle_state(
         opponent_truant=_opponent_has_truant(opponent),
         opponent_loafing=_opponent_is_loafing(opponent),
         swap_out_hazard=swap_out_hazard,
+        ceiling_blocked_indices=_training_ceiling_blocked_indices(),
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (

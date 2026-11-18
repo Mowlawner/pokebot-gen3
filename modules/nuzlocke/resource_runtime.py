@@ -3578,6 +3578,24 @@ def _campaign_can_reach_now(map_id) -> bool:
         return False
 
 
+def _planned_trainee_index() -> int | None:
+    """The party slot the no-overleveling plan wants leading the preparation on the current map, or ``None``."""
+
+    targets = getattr(context, "campaign_training_targets", None)
+    if not targets:
+        return None
+    from .training_targets import desired_trainee_index
+    from .wild_threat import assess_training_health, land_encounters_for_map
+
+    return desired_trainee_index(
+        get_party(),
+        targets,
+        land_encounters_for_map(get_player_location()[0]),
+        identity_of=PokemonIdentity.from_pokemon,
+        health=assess_training_health,
+    )
+
+
 def carry_preparation_finished(living, *, level_cap) -> bool:
     """Whether a preparation judged by its carry cannot train any further: the strongest member is at the level cap.
 
@@ -3638,12 +3656,34 @@ def execute_campaign_preparation(
                 options = ()
                 if living:
                     trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
+                    partners = [pokemon for pokemon in living if pokemon is not trainee]
+                    targets = getattr(context, "campaign_training_targets", None)
+                    if targets:
+                        # The plan names the trainee, and a member at its target cannot be a partner (it would be leveled).
+                        from .training_targets import blocked_party_indices
+
+                        party = list(get_party())
+                        planned = _planned_trainee_index()
+                        trainee_identity = PokemonIdentity.from_pokemon(trainee)
+                        if planned is not None and 0 <= planned < len(party):
+                            trainee = party[planned]
+                            trainee_identity = PokemonIdentity.from_pokemon(trainee)
+                        blocked = {
+                            PokemonIdentity.from_pokemon(party[i])
+                            for i in blocked_party_indices(party, targets, identity_of=PokemonIdentity.from_pokemon)
+                        }
+                        # Pokémon objects are rebuilt on each read, so members are matched by identity.
+                        partners = [
+                            pokemon
+                            for pokemon in living
+                            if PokemonIdentity.from_pokemon(pokemon) not in blocked | {trainee_identity}
+                        ]
                     options = choose_training_map_options(
                         trainee,
                         original,
                         exclude=tried,
                         reachable_check=_campaign_can_train_on,
-                        partners=[pokemon for pokemon in living if pokemon is not trainee],
+                        partners=partners,
                     )
                 if not options:
                     print_always(
@@ -3812,6 +3852,12 @@ def _execute_campaign_preparation(
             # Capture preparation: judged by the carry. Weaker members never hold it open.
             if carry_preparation_finished(living, level_cap=_active_preparation_level_cap_for_runtime()):
                 return True
+            targets = getattr(context, "campaign_training_targets", None)
+            if targets:
+                from .training_targets import plan_complete
+
+                if plan_complete(living, targets, identity_of=PokemonIdentity.from_pokemon):
+                    return True  # every planned member reached its target: stop, do not train anyone past it
             return trainer_line_ready(living)
         if bool(living) and all(pokemon.level >= target_level for pokemon in living):
             return True
@@ -4002,6 +4048,7 @@ def _execute_campaign_preparation(
         recovery_handler=_execute_preparation_recovery,
         center_finder=_campaign_preparation_center,
         activity_handler=preparation_activity,
+        lead_provider=_planned_trainee_index if getattr(context, "campaign_training_targets", None) else None,
     )
     loop.battle_strategy = NuzlockeLevelBalancingBattleStrategy
     diagnostic_print(

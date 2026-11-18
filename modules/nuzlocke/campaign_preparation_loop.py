@@ -84,16 +84,61 @@ class CampaignPreparationLoopController:
         recovery_handler: Callable[[PokemonCenter], Iterator[object]] | None = None,
         center_finder: Callable[[object], PokemonCenter] | None = None,
         activity_handler: Callable[[], None] | None = None,
+        lead_provider: Callable[[], int | None] | None = None,
     ):
         self.battle_strategy = DefaultBattleStrategy
         self._focus_on_lead_pokemon = focus_on_lead_pokemon
         self._recovery_handler = recovery_handler
+        # The no-overleveling plan names the member that should lead: ``lead_provider`` returns its party slot, or ``None``.
+        self._lead_provider = lead_provider
+        self._lead_check_frames = 0
+        self._lead_stale = False
         self._center_finder = center_finder or find_closest_pokemon_center
         self._activity_handler = activity_handler
         self._needs_healing = False
         self._leave_pokemon_center = False
         self._unsafe_reason: str | None = None
         self._last_health_reason: str | None = None
+
+    _LEAD_CHECK_EVERY_FRAMES = 30
+
+    def _planned_lead_index(self) -> int | None:
+        if self._lead_provider is None:
+            return None
+        try:
+            return self._lead_provider()
+        except Exception:  # a planning aid must never stop the preparation
+            return None
+
+    def _current_lead_index(self) -> int | None:
+        try:
+            return get_party().first_non_fainted.index
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return None
+
+    def _lead_is_stale(self) -> bool:
+        """Whether the planned trainee is not the lead any more (it reached its target, or another can train here now)."""
+
+        if self._lead_provider is None:
+            return False
+        self._lead_check_frames += 1
+        if self._lead_check_frames % self._LEAD_CHECK_EVERY_FRAMES:
+            return self._lead_stale
+        planned = self._planned_lead_index()
+        current = self._current_lead_index()
+        self._lead_stale = planned is not None and current is not None and planned != current
+        return self._lead_stale
+
+    def _ensure_planned_lead(self):
+        """Put the planned trainee in front before training, so experience goes to it and not to the sturdy member."""
+
+        planned = self._planned_lead_index()
+        current = self._current_lead_index()
+        if planned is None or current is None or planned == current:
+            return
+        from modules.modes.util.lead_rotation import ensure_campaign_trainer_lead
+
+        yield from ensure_campaign_trainer_lead(planned, trainer_id="preparation", reason="the planned trainee leads")
 
     def _assess_lead_health(self) -> None:
         """Heal when the lead cannot survive this map's worst wild hit.
@@ -175,6 +220,7 @@ class CampaignPreparationLoopController:
         # this at mount time merely to establish a respawn point; a healthy
         # party should remain on the selected training map.
         while stop_condition is None or not stop_condition():
+            yield from self._ensure_planned_lead()
             self._assess_lead_health()
             if self._unsafe_reason is not None:
                 reason, self._unsafe_reason = self._unsafe_reason, None
@@ -200,6 +246,7 @@ class CampaignPreparationLoopController:
                     self._needs_healing
                     or self._unsafe_reason is not None
                     or self._leave_pokemon_center
+                    or self._lead_is_stale()
                     or (stop_condition is not None and stop_condition())
                 )
 

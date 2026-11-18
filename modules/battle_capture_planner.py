@@ -706,10 +706,13 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
         return None
     recent = set(getattr(context, "switch_history", ()) or ())
     active_index = getattr(context, "active_party_index", None)
+    blocked = set(getattr(context, "ceiling_blocked_indices", ()) or ())
     bench = [
         candidate
         for candidate in getattr(context, "switches", ())
-        if getattr(candidate, "party_index", None) != active_index and int(getattr(candidate, "hp", 0) or 0) > 0
+        if getattr(candidate, "party_index", None) != active_index
+        and getattr(candidate, "party_index", None) not in blocked  # at its planned target: it must not be leveled
+        and int(getattr(candidate, "hp", 0) or 0) > 0
     ]
     best: TrainingRotation | None = None
     for candidate in bench:

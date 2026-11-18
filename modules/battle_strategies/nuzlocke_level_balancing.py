@@ -645,6 +645,29 @@ def _experience_distribution_for_participants(
         return None
 
 
+def _training_target_blocks(party_index) -> bool:
+    """Whether the no-overleveling plan forbids bringing this member into a fight by an optional decision.
+
+    Only while a capture preparation with a plan is mounted, and only for optional participation (an EXP-tag partner, the
+    level-balance swap). Safety switches are not routed through this: a faint is worse than a level.
+    """
+
+    if getattr(context, "campaign_preparation_ceiling", None) is None:
+        return False
+    targets = getattr(context, "campaign_training_targets", None)
+    if not targets or not isinstance(party_index, int):
+        return False
+    try:
+        from modules.nuzlocke.identity import PokemonIdentity
+        from modules.nuzlocke.training_schedule import may_participate
+
+        pokemon = get_party()[party_index]
+        target = targets.get(PokemonIdentity.from_pokemon(pokemon))
+        return target is not None and not may_participate(int(pokemon.level), int(target))
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+
+
 def _participants_remain_cap_legal(
     battle_state: BattleState, participant_indices: set[int], *, opponent=None
 ) -> bool:
@@ -1536,6 +1559,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 reason = "the partner does not clear the stricter survival bar against the live foe"
             elif not _participants_remain_cap_legal(battle_state, {trainee, partner}, opponent=opponent):
                 reason = "projected EXP would exceed the active cap"
+            elif _training_target_blocks(partner):
+                reason = "the partner is at its planned training target and would be overleveled"
             else:
                 reason = None
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
@@ -3461,6 +3486,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 and can_switch
                 and active_index is not None
                 and _participants_remain_cap_legal(battle_state, {active_index, safe_candidate})
+                and not _training_target_blocks(safe_candidate)
                 and not self._optional_swap_out_is_punished(battle_state, active_index)
             ):
                 selected_profile = self._switch_candidate_risk(

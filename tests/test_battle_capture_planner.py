@@ -819,6 +819,15 @@ class TrainingRotationTests(unittest.TestCase):
         self.assertIs(decision.action, PlannerAction.SwitchPokemon)
         self.assertEqual(decision.target, 1)
 
+    def test_a_partner_at_its_planned_target_is_never_the_rotation_partner(self):
+        """The no-overleveling plan: the sturdy member must not take the hit (and the experience) for the trainee."""
+
+        from modules.battle_capture_planner import choose_training_rotation
+
+        self.assertIsNotNone(choose_training_rotation(self.context()))
+        self.assertIsNone(choose_training_rotation(self.context(ceiling_blocked_indices=(1,))))
+        self.assertIsNotNone(choose_training_rotation(self.context(ceiling_blocked_indices=(2,))))  # another slot: no effect
+
     def test_a_lead_that_can_finish_safely_does_not_rotate(self):
         decision = BattlePlanner().plan(self.context(moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)))
         self.assertEqual(decision.evaluation_method, "training_planner")

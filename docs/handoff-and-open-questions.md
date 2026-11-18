@@ -1039,3 +1039,23 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   The simulator's safety model is the one-hit floor (`assess_training_health`), not the full-fight faint bound the live planner uses, so live behavior can
   still decline fights the simulator accepts.
 
+### 2026-11-18 — no-overleveling training wired into the live preparation (built; NOT yet validated live)
+
+- **Plan at mount** (`CampaignController._plan_capture_training`, `training_plan_runtime.plan_capture_training`): when a capture preparation mounts, the
+  plan is computed from the real party (`capture_coverage.coverage_steps`), the area's table, the training maps the campaign can use, the next boss's
+  roster, the trainer's top level and the level cap; the simulator checks it can be carried out. Log `CAMPAIGN_TRAINING_PLAN` (targets, covers, flags,
+  first assignment, time taken); targets are published by Pokémon identity (`context.campaign_training_targets`) and cleared when the preparation ends.
+- **Who leads:** `CampaignPreparationLoopController` takes a `lead_provider` (`_planned_trainee_index`: the planned member below its target with the
+  largest deficit that can fight the current map alone). At each loop iteration it rotates that member to the front (`ensure_campaign_trainer_lead`);
+  the activity loop exits when the planned trainee changes (checked every 30 frames).
+- **Ceiling guard (optional participation only):** a member at or above its target is not chosen as the EXP-tag partner or the level-balance swap
+  (`_training_target_blocks`), nor as the planner's rotation partner (`PlannerContext.ceiling_blocked_indices`), and is not a partner when the map is
+  switched. Safety switches are deliberately NOT blocked, and `_participants_remain_cap_legal` (which can escape or hand control to manual on a level-cap
+  breach) was left alone. A safety switch that overlevels is not yet logged.
+- **Stop rule:** a carry-judged preparation also ends when every living planned member has reached its target (`plan_complete`).
+- **Not covered by tests:** the closure in `target_reached` (its pure parts are tested), the map-switch partner filtering, and the real emulator flow.
+  The simulator's safety model is the one-hit floor; the live training planner uses the full-fight faint bound, so a trainee the plan expects to train
+  may be declined live (then the existing training-declined recovery applies). Re-planning on party change happens at each remount only.
+- **Found while checking:** `battle_planner._capture_decision` references `search_config` in code that looks unreachable (a probe with a non-capture
+  wild context returned normally); it predates this work and was left alone.
+
