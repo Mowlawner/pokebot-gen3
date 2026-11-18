@@ -151,6 +151,16 @@ def main_loop() -> None:
             _trainer_preparation.set_source_pool(_source_pool)
             atexit.register(_source_pool.shutdown)
 
+        if os.environ.get("POKEBOT_MAP_WARMER") != "0":
+            # Static map data is built a little at a time during play instead of all at once when the planner first
+            # needs a distant map (a 6 s freeze) or on the route worker thread (11-12 fps stretches).
+            from modules.map_warmer import MapWarmer
+            from modules.player import get_player_location
+
+            map_warmer = MapWarmer(report=lambda text: print_always(lambda: text))
+        else:
+            map_warmer = None
+
         from modules import event_log
 
         event_log.configure_from_environment(context.profile.path if context.profile is not None else None)
@@ -519,6 +529,11 @@ def main_loop() -> None:
             trace_emulator_start = trace.now() if trace is not None else 0
             if trace is not None and trace.enabled:
                 trace.mark("emulator_advance_start_wall_ns", time.time_ns())
+            if map_warmer is not None and map_warmer.ready() and context.bot_mode == "Campaign Progression":
+                try:
+                    map_warmer.step(get_player_location()[0])
+                except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+                    pass  # mid-transition or unreadable: try again on a later frame
             inputs_each_frame.append(context.emulator.get_inputs())
             context.emulator.run_single_frame()
             if trace is not None and trace.enabled:
