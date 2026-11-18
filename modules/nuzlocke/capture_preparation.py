@@ -69,7 +69,7 @@ def plan_capture_preparation(
     if reachable_check is None:
         # The campaign's own reachability (story gates, uncleared mandatory trainers on the way). Run 31 chose
         # Route 116 from Petalburg, beyond Rustboro, and the trip failed with no trainer-safe route.
-        from modules.nuzlocke.resource_runtime import _campaign_can_reach_now as reachable_check
+        from modules.nuzlocke.resource_runtime import _campaign_can_train_on as reachable_check
     options = options_fn(trainee, target_map, exclude={target_map}, partners=partners, reachable_check=reachable_check)
     if not options:
         return None, "no safe training map from the encounter tables"

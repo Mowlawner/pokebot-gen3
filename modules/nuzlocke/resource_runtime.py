@@ -670,7 +670,8 @@ def _approach_training_map_for(training_map):
             route_maps,
             dict(graph.map_costs(current_map)),
             partners=[pokemon for pokemon in living if pokemon is not trainee],
-            reachable_check=lambda map_id: map_id == current_map or _campaign_can_reach_now(map_id),
+            reachable_check=lambda map_id: not _area_encounter_open(map_id)
+            and (map_id == current_map or _campaign_can_reach_now(map_id)),
         )
     except (AttributeError, BotModeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return training_map
@@ -3526,6 +3527,32 @@ def _verify_training_loop_ready(loop) -> Iterator[object]:
         yield None
 
 
+def _area_encounter_open(map_id) -> bool:
+    """Whether wild fights on ``map_id`` could still spend the area's one encounter (see NuzlockeRuntime).
+
+    With no Nuzlocke runtime there is no encounter rule, so nothing is open. A check that fails counts as open.
+    """
+
+    runtime = getattr(context, "nuzlocke_runtime", None)
+    check = getattr(runtime, "area_encounter_open", None)
+    if check is None:
+        return False
+    try:
+        return bool(check(_map_id_value(map_id)))
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return True
+
+
+def _campaign_can_train_on(map_id) -> bool:
+    """Whether the campaign can run a training session on ``map_id`` now: reachable, and its area's encounter is spent.
+
+    Training on an area whose encounter is still open would let the first wild Pokémon met become (or burn) the
+    encounter, so such maps are never training options.
+    """
+
+    return not _area_encounter_open(map_id) and _campaign_can_reach_now(map_id)
+
+
 def _campaign_can_reach_now(map_id) -> bool:
     """Whether the campaign can execute a route from the player's map to ``map_id`` right now.
 
@@ -3593,7 +3620,7 @@ def execute_campaign_preparation(
                         trainee,
                         original,
                         exclude=tried,
-                        reachable_check=_campaign_can_reach_now,
+                        reachable_check=_campaign_can_train_on,
                         partners=[pokemon for pokemon in living if pokemon is not trainee],
                     )
                 if not options:

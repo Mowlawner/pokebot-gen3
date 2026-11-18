@@ -439,6 +439,38 @@ class NuzlockeRuntime:
             return result(False, "first eligible encounter outcome is unknown", encounter.status)
         return result(False, "area encounter is not pending", encounter.status)
 
+    def area_encounter_open(self, location: tuple[int, int] | None) -> bool:
+        """Whether the area's one wild encounter can still be taken, so a wild fight there may become the encounter.
+
+        Training maps must not be such areas: any non-duplicate wild Pokémon met there is the area's encounter, and
+        fighting or fleeing it spends the chance. False means a wild fight is an ordinary battle (the encounter is
+        captured, lost or fainted, or the rules make no encounter available there yet, such as before the Pokédex).
+        Anything that cannot be established counts as open, so the caller stays conservative.
+        """
+
+        if location is None:
+            return True
+        projection = self._rules_projection
+        facts = self._latest_campaign_facts
+        pokedex = getattr(facts, "pokedex_received", None)
+        if pokedex is None or not getattr(pokedex, "is_known", False):
+            return True
+        if pokedex.value is not True:
+            return False
+        if not projection.rule_config.is_enabled(CampaignRuleId.ONE_ENCOUNTER_PER_AREA):
+            return False
+        gift_claim = self.gift_claim_for(location)
+        if gift_claim.status.value == "claimed":
+            return False
+        if gift_claim.status.value == "unknown":
+            return True
+        encounter = next(
+            (item for item in projection.state.encounters if item.location == location and item.eligible), None
+        )
+        if encounter is None:
+            return True
+        return encounter.status not in (CAPTURED, LOST, FAINTED)
+
     def capture_target_for(
         self,
         location: tuple[int, int] | None,
