@@ -6,10 +6,11 @@ before spending the area's one encounter, by training on a different map. It
 is bounded on purpose:
 
 - one preparation per objective, never a loop;
-- the level target is the next mandatory trainer's top level, so it never
-  trains past what that trainer asks (the owner's no-overleveling rule);
-- if every living member is already at that level, or no safer map exists,
-  the capture simply goes ahead and the planner does its best.
+- it is judged by the carry (the strongest living member): it ends when capture
+  coverage is ready or the carry reaches the level cap, and weaker members never
+  hold it open (owner's decision, 2026-11-18);
+- if the carry is already at the level cap, or no safer map exists, the capture
+  simply goes ahead and the planner does its best.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ def plan_capture_preparation(
     options_fn: Callable = choose_training_map_options,
     ceiling_fn: Callable = next_mandatory_trainer_ceiling,
     reachable_check: Callable | None = None,
+    level_cap_fn: Callable | None = None,
 ) -> tuple[CapturePreparationPlan | None, str]:
     """Return ``(plan, reason)``; ``plan`` is ``None`` when no preparation should run."""
 
@@ -61,9 +63,15 @@ def plan_capture_preparation(
     ceiling = ceiling_fn(campaign_facts)
     if ceiling is None:
         return None, "no known mandatory trainer level to prepare toward"
-    lowest = min(int(m.level) for m in living)
-    if lowest >= ceiling:
-        return None, f"every living member is already at the next mandatory trainer's level ({ceiling})"
+    # The carry (the strongest living member) decides, not the weakest: weaker members cannot be trained by one lead
+    # fighting alone, and capture coverage is what the preparation is for. Nothing is left to train only when the carry
+    # is already at the level cap.
+    if level_cap_fn is None:
+        from modules.nuzlocke.resource_runtime import _active_preparation_level_cap_for_runtime as level_cap_fn
+    level_cap = level_cap_fn()
+    carry = max(int(m.level) for m in living)
+    if level_cap is not None and carry >= level_cap:
+        return None, f"the strongest member is already at the level cap ({level_cap})"
     trainee = min(living, key=lambda m: (int(m.level), int(getattr(m, "total_exp", 0))))
     partners = [m for m in living if m is not trainee]
     if reachable_check is None:

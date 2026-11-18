@@ -1547,6 +1547,7 @@ class CampaignController:
             preparation.training_map,
             target_level=preparation.target_level,
             ready_check=coverage_ready,
+            carry_rule=True,
         )
         self._execution_phase = "PREPARATION"
         self._recovery_status = None
@@ -1557,7 +1558,7 @@ class CampaignController:
         self._publish_status_for_execution(
             execution.objective,
             execution.tactical_goal,
-            f"Preparing to carry captures (train to level {preparation.target_level})",
+            "Preparing to carry captures (train the strongest member until the party can carry them)",
         )
         self.transition_reason = f"capture preparation before {objective_id}"
         print_always(

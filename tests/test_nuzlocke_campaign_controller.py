@@ -3986,8 +3986,10 @@ def _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once(
     plan = CapturePreparationPlan((0, 17), 9, 25.0, 30)
     captured = {}
 
-    def fake_preparation(training_map, *, target_level, ready_check=None):
-        captured.update(training_map=training_map, target_level=target_level, has_check=ready_check is not None)
+    def fake_preparation(training_map, *, target_level, ready_check=None, carry_rule=False):
+        captured.update(
+            training_map=training_map, target_level=target_level, has_check=ready_check is not None, carry_rule=carry_rule
+        )
         yield None
 
     with patch(
@@ -4004,6 +4006,7 @@ def _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once(
     self.assertTrue(mounted)
     self.assertEqual(controller._execution_phase, "PREPARATION")
     self.assertEqual((captured["training_map"], captured["target_level"], captured["has_check"]), ((0, 17), 9, True))
+    self.assertTrue(captured["carry_rule"])  # capture preparation is judged by the carry, not the whole party
     # One mount does not retire the objective: an interrupted preparation is remounted (run 29), up to a bound.
     self.assertNotIn("obtain_encounter:0:19", context.campaign_capture_prep_done)
     with patch(

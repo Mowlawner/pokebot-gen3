@@ -4028,3 +4028,25 @@ class ClearedTrainerIdTests(unittest.TestCase):
 
         with patch.object(context, "campaign_defeated_trainer_ids", None, create=True):
             self.assertEqual(rr._cleared_trainer_ids(), frozenset())
+
+
+class CarryPreparationFinishedTests(unittest.TestCase):
+    """Capture preparation is judged by its carry (owner's decision, 2026-11-18); weaker members never hold it open."""
+
+    def test_it_is_finished_only_when_the_strongest_member_is_at_the_cap(self):
+        from types import SimpleNamespace as NS
+
+        from modules.nuzlocke.resource_runtime import carry_preparation_finished
+
+        party = [NS(level=2), NS(level=4), NS(level=13)]
+        self.assertFalse(carry_preparation_finished(party, level_cap=15))
+        self.assertTrue(carry_preparation_finished(party, level_cap=13))
+        self.assertTrue(carry_preparation_finished(party + [NS(level=16)], level_cap=15))
+
+    def test_it_is_never_finished_without_a_cap_or_a_party(self):
+        from types import SimpleNamespace as NS
+
+        from modules.nuzlocke.resource_runtime import carry_preparation_finished
+
+        self.assertFalse(carry_preparation_finished([NS(level=50)], level_cap=None))
+        self.assertFalse(carry_preparation_finished([], level_cap=15))

@@ -3578,13 +3578,32 @@ def _campaign_can_reach_now(map_id) -> bool:
         return False
 
 
+def carry_preparation_finished(living, *, level_cap) -> bool:
+    """Whether a preparation judged by its carry cannot train any further: the strongest member is at the level cap.
+
+    Capture preparation is about whether the party can carry the area's captures, not about every member. The weaker
+    members cannot be trained by one lead fighting alone, so waiting for them kept a Lv9 carry training while a Lv2
+    member never moved (supervised run 6). The carry is the strongest living member; coverage (the ready check) is the
+    other way this preparation ends. With no known cap this is never true by itself.
+    """
+
+    if level_cap is None:
+        return False
+    levels = [int(getattr(pokemon, "level", 0)) for pokemon in living or ()]
+    return bool(levels) and max(levels) >= int(level_cap)
+
+
 def execute_campaign_preparation(
     training_map,
     *,
     target_level: int,
     ready_check=None,
+    carry_rule: bool = False,
 ) -> Iterator[object]:
     """Run preparation, and drop its lead-selection ceiling however it ends.
+
+    ``carry_rule`` (capture preparation) judges the preparation by the strongest member, not the whole party: it ends
+    when ``ready_check`` (capture coverage) passes or the carry reaches the level cap.
 
     When the lead cannot survive the planned map's wild table even at full HP,
     healing cannot help (``TrainingMapUnsafe``). Rather than stall or cycle
@@ -3600,7 +3619,10 @@ def execute_campaign_preparation(
     try:
         while True:
             try:
-                yield from _execute_campaign_preparation(current, target_level=target_level, ready_check=ready_check)
+                extra = {"carry_rule": True} if carry_rule else {}
+                yield from _execute_campaign_preparation(
+                    current, target_level=target_level, ready_check=ready_check, **extra
+                )
                 return
             except (TrainingMapUnsafe, NavigationError, BotModeError, RuntimeError) as error:
                 moved = _map_id_value(current) != original
@@ -3651,6 +3673,7 @@ def _execute_campaign_preparation(
     *,
     target_level: int,
     ready_check=None,
+    carry_rule: bool = False,
 ) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
 
@@ -3783,6 +3806,11 @@ def _execute_campaign_preparation(
                 or ((identity := PokemonIdentity.from_pokemon(pokemon)) is not None and identity not in dead)
             )
         )
+        if carry_rule:
+            # Capture preparation: judged by the carry. Weaker members never hold it open.
+            if carry_preparation_finished(living, level_cap=_active_preparation_level_cap_for_runtime()):
+                return True
+            return trainer_line_ready(living)
         if bool(living) and all(pokemon.level >= target_level for pokemon in living):
             return True
         return trainer_line_ready(living)

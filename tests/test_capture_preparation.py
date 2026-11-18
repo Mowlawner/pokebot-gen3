@@ -11,13 +11,14 @@ def member(level, hp=20, egg=False):
 OPTION = TrainingMapOption((0, 17), 30, 25.0, 8, "ok")
 
 
-def plan(party, *, ceiling=9, options=(OPTION,), objective="obtain_encounter:0:19"):
+def plan(party, *, ceiling=9, options=(OPTION,), objective="obtain_encounter:0:19", level_cap=15):
     return plan_capture_preparation(
         objective,
         party,
         object(),
         options_fn=lambda trainee, origin, *, exclude=(), partners=(), reachable_check=None: tuple(options),
         ceiling_fn=lambda facts: ceiling,
+        level_cap_fn=lambda: level_cap,
     )
 
 
@@ -33,9 +34,21 @@ def test_a_party_below_the_next_trainer_gets_a_plan_aimed_at_that_trainer():
     assert (result.training_map, result.target_level) == ((0, 17), 9)
 
 
-def test_no_preparation_when_everyone_is_already_at_the_trainers_level():
-    result, reason = plan([member(9), member(10)])
-    assert result is None and "already at" in reason
+def test_no_preparation_only_when_the_carry_is_at_the_level_cap():
+    result, reason = plan([member(9), member(15)])
+    assert result is None and "level cap" in reason
+
+
+def test_a_carry_above_the_trainers_level_is_still_prepared_when_a_cap_leaves_room():
+    """Capture preparation is judged by the carry and by coverage, not by weaker members or the trainer's level."""
+
+    result, reason = plan([member(2), member(13)])
+    assert result is not None and reason == "ok"
+
+
+def test_with_no_known_cap_the_carry_is_never_considered_finished():
+    result, _reason = plan([member(2), member(13)], level_cap=None)
+    assert result is not None
 
 
 def test_no_preparation_without_a_known_trainer_level():
