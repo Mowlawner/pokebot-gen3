@@ -134,3 +134,48 @@ def test_the_planned_trainee_reader_uses_the_live_party_map_and_targets():
         assert rr._planned_trainee_index() is None  # no plan, no opinion
     finally:
         context.campaign_training_targets = {}
+
+
+# --- trainer preparation: the ceiling is every member's target (supervised run 8: Torchic Lv8 -> Lv13 while the rest stayed at Lv3-6) ---
+
+
+def test_a_trainer_preparation_blocks_the_member_at_the_ceiling_and_leads_with_a_trainee():
+    from modules.nuzlocke.campaign_controller import CampaignController
+    from modules.nuzlocke.identity import PokemonIdentity
+    from modules.nuzlocke.training_targets import blocked_party_indices, desired_trainee_index
+
+    def mon(name, level, hp=20, egg=False):
+        return SimpleNamespace(nickname=name, name=name, level=level, current_hp=hp, is_egg=egg)
+
+    party = [mon("Wurmple", 3), mon("Torchic", 12), mon("Zigzagoon", 4), mon("Shroomish", 6), mon("Egg", 1, egg=True)]
+    saved = (context.campaign_training_targets, context.campaign_training_plan)
+    try:
+        with patch("modules.pokemon_party.get_party", lambda: party), patch.object(
+            PokemonIdentity, "from_pokemon", staticmethod(lambda pokemon: pokemon.name)
+        ), patch("modules.nuzlocke.campaign_controller.print_always", lambda message: None):
+            CampaignController._publish_trainer_preparation_targets(None, "complete_petalburg_woods", 9)
+        targets = context.campaign_training_targets
+        assert targets == {"Wurmple": 9, "Torchic": 9, "Zigzagoon": 9, "Shroomish": 9}  # the egg gets none
+        assert blocked_party_indices(party, targets, identity_of=lambda pokemon: pokemon.name) == (1,)  # only Torchic
+        viable = lambda pokemon, encounters: SimpleNamespace(viable_when_healed=pokemon.name != "Wurmple")  # noqa: E731
+        lead = desired_trainee_index(party, targets, [], identity_of=lambda pokemon: pokemon.name, health=viable)
+        assert lead == 2  # Zigzagoon (deficit 5) beats Shroomish (deficit 3); Wurmple is not viable alone; Torchic is never chosen
+    finally:
+        context.campaign_training_targets, context.campaign_training_plan = saved
+
+
+def test_a_failure_publishing_trainer_targets_leaves_none_and_never_raises():
+    from modules.nuzlocke.campaign_controller import CampaignController
+
+    def broken():
+        raise RuntimeError("unreadable party")
+
+    saved = context.campaign_training_targets
+    try:
+        with patch("modules.pokemon_party.get_party", broken), patch(
+            "modules.nuzlocke.campaign_controller.print_always", lambda message: None
+        ):
+            CampaignController._publish_trainer_preparation_targets(None, "objective", 9)
+        assert not context.campaign_training_targets
+    finally:
+        context.campaign_training_targets = saved

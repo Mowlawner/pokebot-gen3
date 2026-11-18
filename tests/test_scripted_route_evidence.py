@@ -184,3 +184,17 @@ def test_only_a_scripted_battle_objective_consumes_the_evidence(clean_context):
         assert _scripted_route_evidence_risks(SimpleNamespace(map_id=(0, 19)), woods) == ()
     with patch("modules.nuzlocke.resource_runtime._cleared_trainer_ids", lambda: frozenset({LYLE})):
         assert _scripted_route_evidence_risks(overworld, woods) == ()
+
+
+def test_a_geometric_cut_costs_one_search_not_one_per_trainer():
+    many = SimpleNamespace(triggers=tuple(trigger(f"trainer:(24, 11):{n}") for n in range(8)))
+    plan = planner_needing("never")
+    forced, probed, _ = find_forced_trainers(many, ((24, 11), (1, 1)), goal(), plan)
+    assert forced == () and len(probed) == 8 and len(plan.calls) == 1
+
+
+def test_a_joint_cut_is_reduced_to_the_trainers_the_route_needs():
+    many = SimpleNamespace(triggers=tuple(trigger(f"trainer:(24, 11):{n}") for n in range(8)))
+    needed = ("trainer:(24, 11):2", "trainer:(24, 11):5")
+    forced, _probed, jointly = find_forced_trainers(many, ((24, 11), (1, 1)), goal(), planner_needing(*needed))
+    assert set(forced) == set(needed) and jointly is True

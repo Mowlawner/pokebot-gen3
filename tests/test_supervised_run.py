@@ -34,3 +34,10 @@ def test_the_command_runs_the_campaign_without_saving_and_enables_the_event_log(
     assert env["POKEBOT_EVENT_LOG"] == "/tmp/x.jsonl" and env["POKEBOT_STALL_SAMPLER_MS"] == "500"
     windowed, _ = build_command("copy", speed=4, headless=False, event_log=Path("/tmp/x.jsonl"))
     assert "-hl" not in windowed and "-nv" not in windowed and windowed[-2:] == ["-s", "4"] or "4" in windowed
+
+
+def test_on_top_adds_the_flag_only_to_a_windowed_run():
+    on_top, _ = build_command("copy", speed=0, headless=False, event_log=Path("/tmp/x.jsonl"), on_top=True)
+    headless, _ = build_command("copy", speed=0, headless=True, event_log=Path("/tmp/x.jsonl"), on_top=True)
+    plain, _ = build_command("copy", speed=0, headless=False, event_log=Path("/tmp/x.jsonl"))
+    assert "-t" in on_top and "-t" not in headless and "-t" not in plain

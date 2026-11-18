@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable
 
-MAX_PROBED_TRAINERS = 6
+MAX_PROBED_TRAINERS = 12
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,12 +92,23 @@ def find_forced_trainers(
         except Exception:  # no route (or a cancelled probe) proves nothing for this allowance
             return False
 
-    single = tuple(trainer_id for trainer_id in candidates if reachable(frozenset({trainer_id})))
+    # Ask the cheap, decisive question first: does allowing every candidate restore a route at all? When it does not, the cut is not
+    # trainers (Route 104's south half, in supervised run 8, is cut off by geometry) and one search replaces one per trainer.
+    if not reachable(frozenset(candidates)):
+        return (), candidates, False
+    single = tuple(trainer_id for trainer_id in candidates if len(candidates) > 1 and reachable(frozenset({trainer_id})))
     if single:
         return single, candidates, False
-    if len(candidates) > 1 and reachable(frozenset(candidates)):
-        return candidates, candidates, True
-    return (), candidates, False
+    if len(candidates) == 1:
+        return candidates, candidates, False
+    # Several trainers are needed together: keep a minimal set by dropping every trainer whose allowance is not needed, so the
+    # promotion never claims a trainer the route does not actually cross.
+    needed = list(candidates)
+    for trainer_id in candidates:
+        without = frozenset(needed) - {trainer_id}
+        if reachable(without):
+            needed.remove(trainer_id)
+    return tuple(needed), candidates, len(needed) > 1
 
 
 def trainer_route_risks(evidence: ScriptedRouteEvidence | None, current_map, cleared: frozenset = frozenset()) -> tuple:

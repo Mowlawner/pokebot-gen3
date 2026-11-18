@@ -1103,3 +1103,21 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Validation so far:** pure fixtures only (`tests/test_travel_route_evidence.py`, fake navigator). An offline reproduction on the real Woods geometry was not achieved: the cross-map
   planner also adds Route 104's static templates (Billy, Cindy) so its probe answers a different question, and a local north-exit goal needs the exact warp and destination.
   **Next:** confirm on the live Woods exit that the local probe names James (or whichever trainer cuts the exit).
+
+### 2026-11-18 — supervised run 8 (windowed, `-t`, 30 min; failed: `CAMPAIGN_NO_PROGRESS`, frame rate dips)
+
+- **What worked:** the Woods scene completed again; the rotation trained safely; the Lyle fight produced no switching loop (24 battle-switch entries in the whole run).
+- **Woods to Rustboro loop (fixed, not yet validated live):** the bot cycled Woods south exit (17,38) <-> Route 104 (11,38) and then stood in BLOCKED until `CAMPAIGN_NO_PROGRESS`.
+  The travel-route probe fired once, on Route 104 (`forced=()`, correct: that half is cut off by geometry), and never in the Woods because the south door still planned.
+  **Fix:** the probe now runs when the route-aligned exits (the world route's own next edge) all fail, even if another exit plans; a proven cut also discards the non-aligned exits.
+  `find_forced_trainers` asks the joint question first (allowing every candidate; one search when the cut is geometric), then singles, then reduces a joint cut to a minimal set;
+  `MAX_PROBED_TRAINERS` is 12. Mutation-checked (old trigger fails `test_a_cut_aligned_exit_is_probed_even_though_another_exit_still_plans`).
+- **Torchic Lv8 -> Lv13 during the Aqua Grunt preparation (fixed, not yet validated live):** the per-member plan only existed for capture preparation; the trainer preparation's ceiling (trainer max + margin, 9)
+  only ended preparation when the lowest member reached it. `_publish_trainer_preparation_targets` now gives every member the ceiling as its target at the trainer mount (log: `CAMPAIGN_TRAINER_PREPARATION_TARGETS`),
+  so a member at or above it is worth zero experience in the search, is never a partner, and is not the planned lead; the weak members are the trainees (`desired_trainee_index`, viable alone only).
+  **Known limit:** when no member below the ceiling can fight the map alone, `desired_trainee_index` returns `None` and the natural lead keeps leading, so Torchic can still gain there. An assisted-lead fallback is not built.
+- **Standing still before the Lyle fight (not fixed, diagnosed from the log):** the controller idles with `trainer_assessment_pending` while background assessments run.
+  The Aqua Grunt checkpoint was assessed about 12 times at 2.4-5.6 s wall each (`wall_s` in `BACKGROUND_ASSESSMENT_DONE`), and two ROM-checkpoint assessments (`rom:BPEE0:114`, `rom:BPEE0:616`) took 25-26 s wall (16-17 s CPU) each,
+  during which the bot stood still at 500+ fps. The frame-stall sampler does not see this (frames keep running). **Open:** why the grunt assessment re-runs (cache key), why the two ROM assessments cost 25 s, and whether the controller should keep doing something useful while one runs.
+- **Rendering and navigation stalls:** `tkinter.update_idletasks` stalls of 1.7-1.8 s (windowed with `-t`; unconfirmed link to `-t`), and 0.8-0.9 s `_observed_exit_goal` planning where `_is_undesirable` scans every trainer trigger for every tile
+  (precompute one hazard set per search). Not fixed.

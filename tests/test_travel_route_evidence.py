@@ -125,3 +125,63 @@ def test_travel_evidence_reaches_any_objective_but_scripted_evidence_only_a_batt
     assert [risk.trainer_id for risk in _scripted_route_evidence_risks(overworld, plain)] == [JAMES]
     context.campaign_scripted_route = ScriptedRouteEvidence(WOODS, "g", (JAMES,), (JAMES,))
     assert _scripted_route_evidence_risks(overworld, plain) == ()
+
+
+# --- supervised run 8: the aligned exit is cut by a trainer while another exit (the south door) still plans -------
+
+from modules.overworld import WarpObservation  # noqa: E402
+
+NORTH = WarpObservation((WOODS, (14, 5)), (ROUTE_104, (11, 12)), required_facing=Direction.North)
+SOUTH = WarpObservation((WOODS, (17, 38)), (ROUTE_104, (11, 38)), required_facing=Direction.South)
+
+
+def two_exit_world():
+    result = world()
+    result.transitions = (NORTH, SOUTH)
+    return result
+
+
+def two_exit_navigator(*needed):
+    base = navigator_needing(*needed)
+    real_plan = base.plan.side_effect
+
+    def plan(start, goal, algorithm):
+        warp = getattr(goal.target, "warp", None)
+        if warp is NORTH:
+            return real_plan(start, goal, algorithm)  # needs the allowance
+        return SimpleNamespace(
+            actions=(SimpleNamespace(action_type=SimpleNamespace(name="WARP"), source=SOUTH.entry, destination=SOUTH.destination),),
+            metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=2, movement_actions=2),
+        )
+
+    base.plan.side_effect = plan
+    return base
+
+
+@pytest.fixture
+def aligned_north():
+    edge = SimpleNamespace(
+        source_map=WOODS, destination_map=ROUTE_104, source_coordinates=((14, 5),), kind="warp", estimated_cost=1
+    )
+    graph = SimpleNamespace(route=lambda *_: SimpleNamespace(edges=(edge,), maps=(WOODS, ROUTE_104), estimated_cost=1))
+    with patch("modules.world_navigation.get_world_map_graph", return_value=graph):
+        yield
+
+
+def test_a_cut_aligned_exit_is_probed_even_though_another_exit_still_plans(aligned_north):
+    selected = _observed_exit_goal(two_exit_world(), two_exit_navigator(JAMES), TARGET, {}, POLICY)
+    assert selected is None  # the south door is not progress while a proven cut stands
+    evidence = context.campaign_scripted_route
+    assert evidence.travel and evidence.forced_trainer_ids == (JAMES,)
+
+
+def test_without_a_proven_cut_the_other_exit_is_still_taken(aligned_north):
+    selected = _observed_exit_goal(two_exit_world(), two_exit_navigator("nobody"), TARGET, {}, POLICY)
+    assert selected is not None and selected.warp is SOUTH
+    assert context.campaign_scripted_route is None
+
+
+def test_a_reachable_aligned_exit_claims_nothing(aligned_north):
+    selected = _observed_exit_goal(two_exit_world(), two_exit_navigator(), TARGET, {}, POLICY)
+    assert selected is not None and selected.warp is NORTH
+    assert context.campaign_scripted_route is None

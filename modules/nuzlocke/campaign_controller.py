@@ -1630,6 +1630,47 @@ class CampaignController:
         except Exception as error:  # planning is an aid; the preparation must run without it
             print_always(lambda: f"CAMPAIGN_TRAINING_PLAN_FAILED: objective={objective_id!r} {type(error).__name__}: {error}")
 
+    def _publish_trainer_preparation_targets(self, objective_id, target_level) -> None:
+        """Give every member the preparation ceiling as its target, so no one is trained past it (supervised run 8).
+
+        A trainer preparation is judged by the whole party, so the only per-member fact is the ceiling itself: a member at or
+        above it must not gain experience (no experience value in the search, never a partner or the planned lead), and the
+        members below it are the trainees. Without targets the sturdy member kept leading and went from Lv8 to Lv13 while the
+        weak members stayed at Lv3-6. Never raises; no targets means the preparation runs as before.
+        """
+
+        context.campaign_training_plan = None
+        context.campaign_training_targets = {}
+        try:
+            from modules.nuzlocke.identity import PokemonIdentity
+            from modules.pokemon_party import get_party
+
+            party = tuple(pokemon for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
+            targets = {}
+            for pokemon in party:
+                identity = PokemonIdentity.from_pokemon(pokemon)
+                if identity is not None:
+                    targets[identity] = int(target_level)
+            context.campaign_training_targets = targets
+            print_always(
+                lambda: (
+                    "CAMPAIGN_TRAINER_PREPARATION_TARGETS: "
+                    f"objective={objective_id!r} ceiling={target_level} members="
+                    + repr(
+                        [
+                            (
+                                str(getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", "")),
+                                int(getattr(pokemon, "level", 0)),
+                                "blocked" if int(getattr(pokemon, "level", 0)) >= int(target_level) else "trainee",
+                            )
+                            for pokemon in party
+                        ]
+                    )
+                )
+            )
+        except Exception as error:  # an aid: the preparation must run without it
+            print_always(lambda: f"CAMPAIGN_TRAINER_PREPARATION_TARGETS_FAILED: {type(error).__name__}: {error}")
+
     _ROSTER_PREPARATION_MAX_FAILURES = 3
     _ROSTER_PREPARATION_COOLDOWN_SECONDS = 300.0
 
@@ -4476,6 +4517,7 @@ class CampaignController:
                 self._campaign_plan = plan
                 self.interrupted_objective_id = objective_id
                 trainer_checkpoint = getattr(evaluated, "trainer_checkpoint", None)
+                self._publish_trainer_preparation_targets(objective_id, target_level)
                 self._tactical_loop = execute_campaign_preparation(
                     training_map,
                     target_level=target_level,

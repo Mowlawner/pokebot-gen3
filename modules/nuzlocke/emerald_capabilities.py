@@ -1099,18 +1099,30 @@ def _observed_exit_goal(
                 for transition in exits
             ),
         )
-    if ranked and _probe_route_evidence:
+    # The exits the world route actually uses (``route_aligned``) decide whether the target is reachable. Another exit that plans
+    # (Petalburg Woods' south door, which only returns to Route 104) is not progress: supervised run 8 cycled through it while
+    # James cut the aligned north exit, and the probe never ran because some candidate still planned.
+    aligned_reachable = (not route_aligned) or any(item[1] in route_aligned for item in ranked)
+    if ranked and aligned_reachable and _probe_route_evidence:
         _clear_travel_route_evidence(world.map_id, semantic_target)
     cut_by_trainers: tuple[str, ...] = ()
-    if not ranked and _probe_route_evidence and semantic_target is not None:
+    if (not ranked or not aligned_reachable) and _probe_route_evidence and semantic_target is not None:
+        probe_groups = (
+            tuple(group for group in planning_groups if any(transition in route_aligned for transition in group))
+            if route_aligned
+            else tuple(planning_groups)
+        )
         cut_by_trainers = _publish_travel_route_evidence(
             world,
             navigator,
             semantic_target,
             navigation_policy,
-            tuple(group_target(group) for group in planning_groups),
+            tuple(group_target(group) for group in probe_groups),
             navigation_progress,
         )
+        if cut_by_trainers:
+            # A proven cut means no other exit is progress: wait for the controller to promote the trainer.
+            ranked = []
     if not ranked:
         if semantic_target is not None and indirect_relevant and not cut_by_trainers:
             observed_transitions = tuple(getattr(world, "transitions", ()) or world.warps)
