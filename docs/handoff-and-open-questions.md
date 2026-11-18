@@ -1018,3 +1018,24 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   roster (offence with its own types, defence against theirs) + 0.3 base-stat potential (own and best of family) + 0.2 type novelty versus the party; the weights are
   constants at the top of the module, not tuned. It never influences the game's random numbers (owner's rule).
 
+### 2026-11-18 — no-overleveling training: planner, schedule and simulator built; live wiring NOT done
+
+Owner's rule (see memory `training-must-not-overlevel-the-sturdy-switch`): never overlevel the sturdy member; independent trainability first, then approach the
+targets; the mandatory trainer's top level is a soft constraint; overleveling costs more on a member likely to face the boss, and most past the level cap;
+fewer members sharing experience is better; safety (a faint) outranks a ceiling.
+
+- **Built and tested offline** (`modules/nuzlocke/training_plan.py`, `training_schedule.py`; tests `test_training_plan.py`, `test_training_schedule.py`):
+  `plan_coverage` picks per-member targets lexicographically (cap overshoot, then trainer-level overshoot, role-weighted; then members sharing experience, total
+  levels, redundancy) and rejects plans a trainability check refuses; `choose_assignment` trains a dependent trainee first on an assisted route with the
+  partner that has the most headroom, then trainees alone by largest deficit, and reports `NoRoute` instead of overleveling; `may_participate` is the ceiling
+  guard predicate; `simulate` runs the schedule on an experience model and records any member passing its target.
+- **Offline results on real data** (`tools/simulate_training_plan.py`, `tools/plan_combined_coverage.py`): run 6's party at the Woods: train Wurmple 4 to 8
+  alone on Route 102 (16 fights), Mudkip stays 9, coverage 95%; the old single-carry rule trained Mudkip 9 to 13. With only Routes 103/104 available
+  (Mudkip 9, Poochyena 2) the cheapest plan is not trainable, so the planner raises Mudkip to 10 as assist budget and trains Poochyena to 10.
+- **Not built (a live run should wait for these):** (1) compute the plan inside capture preparation from the real party (members' coverage by level,
+  importance from the boss matchup, the trainer's top level, the level cap) and log `CAMPAIGN_TRAINING_PLAN`; (2) enforce per-member ceilings in the battle
+  strategy (who may lead or switch in) with a logged safety override; (3) choose the training map and lead from the assignment (trainee-led where it can
+  finish fights alone, partner-led only with headroom); (4) end preparation when the plan's targets are reached and re-plan when the party changes.
+  The simulator's safety model is the one-hit floor (`assess_training_health`), not the full-fight faint bound the live planner uses, so live behavior can
+  still decline fights the simulator accepts.
+
