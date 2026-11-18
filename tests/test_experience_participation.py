@@ -63,3 +63,21 @@ def test_the_planner_context_exposes_the_recorded_participants():
     from modules.battle_planner import PlannerContext
 
     assert PlannerContext.__dataclass_fields__["experience_participants"].default == ()
+
+
+def test_a_member_at_its_planned_target_is_published_with_no_usable_experience():
+    party = [SimpleNamespace(is_egg=False, current_hp=10), SimpleNamespace(is_egg=False, current_hp=10)]
+    previous = getattr(context, "battle_experience_values", ())
+    try:
+        with (
+            patch.object(nlb, "get_party", lambda: party),
+            patch.object(nlb, "_encounter_experience_reward", lambda battle_state, opponent=None: 40),
+            patch.object(nlb, "_active_level_cap", lambda: 15),
+            patch.object(nlb, "_experience_headroom", lambda index, cap: 100),
+            patch.object(nlb, "_training_target_blocks", lambda index: index == 0),
+            patch.object(Strategy, "_read_sent_pokes_to_opponent", staticmethod(lambda: ())),
+        ):
+            Strategy._publish_expectiminimax_experience_facts(SimpleNamespace())
+        assert dict(context.battle_experience_values) == {0: 0.0, 1: 100.0}
+    finally:
+        context.battle_experience_values = previous

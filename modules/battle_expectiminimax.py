@@ -306,6 +306,10 @@ class SearchConfig:
     # Useful EXP is a secondary objective among otherwise comparable safe
     # lines.  Safety and objective success retain dominant terminal values.
     experience_weight: float = 0.0
+    # Experience is split between everyone who takes part, so a switch only adds useful experience when it salvages some that
+    # would be wasted on a member that cannot use it (at its cap or its planned target). Only this many participants earn
+    # the incentive: the member that began the fight plus ONE voluntary experience switch. A third participant only dilutes.
+    experience_participant_limit: int = 2
     # Ordinary switching consumes the player's turn and exposes the incoming
     # Pokémon to the opponent. The response tree models the latter; this
     # utility cost models the lost opportunity to make battle progress.
@@ -2277,14 +2281,26 @@ class Expectiminimax:
         return True
 
     def _experience_utility(self, state: SearchState) -> float:
+        """Experience that actually reaches members able to use it, from the participants so far.
+
+        Gen 3 gives every participant ``reward / participants``, whoever lands the final blow, and a member counts once however
+        often it switches in. ``experience_values`` is what each member can still usefully receive (0 for a member at its cap or
+        planned target). The total only grows when a switch moves experience off a member that cannot use it, so with everyone
+        able to use their share there is no experience reason to switch at all. At most ``experience_participant_limit``
+        participants count (one voluntary experience switch per fight); a further one dilutes the shares and earns nothing.
+        """
+
         values = dict(state.experience_values)
-        # Every member that has taken part in the fight shares its experience, whoever lands the final blow, and a member
-        # counts once however often it switches in: the participants recorded so far plus the one on the field now.
         participants = state.experience_participants
         if state.player_party_index is not None:
             participants = participants | frozenset({state.player_party_index})
-        if values and participants:
-            return sum(float(values.get(index, 0.0)) for index in participants)
+        reward = float(state.experience_reward)
+        if values and participants and reward > 0:
+            share = reward / len(participants)
+            gains = sorted(
+                ((min(share, float(values.get(index, 0.0))), index) for index in participants), key=lambda item: (-item[0], item[1])
+            )
+            return sum(gain for gain, _ in gains[: max(1, int(self.config.experience_participant_limit))])
         return float(state.experience_reward)
 
     def _ordinary_switch_penalty(self, state: SearchState) -> float:

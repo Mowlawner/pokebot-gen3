@@ -3857,7 +3857,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     continue
                 headroom = _experience_headroom(index, cap)
                 if headroom is not None:
-                    values.append((index, float(max(0, headroom))))
+                    # What the member can still usefully receive: its room under the level cap, and nothing once the
+                    # no-overleveling plan has it at (or above) its target, so the search never pulls experience onto it.
+                    usable = 0.0 if _training_target_blocks(index) else float(max(0, headroom))
+                    values.append((index, usable))
             context.battle_experience_reward = int(reward or 0)
             context.battle_experience_values = tuple(values)
             context.battle_experience_participants = NuzlockeLevelBalancingBattleStrategy._read_sent_pokes_to_opponent()

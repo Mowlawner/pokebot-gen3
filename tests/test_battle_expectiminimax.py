@@ -1340,6 +1340,48 @@ def test_the_planner_context_carries_recorded_participants_into_the_search_root(
     assert {2, 3} <= set(seen["participants"])
 
 
+def test_there_is_no_experience_reason_to_switch_when_the_active_member_can_use_its_whole_share():
+    """Experience is split between participants, so a switch moves it around without adding any (owner, 2026-11-18)."""
+
+    roomy = dict(experience_values=((0, 1000.0), (1, 1000.0)))
+    config = SearchConfig(max_turns=3, experience_weight=1.0)
+    result = Expectiminimax(config).evaluate(_participation_state(**roomy))
+    assert result.action_kind == "move"
+    assert result.experience_utility == 20.0  # the whole reward reaches a member that can use it
+
+
+def test_a_switch_that_salvages_experience_from_a_member_that_cannot_use_it_is_worth_one_time():
+    """A member at its planned target has value 0, so the reward is wasted on it; a member that needs it earns it back."""
+
+    config = SearchConfig(max_turns=3, experience_weight=1.0)
+    state = _participation_state(experience_values=((0, 0.0), (1, 10.0)))
+    salvaged = Expectiminimax(config).evaluate(state)
+    assert salvaged.action_kind == "switch" and salvaged.action_index == 1
+    assert salvaged.experience_utility == 10.0  # half the reward, the share the needy member really receives
+
+    taken = Expectiminimax(config).evaluate(
+        _participation_state(experience_values=((0, 0.0), (1, 10.0)), experience_participants=frozenset({0, 1}))
+    )
+    assert taken.action_kind == "move"  # it already took part: nothing is left to salvage
+
+
+def test_only_one_voluntary_experience_switch_earns_an_incentive_and_a_third_participant_only_dilutes():
+    engine = Expectiminimax(SearchConfig(max_turns=1, experience_weight=1.0))
+    roomy = dict(experience_values=((0, 100.0), (1, 100.0), (2, 100.0)), experience_reward=30)
+    two = engine._experience_utility(_participation_state(experience_participants=frozenset({0, 1}), **roomy))
+    three = engine._experience_utility(_participation_state(experience_participants=frozenset({0, 1, 2}), **roomy))
+    assert two == 30.0
+    assert three == 20.0  # shares shrink to 10 and only two participants count: a third is a disincentive
+
+
+def test_the_participant_limit_is_configurable():
+    state = _participation_state(
+        experience_participants=frozenset({0, 1, 2}), experience_values=((0, 100.0), (1, 100.0), (2, 100.0)), experience_reward=30
+    )
+    wide = Expectiminimax(SearchConfig(max_turns=1, experience_participant_limit=3))._experience_utility(state)
+    assert wide == 30.0
+
+
 def test_campaign_ordinary_switch_cost_is_paid_but_free_replacement_is_not():
     common = dict(
         player_hp=20,

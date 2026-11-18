@@ -1078,3 +1078,13 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Slowdown walking back to the Oldale Center (not fixed):** `_LazyStaticTileMapping._load` re-copies the static model (maps passed as `static_models`) and re-merges the observed
   tiles on every tile lookup (`_observed` never changes after `__init__`). Fix: return the built model on later calls.
 
+
+### 2026-11-18 — experience incentive follows the real split (not yet validated live)
+
+- **Why switch twice in the replay:** the incentive summed each participant's cap headroom, so a third and fourth participant each added value that the split never delivers.
+- **Changes:** (1) the publisher gives a member at or above its planned training target an experience value of 0 (`_training_target_blocks`), same as one at the level cap;
+  (2) `SearchConfig.experience_participant_limit = 2`: the search counts only the two largest gains (the member that began the fight plus one voluntary switch), so at most one
+  experience switch per foe; (3) each participant's gain is `min(reward / participants, value)`, so the incentive is the real split experience, and extra participants dilute it.
+- **Replay (`tools/replay_switch_loop.py`):** everyone can use their share -> attack; Torchic at target -> attack; the active Wingull at target -> one salvage switch then attack;
+  Wingull and Torchic at target -> attack; search forgetting participants -> attack. Full suite: 2841 passed, 38 skipped.
+- **Open:** a safety switch that overlevels is not logged; the plan is re-computed only on remount.

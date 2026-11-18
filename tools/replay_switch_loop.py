@@ -3,9 +3,10 @@
 Usage: PYTHONPATH=. python tools/replay_switch_loop.py
 
 The Lyle fight: a Wurmple at 3/15 HP against Wingull 7/13, Taillow 15/17 and Torchic 26/26. Each turn the planner is asked what to do; a switch
-costs the incoming member one hit and adds it to the participants. "OLD" forgets earlier participants each turn (the bug: six switches in a
-row before an attack); "NEW" carries them (``PlannerContext.experience_participants``): the one-time incentive for each member who has not
-taken part, then an attack.
+costs the incoming member one hit and adds it to the participants. Experience is split between participants, so a switch only has an experience
+reason when it salvages experience from a member that cannot use it (at its cap or planned target); the value of such a member is 0, and only one
+voluntary experience switch earns an incentive. Supervised run 7 (the search forgot earlier participants and valued headroom, not the real gain)
+switched about 17 times in a row.
 """
 
 from dataclasses import replace
@@ -39,5 +40,15 @@ def replay(remember, start_hp=None, turns=14):
         else:
             seq.append(decision.action.name if hasattr(decision.action,'name') else str(decision.action)); break
     return seq
-print('OLD (search forgets earlier participants each turn):'); print(' ', replay(False))
-print('NEW (participants carried from turn to turn):       '); print(' ', replay(True))
+
+def show(label, values, remember=True):
+    HEADROOM.clear(); HEADROOM.update(values)
+    print(f'{label:<62}', replay(remember))
+
+
+if __name__ == "__main__":
+    show('everyone can use their share (headroom 2500/3300/3200)', {0: 2500.0, 1: 3300.0, 2: 3200.0})
+    show('Torchic at its planned target (value 0), others roomy', {0: 0.0, 1: 3300.0, 2: 3200.0})
+    show('Wingull (active) at its target (value 0), others roomy', {0: 2500.0, 1: 0.0, 2: 3200.0})
+    show('Wingull and Torchic at target, only Taillow needs it', {0: 0.0, 1: 0.0, 2: 3200.0})
+    show('same, but the search forgets earlier participants', {0: 0.0, 1: 0.0, 2: 3200.0}, remember=False)
