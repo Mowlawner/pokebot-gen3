@@ -182,6 +182,73 @@ def _navigation_world_summary(world, start, goal) -> str:
         return f"world_summary_unavailable error={type(error).__name__}: {error}"
 
 
+def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
+    """After a failed trainer-safe search to a scripted trigger, record which trainers cut the route (live evidence).
+
+    See ``modules/nuzlocke/scripted_route_evidence.py``. Runs on the background navigation worker, never on the frame
+    thread, and never raises.
+    """
+
+    try:
+        target = _goal_target(goal)
+        constraints = getattr(goal, "constraints", None)
+        mode = getattr(getattr(constraints, "trainer_mode", None), "name", None)
+        if (
+            not isinstance(target, ActivateTrigger)
+            or mode != "AVOID"
+            or getattr(constraints, "allow_forced_trainer_exposure", False)
+        ):
+            return
+        from modules.nuzlocke.scripted_route_evidence import ScriptedRouteEvidence, find_forced_trainers
+
+        def plan(probe_world, probe_start, probe_goal):
+            return plan_with_world_navigation(
+                probe_world,
+                probe_start,
+                probe_goal,
+                caller="agent_control.scripted_route_probe",
+                cancel_check=cancel_check,
+            )
+
+        forced, probed, jointly = find_forced_trainers(
+            world, start, goal, plan, goal_trigger_ids=frozenset({target.trigger_id})
+        )
+        evidence = (
+            ScriptedRouteEvidence(
+                map_id=start[0],
+                goal=repr(target),
+                forced_trainer_ids=forced,
+                probed_trainer_ids=probed,
+                jointly=jointly,
+                frame=getattr(context, "frame", None),
+                reason="trainer-safe search failed; allowing the listed trainers restored a route",
+            )
+            if forced
+            else None
+        )
+        context.campaign_scripted_route = evidence
+        print_always(
+            lambda: (
+                "CAMPAIGN_SCRIPTED_ROUTE_EVIDENCE: "
+                f"goal={target!r} map={start[0]!r} forced={forced!r} probed={probed!r} jointly={jointly!r}"
+            ),
+        )
+    except Exception as error:  # evidence is a diagnostic aid and must never break navigation
+        print_always(lambda: f"CAMPAIGN_SCRIPTED_ROUTE_EVIDENCE_FAILED: {type(error).__name__}: {error}")
+
+
+def _clear_scripted_route_evidence(start, goal) -> None:
+    """A trainer-safe route exists again for this goal: the earlier proof no longer applies."""
+
+    try:
+        evidence = getattr(context, "campaign_scripted_route", None)
+        target = _goal_target(goal)
+        if evidence is not None and evidence.map_id == start[0] and evidence.goal == repr(target):
+            context.campaign_scripted_route = None
+    except Exception:
+        pass
+
+
 def _dump_slow_navigation_search(world, start, goal, elapsed_ms: float) -> None:
     """Optionally persist a slow failed search for offline profiling.
 
@@ -3163,13 +3230,15 @@ class AgentControlLoop:
             began = monotonic()
             search_telemetry.begin()
             try:
-                return plan_with_world_navigation(
+                planned = plan_with_world_navigation(
                     world,
                     start,
                     planning_goal,
                     caller=f"agent_control.background_navigation[{self._navigation_owner_label}]",
                     cancel_check=cancel_check,
                 )
+                _clear_scripted_route_evidence(start, planning_goal)
+                return planned
             except (NavigationError, WorldNavigationError, NavigationSearchCancelled) as error:
                 elapsed_ms = (monotonic() - began) * 1000.0
                 # Unconditional like the pathfinding panels (and written to the
@@ -3184,6 +3253,8 @@ class AgentControlLoop:
                     ),
                 )
                 _dump_slow_navigation_search(world, start, planning_goal, elapsed_ms)
+                if not isinstance(error, NavigationSearchCancelled):
+                    _publish_scripted_route_evidence(world, start, planning_goal, cancel_check)
                 raise
 
         result = _background_navigation_planner.poll(

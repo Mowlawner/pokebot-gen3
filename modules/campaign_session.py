@@ -76,6 +76,8 @@ class EvidenceState:
 
     # Immutable AVOID-versus-IGNORE evidence from the encounter-stage owner (stamped with its objective).
     encounter_stage: Any = None
+    # Live proof, from a failed trainer-safe search to a scripted goal, of which trainers cut the only route to it.
+    scripted_route: Any = None
     readiness_diagnostic: Any = None
     wild_battle_intent: str | None = None
     allow_exp_tag: bool = True
@@ -157,6 +159,7 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_recovery_pc_status": ("recovery", "pc_status"),
     "campaign_recovery_retry_count": ("recovery", "retry_count"),
     "campaign_encounter_stage": ("evidence", "encounter_stage"),
+    "campaign_scripted_route": ("evidence", "scripted_route"),
     "campaign_readiness_diagnostic": ("evidence", "readiness_diagnostic"),
     "campaign_wild_battle_intent": ("evidence", "wild_battle_intent"),
     "campaign_allow_exp_tag": ("evidence", "allow_exp_tag"),

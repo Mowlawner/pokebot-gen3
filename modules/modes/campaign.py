@@ -801,6 +801,29 @@ def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, excl
     return getattr(selected, "trainer_id", None)
 
 
+def _scripted_route_evidence_risks(overworld, objective=None) -> tuple[TrainerRouteRisk, ...]:
+    """Route risks proven by a failed trainer-safe search to a scripted objective's own trigger.
+
+    The objective's own trainer is never a risk (the route analysis already excludes it); only bystanders whose sight
+    lines the live search proved to be the cut. Trainers already cleared this campaign are dropped.
+    """
+
+    if not _objective_owns_scripted_trainer_battle(objective):
+        return ()
+    evidence = getattr(context, "campaign_scripted_route", None)
+    if evidence is None:
+        return ()
+    from modules.nuzlocke.resource_runtime import _cleared_trainer_ids
+    from modules.nuzlocke.scripted_route_evidence import trainer_route_risks
+
+    current_map = getattr(overworld, "map_id", None)
+    try:
+        cleared = frozenset(_cleared_trainer_ids())
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        cleared = frozenset()
+    return trainer_route_risks(evidence, current_map, cleared)
+
+
 def _encounter_stage_route_risks(overworld, objective=None) -> tuple[TrainerRouteRisk, ...]:
     """Translate a blocked encounter stage into route-risk evidence.
 
@@ -3089,7 +3112,9 @@ class CampaignProgressionMode(BotMode):
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
                 route_analysis = None
 
-        encounter_stage_risks = _encounter_stage_route_risks(overworld, objective)
+        encounter_stage_risks = _encounter_stage_route_risks(overworld, objective) + _scripted_route_evidence_risks(
+            overworld, objective
+        )
         if encounter_stage_risks:
             if route_analysis is None:
                 route_analysis = RouteAnalysis(

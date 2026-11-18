@@ -972,3 +972,12 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
 - **Agreed, not built yet:** watchdogs pause during a battle instead of resetting on its boundaries (so a flee loop is still caught);
   the encounter outlook (per-area target species and species-utility ranking, diagnostic first; no RNG or lookahead, see the project rules).
 - Tools: `tools/profile_map_build.py` times the per-map build on a booted idle emulator.
+- **Woods bystander promotion from live evidence (built, not yet validated live).** When the background navigation worker's trainer-safe search to a
+  scripted `ActivateTrigger` goal fails, `modules/nuzlocke/scripted_route_evidence.py` re-plans once per hazard trainer with that trainer's
+  sight line allowed; a trainer whose allowance restores a route is the cut (or, jointly, all hazard trainers; if nothing restores a route nothing
+  is claimed). The result is `context.campaign_scripted_route`; `_scripted_route_evidence_risks` in `modules/modes/campaign.py` turns it into
+  `unavoidable`/`known` route risks for a scripted objective, which the existing bystander promotion picks (prepare, then engage), dropping cleared
+  trainers. A later successful route to the same goal clears it. Look for `CAMPAIGN_SCRIPTED_ROUTE_EVIDENCE` and then
+  `CAMPAIGN_TRAINER_RISK_PROMOTED` in the next run. The one-line merge at the call site has no direct behavior test (the readiness method is
+  too large to drive from a fixture); the pieces on either side are tested.
+
