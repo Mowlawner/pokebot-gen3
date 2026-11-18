@@ -859,10 +859,12 @@ def _scripted_route_evidence_risks(overworld, objective=None) -> tuple[TrainerRo
     lines the live search proved to be the cut. Trainers already cleared this campaign are dropped.
     """
 
-    if not _objective_owns_scripted_trainer_battle(objective):
-        return ()
     evidence = getattr(context, "campaign_scripted_route", None)
     if evidence is None:
+        return ()
+    # Travel evidence (a map target whose every exit was cut under AVOID) applies to any objective; the scripted kind
+    # only to an objective that owns a story battle.
+    if not (getattr(evidence, "travel", False) or _objective_owns_scripted_trainer_battle(objective)):
         return ()
     from modules.nuzlocke.resource_runtime import _cleared_trainer_ids
     from modules.nuzlocke.scripted_route_evidence import trainer_route_risks

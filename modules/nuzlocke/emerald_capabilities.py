@@ -584,6 +584,8 @@ def _observed_exit_goal(
     semantic_target: SemanticTarget | None = None,
     navigation_progress: dict | None = None,
     navigation_policy: NavigationGoal | None = None,
+    *,
+    _probe_route_evidence: bool = True,
 ) -> ReachWarp | None:
     """Choose a tactical exit from the currently observed map.
 
@@ -920,9 +922,9 @@ def _observed_exit_goal(
     # tie-breaker among equally good downstream routes.
     skipped_candidates: dict[str, int] = {}
     skipped_errors: list[str] = []
-    for group in planning_groups:
+    def group_target(group):
         representative = group[0]
-        target = (
+        return (
             ReachWarp(destination_map=representative.destination[0], warps=tuple(group))
             if len(group) > 1
             else ReachWarp(
@@ -931,6 +933,10 @@ def _observed_exit_goal(
                 warp=representative,
             )
         )
+
+    for group in planning_groups:
+        representative = group[0]
+        target = group_target(group)
         try:
             diagnostic_print(
                 lambda: (
@@ -1093,8 +1099,20 @@ def _observed_exit_goal(
                 for transition in exits
             ),
         )
+    if ranked and _probe_route_evidence:
+        _clear_travel_route_evidence(world.map_id, semantic_target)
+    cut_by_trainers: tuple[str, ...] = ()
+    if not ranked and _probe_route_evidence and semantic_target is not None:
+        cut_by_trainers = _publish_travel_route_evidence(
+            world,
+            navigator,
+            semantic_target,
+            navigation_policy,
+            tuple(group_target(group) for group in planning_groups),
+            navigation_progress,
+        )
     if not ranked:
-        if semantic_target is not None and indirect_relevant:
+        if semantic_target is not None and indirect_relevant and not cut_by_trainers:
             observed_transitions = tuple(getattr(world, "transitions", ()) or world.warps)
             fallback_transitions = tuple(
                 transition for transition in observed_transitions if transition in indirect_relevant
@@ -1130,6 +1148,7 @@ def _observed_exit_goal(
                     semantic_target,
                     navigation_progress,
                     navigation_policy,
+                    _probe_route_evidence=False,
                 )
                 if fallback is not None:
                     diagnostic_print(
@@ -1199,6 +1218,116 @@ def _observed_exit_goal(
         prefix="CAMPAIGN_NAVIGATION_TRACE",
     )
     return ReachWarp(destination_map=selected.destination[0], destination=selected.destination, warp=selected)
+
+
+TRAVEL_EVIDENCE_BUDGET_SECONDS = 4.0
+TRAVEL_EVIDENCE_REPROBE_SECONDS = 5.0
+
+
+def _clear_travel_route_evidence(map_id, semantic_target) -> None:
+    """A trainer-safe exit toward the target exists again: an earlier cut claim on this map no longer applies."""
+
+    try:
+        evidence = getattr(context, "campaign_scripted_route", None)
+        if (
+            evidence is not None
+            and getattr(evidence, "travel", False)
+            and evidence.map_id == map_id
+            and evidence.goal == repr(semantic_target)
+        ):
+            context.campaign_scripted_route = None
+    except (AttributeError, TypeError):
+        pass
+
+
+def _publish_travel_route_evidence(
+    world,
+    navigator,
+    semantic_target,
+    navigation_policy,
+    targets: tuple,
+    navigation_progress: dict | None,
+) -> tuple[str, ...]:
+    """Every observed exit toward a map target failed under AVOID: ask which hazard trainers, if any, are the cut.
+
+    The probe re-plans the same exit goals with the same navigator, differing only in an allowance for one hazard trainer
+    (or all of them jointly), so the answer is evidence from the live world and not a model. A proven cut is published as
+    ``context.campaign_scripted_route`` (``travel=True``) for the controller's route-risk promotion; nothing is claimed
+    when no allowance restores a route. Returns the proven trainer ids, empty when nothing was proven.
+
+    Runs once per failed search and at most every ``TRAVEL_EVIDENCE_REPROBE_SECONDS`` of wall time (a wandering object
+    changes the failure signature every frame); the budget bounds the frame cost, and a probe that runs out of time proves
+    nothing. Never raises.
+    """
+
+    constraints = getattr(navigation_policy, "constraints", None)
+    if (
+        navigation_policy is None
+        or not targets
+        or getattr(getattr(constraints, "trainer_mode", None), "name", None) != "AVOID"
+        or getattr(constraints, "allow_forced_trainer_exposure", False)
+    ):
+        return ()
+    try:
+        from modules.nuzlocke.scripted_route_evidence import ScriptedRouteEvidence, find_forced_trainers
+
+        now = time.monotonic()
+        previous = None if navigation_progress is None else navigation_progress.get("travel_evidence")
+        if previous is not None and now - previous[0] < TRAVEL_EVIDENCE_REPROBE_SECONDS:
+            return previous[1]
+        deadline = now + TRAVEL_EVIDENCE_BUDGET_SECONDS
+        start = (world.map_id, world.player_coordinates)
+
+        def plan(_world, probe_start, probe_goal):
+            for target in targets:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("travel route evidence budget exhausted")
+                try:
+                    result = navigator.plan(
+                        probe_start,
+                        replace(navigation_policy, target=target, constraints=probe_goal.constraints),
+                        algorithm="dijkstra",
+                    )
+                except NavigationError:
+                    continue
+                if result is not None:
+                    return result
+            raise NavigationError("no exit reachable with this allowance")
+
+        probe_world = getattr(navigator, "world", None) or world
+        forced, probed, jointly = find_forced_trainers(probe_world, start, navigation_policy, plan)
+        timed_out = time.monotonic() >= deadline
+        if navigation_progress is not None:
+            navigation_progress["travel_evidence"] = (time.monotonic(), forced)
+        if forced:
+            context.campaign_scripted_route = ScriptedRouteEvidence(
+                map_id=world.map_id,
+                goal=repr(semantic_target),
+                forced_trainer_ids=forced,
+                probed_trainer_ids=probed,
+                jointly=jointly,
+                frame=getattr(context, "frame", None),
+                reason="every exit toward the target failed under AVOID; allowing the listed trainers restored one",
+                travel=True,
+            )
+        else:
+            _clear_travel_route_evidence(world.map_id, semantic_target)
+        print_always(
+            lambda: (
+                "CAMPAIGN_TRAVEL_ROUTE_EVIDENCE: "
+                f"target={getattr(semantic_target, 'target_map', None)!r} map={world.map_id!r} forced={forced!r} "
+                f"probed={probed!r} jointly={jointly!r} timed_out={timed_out!r} "
+                + (
+                    "action='trainer promotion will be considered'"
+                    if forced
+                    else "action='no trainer proven as the cut; nothing promoted'"
+                )
+            )
+        )
+        return forced
+    except Exception as error:  # evidence is a diagnostic aid and must never break navigation
+        print_always(lambda: f"CAMPAIGN_TRAVEL_ROUTE_EVIDENCE_FAILED: {type(error).__name__}: {error}")
+        return ()
 
 
 _last_exit_exhausted_signature: tuple | None = None

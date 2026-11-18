@@ -1088,3 +1088,18 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Replay (`tools/replay_switch_loop.py`):** everyone can use their share -> attack; Torchic at target -> attack; the active Wingull at target -> one salvage switch then attack;
   Wingull and Torchic at target -> attack; search forgetting participants -> attack. Full suite: 2841 passed, 38 skipped.
 - **Open:** a safety switch that overlevels is not logged; the plan is re-computed only on remount.
+
+### 2026-11-18 — travel-route cut evidence (Woods to Rustboro; not validated live)
+
+- **Change:** when every observed exit toward a map target fails under AVOID (`_observed_exit_goal`, capability path, not the background worker), the capability probes
+  the hazard trainers of the current world with the same navigator (`_publish_travel_route_evidence`, reusing `find_forced_trainers`). A proven cut is published as
+  `context.campaign_scripted_route` with `travel=True`; `_scripted_route_evidence_risks` now accepts travel evidence for any objective (scripted evidence still only for a
+  mandatory-battle objective), so the existing promotion and readiness gate apply. While a cut is proven the indirect-exit fallback is skipped, so the bot waits for the
+  controller's promotion instead of wandering between exits. Evidence is cleared when an exit becomes reachable again, and a cleared trainer is never promoted again.
+- **Bounds:** probes run once per failed search, at most every 5 s of wall time, within a 4 s budget; an exhausted budget proves nothing. Log line: `CAMPAIGN_TRAVEL_ROUTE_EVIDENCE`
+  (`forced`, `probed`, `jointly`, `timed_out`).
+- **Not changed:** when no trainer is proven (probes find no restoring allowance), nothing is promoted and the old behaviour stands (exit fallback, then the transition-cycle
+  detector and `CAMPAIGN_NO_PROGRESS`). That case is not yet reported as "blocked by trainers" because nothing proves trainers are the cause.
+- **Validation so far:** pure fixtures only (`tests/test_travel_route_evidence.py`, fake navigator). An offline reproduction on the real Woods geometry was not achieved: the cross-map
+  planner also adds Route 104's static templates (Billy, Cindy) so its probe answers a different question, and a local north-exit goal needs the exact warp and destination.
+  **Next:** confirm on the live Woods exit that the local probe names James (or whichever trainer cuts the exit).

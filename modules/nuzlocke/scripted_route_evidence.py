@@ -10,6 +10,10 @@ the route. That is evidence from the live world, not from a model: the failed se
 tiles, hazards and constraints, differing only in that allowance. If no single trainer opens a route but allowing all of
 them does, they are jointly the cut. If even that fails, the cause is not trainers and nothing is claimed.
 
+The same question is asked for a travel goal (a map target such as Rustboro): when every observed exit toward it is unreachable
+under AVOID, the capability probes the hazard trainers the same way (``travel=True``). Supervised run 7 left Petalburg Woods this
+way: James's sight line cut the only path to the north exit, nothing was promoted, and the bot cycled between exits.
+
 The evidence feeds the existing bystander promotion (an unavoidable route trainer on a scripted objective is prepared for
 and engaged first). It stays diagnostic for anything the probes cannot prove.
 """
@@ -33,6 +37,7 @@ class ScriptedRouteEvidence:
     jointly: bool = False
     frame: int | None = None
     reason: str = ""
+    travel: bool = False
 
 
 def hazard_trainer_ids(world, goal_trigger_ids=frozenset()) -> tuple[str, ...]:
