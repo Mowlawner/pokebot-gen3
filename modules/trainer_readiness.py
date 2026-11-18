@@ -424,9 +424,19 @@ def live_storage_readiness_members(storage) -> tuple[TrainerReadinessMember, ...
 
 
 def _search_pre_battle_line(
-    state: SearchState, search_seconds: float | None, deep_budget: list | None = None
+    state: SearchState, search_seconds: float | None, deep_budget: list | None = None, outcome: dict | None = None
 ) -> SearchResult:
-    """Search one matchup, deepening once when the short horizon leaves it unresolved."""
+    """Search one matchup, deepening once when the short horizon leaves it unresolved.
+
+    ``outcome``, when given, receives ``cacheable=False`` when the assessment's remaining wall time cut the short search
+    short or left no time to deepen, so a caller never remembers an answer a fresh search would not reproduce. A deeper
+    search that ran out of its own slice IS remembered (as the short answer), and so is a denied deepening: repeating the
+    deep search costs its whole slice again for the same result (an offline repeat of Lyle's assessment paid 6 s each time).
+    """
+
+    def not_cacheable() -> None:
+        if outcome is not None:
+            outcome["cacheable"] = False
 
     def run(turns: int, nodes: int, seconds: float | None) -> SearchResult:
         return Expectiminimax(
@@ -440,11 +450,14 @@ def _search_pre_battle_line(
 
     started = time.monotonic()
     result = run(_PRE_BATTLE_SEARCH_TURNS, _PRE_BATTLE_SEARCH_NODES, search_seconds)
+    if getattr(result, "budget_exhaustion", None) == "time":
+        not_cacheable()
     category = getattr(result, "category", None)
     if category is not SearchResultCategory.HORIZON_PROJECTION or _horizon_line_is_sufficient(result):
         return result
     remaining = None if search_seconds is None else search_seconds - (time.monotonic() - started)
     if remaining is not None and remaining <= 0:
+        not_cacheable()
         return result
     if deep_budget is not None:
         if deep_budget[0] <= 0:
@@ -460,6 +473,69 @@ def _search_pre_battle_line(
         deeper_category is SearchResultCategory.HORIZON_PROJECTION and _horizon_line_is_sufficient(deeper)
     ):
         return deeper
+    return result
+
+
+# One matchup's search result depends only on the member's exact state, the foe and the experience reward, and it is the
+# expensive part of an assessment (about 0.5-1.4 s each). Four identical Wurmples against six members cost 24 searches
+# for 6 distinct answers, and any member's HP change used to repeat all of them (supervised run 8: the Aqua Grunt
+# checkpoint assessed about 12 times at 2.4-5.6 s, Lyle at 25 s, while the bot stood still). A result cut short by the
+# assessment's remaining wall time is never kept (see ``_search_pre_battle_line``).
+_LINE_CACHE_LIMIT = 4096
+_line_cache: dict = {}
+line_cache_hits = 0
+
+
+def _line_key(member: "TrainerReadinessMember", trainer_member, expected_exp) -> tuple | None:
+    try:
+        stats = (
+            None
+            if member.stats is None
+            else tuple(int(getattr(member.stats, name, 0) or 0) for name in _STAT_NAMES)
+        )
+        return (
+            member.party_index,
+            member.species,
+            member.level,
+            member.current_hp,
+            member.max_hp,
+            member.speed,
+            stats,
+            tuple(str(getattr(getattr(learned, "move", None), "name", "")) for learned in member.moves),
+            trainer_member.species,
+            trainer_member.level,
+            tuple(trainer_member.moves or ()),
+            int(expected_exp or 0),
+        )
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _cached_line_search(
+    key, state: SearchState, search_seconds: float | None, deep_budget: list | None, memo: dict | None = None
+) -> SearchResult:
+    """One matchup's result, from this assessment's memo, the persistent cache, or a search.
+
+    ``memo`` holds every result of the running assessment, including ones shaped by wall time or the deep-search
+    allowance: identical foes get identical treatment within one assessment (Lyle's four Wurmples searched Shroomish four
+    times at 2.3 s each). Only results independent of both enter the persistent cache.
+    """
+
+    global line_cache_hits
+    if key is not None and memo is not None and key in memo:
+        return memo[key]
+    if key is not None and key in _line_cache:
+        line_cache_hits += 1
+        return _line_cache[key]
+    outcome: dict = {}
+    result = _search_pre_battle_line(state, search_seconds, deep_budget, outcome)
+    if key is not None:
+        if memo is not None:
+            memo[key] = result
+        if outcome.get("cacheable", True):
+            if len(_line_cache) >= _LINE_CACHE_LIMIT:
+                _line_cache.clear()
+            _line_cache[key] = result
     return result
 
 
@@ -510,6 +586,7 @@ def assess_trainer_checkpoint(
     per_party: dict[int, list[TrainerLineAssessment]] = {member.party_index: [] for member in members}
     deadline = None if time_budget_seconds is None else time.monotonic() + float(time_budget_seconds)
     deep_budget = [_PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT]
+    line_memo: dict = {}
     budget_spent = False
     for trainer_member in getattr(checkpoint, "party", ()):
         if budget_spent:
@@ -550,7 +627,8 @@ def assess_trainer_checkpoint(
                 )
                 if not player_moves or not opponent_moves:
                     continue
-                result = _search_pre_battle_line(
+                result = _cached_line_search(
+                    _line_key(member, trainer_member, expected_exp),
                     SearchState(
                         member.current_hp,
                         member.max_hp,
@@ -567,6 +645,7 @@ def assess_trainer_checkpoint(
                     ),
                     search_seconds,
                     deep_budget,
+                    line_memo,
                 )
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
                 continue
@@ -867,6 +946,7 @@ def remember_assessment(key, result, budget_seconds: float | None) -> None:
 
 def clear_live_assessment_cache() -> None:
     _live_assessment_cache.clear()
+    _line_cache.clear()
 
 
 def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):

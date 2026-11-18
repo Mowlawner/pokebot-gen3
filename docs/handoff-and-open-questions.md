@@ -1121,3 +1121,15 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   during which the bot stood still at 500+ fps. The frame-stall sampler does not see this (frames keep running). **Open:** why the grunt assessment re-runs (cache key), why the two ROM assessments cost 25 s, and whether the controller should keep doing something useful while one runs.
 - **Rendering and navigation stalls:** `tkinter.update_idletasks` stalls of 1.7-1.8 s (windowed with `-t`; unconfirmed link to `-t`), and 0.8-0.9 s `_observed_exit_goal` planning where `_is_undesirable` scans every trainer trigger for every tile
   (precompute one hazard set per search). Not fixed.
+
+### 2026-11-18 — trainer assessment latency (run 8's standstill before the Lyle fight)
+
+- **Cause, reproduced offline** (`/tmp/lyle_assess.py` pattern: Lyle's four Lv3 Wurmples against run 8's six-member party): the assessment ran one expectiminimax search per (foe slot x member), so four identical Wurmples cost 24
+  searches for 6 distinct answers (14.8 s cold), and the live-assessment key includes every member's exact HP, so any HP change repeated all of them. One of the six lines (Shroomish Lv6, ~5,000 nodes) alone costs 2.3 s,
+  and the two-per-assessment deep search can burn its full 6 s slice on it without settling.
+- **Change (`modules/trainer_readiness.py`):** a per-assessment memo shares identical lines within one assessment, and a persistent line cache (`_line_cache`, 4,096 entries, cleared with `clear_live_assessment_cache`)
+  shares a member's line across assessments while that member's exact state and the foe are unchanged. A result cut short by the assessment's own remaining wall time is never kept; a deeper search that could not settle is.
+  Offline: cold 14.8 s -> 5.3 s (same status and reason); same party again 0.00 s; a member whose HP did not change costs nothing; a member whose HP changed pays for its own lines (up to 8 s for the Shroomish line,
+  because the freed deep-search allowance goes to it). `tests/test_readiness_line_cache.py` (mutation-checked).
+- **Not done:** the assessment still runs on one thread (wall 1.3-1.5x its CPU time in run 8 from GIL contention); the controller still idles during `trainer_assessment_pending`; a deep search that cannot settle a line still costs
+  its 6 s slice once per distinct member state; the assessment is only requested once the checkpoint is on the objective, not ahead of time. The `rom:BPEE0:114` assessment (25 s in run 8) was not reproduced (its trainer was not identified).
