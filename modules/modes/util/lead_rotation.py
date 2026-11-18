@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 
 from modules.context import context
-from modules.console import diagnostic_print, print_campaign_field_lead
+from modules.console import diagnostic_print, print_always, print_campaign_field_lead
 from modules.memory import GameState, get_game_state
 from modules.menuing import MenuRotationFailure, MenuWrapper, RotatePokemon
 from modules.player import player_avatar_is_standing_still
@@ -272,27 +272,23 @@ def ensure_campaign_trainer_lead(target_index: int, *, trainer_id: str, reason: 
                         break
                     yield
                 else:
-                    diagnostic_print(
+                    print_always(
                         lambda: (
                             "CAMPAIGN_TRAINER_LEAD: "
                             f"rotated=False trainer={trainer_id!r} old={old_lead_index!r} "
                             f"target={target_index!r} reason={reason!r} outcome='rotation_timeout'"
                         ),
-                        trace=True,
-                        prefix="CAMPAIGN_TRAINER_LEAD",
                     )
                     return False
             except CampaignTrainerLeadFailure:
                 raise
             except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError) as error:
-                diagnostic_print(
+                print_always(
                     lambda: (
                         "CAMPAIGN_TRAINER_LEAD: "
                         f"rotated=False trainer={trainer_id!r} old={old_lead_index!r} "
                         f"target={target_index!r} reason={reason!r} error={type(error).__name__!r}"
                     ),
-                    trace=True,
-                    prefix="CAMPAIGN_TRAINER_LEAD",
                 )
                 return False
 
@@ -315,14 +311,12 @@ def ensure_campaign_trainer_lead(target_index: int, *, trainer_id: str, reason: 
                 except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
                     pass
 
-            diagnostic_print(
+            print_always(
                 lambda: (
                     "CAMPAIGN_TRAINER_LEAD: "
                     f"rotated=False trainer={trainer_id!r} old={old_lead_index!r} "
                     f"target={target_index!r} reason={reason!r} verified=False"
                 ),
-                trace=True,
-                prefix="CAMPAIGN_TRAINER_LEAD",
             )
             return False
 

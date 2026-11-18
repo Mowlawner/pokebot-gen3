@@ -981,3 +981,19 @@ W1 to W5 during this checkpoint and asked for no further run before this handoff
   `CAMPAIGN_TRAINER_RISK_PROMOTED` in the next run. The one-line merge at the call site has no direct behavior test (the readiness method is
   too large to drive from a fixture); the pieces on either side are tested.
 
+### 2026-11-18 — supervised run 6
+
+- **What worked live:** the duplicate fix (after frame 70,000: 20 `wild_training`, 1 `wild_flee`; run 5 was 16 flees in 20); the scripted-route evidence
+  named Lyle (`forced=('trainer:(24, 11):9',)`, probed 9 and 10) and the bystander promotion mounted `EngageTrainer(Lyle)` after his checkpoint
+  assessed `ready`; frame stalls stayed under 1.7 s; the source pool left no worker processes behind; the Woods encounter was captured (Taillow).
+- **How it ended (712 s, `CAMPAIGN_CONTROLLER_STALLED`):** the exposure loop spun for 180 s at Woods (10, 33). Likely cause (the decisive records are
+  trace-only, so this is a strong hypothesis, not proof): the party healed, the assessment key changed, readiness flipped to pending with `lead=none`,
+  the new assessment finished `ready` (frame 187,258) and nothing re-read it, so `ensure_campaign_trainer_lead(None)` returned false immediately on
+  every retry. **Fix:** with no selected lead the loop now requests a fresh readiness (`trainer_lead_unavailable`, at once, then every 120 frames) and
+  prints `CAMPAIGN_TRAINER_LEAD_WAIT`; lead-rotation timeouts, errors and unverified results are now in the normal log. Not yet validated live.
+- **Found, not fixed:** (1) training fights that start under the training planner's bound and flee when the lead is hurt (13 of 15 escapes pre-rival);
+  (2) the preparation stop rule requires every living member at the target level, so a Lv9 carry is trained while Lv2 members never gain: decided
+  (owner, option C) capture preparation is judged by the carry, trainer preparation by the whole party with real rotation; (3) the map warmer declared
+  itself done at frame 1 with nothing built (an empty order list counts as done), so it contributed nothing live; (4) the step-gap and preparation-stall
+  watchdogs count battle time (decided: pause during battle, do not reset on its boundaries).
+

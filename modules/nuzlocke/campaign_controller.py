@@ -837,6 +837,9 @@ _TACTICAL_FAILURE_BACKOFF_AFTER = 3
 _TACTICAL_FAILURE_BACKOFF_MAX_SECONDS = 30.0
 # No physical progress (avatar, party EXP, objective, game state) for this long is reported whatever the controller says.
 _NO_PROGRESS_REPORT_SECONDS = 240.0
+# While the readiness-selected lead is unavailable (a fresh assessment is pending, or the last one is stale), the trainer
+# exposure loop asks for a fresh readiness at once and then at most this often, in frames.
+_LEAD_UNAVAILABLE_RECHECK_FRAMES = 120
 # A trainer assessment still on the background worker this long past its wall budget is hung, not working.
 _PENDING_ASSESSMENT_GRACE_SECONDS = 30.0
 # A stall whose longest controller step is at least this share of the stalled time is one blocked step.
@@ -1233,6 +1236,7 @@ class CampaignController:
         # readiness-selected lead have both been established.
         staging_search_signature = None
         staging_location = None
+        lead_waiting_frames = 0
         while True:
             observation = observe_agent()
             world = getattr(observation, "overworld", None)
@@ -1332,6 +1336,24 @@ class CampaignController:
 
             readiness = getattr(context, "campaign_trainer_readiness", None)
             lead_index = getattr(readiness, "lead_party_index", None)
+            if not isinstance(lead_index, int) or isinstance(lead_index, bool) or lead_index < 0:
+                # No lead has been selected for this checkpoint: the readiness this loop holds is pending or stale
+                # (supervised run 6 healed the party, the assessment key changed, the new assessment finished ready,
+                # and nothing re-read it, so this loop spun on the old value for 180 s). Ask for a fresh readiness,
+                # throttled, and wait for the lead instead of retrying the rotation against nothing.
+                if lead_waiting_frames % _LEAD_UNAVAILABLE_RECHECK_FRAMES == 0:
+                    self.request_readiness_recheck("trainer_lead_unavailable")
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_TRAINER_LEAD_WAIT: "
+                            f"trainer={trainer_id!r} waited_frames={lead_waiting_frames} "
+                            "reason='no readiness-selected lead yet; fresh readiness requested'"
+                        )
+                    )
+                lead_waiting_frames += 1
+                yield
+                continue
+            lead_waiting_frames = 0
             self._publish_campaign_status(f"Rotating lead for {trainer_id}")
             rotated = yield from ensure_campaign_trainer_lead(
                 lead_index,

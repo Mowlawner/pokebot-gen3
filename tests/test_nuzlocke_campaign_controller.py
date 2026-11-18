@@ -417,6 +417,68 @@ class CampaignControllerTests(unittest.TestCase):
         agent_loop.assert_called_once()
         assert agent_loop.call_args.kwargs["goal"].target == EngageTrainer(trainer_id)
 
+    def test_trainer_exposure_asks_for_fresh_readiness_when_no_lead_is_selected_yet(self):
+        """Supervised run 6: readiness flipped to pending (lead none) after the party healed, the assessment finished
+        ready, and nothing re-read it, so the exposure loop spun on the stale lead for 180 s."""
+
+        from modules.nuzlocke import campaign_controller as cc
+
+        trainer_id = "trainer:(0, 17):2"
+        target = ((0, 17), (5, 5))
+        staging = ((0, 17), (4, 5))
+        world = SimpleNamespace(
+            triggers=(SimpleNamespace(affordance_id=trainer_id, hazard_locations=frozenset({target})),),
+            tiles={staging: SimpleNamespace(blocked=False), target: SimpleNamespace(blocked=False)},
+            neighbors=lambda location: (("East", target, False),) if location == staging else (),
+        )
+        engagement_plan = SimpleNamespace(
+            mode=TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset({target}), reason="fixture sight line"
+        )
+        observation = SimpleNamespace(
+            overworld=SimpleNamespace(map_id=(0, 17), player_coordinates=staging[1], controllable=True)
+        )
+        rotations = []
+
+        def rotate_lead(index, **kwargs):
+            rotations.append(index)
+            yield "lead-rotation"
+            return True
+
+        class EngagementLoop:
+            def run(self):
+                return iter(("engaged",))
+
+        controller = self.controller()
+        rechecks = []
+        previous = getattr(context, "campaign_trainer_readiness", None)
+        context.campaign_trainer_readiness = SimpleNamespace(lead_party_index=None)
+        try:
+            with (
+                patch.object(controller, "_trainer_map_for_goal", return_value=(0, 17)),
+                patch.object(controller, "request_readiness_recheck", side_effect=rechecks.append),
+                patch("modules.nuzlocke.campaign_controller.observe_agent", return_value=observation),
+                patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
+                patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+                patch("modules.nuzlocke.campaign_controller.ensure_campaign_trainer_lead", new=rotate_lead),
+                patch("modules.nuzlocke.campaign_controller.AgentControlLoop", return_value=EngagementLoop()),
+                patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
+                patch("modules.nuzlocke.campaign_controller.print_always"),
+            ):
+                loop = controller._trainer_exposure_tactical_loop(NavigationGoal(EngageTrainer(trainer_id)))
+                for _ in range(3 * cc._LEAD_UNAVAILABLE_RECHECK_FRAMES + 5):
+                    next(loop)
+                waiting_rechecks = list(rechecks)
+                self.assertEqual(rotations, [])  # no lead is chosen, so nothing is rotated
+                context.campaign_trainer_readiness = SimpleNamespace(lead_party_index=1)  # the assessment landed
+                events = list(loop)
+        finally:
+            context.campaign_trainer_readiness = previous
+
+        # 365 waiting steps: asked at steps 0, 120, 240 and 360 (at once, then once per throttle window).
+        self.assertEqual(waiting_rechecks, ["trainer_lead_unavailable"] * 4)
+        self.assertEqual(rotations, [1])
+        self.assertEqual(events[-1], "engaged")
+
     def test_trainer_staging_handoff_does_not_rerank_from_the_staging_tile(self):
         trainer_id = "trainer:(0, 17):2"
         start = ((0, 17), (6, 5))
