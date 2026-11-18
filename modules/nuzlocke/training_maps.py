@@ -160,10 +160,25 @@ def has_encounter_tiles(map_id: tuple[int, int]) -> bool:
 
     from modules.map import get_map_all_tiles, get_map_data
 
+    key = tuple(map_id) if isinstance(map_id, (tuple, list)) else map_id
+    cached = _encounter_tiles_cache.get(key)
+    if cached is not None:
+        return cached
     try:
-        return any(tile.has_encounters for tile in get_map_all_tiles(get_map_data(map_id, (0, 0))))
+        result = any(tile.has_encounters for tile in get_map_all_tiles(get_map_data(map_id, (0, 0))))
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
-        return False
+        return False  # not remembered: a map that could not be read now may be readable later
+    # Whether a map has an encounter tile is fixed ROM data; reading every tile of every nearby map took 0.8-1.7 s on the frame
+    # thread each time the planner listed training maps (supervised runs 8 and 10).
+    _encounter_tiles_cache[key] = result
+    return result
+
+
+_encounter_tiles_cache: dict = {}
+
+
+def clear_encounter_tiles_cache() -> None:
+    _encounter_tiles_cache.clear()
 
 
 def nearby_encounter_maps(

@@ -1178,3 +1178,17 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   (the carry's own headroom is 1, which the coverage plan already uses), Zigzagoon and Poochyena skipped with that reason.
 - **Known limit:** an assisted route needs a partner with headroom and the reserve stage never raises the carry's target, so a bench that cannot finish fights alone stays low when the carry has no room; a lower-level training map the weak members can finish alone (Route 101) would fix that,
   but only the maps the planner is given are considered. Trainer preparation already lifts every member to its ceiling and is unchanged. The floor is not importance-weighted.
+
+### 2026-11-18 — supervised run 10 (headless; ended by `CAMPAIGN_NO_PROGRESS` after ~7 min)
+
+- **Timeline:** the run reached the Woods, assessed Lyle and James, completed the Aqua Grunt scene and moved to `complete_rustboro_goods_stolen`. Starter Mudkip reached Lv11; the plan log showed the reserve floor working
+  (`reserve_floor=6 raised=[Jolynn 2->6, Chandra 3->6]`, later `Chandra 3->4 ... skipped=[Chandra: raised only to 4 of 6]`). No `trainer_assessment_pending` standstill: 36 assessments, median 1.97 s, a few grunt ones 5.6-7.5 s (the unresolved-line deep searches), with 0.0 s CPU on the assessment thread.
+- **The travel-route probe worked in the Woods:** `CAMPAIGN_TRAVEL_ROUTE_EVIDENCE: target=(0, 3) map=Petalburg Woods forced=('trainer:Petalburg Woods (24, 11):10',)` (James). On Route 104 it correctly proved nothing (`forced=()`, six probed).
+- **Then the gate went `UNKNOWN: TRAINER_BATTLE_UNKNOWN` ("Waiting for mandatory trainer roster")**, later `CONTINUE: PARTY_HEALTHY`, then six `NavigationError: No legal route ... SemanticTarget(MAP (0, 3))` tactical failures and the 240 s no-progress stop at (26, 23).
+  Cause found for the first step (fixed, not yet validated live): James is far west of the camera, so there is no live object and no script symbol, and the roster resolver (`trainer_checkpoint_for_source`) needs one. The evidence also names him with the static template's spelling
+  (`trainer:Petalburg Woods (24, 11):10`), not the live object's (`trainer:(24, 11):10`). `trainer_checkpoint_for_route_risk` (used only by `_encounter_stage_checkpoint_for_id`, i.e. route-risk promotion) now falls back to the ROM's static map template by map and
+  local object id, accepting either spelling (`parse_trainer_affordance`): offline it resolves James (two Lv6 Nincada), Lyle and Cindy from either id. Ordinary `trainer_checkpoint_for_source` is unchanged (a global fallback changed preparation behavior in tests).
+  An unresolved proven risk is now logged once as `CAMPAIGN_ROUTE_RISK_UNRESOLVED`.
+- **Not explained (needs the next run's log):** why the gate later flipped to `CONTINUE: PARTY_HEALTHY` with the evidence apparently no longer applied; whether engaging James then works (prepare, walk to him, fight); the six failed MAP-goal plans and the standstill after them.
+- **Frame stalls, headless:** none over 1.7 s, so the window is not the only cause: battle searches (1.5-1.6 s, within the campaign budget) and `training_maps.has_encounter_tiles` reading every tile of every nearby map on the frame thread (1.7 s three times).
+  `has_encounter_tiles` is now cached per map (static ROM data; an unreadable map is not remembered). `CAMPAIGN_CONTROLLER_SLOW_STEP` events: none.

@@ -211,3 +211,38 @@ def test_approach_maps_must_be_walkable_reachable_and_safe_for_the_trainee():
         torchic(), (0, 3), route, costs, walkable_check=lambda map_id: True,
         reachable_check=lambda map_id: map_id != (0, 1), **common
     ) is None  # (0,1) is not reachable now
+
+
+def test_whether_a_map_has_encounter_tiles_is_read_once_per_map(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules import map as map_module
+    from modules.nuzlocke import training_maps
+
+    training_maps.clear_encounter_tiles_cache()
+    reads = []
+    monkeypatch.setattr(map_module, "get_map_data", lambda map_id, position: reads.append(map_id) or map_id)
+    monkeypatch.setattr(
+        map_module, "get_map_all_tiles", lambda data: [SimpleNamespace(has_encounters=data == (0, 17)), SimpleNamespace(has_encounters=False)]
+    )
+    try:
+        assert training_maps.has_encounter_tiles((0, 17)) is True
+        assert training_maps.has_encounter_tiles((0, 17)) is True
+        assert training_maps.has_encounter_tiles((0, 18)) is False
+        assert training_maps.has_encounter_tiles((0, 18)) is False
+        assert reads == [(0, 17), (0, 18)]  # each map's tiles were read once
+    finally:
+        training_maps.clear_encounter_tiles_cache()
+
+
+def test_a_map_that_cannot_be_read_is_not_remembered_as_having_no_encounters(monkeypatch):
+    from modules import map as map_module
+    from modules.nuzlocke import training_maps
+
+    training_maps.clear_encounter_tiles_cache()
+    monkeypatch.setattr(map_module, "get_map_data", lambda map_id, position: (_ for _ in ()).throw(RuntimeError("not loaded")))
+    try:
+        assert training_maps.has_encounter_tiles((0, 17)) is False
+        assert (0, 17) not in training_maps._encounter_tiles_cache
+    finally:
+        training_maps.clear_encounter_tiles_cache()

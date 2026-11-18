@@ -7,6 +7,8 @@ being treated as if their party were empty.
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, replace
 
 from modules.console import diagnostic_print
@@ -400,6 +402,9 @@ def trainer_checkpoint_for_battle(
 def _map_id_from_affordance(trainer_affordance_id: str | None) -> tuple[int, int] | None:
     if not trainer_affordance_id:
         return None
+    parsed = parse_trainer_affordance(trainer_affordance_id)
+    if parsed is not None:
+        return parsed[0]
     parts = trainer_affordance_id.split(":", 2)
     if len(parts) != 3:
         return None
@@ -498,6 +503,77 @@ def _trainer_checkpoint_for_live_battle() -> TrainerCheckpoint | None:
         )
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return None
+
+
+_TRAINER_AFFORDANCE_PATTERN = re.compile(r"^trainer:.*?\(\s*(\d+)\s*,\s*(\d+)\s*\):(\d+)$")
+
+
+def parse_trainer_affordance(trainer_affordance_id: str | None) -> tuple[tuple[int, int], int] | None:
+    """``((map group, map number), local object id)`` from either spelling of a trainer affordance id.
+
+    Live objects spell the map as a tuple (``trainer:(24, 11):10``); the static ROM templates the navigation world adds for
+    trainers outside the camera spell it with the map's name (``trainer:Petalburg Woods (24, 11):10``). Both name the same
+    trainer, and the map and local object id are the identity in each.
+    """
+
+    match = _TRAINER_AFFORDANCE_PATTERN.match(str(trainer_affordance_id or ""))
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2))), int(match.group(3))
+
+
+def _static_checkpoint_for_affordance(trainer_affordance_id: str | None) -> TrainerCheckpoint | None:
+    """Resolve a trainer from the ROM's static map template when no live object (and so no script symbol) is in range.
+
+    Supervised run 10: the Woods travel evidence named James (far west of the map, outside the camera). The live script lookup
+    found nothing, the roster stayed unresolved (``TRAINER_BATTLE_UNKNOWN``), and the bot waited for a roster that could not
+    appear. The ROM object table has his script, so the roster is resolved from it by map and local object id.
+    """
+
+    parsed = parse_trainer_affordance(trainer_affordance_id)
+    if parsed is None:
+        return None
+    map_id, local_id = parsed
+    try:
+        from modules.map import get_map_metadata
+
+        metadata = get_map_metadata(map_id)
+        template = next(
+            (
+                candidate
+                for candidate in getattr(metadata, "objects", ())
+                if getattr(candidate, "local_id", None) == local_id
+                and getattr(candidate, "kind", "normal") == "normal"
+                and getattr(candidate, "trainer_type", None) not in (None, "None", "???")
+            ),
+            None,
+        )
+        script = getattr(template, "script_symbol", None) if template is not None else None
+        if not script:
+            return None
+        resolved = trainer_checkpoint_for_source(f"trainer:{map_id}:{local_id}", script_symbol=script)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+    if resolved is None:
+        return None
+    return replace(resolved, trainer_affordance_id=str(trainer_affordance_id))
+
+
+def trainer_checkpoint_for_route_risk(
+    trainer_affordance_id: str | None,
+    *,
+    script_symbol: str | None = None,
+) -> TrainerCheckpoint | None:
+    """``trainer_checkpoint_for_source``, falling back to the ROM's static map template for the same map and local object id.
+
+    For a trainer a route analysis or probe has named but that is outside the camera (no live object, so no script symbol).
+    Deliberately separate from ``trainer_checkpoint_for_source``: ordinary source resolution keeps its narrower meaning.
+    """
+
+    resolved = trainer_checkpoint_for_source(trainer_affordance_id, script_symbol=script_symbol)
+    if resolved is not None:
+        return resolved
+    return _static_checkpoint_for_affordance(trainer_affordance_id)
 
 
 def trainer_checkpoint_for_source(

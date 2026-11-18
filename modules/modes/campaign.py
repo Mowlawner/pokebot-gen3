@@ -117,6 +117,7 @@ from modules.trainer_checkpoints import (
     objective_owned_checkpoints,
     trainer_checkpoint_identity,
     trainer_checkpoint_for_battle,
+    trainer_checkpoint_for_route_risk,
     trainer_checkpoint_for_source,
     trainer_checkpoint_for_id,
     trainer_checkpoints_for_map,
@@ -939,6 +940,10 @@ def _encounter_stage_route_risks(overworld, objective=None) -> tuple[TrainerRout
     return tuple(risks)
 
 
+# Each unresolved proven route trainer is reported once per process (the readiness pass repeats every few frames).
+_UNRESOLVED_RISK_REPORTED: set = set()
+
+
 def _encounter_stage_checkpoint_for_id(overworld, trainer_id, evidence=None):
     """Reuse the checkpoint resolved by the encounter-stage probe.
 
@@ -955,7 +960,8 @@ def _encounter_stage_checkpoint_for_id(overworld, trainer_id, evidence=None):
     for checkpoint in tuple(getattr(evidence, "known_hazard_checkpoints", ()) or ()):
         if getattr(checkpoint, "trainer_affordance_id", None) == trainer_id:
             return checkpoint
-    return trainer_checkpoint_for_source(
+    # A trainer outside the camera has no live script: fall back to the ROM's static map template (supervised run 10, James).
+    return trainer_checkpoint_for_route_risk(
         trainer_id,
         script_symbol=_trainer_script_for_id(overworld, trainer_id),
     )
@@ -3193,6 +3199,16 @@ class CampaignProgressionMode(BotMode):
                 )
                 if checkpoint is not None:
                     _remember_campaign_trainer_fact(checkpoint)
+                elif risk.trainer_id not in _UNRESOLVED_RISK_REPORTED:
+                    _UNRESOLVED_RISK_REPORTED.add(risk.trainer_id)
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_ROUTE_RISK_UNRESOLVED: "
+                            f"trainer={risk.trainer_id!r} map={getattr(overworld, 'map_id', None)!r} "
+                            "action='no roster could be resolved for a route trainer the evidence proved; "
+                            "the readiness gate will wait for one'"
+                        )
+                    )
             diagnostic_print(
                 lambda: (
                     "CAMPAIGN_ENCOUNTER_STAGE_ROUTE_RISK: "
