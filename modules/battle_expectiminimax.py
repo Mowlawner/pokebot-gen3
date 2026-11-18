@@ -2278,9 +2278,11 @@ class Expectiminimax:
 
     def _experience_utility(self, state: SearchState) -> float:
         values = dict(state.experience_values)
+        # Every member that has taken part in the fight shares its experience, whoever lands the final blow, and a member
+        # counts once however often it switches in: the participants recorded so far plus the one on the field now.
         participants = state.experience_participants
-        if not participants and state.player_party_index is not None:
-            participants = frozenset({state.player_party_index})
+        if state.player_party_index is not None:
+            participants = participants | frozenset({state.player_party_index})
         if values and participants:
             return sum(float(values.get(index, 0.0)) for index in participants)
         return float(state.experience_reward)
@@ -4083,7 +4085,9 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         bool(getattr(planner_context, "capture_target", False)),
         int(getattr(planner_context, "experience_reward", 0) or 0),
         tuple(getattr(planner_context, "experience_values", ()) or ()),
-        frozenset({planner_context.active_party_index}),
+        # Members that already took part in this fight (the game's own participant mask) plus the one on the field.
+        frozenset({planner_context.active_party_index})
+        | frozenset(getattr(planner_context, "experience_participants", ()) or ()),
         tuple(getattr(planner_context, "active_stat_stages", ()) or ()),
         tuple(getattr(planner_context, "opponent_stat_stages", ()) or ()),
         bool(

@@ -3827,6 +3827,24 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         return action
 
     @staticmethod
+    def _participants_from_mask(mask: int) -> tuple[int, ...]:
+        """Party slots whose bit is set in the game's ``gSentPokesToOpponent`` byte for the player's side."""
+
+        return tuple(index for index in range(6) if mask & (1 << index))
+
+    @staticmethod
+    def _read_sent_pokes_to_opponent() -> tuple[int, ...]:
+        """The members that have taken part against the current foe, or ``()`` when the mask cannot be read."""
+
+        try:
+            from modules.memory import read_symbol
+
+            mask = int(read_symbol("gSentPokesToOpponent", 0, 1)[0])
+        except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return ()
+        return NuzlockeLevelBalancingBattleStrategy._participants_from_mask(mask)
+
+    @staticmethod
     def _publish_expectiminimax_experience_facts(battle_state: BattleState, opponent=None) -> None:
         """Expose cap-aware recipient values to the normalized battle search."""
 
@@ -3842,6 +3860,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     values.append((index, float(max(0, headroom))))
             context.battle_experience_reward = int(reward or 0)
             context.battle_experience_values = tuple(values)
+            context.battle_experience_participants = NuzlockeLevelBalancingBattleStrategy._read_sent_pokes_to_opponent()
             diagnostic_print(
                 lambda: (
                     "NUZLOCKE_EXPECTIMINIMAX_EXP_FACTS: "
@@ -3853,6 +3872,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
             context.battle_experience_reward = 0
             context.battle_experience_values = ()
+            context.battle_experience_participants = ()
 
     def _authorize_trainer_exp_tag(
         self,

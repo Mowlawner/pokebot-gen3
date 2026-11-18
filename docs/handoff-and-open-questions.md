@@ -1060,3 +1060,21 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   for the pre-expectiminimax fact checks (comment: "unreachable by design"). They read an undefined `search_config`. Removed with the unused
   `search_config` assignment in `_plan`; the live path is `_plan` -> `_capture_decision` / `_training_decision` / `_expectiminimax_decision`
   (`_LIVE_SEARCH_CONFIG`: 20,000 nodes, 0.50 s; `_CAMPAIGN_SEARCH_CONFIG`: 9,000 nodes, 1.50 s). Full suite unchanged (2825 passed).
+
+### 2026-11-18 — supervised run 7
+
+- **What worked live:** the warmer (`MAP_WARMER_DONE built=310` at frame 6,477); the Lyle evidence and promotion again; the Woods scene was **completed** (objective moved
+  to `complete_rustboro_goods_stolen` at frame 122,790); the planned trainee plan (Torchic to 8, 100% coverage, computed in 0.06 s) and the outlook logs; no frame stall
+  over 2.2 s; no `CAMPAIGN_TRAINING_PLAN_FAILED`, no declined-recovery, no lead-wait; trainer sources now evaluate in time (13 trainer battles, more experience across the party).
+- **Endless switching in the Lyle fight (fixed, not yet validated live):** about 17 consecutive `RotateLead` turns (Taillow, Wingull, Torchic) against a 3 HP Wurmple.
+  Cause: Gen 3 experience goes to every participant (whoever lands the blow is irrelevant) but the search's root only knew the active member, so a member that had already
+  taken part looked like a fresh participant, with its cap-headroom value, every turn. The root now starts from the game's participant mask (`gSentPokesToOpponent`,
+  read by `_read_sent_pokes_to_opponent`, carried by `PlannerContext.experience_participants`); the search always counts the active member; a member counts once
+  however often it switches in, so the incentive for a new participant is one-time and switching back adds nothing.
+- **Stuck leaving the Woods (not fixed):** `navigation repeated transition cycle` between the Woods south exit and Route 104 south, then BLOCKED (`CAMPAIGN_NO_PROGRESS`).
+  The route to Rustboro must go through the Woods north exit (14,5)/(15,5); the plain path passes (7,14), inside James's sight (James at (4,14), range 3), and with him
+  blocked the north exit is unreachable (tile geometry, approximate). The scripted-route evidence only runs for `ActivateTrigger` goals, so a failed trainer-safe
+  cross-map search proved nothing and no one was promoted. **Next:** generalize the live evidence to cross-map goals of objectives that must cross the trainer.
+- **Slowdown walking back to the Oldale Center (not fixed):** `_LazyStaticTileMapping._load` re-copies the static model (maps passed as `static_models`) and re-merges the observed
+  tiles on every tile lookup (`_observed` never changes after `__init__`). Fix: return the built model on later calls.
+

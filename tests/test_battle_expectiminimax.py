@@ -1278,6 +1278,68 @@ def test_experience_utility_can_prefer_a_safe_participant_with_more_value():
     assert result.experience_utility == 11.0
 
 
+def _participation_state(**changes):
+    values = dict(
+        player_hp=20,
+        player_max_hp=20,
+        opponent_hp=10,
+        opponent_max_hp=10,
+        player_moves=(SearchMove(0, "Tackle", 10, 10),),
+        opponent_moves=(SearchMove(0, "Tackle", 1, 1),),
+        player_speed=20,
+        opponent_speed=10,
+        player_party_index=0,
+        player_switches=(SearchSwitch(1, "Treecko", 20, 20, (SearchMove(0, "Tackle", 10, 10),), 10),),
+        experience_reward=20,
+        experience_values=((0, 1.0), (1, 10.0)),
+    )
+    values.update(changes)
+    return SearchState(**values)
+
+
+def test_a_member_that_already_participated_earns_no_experience_incentive_for_switching_back_in():
+    """Participating earns the experience, and who lands the final blow is irrelevant (owner, 2026-11-18).
+
+    With nobody else on record, switching to the high-value member is rewarded (a one-time incentive). Once it is known
+    to have taken part in this fight, switching to it adds nothing, so the search attacks instead of rotating for EXP.
+    """
+
+    config = SearchConfig(max_turns=3, experience_weight=1.0)
+    fresh = Expectiminimax(config).evaluate(_participation_state())
+    assert fresh.action_kind == "switch" and fresh.action_index == 1
+
+    already = Expectiminimax(config).evaluate(_participation_state(experience_participants=frozenset({0, 1})))
+    assert already.action_kind == "move"
+    assert already.experience_utility == 11.0  # both members are counted once, whichever way the fight ends
+
+
+def test_the_active_member_always_counts_as_a_participant_even_if_the_recorded_set_omits_it():
+    config = SearchConfig(max_turns=3, experience_weight=1.0)
+    omitted = Expectiminimax(config).evaluate(_participation_state(experience_participants=frozenset({1})))
+    assert omitted.experience_utility == 11.0  # {1} plus the active member 0
+
+
+def test_the_planner_context_carries_recorded_participants_into_the_search_root():
+    from modules.battle_expectiminimax import search_planner_context
+    from tests.test_battle_capture_planner import capture_context
+
+    context = capture_context(
+        capture_target=False, capture_available=False, battle_objective="defeat", experience_participants=(2, 3)
+    )
+    seen = {}
+    original = Expectiminimax.evaluate
+
+    def spy(self, state):
+        seen["participants"] = state.experience_participants
+        return original(self, state)
+
+    from unittest.mock import patch
+
+    with patch.object(Expectiminimax, "evaluate", spy):
+        search_planner_context(context, config=SearchConfig(max_turns=1, max_nodes=200))
+    assert {2, 3} <= set(seen["participants"])
+
+
 def test_campaign_ordinary_switch_cost_is_paid_but_free_replacement_is_not():
     common = dict(
         player_hp=20,
