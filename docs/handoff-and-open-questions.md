@@ -1231,3 +1231,16 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Root cause (fixed, not yet validated live):** `_trainer_map_for_goal` found a map only through the registry (`trainer_checkpoint_for_id`, story trainers only) and otherwise returned the objective's DESTINATION. For a trainer promoted from route analysis (James) that is Rustboro,
   not the Woods, so the loop planned a route to Rustboro with James avoided, which does not exist; it failed every retry (runs 10-13). The trainer's map is now parsed from its id first (either spelling, `parse_trainer_affordance`), then the registry, then the objective.
   Test: `tests/test_trainer_map_for_goal.py` (reverting the parse fails both id spellings).
+
+### 2026-11-19 — poison: Center when the walk is survivable, bag cure when it is not (owner policy; not yet validated live)
+
+- **Policy (owner):** the Center is fine, and saves a consumable, when a navigable path exists that will not kill the poisoned Pokémon; otherwise cure it from the bag.
+- **Why the bot walked poisoned in run 12:** the planner picked a Center stop whenever a reachable Center existed and used a bag cure only when none did; the preparation loop healed only by walking to a Center. Torchic (13/29, poisoned) walked toward James
+  (the engage route was found, 52 actions) and into the grunt fight at 7/29 with Antidotes in the bag.
+- **Rule (`resource_policy`: `poison_ticks_over`, `poison_walk_survivable`, `poison_cure_item`):** Gen 3 field poison is 1 HP per 4 steps (+1 boundary tick); a walk of N steps is survivable when every poisoned member keeps at least `max(4, 25% of max HP)` after the ticks.
+  An unmeasured walk is not survivable. The 25% margin is a default (it also has to cover poison ticks during a fight on the way).
+- **Planner (`campaign_planner._poison_cure_stop`):** for `POISONED_PARTY`, when the walk to the shortest reachable Center is not survivable and the bag holds a cure, the recovery stop is a `field_item` stop at the current tile (HP recovery stays a separate decision);
+  otherwise the Center route stands (flagged `center_walk_at_risk` when there is nothing to cure with). **Preparation loop:** after each battle a living poisoned member is noted; before walking on the loop runs `_respond_to_poison_in_preparation`,
+  which cures from the bag or answers `"center"` (the loop then heals there). Both log `CAMPAIGN_POISON_CHECK` (poisoned members' HP, Center steps, survivable, cure, choice).
+- **Both poison types:** Antidote cures regular and toxic poison in every layer (battle executor and planner share `battle_item_effects`; the field policy canonicalizes `poisoned`/`bad_poison`/`badly poisoned`); tests cover both through the planner, the field policy and the loop.
+- **Not covered:** a controller step that mounts an `EngageTrainer` route while the party is poisoned, without a fresh readiness decision (run 12's walk toward James). The `CAMPAIGN_POISON_CHECK` lines will show whether the gate decides in that case.

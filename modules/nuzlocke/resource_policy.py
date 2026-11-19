@@ -696,6 +696,48 @@ def _pc_hp_item(snapshot: ResourceSnapshot, minimum_hp_ratio: float = 0.5) -> He
     return best_hp_recovery_item(pc_snapshot, minimum_hp_ratio=minimum_hp_ratio)
 
 
+# Gen 3 overworld poison costs 1 HP every 4 steps, and it can faint a Pokémon. A walk to a Center is only worth its risk when every
+# poisoned member arrives with a comfortable margin; otherwise a bag cure (a consumable, but a life saved) is the better recovery.
+POISON_STEPS_PER_TICK = 4
+POISON_WALK_MARGIN_FRACTION = 0.25
+POISON_WALK_MARGIN_MINIMUM = 4
+
+
+def poison_ticks_over(steps: int) -> int:
+    """HP a poisoned member loses walking ``steps`` (one extra tick as a boundary margin: route cost counts inputs, not tiles)."""
+
+    return max(1, int(steps) // POISON_STEPS_PER_TICK) + 1
+
+
+def poison_walk_survivable(snapshot: "ResourceSnapshot", steps: int | None) -> bool:
+    """Whether every poisoned member would still have a comfortable margin after walking ``steps`` to a healing source.
+
+    Unknown length is not survivable: the caller must not bet a life on a distance it could not measure. The margin is
+    ``max(POISON_WALK_MARGIN_MINIMUM, 25% of max HP)``, which also covers poison ticks during a fight on the way.
+    """
+
+    poisoned = snapshot.poisoned_party
+    if not poisoned:
+        return True
+    if steps is None:
+        return False
+    ticks = poison_ticks_over(steps)
+    return all(
+        member.current_hp - ticks >= max(POISON_WALK_MARGIN_MINIMUM, ceil(member.max_hp * POISON_WALK_MARGIN_FRACTION))
+        for member in poisoned
+    )
+
+
+def poison_cure_item(snapshot: "ResourceSnapshot") -> HealingResource | None:
+    """The least wasteful bag item that cures a poisoned member (Antidote, or a Full Heal as the fallback), or ``None``."""
+
+    for member in snapshot.poisoned_party:
+        candidates = [item for item in snapshot.bag_status_items if item.cures(member.status)]
+        if candidates:
+            return min(candidates, key=lambda item: (item.cures_all_statuses, item.reserve_tier, item.name))
+    return None
+
+
 def _poison_bridge_is_sufficient(snapshot: ResourceSnapshot, route: RouteRecovery, item: HealingResource | None) -> bool:
     """Estimate whether one HP item buys enough steps to reach the source."""
 

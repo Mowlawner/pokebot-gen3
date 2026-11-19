@@ -163,6 +163,70 @@ def _observed_recovery_stop(
     )
 
 
+def _route_steps(candidate) -> int | None:
+    """Movement actions on the route to a healing source (poison ticks every 4 steps), or ``None`` when it was not measured."""
+
+    metrics = getattr(getattr(candidate, "first_route", None), "metrics", None)
+    for name in ("movement_actions", "total_route_cost"):
+        value = getattr(metrics, name, None)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return int(value)
+    return None
+
+
+def _poison_cure_stop(objective, readiness, candidates, decision, reason) -> "CampaignPlan | None":
+    """Cure poison from the bag when the walk to the Center is not survivable; otherwise let the Center route stand.
+
+    The Center is preferred because it costs no consumable, but only when every poisoned member arrives with a comfortable margin
+    (``poison_walk_survivable``). Supervised run 12 walked a poisoned Torchic (13/29) toward a trainer, then into a fight at 7/29, with
+    Antidotes in the bag. The shortest reachable Center decides the walk length. Logged either way (``CAMPAIGN_POISON_CHECK``).
+    """
+
+    from modules.console import print_always
+    from modules.nuzlocke.resource_policy import poison_cure_item, poison_walk_survivable
+
+    resources = getattr(readiness, "resource_snapshot", None)
+    if resources is None or not getattr(resources, "has_poisoned_party", False):
+        return None
+    steps = min((s for s in (_route_steps(candidate) for candidate in candidates) if s is not None), default=None)
+    survivable = poison_walk_survivable(resources, steps)
+    item = poison_cure_item(resources)
+    choice = "center_walk" if survivable else ("bag_cure" if item is not None else "center_walk_at_risk")
+    print_always(
+        lambda: (
+            "CAMPAIGN_POISON_CHECK: "
+            f"poisoned={[(m.current_hp, m.max_hp, m.status) for m in resources.poisoned_party]!r} "
+            f"center_steps={steps!r} survivable={survivable!r} cure={getattr(item, 'name', None)!r} choice={choice!r}"
+        )
+    )
+    if survivable or item is None:
+        return None
+    current_map = getattr(readiness, "current_map", None)
+    current_coordinates = getattr(readiness, "current_coordinates", None)
+    if not (
+        isinstance(current_map, tuple) and len(current_map) == 2
+        and isinstance(current_coordinates, tuple) and len(current_coordinates) == 2
+    ):
+        return None
+    location = (current_map, current_coordinates)
+    return CampaignPlan(
+        objective.objective_id,
+        (
+            RecoveryStop(
+                source=ReachLocation(location),
+                destination=location,
+                parent_objective_id=objective.objective_id,
+                reason=getattr(reason, "value", "poison cure required"),
+                urgency=RecoveryUrgency.CRITICAL,
+                execution_kind="field_item",
+                route_origin=(current_map, current_coordinates),
+            ),
+        ),
+        readiness_decision=decision,
+        readiness_reason=reason,
+    )
+
+
 def build_campaign_plan(
     objective: CampaignObjective,
     readiness: Any | None = None,
@@ -295,6 +359,11 @@ def build_campaign_plan(
             )
     if not candidates:
         return base
+    poison_stop = None
+    if getattr(reason, "value", reason) == ReadinessReason.POISONED_PARTY.value:
+        poison_stop = _poison_cure_stop(objective, readiness, candidates, decision, reason)
+        if poison_stop is not None:
+            return poison_stop
     if critical:
         # The parent objective may be temporarily unrouteable because a
         # transition or interaction has not settled.  Prefer the shortest

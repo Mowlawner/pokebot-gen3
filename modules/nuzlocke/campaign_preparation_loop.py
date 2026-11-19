@@ -86,6 +86,7 @@ class CampaignPreparationLoopController:
         center_finder: Callable[[object], PokemonCenter] | None = None,
         activity_handler: Callable[[], None] | None = None,
         lead_provider: Callable[[], int | None] | None = None,
+        poison_handler: Callable[[], Iterator[object]] | None = None,
     ):
         self.battle_strategy = DefaultBattleStrategy
         self._focus_on_lead_pokemon = focus_on_lead_pokemon
@@ -101,6 +102,10 @@ class CampaignPreparationLoopController:
         self._unsafe_reason: str | None = None
         self._last_health_reason: str | None = None
         self._fruitless = FruitlessEncounterTracker()
+        # Poison drains HP on every step, so a poisoned party is answered before the loop walks anywhere: ``poison_handler`` either
+        # cures it from the bag (the walk to a Center is not survivable) or reports ``"center"`` (it is: heal there and keep the consumable).
+        self._poison_handler = poison_handler
+        self._poison_pending = False
 
     _LEAD_CHECK_EVERY_FRAMES = 30
 
@@ -110,6 +115,33 @@ class CampaignPreparationLoopController:
             return sum(int(pokemon.total_exp) for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
+
+    def _note_poison_after_battle(self) -> None:
+        """Remember that a living member is poisoned, so the loop answers it before walking on."""
+
+        if self._poison_handler is None:
+            return
+        try:
+            from modules.battle_strategies._util import BattleStrategyUtil
+
+            if any(
+                BattleStrategyUtil.is_poisoned(pokemon)
+                for pokemon in get_party()
+                if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+            ):
+                self._poison_pending = True
+        except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return
+
+    def _respond_to_poison(self):
+        """Run the poison handler once when poison was noted; ``"center"`` means heal there (the walk is survivable)."""
+
+        if not self._poison_pending or self._poison_handler is None:
+            return
+        self._poison_pending = False
+        outcome = yield from self._poison_handler()
+        if outcome == "center":
+            self._needs_healing = True
 
     def _release_stalled_plan(self) -> None:
         """After encounter after encounter with no experience, stop holding members back (a flagged exception)."""
@@ -203,6 +235,7 @@ class CampaignPreparationLoopController:
 
     def on_battle_ended(self) -> None:
         self._release_stalled_plan()
+        self._note_poison_after_battle()
         lead_pokemon = get_party().non_eggs[0]
         if not self.battle_strategy().pokemon_can_battle(lead_pokemon):
             lead_knows_damaging_moves = any(
@@ -251,6 +284,7 @@ class CampaignPreparationLoopController:
         # this at mount time merely to establish a respawn point; a healthy
         # party should remain on the selected training map.
         while stop_condition is None or not stop_condition():
+            yield from self._respond_to_poison()
             yield from self._ensure_planned_lead()
             self._assess_lead_health()
             if self._unsafe_reason is not None:
@@ -275,6 +309,7 @@ class CampaignPreparationLoopController:
             def activity_stop_condition() -> bool:
                 return (
                     self._needs_healing
+                    or self._poison_pending
                     or self._unsafe_reason is not None
                     or self._leave_pokemon_center
                     or self._lead_is_stale()

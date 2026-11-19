@@ -3490,6 +3490,37 @@ def _execute_preparation_recovery(center: PokemonCenter) -> Iterator[object]:
     yield from navigate_to(source.interior_map, (7, 8))
 
 
+def _respond_to_poison_in_preparation() -> Iterator[object]:
+    """The preparation loop's answer to a poisoned party: cure it from the bag, or say the Center walk is safe enough.
+
+    Returns ``"cured"``, ``"center"`` (the walk is survivable, or there is nothing to cure with: the loop heals at the Center) or ``"none"``.
+    The Center costs no consumable, but poison drains HP every few steps: supervised run 12 carried a poisoned Torchic (13/29) toward a trainer
+    and into a fight at 7/29 with Antidotes in the bag.
+    """
+
+    from .resource_policy import poison_cure_item, poison_walk_survivable
+
+    snapshot = observe_resource_snapshot()
+    if not snapshot.has_poisoned_party:
+        return "none"
+    item = poison_cure_item(snapshot)
+    route = observe_route_recovery()
+    steps = route.distance_to_center if route.center_available and route.safe_to_reach_center else None
+    survivable = poison_walk_survivable(snapshot, steps)
+    print_always(
+        lambda: (
+            "CAMPAIGN_POISON_CHECK: source='preparation' "
+            f"poisoned={[(m.current_hp, m.max_hp, m.status) for m in snapshot.poisoned_party]!r} "
+            f"center_steps={steps!r} survivable={survivable!r} cure={getattr(item, 'name', None)!r} "
+            f"choice={'center_walk' if survivable else ('bag_cure' if item is not None else 'center_walk_at_risk')!r}"
+        )
+    )
+    if survivable or item is None:
+        return "center"
+    yield from _use_field_recovery_item(item)
+    return "cured"
+
+
 def trainer_checkpoint_ready_check(checkpoint):
     """Return a zero-argument check: does the live party have a ready line for this trainer?
 
@@ -4050,6 +4081,7 @@ def _execute_campaign_preparation(
         center_finder=_campaign_preparation_center,
         activity_handler=preparation_activity,
         lead_provider=_planned_trainee_index if getattr(context, "campaign_training_targets", None) else None,
+        poison_handler=_respond_to_poison_in_preparation,
     )
     loop.battle_strategy = NuzlockeLevelBalancingBattleStrategy
     diagnostic_print(
