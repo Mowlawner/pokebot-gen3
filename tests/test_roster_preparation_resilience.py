@@ -624,3 +624,22 @@ def test_no_progress_is_not_reported_while_a_background_assessment_is_inside_its
 def test_no_progress_is_reported_when_the_background_assessment_is_past_its_budget():
     hung = cc.BACKGROUND_ASSESSMENT_SECONDS + cc._PENDING_ASSESSMENT_GRACE_SECONDS + 1
     assert any("CAMPAIGN_NO_PROGRESS" in line for line in _no_progress_run(pending_age=hung))
+
+
+def test_the_tactical_failure_record_names_the_calls_that_raised_it():
+    """Supervised run 11 failed the same plan six times and the record could not say which call raised it."""
+
+    def deepest():
+        raise RuntimeError("No legal route from X")
+
+    def middle():
+        deepest()
+
+    controller = FakeFailureController()
+    printed = []
+    with patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)):
+        try:
+            middle()
+        except RuntimeError as error:
+            controller._note_tactical_failure(error)
+    assert printed and "where='deepest:" in printed[0] and "<- middle:" in printed[0]

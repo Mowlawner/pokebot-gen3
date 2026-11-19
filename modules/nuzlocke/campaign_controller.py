@@ -5206,11 +5206,15 @@ class CampaignController:
         self._tactical_failure_last = signature
         count = streaks[signature] = streaks.get(signature, 0) + 1
         if count & (count - 1) == 0:  # 1, 2, 4, 8, ...
+            # The calls that raised it, innermost first: supervised run 11 failed the same plan six times and the record could not say which call.
+            frames = traceback.extract_tb(error.__traceback__)[-6:] if error.__traceback__ else []
+            where = " <- ".join(f"{frame.name}:{frame.lineno}" for frame in reversed(frames)) or "unknown"
             print_always(
                 lambda: (
                     "CAMPAIGN_TACTICAL_EXCEPTION: "
                     f"objective={self.current_objective_id!r} repeats={count} "
                     f"error={type(error).__name__}: {str(error)[:300]} "
+                    f"where={where!r} "
                     f"goal={self.current_tactical_goal!r} "
                     f"{_stall_context(self)}"
                 )

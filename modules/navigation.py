@@ -42,6 +42,7 @@ from modules.overworld import (
     trainer_engagement_locations,
     trainer_hazard_locations,
 )
+from modules.trainer_identity import trainer_ids_match
 from modules.trigger_bindings import BindingResolution
 from modules.world_navigation import WorldEdge, WorldMapGraph, WorldNavigationError, WorldRoute, get_world_map_graph
 from modules.search_telemetry import note_search, note_yield
@@ -924,7 +925,7 @@ def resolve_trainer_engagement_plan(world: NavigationWorld, trainer_id: str) -> 
     and must remain fail-closed.
     """
 
-    matching = tuple(trigger for trigger in world.triggers if trigger.affordance_id == trainer_id)
+    matching = tuple(trigger for trigger in world.triggers if trainer_ids_match(trigger.affordance_id, trainer_id))
     if not matching:
         return TrainerEngagementPlan(
             trainer_id,
@@ -1525,7 +1526,7 @@ def goal_target_map(world: NavigationWorld, goal: Goal) -> MapId | None:
         matching_maps = {
             trigger_location[0]
             for trigger in world.triggers
-            if trigger.affordance_id == target.trainer_id
+            if trainer_ids_match(trigger.affordance_id, target.trainer_id)
             for trigger_location in (
                 *trigger.locations,
                 *trigger.navigation_locations,
@@ -3800,7 +3801,9 @@ def navigation_diagnostics(world: NavigationWorld, start: Location, goal: Goal) 
     target_maps: tuple[MapId, ...] = ()
     trainer_diagnostics: tuple[str, ...] = ()
     if isinstance(target, EngageTrainer):
-        matching_triggers = tuple(trigger for trigger in world.triggers if trigger.affordance_id == target.trainer_id)
+        matching_triggers = tuple(
+            trigger for trigger in world.triggers if trainer_ids_match(trigger.affordance_id, target.trainer_id)
+        )
         trainer_diagnostics = (
             f"trainer_mode={getattr(getattr(goal, 'constraints', None), 'trainer_mode', None)!r}",
             f"selected_trainer={target.trainer_id!r}",
@@ -4673,7 +4676,7 @@ class GoalAwareNavigator:
         elif isinstance(target, (ActivateTrigger, ReachInteractionPosition, EngageTrainer)):
             for trigger in self.world.triggers:
                 matches = (
-                    trigger.affordance_id == target.trainer_id
+                    trainer_ids_match(trigger.affordance_id, target.trainer_id)
                     if isinstance(target, EngageTrainer)
                     else trigger.trigger_id == target.trigger_id
                 )
@@ -4706,7 +4709,7 @@ class GoalAwareNavigator:
             return location == target.location
         if isinstance(target, EngageTrainer):
             return any(
-                trigger.affordance_id == target.trainer_id
+                trainer_ids_match(trigger.affordance_id, target.trainer_id)
                 and location in getattr(trigger, "engagement_locations", ())
                 for trigger in self.world.triggers
             )

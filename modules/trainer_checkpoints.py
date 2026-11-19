@@ -505,21 +505,7 @@ def _trainer_checkpoint_for_live_battle() -> TrainerCheckpoint | None:
         return None
 
 
-_TRAINER_AFFORDANCE_PATTERN = re.compile(r"^trainer:.*?\(\s*(\d+)\s*,\s*(\d+)\s*\):(\d+)$")
-
-
-def parse_trainer_affordance(trainer_affordance_id: str | None) -> tuple[tuple[int, int], int] | None:
-    """``((map group, map number), local object id)`` from either spelling of a trainer affordance id.
-
-    Live objects spell the map as a tuple (``trainer:(24, 11):10``); the static ROM templates the navigation world adds for
-    trainers outside the camera spell it with the map's name (``trainer:Petalburg Woods (24, 11):10``). Both name the same
-    trainer, and the map and local object id are the identity in each.
-    """
-
-    match = _TRAINER_AFFORDANCE_PATTERN.match(str(trainer_affordance_id or ""))
-    if match is None:
-        return None
-    return (int(match.group(1)), int(match.group(2))), int(match.group(3))
+from modules.trainer_identity import parse_trainer_affordance  # noqa: E402  (shared spelling-tolerant parser)
 
 
 def _static_checkpoint_for_affordance(trainer_affordance_id: str | None) -> TrainerCheckpoint | None:

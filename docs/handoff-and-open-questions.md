@@ -1192,3 +1192,17 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Not explained (needs the next run's log):** why the gate later flipped to `CONTINUE: PARTY_HEALTHY` with the evidence apparently no longer applied; whether engaging James then works (prepare, walk to him, fight); the six failed MAP-goal plans and the standstill after them.
 - **Frame stalls, headless:** none over 1.7 s, so the window is not the only cause: battle searches (1.5-1.6 s, within the campaign budget) and `training_maps.has_encounter_tiles` reading every tile of every nearby map on the frame thread (1.7 s three times).
   `has_encounter_tiles` is now cached per map (static ROM data; an unreadable map is not remembered). `CAMPAIGN_CONTROLLER_SLOW_STEP` events: none.
+
+### 2026-11-19 — supervised run 11 (headless; ended by `CAMPAIGN_NO_PROGRESS` at the same spot as run 10)
+
+- **Same stop:** Petalburg Woods (26, 23), `complete_rustboro_goods_stolen`, after ~7 min. Assessments: 48, median 0.14 s, max 2.77 s; no `CAMPAIGN_CONTROLLER_SLOW_STEP`; frame stalls max 1.6 s; `RunAway` 15 vs `UseMove` 64 (no flee loop);
+  no `CAMPAIGN_ROUTE_RISK_UNRESOLVED`; no `CAMPAIGN_TRAINING_TARGETS_RELEASED`.
+- **Progress from run 10's fix:** the snapshots now show James as a known fact with his roster (`JAMES (rom:BPEE0:621)`, Nincada Lv6), the gate waited on his assessment (`readiness assessment calculation pending`), and the controller then promoted
+  `EngageTrainer('trainer:(24, 11):10')` (the failing tactical goal in `CAMPAIGN_TACTICAL_EXCEPTION`).
+- **Why it still stalled (fixed offline, not yet validated live):** the engage goal carries the registry's id spelling (`trainer:(24, 11):10`) while the world's static template trigger for an out-of-camera trainer carries the name spelling
+  (`trainer:Petalburg Woods (24, 11):10`; `ObjectObservation.trainer_id` formats `location[0]`, a tuple for live objects and a map enum for static templates). `EngageTrainer` was matched by exact string at seven sites, so nothing could satisfy it.
+  `modules/trainer_identity.py` (`trainer_ids_match`, `parse_trainer_affordance`; the checkpoint registry reuses the parser) now compares by map and local object id; used in `navigation.py` (5 sites) and `agent_control.py` (2).
+  Offline, the real navigator reaches an `EngageTrainer` built from the registry id for a trigger spelled either way; reverting the matching fails exactly the name-spelling case (`tests/test_trainer_identity.py`).
+- **Observability:** `CAMPAIGN_TACTICAL_EXCEPTION` now carries `where=` (the six innermost calls). Its MAP-target `No legal route` message under an ENGAGE goal is still unexplained: the real planner finds a 106-action route Woods -> Rustboro from (26, 23) under ENGAGE
+  (`/tmp/repro_engage.py` pattern), so the live error's cause should be visible in the next log.
+- **Open:** whether engaging James now works end to end (walk to him, fight, then continue to Rustboro); the ids elsewhere (cleared-trainer sets keep both spellings as aliases) were not audited.

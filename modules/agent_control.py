@@ -21,6 +21,7 @@ import traceback
 from typing import Callable, Generator
 
 from modules.context import context
+from modules.trainer_identity import trainer_ids_match
 from modules.console import (
     diagnostic_print,
     print_always,
@@ -1614,7 +1615,9 @@ def _evaluate_goal_instrumented(observation: AgentObservation, *, navigation_res
             engagement_plan=engagement_plan,
         )
     if isinstance(goal_target, EngageTrainer):
-        trainer = next((obj for obj in observation.overworld.objects if obj.trainer_id == goal_target.trainer_id), None)
+        trainer = next(
+            (obj for obj in observation.overworld.objects if trainer_ids_match(obj.trainer_id, goal_target.trainer_id)), None
+        )
         if trainer is not None and trainer.trainer_defeated is True:
             return GoalEvaluation(
                 GoalStatus.COMPLETE,
@@ -2849,7 +2852,8 @@ class AgentControlLoop:
                 *((trigger.hazard_locations,) if trainer_avoidance_enabled else ()),
                 *(
                     (trigger.hazard_locations,)
-                    if engagement_trainer_id is not None and trigger.affordance_id == engagement_trainer_id
+                    if engagement_trainer_id is not None
+                    and trainer_ids_match(trigger.affordance_id, engagement_trainer_id)
                     else ()
                 ),
             )
