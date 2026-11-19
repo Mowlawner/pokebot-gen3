@@ -38,6 +38,7 @@ from modules.navigation import (
 )
 from modules.game_clock import active_game_seconds, battle_wall_seconds, game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
+from modules.trainer_identity import parse_trainer_affordance
 from modules.modes.util.lead_rotation import CampaignTrainerLeadFailure, ensure_campaign_trainer_lead
 
 from .campaign_execution import CampaignExecutionResult, CampaignExecutionStatus, adapt_campaign_execution
@@ -1066,6 +1067,12 @@ class CampaignController:
         return target.trainer_id if isinstance(target, EngageTrainer) else None
 
     def _trainer_map_for_goal(self, goal: Goal, trainer_id: str) -> Any | None:
+        # The id names the trainer's own map. Only a registry story trainer has a checkpoint here, so a trainer promoted from route
+        # analysis (James) used to fall through to the objective's DESTINATION (Rustboro): the loop then planned its "reach the trainer's
+        # map" approach to Rustboro with James avoided, which has no route (supervised runs 10-13 stalled on it).
+        parsed = parse_trainer_affordance(trainer_id)
+        if parsed is not None:
+            return parsed[0]
         checkpoint = trainer_checkpoint_for_id(trainer_id)
         if checkpoint is not None:
             return checkpoint.map_id

@@ -1222,3 +1222,12 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Notification:** `desktop_notification` now sends with `block=False`.
 - **Supervisor (`tools/supervised_run.py`):** `manual_mode_entered` (an event whose `bot_mode` is `Manual` after the campaign had started; boot-time `Manual` does not count) stops a run ("bot switched to manual mode") and fails the invariants.
   Checked against run 12's real log (flagged first) and runs 10-11 (not flagged).
+
+### 2026-11-19 — supervised run 13 (headless; ended by `CAMPAIGN_NO_PROGRESS` at the same spot as runs 10-12)
+
+- **Result:** stopped at Petalburg Woods (26, 23), `complete_rustboro_goods_stolen`, after ~7 min. 43 assessments (median 1.29 s, max 6.1 s grunt), no `CAMPAIGN_CONTROLLER_SLOW_STEP`, frame stalls max 1.8 s, `RunAway` 12 vs `UseMove` 68, no manual-mode switch, no
+  `BATTLE_ITEM_REJECTED_REPEATEDLY`, no Antidote use (nobody was poisoned; the Antidote fix is still unvalidated live), `reserve_floor=6 raised=[none raised]`.
+- **The `where=` named the call:** the MAP-target `No legal route` came from `_trainer_exposure_tactical_loop:1264`, its "approach the trainer's map" step (`SemanticTarget.map(target_map)` under AVOID of the trainer).
+- **Root cause (fixed, not yet validated live):** `_trainer_map_for_goal` found a map only through the registry (`trainer_checkpoint_for_id`, story trainers only) and otherwise returned the objective's DESTINATION. For a trainer promoted from route analysis (James) that is Rustboro,
+  not the Woods, so the loop planned a route to Rustboro with James avoided, which does not exist; it failed every retry (runs 10-13). The trainer's map is now parsed from its id first (either spelling, `parse_trainer_affordance`), then the registry, then the objective.
+  Test: `tests/test_trainer_map_for_goal.py` (reverting the parse fails both id spellings).
