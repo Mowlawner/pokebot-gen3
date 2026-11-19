@@ -47,30 +47,41 @@ def desired_trainee_index(
     *,
     identity_of: Callable,
     health: Callable,
+    assisted: Callable | None = None,
 ) -> int | None:
     """The slot that should lead the preparation now, or ``None`` when nobody planned can (done, or none is safe here).
 
     A planned member below its target that is alive and can fight this map alone at full HP (``health(member, encounters)``
     reports ``viable_when_healed``); the largest deficit wins, the lowest slot breaks ties.
+
+    When nobody can train alone, ``assisted(member, index)`` decides which member may lead anyway: one that survives an entry hit
+    and has a finisher with room, so the training rotation can run (the lead leaves, bench members share the fight, the finisher
+    ends it). Supervised run 14 had no such fallback: the starter led and finished every fight, so the bench never took part.
     """
 
-    best = None
-    for index, pokemon in enumerate(party or ()):
-        if getattr(pokemon, "is_egg", False) or int(getattr(pokemon, "current_hp", 0)) <= 0:
-            continue
-        try:
-            target = targets.get(identity_of(pokemon))
-        except Exception:
-            continue
-        level = int(getattr(pokemon, "level", 0))
-        if target is None or level >= int(target):
-            continue
-        if not health(pokemon, encounters).viable_when_healed:
-            continue
-        key = (int(target) - level, -index)
-        if best is None or key > best[0]:
-            best = (key, index)
-    return None if best is None else best[1]
+    def pick(viable):
+        best = None
+        for index, pokemon in enumerate(party or ()):
+            if getattr(pokemon, "is_egg", False) or int(getattr(pokemon, "current_hp", 0)) <= 0:
+                continue
+            try:
+                target = targets.get(identity_of(pokemon))
+            except Exception:
+                continue
+            level = int(getattr(pokemon, "level", 0))
+            if target is None or level >= int(target):
+                continue
+            if not viable(pokemon, index):
+                continue
+            key = (int(target) - level, -index)
+            if best is None or key > best[0]:
+                best = (key, index)
+        return None if best is None else best[1]
+
+    independent = pick(lambda pokemon, _index: health(pokemon, encounters).viable_when_healed)
+    if independent is not None or assisted is None:
+        return independent
+    return pick(assisted)
 
 
 def plan_complete(party, targets: Mapping, *, identity_of: Callable) -> bool:

@@ -188,3 +188,32 @@ def test_the_bench_is_raised_through_a_starter_that_never_levels(monkeypatch):
         party, full_table(WOODS_ROWS), trainer_level=9, level_cap=15, required=0.8, boss_types=(), train_maps=maps, member_at_level=at_level
     )
     assert not flat.reserve.raised
+
+
+def test_run_14s_party_puts_a_bench_member_in_front_so_the_chain_can_start(monkeypatch):
+    """The starter used to lead and finish everything: nobody could train alone, so nobody was planned to lead (supervised run 14)."""
+
+    from modules.nuzlocke import resource_runtime as rr
+    from modules.context import context
+    from tests.test_training_independence import ROUTE_102_ROWS, _neutral_stats, full_table, mon as real_mon
+
+    def live(name, level, moves, progress=10):
+        pokemon = SimpleNamespace(is_egg=False, **vars(real_mon(name, level, moves)))
+        pokemon.total_exp = pokemon.species.level_up_type.get_experience_needed_for_level(level) + progress
+        return pokemon
+
+    party = [
+        live("Mudkip", 8, ("Tackle", "Growl", "Mud-slap")),
+        live("Zigzagoon", 3, ("Tackle", "Growl")),
+        live("Wingull", 2, ("Growl", "Water Gun")),
+    ]
+    ids = {id(member): member.nickname for member in party}
+    monkeypatch.setattr(rr, "get_party", lambda: party)
+    monkeypatch.setattr(rr, "get_player_location", lambda: ((0, 17), (1, 1)))
+    monkeypatch.setattr("modules.nuzlocke.wild_threat.land_encounters_for_map", lambda map_id: full_table(ROUTE_102_ROWS))
+    monkeypatch.setattr(rr.PokemonIdentity, "from_pokemon", staticmethod(lambda pokemon: ids[id(pokemon)]))
+    monkeypatch.setattr(context, "campaign_training_targets", {"Mudkip": 8, "Zigzagoon": 6, "Wingull": 6}, raising=False)
+    assert rr._planned_trainee_index() == 2  # Wingull (deficit 4) leads; Mudkip finishes from its room inside Lv8
+    # without room the starter cannot finish, so nobody leads (the old, safe behavior)
+    del party[0].total_exp
+    assert rr._planned_trainee_index() is None

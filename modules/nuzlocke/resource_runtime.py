@@ -3617,15 +3617,35 @@ def _planned_trainee_index() -> int | None:
     if not targets:
         return None
     from .training_independence import assess_trainee
+    from .training_schedule import exp_room_at_target, may_participate
     from .training_targets import desired_trainee_index
-    from .wild_threat import land_encounters_for_map
+    from .wild_threat import assess_training_health, land_encounters_for_map
+
+    party = get_party()
+    encounters = land_encounters_for_map(get_player_location()[0])
+
+    def assisted(pokemon, index) -> bool:
+        """May this member lead although it cannot train alone: it survives an entry hit and a finisher with room exists."""
+
+        if not assess_training_health(pokemon, encounters).viable_when_healed:
+            return False
+        for other_index, other in enumerate(party):
+            if other_index == index or getattr(other, "is_egg", False) or int(getattr(other, "current_hp", 0)) <= 0:
+                continue
+            target = targets.get(PokemonIdentity.from_pokemon(other))
+            if target is not None and not may_participate(int(other.level), int(target), exp_room_at_target(other, target)):
+                continue
+            if assess_trainee(other, encounters).viable_when_healed:
+                return True
+        return False
 
     return desired_trainee_index(
-        get_party(),
+        party,
         targets,
-        land_encounters_for_map(get_player_location()[0]),
+        encounters,
         identity_of=PokemonIdentity.from_pokemon,
         health=assess_trainee,
+        assisted=assisted,
     )
 
 

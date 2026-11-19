@@ -54,3 +54,26 @@ def test_the_plan_is_complete_only_when_every_living_planned_member_reached_its_
     assert plan_complete([mon("Mudkip", 10), mon("Wurmple", 8), mon("Wingull", 3)], targets, identity_of=identity_of)  # unplanned members do not count
     assert plan_complete([mon("Mudkip", 9), mon("Wurmple", 3, hp=0)], targets, identity_of=identity_of)  # the dead are not waited for
     assert not plan_complete([mon("Wingull", 3)], targets, identity_of=identity_of)  # nobody planned is alive
+
+
+# --- the assisted lead: nobody can train alone, so the lowest-level member that can take a hit leads and the rotation chain runs ----
+
+
+def test_an_assisted_member_leads_only_when_nobody_can_train_alone():
+    party = [mon("Mudkip", 9), mon("Wurmple", 4), mon("Poochyena", 2)]
+    targets = {"Mudkip": 9, "Wurmple": 8, "Poochyena": 10}
+    nobody_alone = viable(set())
+    # independent trainees win whenever one exists
+    assert desired_trainee_index(party, targets, [], identity_of=identity_of, health=viable({"Wurmple"}), assisted=lambda p, i: True) == 1
+    # none can train alone: the assisted rule decides, and the largest deficit wins among the members it allows
+    assert desired_trainee_index(party, targets, [], identity_of=identity_of, health=nobody_alone, assisted=lambda p, i: True) == 2
+    assert desired_trainee_index(party, targets, [], identity_of=identity_of, health=nobody_alone, assisted=lambda p, i: i == 1) == 1
+    # ... and nobody leads when none is allowed, or when no assisted rule is given (the old behavior)
+    assert desired_trainee_index(party, targets, [], identity_of=identity_of, health=nobody_alone, assisted=lambda p, i: False) is None
+    assert desired_trainee_index(party, targets, [], identity_of=identity_of, health=nobody_alone) is None
+
+
+def test_an_assisted_lead_is_never_a_member_at_its_target_or_a_fainted_one():
+    party = [mon("Mudkip", 9), mon("Wurmple", 8), mon("Poochyena", 2, hp=0)]
+    targets = {"Mudkip": 9, "Wurmple": 8, "Poochyena": 10}
+    assert desired_trainee_index(party, targets, [], identity_of=identity_of, health=viable(set()), assisted=lambda p, i: True) is None

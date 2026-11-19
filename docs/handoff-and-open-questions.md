@@ -1292,3 +1292,14 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   projection with all four participants; not at its planned target; not already sent out against this foe; the line must still end with the same finisher after the chain turn; `context.campaign_allow_exp_chain = False` opts out. The starter's share of a foe drops from a half to a third.
   Logs `NUZLOCKE_EXP_TAG_CHAIN`. Tests: `tests/test_nuzlocke_battle_strategy.py` (`_free_entry_chain`, 8 cases).
 - **Not covered:** only trainer replacement prompts (not a trainer's first foe, not mid-fight switches); one chain member (three participants plus the starter, not four); the live flow is the next run's question.
+
+### 2026-11-19 — supervised run 14 (headless; ended by the supervisor's manual-mode rule)
+
+- **Woods fixed (live):** `CAMPAIGN_TRAVEL_ROUTE_EVIDENCE` named James, the bot fought Lyle, James and the grunt, completed the scene and went on to Route 104's north trainers (Winston, Rick). No Woods stall, no `NO_PROGRESS`, no flee loop (`RunAway` 16 vs `UseMove` 95),
+  no controller stall (no `CAMPAIGN_CONTROLLER_SLOW_STEP`; the only idle events are the final stop), frame stalls max 1.9 s, assessments median 1.5 s with a grunt max of 8.8 s. Mudkip reached Lv14.
+- **Stop (a boundary, not a bug):** the Route 104 north trainers Gina & Mia are a DOUBLE battle (Seedot + Lotad, trainer 483); the route evidence proved the pair jointly unavoidable, the bot engaged, and the campaign search stopped with
+  `double-battle root ownership is not represented by the single-battle planner` (manual review). **Open decision:** support double battles, or find a route/policy around them.
+- **The bench never took part (my wiring gap, fixed offline, not yet validated live):** zero wild chain decisions, zero `NUZLOCKE_EXP_TAG_CHAIN`, experience Mudkip 1,560 over 38 fights vs Poochyena 52 and Zigzagoon 25 (one fight each). The chain only starts when the lead cannot finish a wild fight, but
+  `desired_trainee_index` only named a lead that could train ALONE, and no bench member can, so nobody was put in front and the starter finished everything. `desired_trainee_index(assisted=...)`: when nobody can train alone, the lowest-level member that survives an entry hit
+  and for which a finisher with room exists leads (`_planned_trainee_index`). Tests in `tests/test_training_targets.py` and `tests/test_training_exp_room.py` (run 14's party with real species); removing the wiring fails the latter.
+- **No poison events this run** (`CAMPAIGN_POISON_CHECK` never fired), so the poison policy and Antidote fix remain unvalidated live.
