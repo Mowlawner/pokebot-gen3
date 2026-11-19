@@ -1251,3 +1251,11 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   and preparation-status trainer sources, the trainer-fact lookup on promotion in `campaign.py`, `resource_runtime`'s script/trigger/object matching). All now use `trainer_ids_match` (the registry's exact `trainer_checkpoint_for_id` is deliberately unchanged: a tolerant registry lookup
   would change which story trainers preparation resolves). `tests/test_trainer_lookups_across_spellings.py`; reverting the `_trainer_script_for_id` trigger comparison fails it.
 - **Log noise:** `CAMPAIGN_TRAVEL_ROUTE_EVIDENCE` is no longer printed when there was no hazard trainer to probe (it printed in houses every run); a probe that found trainers still logs, `forced=()` included.
+
+### 2026-11-19 — easier maps for weak members (owner's option 2): built, and it does not help this party
+
+- **Built:** `rank_training_maps` now judges a trainee (and a partner leading for it) by `assess_trainee` (can FINISH the fights), not survive-only; training-map candidates come from near the objective AND near the map the bot stands on, including that map itself
+  (`nearby_encounter_maps_from`, `choose_training_map_options(also_from=...)`, `plan_capture_preparation(current_map=...)`; the controller passes `_current_training_origin()` to both the preparation choice and the plan's map set).
+- **Finding (offline, real Route 101 table, run 13's party):** Zigzagoon Lv3, Poochyena Lv4 and Wingull Lv2 finish 0% of Route 101's table alone under the 3% faint bound (Route 102: 25%, 4%, 4%), so adding Route 101 changes no plan (reserve floor 6, nobody raised).
+  Cause: a Lv3 Tackle user needs 6 turns to KO a 16-HP Lv3 wild and takes 3-4 per turn against its own 15 HP: faint probability 97-100% under the model's lowest-damage / strongest-move assumptions. Level-matched weak members cannot train alone safely on any early map;
+  they need a partner doing the fighting, and that partner gains experience too (headroom). Options not yet chosen: let the floor raise the carry's target a little (flagged); accept a looser bound for a bench member's solo fights; or a different bench policy.

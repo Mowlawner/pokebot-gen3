@@ -19,7 +19,8 @@ from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from typing import Callable, Iterable
 
-from modules.nuzlocke.wild_threat import assess_training_health, land_encounters_for_map
+from modules.nuzlocke.training_independence import assess_trainee
+from modules.nuzlocke.wild_threat import assess_training_health, land_encounters_for_map  # noqa: F401
 
 # Static route-cost horizon for alternative maps. Training far from the
 # trainer is not "nearby"; the selector never goes beyond this.
@@ -70,8 +71,10 @@ def _full_hp(pokemon):
         level=pokemon.level,
         stats=pokemon.stats,
         ability=getattr(pokemon, "ability", None),
+        nickname=getattr(pokemon, "nickname", None),
         current_hp=pokemon.total_hp,
         total_hp=pokemon.total_hp,
+        **({"moves": pokemon.moves} if hasattr(pokemon, "moves") else {}),
     )
 
 
@@ -123,10 +126,12 @@ def rank_training_maps(
     for map_id, route_cost, encounters in candidates:
         if map_id in excluded or not encounters:
             continue
-        assessment = assess_training_health(healthy, encounters)
+        # A member is viable on a map only when it can FINISH most of its fights there, not merely survive them (``training_independence``):
+        # the live training decision flees the rest, so a survive-only map is a map where the trainee earns almost nothing.
+        assessment = assess_trainee(healthy, encounters)
         partner_led = False
         if not assessment.viable_when_healed:
-            partner_assessments = [assess_training_health(partner, encounters) for partner in healthy_partners]
+            partner_assessments = [assess_trainee(partner, encounters) for partner in healthy_partners]
             viable = [item for item in partner_assessments if item.viable_when_healed]
             if not viable:
                 continue
@@ -189,8 +194,11 @@ def nearby_encounter_maps(
     encounters_for: Callable = land_encounters_for_map,
     walkable_check: Callable | None = None,
     reachable_check: Callable | None = None,
+    include_origin: bool = False,
 ) -> tuple[tuple[tuple[int, int], int, tuple], ...]:
     """Maps reachable from ``from_map`` within ``max_route_cost`` that have land encounters.
+
+    ``include_origin`` also offers ``from_map`` itself (at cost 0): for the map the bot is standing on, not for the objective's own map.
 
     ``walkable_check`` (default :func:`has_encounter_tiles`) drops maps whose
     encounter table has no tile the bot can actually train on.
@@ -209,7 +217,7 @@ def nearby_encounter_maps(
         graph = get_world_map_graph()
     found = []
     for map_id, cost in graph.map_costs(from_map):
-        if map_id == from_map or cost > max_route_cost:
+        if (map_id == from_map and not include_origin) or cost > max_route_cost:
             continue
         encounters = tuple(encounters_for(map_id) or ())
         if not encounters or not walkable_check(map_id):
@@ -218,6 +226,30 @@ def nearby_encounter_maps(
             continue
         found.append((map_id, int(cost), encounters))
     return tuple(found)
+
+
+def nearby_encounter_maps_from(
+    origins: Iterable[tuple[int, int]],
+    *,
+    include_origin_of: Iterable[tuple[int, int]] = (),
+    **keywords,
+) -> tuple[tuple[tuple[int, int], int, tuple], ...]:
+    """Training-map candidates near SEVERAL places: the objective's map and where the bot stands now.
+
+    A weak member's easier map (Route 101 for a Lv3 Wingull) is often nowhere near the objective (Petalburg Woods) but right where the bot is.
+    A map found from more than one origin keeps its lowest route cost (closest to either end); ``include_origin_of`` lists origins whose own
+    map is also a candidate (the one the bot is on).
+    """
+
+    include = set(include_origin_of)
+    merged: dict = {}
+    for origin in dict.fromkeys(origins):
+        if origin is None:
+            continue
+        for map_id, cost, table in nearby_encounter_maps(origin, include_origin=origin in include, **keywords):
+            if map_id not in merged or cost < merged[map_id][0]:
+                merged[map_id] = (cost, table)
+    return tuple((map_id, cost, table) for map_id, (cost, table) in merged.items())
 
 
 def choose_training_map_options(
@@ -231,11 +263,16 @@ def choose_training_map_options(
     walkable_check: Callable | None = None,
     reachable_check: Callable | None = None,
     partners: Iterable = (),
+    also_from: Iterable[tuple[int, int]] = (),
 ) -> tuple[TrainingMapOption, ...]:
+    """Ranked training maps near ``from_map`` and near every map in ``also_from`` (where the bot stands; its own map counts too)."""
+
+    also = tuple(also_from or ())
     return rank_training_maps(
         trainee,
-        nearby_encounter_maps(
-            from_map,
+        nearby_encounter_maps_from(
+            (from_map, *also),
+            include_origin_of=also,
             max_route_cost=max_route_cost,
             graph=graph,
             encounters_for=encounters_for,
@@ -292,5 +329,6 @@ __all__ = [
     "choose_training_map_options",
     "expected_wild_exp",
     "nearby_encounter_maps",
+    "nearby_encounter_maps_from",
     "rank_training_maps",
 ]

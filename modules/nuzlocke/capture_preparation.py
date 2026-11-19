@@ -51,6 +51,7 @@ def plan_capture_preparation(
     ceiling_fn: Callable = next_mandatory_trainer_ceiling,
     reachable_check: Callable | None = None,
     level_cap_fn: Callable | None = None,
+    current_map: tuple[int, int] | None = None,
 ) -> tuple[CapturePreparationPlan | None, str]:
     """Return ``(plan, reason)``; ``plan`` is ``None`` when no preparation should run."""
 
@@ -78,7 +79,12 @@ def plan_capture_preparation(
         # The campaign's own reachability (story gates, uncleared mandatory trainers on the way). Run 31 chose
         # Route 116 from Petalburg, beyond Rustboro, and the trip failed with no trainer-safe route.
         from modules.nuzlocke.resource_runtime import _campaign_can_train_on as reachable_check
-    options = options_fn(trainee, target_map, exclude={target_map}, partners=partners, reachable_check=reachable_check)
+    # The weakest member's easy map (Route 101 for a Lv3 Wingull) is often nowhere near the objective but right where the bot stands:
+    # ``current_map`` (when given) adds the maps near it, and its own map, to the candidates.
+    extra = {"also_from": (current_map,)} if current_map is not None else {}
+    options = options_fn(
+        trainee, target_map, exclude={target_map}, partners=partners, reachable_check=reachable_check, **extra
+    )
     if not options:
         return None, "no safe training map from the encounter tables"
     best = options[0]

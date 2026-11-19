@@ -246,3 +246,100 @@ def test_a_map_that_cannot_be_read_is_not_remembered_as_having_no_encounters(mon
         assert (0, 17) not in training_maps._encounter_tiles_cache
     finally:
         training_maps.clear_encounter_tiles_cache()
+
+
+# --- maps near where the bot stands, and finish-based viability (owner's option 2, 2026-11-19) --------------------------------
+
+
+class WorldGraph:
+    """``map_costs(origin)`` for a tiny world: Woods - Route 104 - Petalburg - Route 102 - Oldale - Route 101."""
+
+    COSTS = {
+        (24, 11): {(24, 11): 0, (0, 19): 30, (0, 0): 60, (0, 17): 100, (0, 10): 130, (0, 16): 170},
+        (0, 16): {(0, 16): 0, (0, 10): 20, (0, 17): 50, (0, 0): 110, (0, 19): 150, (24, 11): 170},
+    }
+
+    def map_costs(self, origin):
+        return self.COSTS[origin].items()
+
+
+def species_table(species_level):
+    from types import SimpleNamespace
+
+    from modules.pokemon import get_species_by_name
+
+    return tuple(
+        SimpleNamespace(species=get_species_by_name(name), min_level=level, max_level=level, encounter_rate=10)
+        for name, level in species_level
+    )
+
+
+def test_maps_near_every_origin_are_offered_with_their_lowest_cost_and_the_bots_own_map_counts(monkeypatch):
+    from modules.nuzlocke import training_maps
+
+    tables = {(0, 16): species_table([("Wurmple", 3)]), (0, 17): species_table([("Lotad", 3)]), (0, 19): species_table([("Taillow", 5)])}
+    found = training_maps.nearby_encounter_maps_from(
+        ((24, 11), (0, 16)),
+        include_origin_of=((0, 16),),
+        graph=WorldGraph(),
+        encounters_for=lambda map_id: tables.get(map_id, ()),
+        walkable_check=lambda map_id: True,
+        max_route_cost=160,
+    )
+    by_map = {map_id: cost for map_id, cost, _ in found}
+    assert by_map[(0, 16)] == 0  # the map the bot stands on, which its own origin search would have skipped
+    assert by_map[(0, 17)] == 50  # the lower of 100 (from the Woods) and 50 (from Route 101)
+    assert by_map[(0, 19)] == 30
+    assert (24, 11) not in by_map  # the objective's own map has no table here, and an origin is only offered when asked for
+
+
+def test_the_objectives_own_map_is_still_not_a_candidate_for_its_own_preparation():
+    from modules.nuzlocke import training_maps
+
+    found = training_maps.nearby_encounter_maps_from(
+        ((24, 11),),
+        graph=WorldGraph(),
+        encounters_for=lambda map_id: species_table([("Wurmple", 3)]),
+        walkable_check=lambda map_id: True,
+    )
+    assert (24, 11) not in {map_id for map_id, _, _ in found}
+
+
+def test_the_preparation_plan_asks_for_maps_near_the_current_map_only_when_it_is_given():
+    from modules.nuzlocke.capture_preparation import plan_capture_preparation
+
+    seen = []
+
+    def options(trainee, target_map, **keywords):
+        seen.append(keywords)
+        return ()
+
+    party = [SimpleNamespace(level=5, current_hp=10, is_egg=False, total_exp=1), SimpleNamespace(level=3, current_hp=10, is_egg=False, total_exp=1)]
+    common = dict(options_fn=options, ceiling_fn=lambda facts: 9, reachable_check=lambda m: True, level_cap_fn=lambda: 15)
+    plan_capture_preparation("obtain_encounter:24:11", party, None, **common)
+    plan_capture_preparation("obtain_encounter:24:11", party, None, current_map=(0, 16), **common)
+    assert "also_from" not in seen[0] and seen[1]["also_from"] == ((0, 16),)
+
+
+def test_a_map_the_trainee_survives_but_cannot_finish_is_partner_led_when_a_partner_can_finish_it():
+    """Survive-only viability called a Lv3 Wingull independent on Route 102; the live decision flees most of those fights."""
+
+    from modules.nuzlocke import training_maps
+    from modules.trainer_readiness import _neutral_stats
+    from modules.pokemon import get_move_by_name, get_species_by_name
+
+    def member(name, level, moves):
+        species = get_species_by_name(name)
+        stats = _neutral_stats(species, level)
+        return SimpleNamespace(
+            species=species, level=level, stats=stats, nickname=name, total_hp=stats.hp, current_hp=stats.hp, ability=None,
+            moves=tuple(SimpleNamespace(move=get_move_by_name(m), pp=20) for m in moves),
+        )
+
+    route_102 = species_table([("Lotad", 3), ("Poochyena", 3), ("Wurmple", 3), ("Wurmple", 4), ("Zigzagoon", 4)])
+    wingull = member("Wingull", 3, ("Growl", "Water Gun"))
+    carry = member("Treecko", 9, ("Pound", "Leer", "Absorb"))
+    options = training_maps.rank_training_maps(wingull, [((0, 17), 50, route_102)], partners=[carry])
+    assert len(options) == 1 and options[0].partner_led is True
+    solo = training_maps.rank_training_maps(carry, [((0, 17), 50, route_102)], partners=[])
+    assert len(solo) == 1 and solo[0].partner_led is False

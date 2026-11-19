@@ -35,6 +35,8 @@ def can_finish_wild_fight(member, wild_species, wild_level: int, *, config: Capt
     ``None`` when the fight cannot be modelled (callers must not treat that as a no).
     """
 
+    if not hasattr(member, "moves") or not hasattr(member, "stats"):
+        return None  # a stand-in with no move list or stats cannot be judged (a real Pokémon always has both): unknown, not "cannot"
     config = config or CaptureConfig()
     level = max(1, int(wild_level))
     wild_stats = _conservative_wild_stats(wild_species, level)

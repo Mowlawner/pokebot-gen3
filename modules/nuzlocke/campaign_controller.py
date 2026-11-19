@@ -1517,7 +1517,10 @@ class CampaignController:
 
             party = get_party()
             preparation, reason = plan_capture_preparation(
-                objective_id, party, runtime_campaign_state().campaign_facts
+                objective_id,
+                party,
+                runtime_campaign_state().campaign_facts,
+                current_map=self._current_training_origin(),
             )
         except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             preparation, reason = None, "preparation could not be planned"
@@ -1582,6 +1585,18 @@ class CampaignController:
         )
         return True
 
+    @staticmethod
+    def _current_training_origin():
+        """The map the bot stands on, for training-map candidates near it (``None`` when it cannot be read)."""
+
+        try:
+            from modules.player import get_player_location
+
+            map_id = get_player_location()[0]
+            return tuple(getattr(map_id, "value", map_id))
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return None
+
     def _plan_capture_training(self, objective_id, encounters, preparation) -> None:
         """Plan which members to train for this capture, to what level, without overleveling anyone; log it; publish targets.
 
@@ -1597,7 +1612,7 @@ class CampaignController:
             from modules.nuzlocke.encounter_outlook import active_boss_roster
             from modules.nuzlocke.identity import PokemonIdentity
             from modules.nuzlocke.trainer_ceiling import next_mandatory_trainer_ceiling
-            from modules.nuzlocke.training_maps import DEFAULT_MAX_ROUTE_COST, nearby_encounter_maps
+            from modules.nuzlocke.training_maps import DEFAULT_MAX_ROUTE_COST, nearby_encounter_maps_from
             from modules.nuzlocke.training_plan_runtime import plan_capture_training
             from modules.nuzlocke.wild_threat import land_encounters_for_map
             from modules.pokemon_party import get_party
@@ -1606,10 +1621,14 @@ class CampaignController:
 
             party = tuple(get_party())
             facts = runtime_campaign_state().campaign_facts
+            current_origin = self._current_training_origin()
             maps = {
                 map_id: table
-                for map_id, _cost, table in nearby_encounter_maps(
-                    objective_map_id(objective_id), max_route_cost=DEFAULT_MAX_ROUTE_COST, reachable_check=_campaign_can_train_on
+                for map_id, _cost, table in nearby_encounter_maps_from(
+                    (objective_map_id(objective_id), current_origin),
+                    include_origin_of=(current_origin,) if current_origin is not None else (),
+                    max_route_cost=DEFAULT_MAX_ROUTE_COST,
+                    reachable_check=_campaign_can_train_on,
                 )
             }
             maps.setdefault(preparation.training_map, land_encounters_for_map(preparation.training_map))
