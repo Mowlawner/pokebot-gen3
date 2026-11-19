@@ -157,6 +157,10 @@ _CAMPAIGN_SEARCH_CONFIG = SearchConfig(
     # (tools/compare_early_stop.py, tools/profile_battle_search.py).
     max_nodes=9_000,
     max_duration_seconds=1.50,
+    # Campaign fights (trainers above all) are experience opportunities the bench can share: up to four participants count, the lead and
+    # finisher included (``battle_capture_planner.TRAINING_MAX_PARTICIPANTS``), instead of the single voluntary experience switch the
+    # generic default allows. The search tracks who has already taken part, so more participants cannot make it switch in a loop.
+    experience_participant_limit=4,
     # A voluntary rotation costs a turn and exposes the incoming member.
     # Trainer replacement prompts carry ``free_switch=True`` and remain a
     # deliberate EXP-training opportunity without this ordinary-turn cost.

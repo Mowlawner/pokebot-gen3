@@ -2552,3 +2552,11 @@ def test_the_campaign_battle_search_budget_is_node_bound_and_short():
     # 9,000 nodes normally end the search; the deadline is only a safety net. The old budget (120,000 nodes, 3 s) ran
     # to its deadline on nearly every decision with a bench.
     assert config.max_nodes <= 12_000 and config.max_duration_seconds <= 2.0
+
+
+def test_campaign_fights_count_four_participants_and_the_generic_default_stays_at_two():
+    from modules import battle_planner
+    from modules.battle_expectiminimax import SearchConfig
+
+    assert battle_planner._CAMPAIGN_SEARCH_CONFIG.experience_participant_limit == 4
+    assert battle_planner._LIVE_SEARCH_CONFIG.experience_participant_limit == SearchConfig().experience_participant_limit == 2

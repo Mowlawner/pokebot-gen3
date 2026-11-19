@@ -2287,7 +2287,8 @@ class Expectiminimax:
         often it switches in. ``experience_values`` is what each member can still usefully receive (0 for a member at its cap or
         planned target). The total only grows when a switch moves experience off a member that cannot use it, so with everyone
         able to use their share there is no experience reason to switch at all. At most ``experience_participant_limit``
-        participants count (one voluntary experience switch per fight); a further one dilutes the shares and earns nothing.
+        participants count (the default 2 is one voluntary experience switch per fight; campaign fights allow 4); a further one
+        dilutes the shares and earns nothing.
         """
 
         values = dict(state.experience_values)
