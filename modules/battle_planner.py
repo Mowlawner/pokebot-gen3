@@ -442,6 +442,7 @@ class PlannerSwitch:
     speed: int | None = None
     escape_probability: float | None = None
     escape_guaranteed: bool = False
+    level: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1201,8 +1202,8 @@ class BattlePlanner:
             rotation.party_index,
             PlannerConfidence.HIGH,
             (
-                f"training rotation: {context.active_name} cannot finish this wild battle safely, so it leaves "
-                f"before the foe acts and keeps its experience share; {rotation.summary()}"
+                f"training {'chain' if rotation.chain else 'rotation'}: {context.active_name} cannot finish this wild battle "
+                f"safely, so it leaves before the foe acts and keeps its experience share; {rotation.summary()}"
             ),
             PlannerSafety.SAFE,
             (
@@ -3143,6 +3144,7 @@ def plan_battle_state(
                     and getattr(getattr(pokemon, "stats", None), "speed", None)
                     > getattr(getattr(opponent, "stats", None), "speed", None)
                 ),
+                level=getattr(pokemon, "level", None),
             )
         )
 

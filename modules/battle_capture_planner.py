@@ -63,6 +63,9 @@ class CaptureConfig:
     max_weaken_turns: int = 4
     max_throws: int = 12
     max_active_faint_probability: float = 0.03
+    # Training fights (optional, repeatable, healed between) accept more risk than a capture, whose burned first encounter is permanent
+    # (owner, 2026-11-19: 5-10%; 5% chosen). Captures keep ``max_active_faint_probability``.
+    training_max_active_faint_probability: float = 0.05
     tie_epsilon: float = 0.005
     damage_points: int = 3
 
@@ -640,7 +643,7 @@ def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig())
             continue
         # The opponent acts after each of our turns before the knockout (conservatively, including the last).
         faint = table[min(turns, len(table) - 1)]
-        if faint > config.max_active_faint_probability:
+        if faint > config.training_max_active_faint_probability:
             continue
         fight = TrainingFight(int(move.index), str(move.name), turns, faint)
         if best is None or (fight.turns_to_ko, fight.active_faint_probability) < (best.turns_to_ko, best.active_faint_probability):
@@ -653,8 +656,12 @@ def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig())
 # docs/trainee-rotation-design.md). Without a second safe member to take over if it falls, the bound halves again,
 # so a fainted partner can never force the trainee in.
 ROTATION_MIN_PARTNER_HP_FRACTION = 0.75
-ROTATION_MAX_PARTNER_FAINT = 0.01
-ROTATION_MAX_PARTNER_FAINT_NO_BACKUP = 0.001
+ROTATION_MAX_PARTNER_FAINT = 0.05
+ROTATION_MAX_PARTNER_FAINT_NO_BACKUP = 0.01
+# A chain member only has to survive ONE switch-in hit (it leaves again before it acts): the owner's one concern about the chain.
+CHAIN_MAX_SWITCH_IN_FAINT = 0.05
+# Participants of one wild training fight, the lead and the finisher included: the starter's share is 1 / this.
+TRAINING_MAX_PARTICIPANTS = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -668,13 +675,83 @@ class TrainingRotation:
     turns_to_ko: int
     partner_faint_probability: float
     backup_available: bool
+    # A chain step: this member only shares the experience (it takes the switch-in hit and leaves again); a finisher follows.
+    chain: bool = False
 
     def summary(self) -> str:
+        if self.chain:
+            return (
+                f"{self.name} (slot {self.party_index}) takes the switch-in hit to share the experience before the finisher "
+                f"(faint risk on entry {self.partner_faint_probability:.2%})"
+            )
         return (
             f"{self.name} (slot {self.party_index}) takes the switch-in hit and finishes with {self.move_name} in "
             f"about {self.turns_to_ko} turn(s): partner faint risk {self.partner_faint_probability:.2%}"
             f"{'' if self.backup_available else ' (no backup member)'}"
         )
+
+
+def _rotation_may_continue(context: Any) -> bool:
+    """Whether a training rotation may be chosen now: no switch yet, or a chain in progress.
+
+    The old rule was "no switch yet" (a lead that switched once never switched again: no ping-pong). A chain switches several times, so a
+    switch streak is allowed when EVERY switch so far brought in a new participant (the sent-out mask grows with each) and the streak is
+    within the chain's length. A ping-pong A -> B -> A adds no participant and is refused.
+    """
+
+    streak = int(getattr(context, "switch_streak", 0) or 0)
+    if streak == 0:
+        return True
+    participants = len(set(getattr(context, "experience_participants", ()) or ()))
+    return streak < TRAINING_MAX_PARTICIPANTS and participants >= streak + 1
+
+
+def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "TrainingRotation") -> "TrainingRotation | None":
+    """The next bench member to share this fight's experience before the finisher comes in, or ``None``.
+
+    The starter's share of a fight is 1 / participants, so every extra bench member that takes part first dilutes it and levels the bench
+    faster than one partner at a time would. A member qualifies when it has not yet been sent out against this foe, is not at its planned
+    target, is not the finisher, and survives the one switch-in hit within ``CHAIN_MAX_SWITCH_IN_FAINT``. The lowest level goes first.
+    """
+
+    participants = set(getattr(context, "experience_participants", ()) or ())
+    if len(participants) >= TRAINING_MAX_PARTICIPANTS - 1:
+        return None  # one place is kept for the finisher
+    active_index = getattr(context, "active_party_index", None)
+    blocked = set(getattr(context, "ceiling_blocked_indices", ()) or ())
+    recent = set(getattr(context, "switch_history", ()) or ())
+    best = None
+    for candidate in getattr(context, "switches", ()):
+        index = getattr(candidate, "party_index", None)
+        if index in (active_index, finisher.party_index) or index in blocked or index in participants or index in recent:
+            continue
+        hp = int(getattr(candidate, "hp", 0) or 0)
+        if hp <= 0:
+            continue
+        outcomes = _candidate_turn_outcomes(context, config, candidate)
+        if outcomes is None:
+            continue
+        if hp <= max((outcome.damage for outcome in outcomes), default=0):
+            continue  # the worst entry hit would knock it out
+        faint = _faint_table(
+            hp,
+            outcomes,
+            2,
+            truant=bool(getattr(context, "opponent_truant", False)),
+            loafing=bool(getattr(context, "opponent_loafing", False)),
+        )[1]
+        if faint > CHAIN_MAX_SWITCH_IN_FAINT:
+            continue
+        level = getattr(candidate, "level", None)
+        key = (int(level) if isinstance(level, int) else 999, int(getattr(candidate, "max_hp", 0) or 0), int(index))
+        if best is None or key < best[0]:
+            best = (key, candidate, faint)
+    if best is None:
+        return None
+    _key, candidate, faint = best
+    return TrainingRotation(
+        int(candidate.party_index), str(candidate.name), -1, "", 0, float(faint), True, chain=True
+    )
 
 
 def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig()) -> TrainingRotation | None:
@@ -696,7 +773,7 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
         return None
     if getattr(context, "unsupported_opponent_moves", ()):
         return None
-    if not getattr(context, "can_switch", False) or int(getattr(context, "switch_streak", 0) or 0) > 0:
+    if not getattr(context, "can_switch", False) or not _rotation_may_continue(context):
         return None
     opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
     if opponent_hp <= 0 or int(getattr(context, "active_hp", 0) or 0) <= 0:
@@ -758,7 +835,9 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
                 best.turns_to_ko,
             ):
                 best = rotation
-    return best
+    if best is None:
+        return None  # no finisher can be reached, so nothing is switched at all (a chain needs somewhere to end)
+    return _choose_chain_member(context, config, best) or best
 
 
 def _best(plans: list[CapturePlan], config: CaptureConfig) -> CapturePlan:

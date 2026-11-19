@@ -811,10 +811,12 @@ class TrainingRotationTests(unittest.TestCase):
     def test_no_attack_lead_rotates_to_a_healthy_partner(self):
         from modules.battle_capture_planner import choose_training_rotation
 
-        rotation = choose_training_rotation(self.context())
+        alone = self.context(switches=(PlannerSwitch(1, "Partner", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)),))
+        rotation = choose_training_rotation(alone)
         self.assertIsNotNone(rotation)
         self.assertEqual(rotation.party_index, 1)
-        decision = BattlePlanner().plan(self.context())
+        self.assertFalse(rotation.chain)
+        decision = BattlePlanner().plan(alone)
         self.assertEqual(decision.evaluation_method, "training_rotation")
         self.assertIs(decision.action, PlannerAction.SwitchPokemon)
         self.assertEqual(decision.target, 1)
@@ -824,9 +826,13 @@ class TrainingRotationTests(unittest.TestCase):
 
         from modules.battle_capture_planner import choose_training_rotation
 
-        self.assertIsNotNone(choose_training_rotation(self.context()))
-        self.assertIsNone(choose_training_rotation(self.context(ceiling_blocked_indices=(1,))))
-        self.assertIsNotNone(choose_training_rotation(self.context(ceiling_blocked_indices=(2,))))  # another slot: no effect
+        partner = PlannerSwitch(1, "Partner", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),))
+        # A bench member with no attack: it can share experience in a chain but can never finish, so it is no substitute finisher.
+        helper = PlannerSwitch(2, "Helper", 28, 28, 3, moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),))
+        base = dict(partner=partner, switches=(partner, helper))
+        self.assertIsNotNone(choose_training_rotation(self.context(**base)))
+        self.assertIsNone(choose_training_rotation(self.context(ceiling_blocked_indices=(1,), **base)))
+        self.assertIsNotNone(choose_training_rotation(self.context(ceiling_blocked_indices=(2,), **base)))  # another slot: no effect
 
     def test_a_lead_that_can_finish_safely_does_not_rotate(self):
         decision = BattlePlanner().plan(self.context(moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)))
@@ -861,3 +867,95 @@ class TrainingRotationTests(unittest.TestCase):
 
         self.assertIsNone(choose_training_rotation(self.context(is_trainer=True)))
         self.assertIsNone(choose_training_rotation(self.context(capture_target=True, capture_available=True)))
+
+
+class TrainingChainTests(unittest.TestCase):
+    """Chain the bench through a wild training fight before the finisher: the starter's share is 1 / participants."""
+
+    FINISHER = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9)
+
+    def bench(self, index, level, hp=15, **changes):
+        values = dict(moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),), level=level)
+        values.update(changes)
+        return PlannerSwitch(index, f"Bench{index}", hp, hp, 3, **values)
+
+    def context(self, *switches, **changes):
+        values = dict(
+            active_name="Wingull", active_party_index=0, active_hp=13, active_max_hp=13,
+            opponent_name="Wurmple", opponent_hp=17, opponent_max_hp=17,
+            moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),),
+            switches=(self.FINISHER, *switches),
+            opponent_moves=(PlannerOpponentMove("Tackle", 2, 3, accuracy=1.0, critical_damage_max=6),),
+            items=(), is_wild=True, capture_target=False, capture_available=False,
+            battle_objective="training", can_run=True, can_switch=True,
+            opponent_response_facts_complete=True, campaign_owned=True,
+            experience_participants=(0,),
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_the_bench_member_shares_the_fight_before_the_finisher_and_the_lowest_level_goes_first(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        rotation = choose_training_rotation(self.context(self.bench(2, level=4), self.bench(3, level=3)))
+        self.assertTrue(rotation.chain)
+        self.assertEqual(rotation.party_index, 3)  # Lv3 before Lv4
+        decision = BattlePlanner().plan(self.context(self.bench(2, level=4), self.bench(3, level=3)))
+        self.assertIn("training chain", decision.rationale)
+
+    def test_the_finisher_follows_once_the_chain_is_full_or_nobody_else_qualifies(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        # Bench 3 is already in (switch streak 1, two participants so far): another bench member may still join before the finisher.
+        one_in = self.context(
+            self.bench(2, level=4), switch_streak=1, experience_participants=(0, 3), active_party_index=3, active_name="Bench3"
+        )
+        step = choose_training_rotation(one_in)
+        self.assertTrue(step.chain and step.party_index == 2)
+        # Three participants are in (the cap is four, one place is kept for the finisher): the next step is the finisher.
+        packed = self.context(
+            self.bench(2, level=4), switch_streak=2, experience_participants=(0, 3, 4), active_party_index=4, active_name="Bench4"
+        )
+        finisher = choose_training_rotation(packed)
+        self.assertFalse(finisher.chain)
+        self.assertEqual(finisher.party_index, 1)
+
+    def test_a_member_that_cannot_survive_the_switch_in_hit_is_left_out_of_the_chain(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        frail = self.bench(2, level=2, hp=3)  # the worst entry hit is 6 (a critical): it would be knocked out
+        rotation = choose_training_rotation(self.context(frail))
+        self.assertFalse(rotation.chain)  # straight to the finisher
+        self.assertEqual(rotation.party_index, 1)
+
+    def test_members_at_their_target_already_sent_out_or_recently_switched_are_not_chained(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        member = self.bench(2, level=3)
+        self.assertTrue(choose_training_rotation(self.context(member)).chain)
+        self.assertFalse(choose_training_rotation(self.context(member, ceiling_blocked_indices=(2,))).chain)
+        self.assertFalse(choose_training_rotation(self.context(member, experience_participants=(0, 2))).chain)
+        self.assertFalse(choose_training_rotation(self.context(member, switch_history=(2,))).chain)
+
+    def test_a_ping_pong_is_refused_but_a_growing_chain_is_allowed(self):
+        from modules.battle_capture_planner import _rotation_may_continue
+
+        make = lambda streak, participants: SimpleNamespace(switch_streak=streak, experience_participants=participants)
+        self.assertTrue(_rotation_may_continue(make(0, (0,))))
+        self.assertTrue(_rotation_may_continue(make(1, (0, 2))))  # one switch, a new participant
+        self.assertTrue(_rotation_may_continue(make(2, (0, 2, 3))))
+        self.assertFalse(_rotation_may_continue(make(2, (0, 2))))  # A -> B -> A: no new participant
+        self.assertFalse(_rotation_may_continue(make(4, (0, 2, 3, 4, 5))))  # beyond the chain's length
+
+    def test_no_chain_without_a_finisher_to_end_it(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        no_finisher = self.context(self.bench(2, level=3), ceiling_blocked_indices=(1,))
+        self.assertIsNone(choose_training_rotation(no_finisher))
+
+    def test_training_accepts_more_risk_than_a_capture(self):
+        from modules.battle_capture_planner import CaptureConfig
+
+        config = CaptureConfig()
+        self.assertEqual(config.max_active_faint_probability, 0.03)  # a burned first encounter is permanent
+        self.assertEqual(config.training_max_active_faint_probability, 0.05)
