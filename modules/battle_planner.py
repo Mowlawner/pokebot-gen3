@@ -10,6 +10,7 @@ from enum import Enum
 from time import perf_counter
 from typing import Any
 
+from modules.battle_item_effects import STATUS_CURE_ITEMS
 from modules.battle_observation import (
     BattleKnowledge,
     DamageOccurred,
@@ -2768,13 +2769,7 @@ def _recovery_item(item: Any, quantity: int) -> RecoveryItem:
     """
 
     name = str(getattr(item, "name", "")).casefold()
-    status_map = {
-        "antidote": frozenset({"poison", "badly poisoned"}),
-        "burn heal": frozenset({"burned"}),
-        "ice heal": frozenset({"frozen"}),
-        "awakening": frozenset({"asleep"}),
-        "paralyze heal": frozenset({"paralysed"}),
-    }
+    status_map = STATUS_CURE_ITEMS  # shared with the executor (``battle_item_effects``)
     full_restore = name == "full restore"
     full_status = name in {"full heal", "full restore"}
     full_hp = full_restore or name == "max potion"

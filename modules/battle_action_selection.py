@@ -32,6 +32,7 @@ from modules.memory import (
     get_game_state_symbol,
     unpack_uint16,
 )
+from modules.battle_item_effects import item_cures_status
 from modules.menuing import get_current_party_menu_index, scroll_to_item_in_bag, scroll_to_party_menu_index
 from modules.pokemon_party import get_opponent_party, get_party, get_party_size
 from modules.state_cache import state_cache
@@ -116,6 +117,38 @@ class _BattleProgressGuard:
         self.repetitions = 0
 
 
+_item_rejection_counts: dict = {}
+
+
+def _report_repeated_item_rejection(item: Item, target_index, battle_state) -> None:
+    """Say, without any debug flag, when the executor keeps discarding the item the planner keeps choosing.
+
+    Supervised run 12 did this four times (Antidote on a poisoned Torchic) before the progress guard stopped the bot, and nothing in the
+    normal log named the cause. Logged on the second rejection and each doubling, with the target's HP and status as the executor saw them.
+    """
+
+    key = (getattr(item, "name", None), target_index)
+    count = _item_rejection_counts[key] = _item_rejection_counts.get(key, 0) + 1
+    if count < 2 or count & (count - 1):
+        return
+    try:
+        active = getattr(getattr(battle_state, "own_side", None), "active_battler", None)
+        target = active if getattr(active, "party_index", None) == target_index else get_party()[target_index]
+        seen = (
+            f"hp={getattr(target, 'current_hp', None)}/{getattr(target, 'total_hp', None)} "
+            f"status={getattr(getattr(target, 'status_condition', None), 'value', None)!r}"
+        )
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
+        seen = "target unreadable"
+    print_always(
+        lambda: (
+            "BATTLE_ITEM_REJECTED_REPEATEDLY: "
+            f"item={key[0]!r} target_slot={target_index!r} rejections={count} executor_sees=[{seen}] "
+            "action='the planner keeps choosing an item the executor judges to have no effect'"
+        )
+    )
+
+
 def _battle_item_target_has_effect(
     item: Item, target_index: int | None, battle_state: BattleState | None = None
 ) -> bool:
@@ -141,16 +174,9 @@ def _battle_item_target_has_effect(
         name = str(getattr(item, "name", "")).casefold()
         full_hp = name in {"full restore", "max potion"}
         hp_effect = full_hp or int(getattr(item, "parameter", 0) or 0) > 0
-        status = getattr(getattr(target, "status_condition", None), "value", None)
-        status_cures = {
-            "antidote": {"poison", "badly poisoned"},
-            "burn heal": {"burned"},
-            "ice heal": {"frozen"},
-            "awakening": {"asleep"},
-            "paralyze heal": {"paralysed"},
-        }
-        cures_status = name in {"full heal", "full restore"} or status in status_cures.get(name, set())
-        return (hp_effect and current_hp < total_hp) or (cures_status and status not in (None, "none"))
+        # The same table the planner uses (``battle_item_effects``): a separate list here once rejected the Antidote the planner chose.
+        status = getattr(target, "status_condition", None)
+        return (hp_effect and current_hp < total_hp) or item_cures_status(name, status)
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
         return False
 
@@ -1565,6 +1591,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                         f"discarded stale {index.name} action; target party slot {target_index} "
                         "has no remaining HP or status effect for that item"
                     )
+                    _report_repeated_item_rejection(index, target_index, battle_state)
                     context.message = f"BATTLE REPLAN: {index.name} no longer improves the selected target"
                     diagnostic_print(
                         lambda: (

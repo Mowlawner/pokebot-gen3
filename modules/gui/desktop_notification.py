@@ -23,7 +23,9 @@ def desktop_notification(title: str, message: str, icon: Path = None) -> None:
         notification.message = message
         notification.icon = icon
 
-        notification.send()
+        # Never block the frame loop on the OS notifier: a blocking send held the main thread for 3.6 s when the bot switched to manual
+        # mode (supervised run 12). The notifier runs on its own thread; nobody waits for it.
+        notification.send(block=False)
     except UnsupportedPlatform:
         # The `notifypy` library does not support Windows 11 and will throw that error, so in that case
         # there's nothing the user (or we) could do about it. Just ignore that error silently.

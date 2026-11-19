@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from modules.battle_item_effects import normalize_status
 from modules.battle_state import BattleState
 from modules.battle_observation import default_battle_recorder
 from modules.battle_planner import (
@@ -4796,7 +4797,7 @@ def _safe_battle_healing_action(
                 and active_status != "none"
                 and (
                     recovery_item.cures_all_status
-                    or active_status in recovery_item.status_healed
+                    or normalize_status(active_status) in {normalize_status(value) for value in recovery_item.status_healed}
                 )
             )
             healed_hp = (

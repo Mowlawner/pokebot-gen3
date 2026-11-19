@@ -50,6 +50,23 @@ def build_command(profile: str, *, speed: int, headless: bool, event_log: Path, 
     return command, env
 
 
+def manual_mode_entered(events: list[dict]) -> bool:
+    """Whether the bot handed control to manual mode after it had been playing (supervised run 12: a battle safety stop).
+
+    Stall and slow-rate records carry the bot's mode. Manual mode slows the emulator to real time and waits for a person, so an unattended
+    run in it only burns its time budget; ``Manual`` before the campaign has started (boot) does not count.
+    """
+
+    playing = False
+    for event in events:
+        mode = event.get("fields", {}).get("bot_mode")
+        if mode == "Campaign Progression":
+            playing = True
+        elif mode == "Manual" and playing:
+            return True
+    return False
+
+
 def evaluate_invariants(events: list[dict]) -> list[str]:
     """Return the invariants this run broke (empty means it held them all)."""
 
@@ -66,6 +83,8 @@ def evaluate_invariants(events: list[dict]) -> list[str]:
             repeats = number(fields, "repeats")
             if repeats is not None and repeats > MAX_TACTICAL_REPEATS:
                 broken.append(f"the same tactical failure repeated {repeats:.0f} times")
+    if manual_mode_entered(events):
+        broken.append("the bot switched to manual mode (a battle safety stop or a manual handover)")
     rates = [(number(e.get("fields", {}), "fps"), number(e.get("fields", {}), "best_recent")) for e in events if e["kind"] == "SLOW_RATE"]
     worst = min((a / b for a, b in rates if a is not None and b), default=1.0)
     if worst < MIN_RATE_RATIO and sum(1 for a, b in rates if a is not None and b and a / b < MIN_RATE_RATIO) > 3:
@@ -81,6 +100,8 @@ def should_stop(events: list[dict], *, last_write_age: float, silent_seconds: fl
     for event in events:
         if event["kind"] in STOP_KINDS:
             return f"{event['kind']} reported"
+    if manual_mode_entered(events):
+        return "bot switched to manual mode"
     return None
 
 

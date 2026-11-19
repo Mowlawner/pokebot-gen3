@@ -41,3 +41,27 @@ def test_on_top_adds_the_flag_only_to_a_windowed_run():
     headless, _ = build_command("copy", speed=0, headless=True, event_log=Path("/tmp/x.jsonl"), on_top=True)
     plain, _ = build_command("copy", speed=0, headless=False, event_log=Path("/tmp/x.jsonl"))
     assert "-t" in on_top and "-t" not in headless and "-t" not in plain
+
+
+def test_a_run_that_hands_over_to_manual_mode_is_stopped_and_judged_broken():
+    """Supervised run 12 sat in manual mode at real-time speed after a battle safety stop; nothing stopped it."""
+
+    from tools.supervised_run import manual_mode_entered
+
+    playing = ev("SLOW_RATE", fps=300, best_recent=600, bot_mode="Campaign Progression")
+    manual = ev("SLOW_RATE", fps=60, best_recent=700, bot_mode="Manual")
+    base = dict(silent_seconds=180.0, elapsed=60.0, limit_seconds=1800.0)
+    assert manual_mode_entered([playing, manual]) is True
+    assert should_stop([playing, manual], last_write_age=1.0, **base) == "bot switched to manual mode"
+    assert any("manual mode" in text for text in evaluate_invariants([playing, manual]))
+
+
+def test_manual_mode_before_the_campaign_starts_or_never_does_not_stop_a_run():
+    from tools.supervised_run import manual_mode_entered
+
+    boot = ev("SLOW_RATE", fps=60, best_recent=60, bot_mode="Manual")
+    playing = ev("SLOW_RATE", fps=300, best_recent=600, bot_mode="Campaign Progression")
+    base = dict(silent_seconds=180.0, elapsed=60.0, limit_seconds=1800.0)
+    assert manual_mode_entered([boot, playing]) is False  # the campaign took over from the boot-time mode
+    assert should_stop([boot, playing], last_write_age=1.0, **base) is None
+    assert manual_mode_entered([playing, ev("FRAME_STALL", duration_s=1.0)]) is False

@@ -1206,3 +1206,19 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Observability:** `CAMPAIGN_TACTICAL_EXCEPTION` now carries `where=` (the six innermost calls). Its MAP-target `No legal route` message under an ENGAGE goal is still unexplained: the real planner finds a 106-action route Woods -> Rustboro from (26, 23) under ENGAGE
   (`/tmp/repro_engage.py` pattern), so the live error's cause should be visible in the next log.
 - **Open:** whether engaging James now works end to end (walk to him, fight, then continue to Rustboro); the ids elsewhere (cleared-trainer sets keep both spellings as aliases) were not audited.
+
+### 2026-11-19 — supervised run 12 (headless; the bot handed itself to manual mode at the Aqua Grunt fight)
+
+- **What happened:** the run reached the Woods scene (38 assessments, median 0.2 s; no controller stall events; `reserve_floor=6 raised=[Jack 2->4]`). In the Aqua Grunt fight (Poochyena) with Torchic at 24/29 and poisoned the planner chose
+  `UseItem(Antidote -> Torchic)` four times with HP frozen at 24/29; the progress guard (`BATTLE SAFETY STOP: no observable progress after repeated identical actions`) then called `set_manual_mode()`, which slows emulation to 1x, turns video on and sent a desktop
+  notification that blocked the main thread for 3.6 s (the run's worst frame stall; fps 0-1 windows, then ~60 fps in `Manual`). The `where=` for the MAP-target error never appeared (the Woods exit was not reached).
+- **Why the Antidote did nothing (fixed, not yet validated live):** the executor revalidates a planned item at the menu boundary (`_battle_item_target_has_effect`) and discards it as stale when it has no effect on the target. Its table listed Antidote's statuses as
+  `{"poison", "badly poisoned"}`, but `StatusCondition.Poison.value` is `"poisoned"`, so plain poison never matched: the action was discarded and replanned with no input, no turn passed, the planner (which normalizes the status) chose it again, and the guard stopped the bot.
+  Plain-poison Antidote has therefore never worked in battle. The same split hid `Parlyz Heal` (this game's name; the tables said "paralyze heal") from both executor and planner, and `nuzlocke_level_balancing` compared a raw status value with the planner's normalized set.
+  `modules/battle_item_effects.py` is now the one definition (`STATUS_CURE_ITEMS`, `normalize_status`, `item_cures_status`) used by the executor, the planner (`_recovery_item`) and the strategy; a consistency test asserts that for every status and every medicine the executor accepts exactly what the planner credits, and
+  reintroducing the raw comparison fails three tests. The executor also logs `BATTLE_ITEM_REJECTED_REPEATEDLY` (no debug flag) on the second rejection and each doubling, with HP and status as it saw them.
+- **How Torchic got poisoned:** a wild training fight against a Wurmple (Poison Sting): `party slot 0: 'Healthy' -> 'Poison'` at 19/29. After that fight the bot walked on and field poison took it from 13/29 to 7/29 before the scripted grunt fight started with it as lead.
+  **Open:** why recovery (an Antidote or a Center) was not chosen between the wild fight and the grunt fight. The log has no campaign snapshot or readiness line in that stretch; the readiness code recognizes `poison`/`poisoned` correctly (`POISONED_PARTY` is a hard recovery reason), so it is not the same spelling slip. Needs the readiness inputs at that boundary.
+- **Notification:** `desktop_notification` now sends with `block=False`.
+- **Supervisor (`tools/supervised_run.py`):** `manual_mode_entered` (an event whose `bot_mode` is `Manual` after the campaign had started; boot-time `Manual` does not count) stops a run ("bot switched to manual mode") and fails the invariants.
+  Checked against run 12's real log (flagged first) and runs 10-11 (not flagged).
