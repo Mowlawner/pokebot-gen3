@@ -873,6 +873,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         self._pending_exp_finisher_index: int | None = None
         # A second bench member that shares the fight between the free tag and the finisher (see ``_choose_chain_tag``).
         self._pending_exp_chain_index: int | None = None
+        # The opening turn of a trainer battle is considered for a trainee-first swap once (see ``_opening_trainee_marker``).
+        self._opening_considered = False
         # Battle-local EXP bookkeeping. Participation is scoped to the
         # currently active opposing Pokémon, not to the whole trainer battle:
         # every new opposing Pokémon is a fresh EXP opportunity.
@@ -1210,6 +1212,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         self._pending_exp_tag_index = None
         self._pending_exp_finisher_index = None
         self._pending_exp_chain_index = None
+        self._opening_considered = False
 
     def _recheck_after_free_switch(self, battle_state: BattleState, active_index: int | None):
         """Re-evaluate a free replacement before spending its first turn.
@@ -1447,6 +1450,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             return None
         if not getattr(field_context, "threats", ()):
             return None
+        current_map = getattr(field_context, "current_map", None)
+        target_map = getattr(field_context, "objective_map", None)
+        if current_map is not None and target_map is not None and current_map != target_map:
+            # The capture lead is for the area where the first encounter is hunted. On the way there (Route 102, the Woods
+            # approach) the usual training rule leads, so a bench member that meets a trainer or an incidental wild fight
+            # earns experience instead of the sturdy member doing everything (run 15: Eddie fought every trainer alone).
+            return None
         try:
             from types import SimpleNamespace
 
@@ -1603,10 +1613,63 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         return trainee
 
+    def _opening_trainee_marker(self, battle_state: BattleState, active_index: int | None):
+        """A trainee-first swap for ANY single trainer battle whose lead is a member still under the reserve floor.
+
+        ``_trainee_first_lead`` only plans this for the objective's mandatory trainer, from the readiness assessment. A trainer met
+        on the way (Route 102, the Woods approach) also opens with whoever leads, and a bench member that leads there shares the
+        first foe's experience for free if it swaps out before the foe acts. The partner is the preferred finisher at the strict
+        survival bar; ``_trainee_first_rotation_action`` re-checks the live foe (swap-out hazards, partner survival, level cap,
+        planned targets) before anything is sent, so this only nominates. Considered once per battle, on its first action.
+        """
+
+        if getattr(self, "_opening_considered", False):
+            return None
+        self._opening_considered = True
+        if (
+            active_index is None
+            or not _campaign_progression_is_active()
+            or not getattr(battle_state, "is_trainer_battle", False)
+            or getattr(battle_state, "is_double_battle", False)
+        ):
+            return None
+        try:
+            from modules.nuzlocke.training_reserve import members_below_floor
+
+            party = get_party()
+            active = party[active_index]
+            if not self.pokemon_can_battle(active) or _training_target_blocks(active_index):
+                return None
+            living = [party[index] for index in _eligible_indices(only_non_fainted=True)]
+            under = members_below_floor(
+                (int(member.level) for member in living), _field_encounter_level_ceiling(), _active_level_cap()
+            )
+            if int(active.level) not in under:
+                return None
+            partner = self._battle_finisher_target(
+                battle_state,
+                excluded={active_index},
+                min_survival=_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY,
+            )
+            if partner is None or int(party[partner].level) <= int(active.level):
+                return None
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        diagnostic_print(
+            lambda: (
+                "NUZLOCKE_TRAINEE_OPENING: "
+                f"trainee={active_index!r} partner={partner!r} reason='a trainer opened against a lead under the reserve floor'"
+            ),
+            trace=True,
+        )
+        return (active_index, partner, getattr(context, "campaign_mandatory_battle_objective", None))
+
     def _trainee_first_rotation_action(self, battle_state: BattleState, active_index: int | None):
         """The trainee's first action: swap to the partner before the foe acts, after re-checking the live foe."""
 
         marker = getattr(context, "campaign_trainee_first_rotation", None)
+        if marker is None:
+            marker = self._opening_trainee_marker(battle_state, active_index)
         if marker is None or not getattr(battle_state, "is_trainer_battle", False):
             return None
         trainee, partner, objective = marker
@@ -3273,6 +3336,21 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             )
         return selected
 
+    def _campaign_experience_step(self, battle_state: BattleState):
+        """The trainee-first swap or the next step of an authorized EXP-tag line, for a single campaign battle, else ``None``."""
+
+        if not hasattr(battle_state, "own_side") or getattr(battle_state, "is_double_battle", False):
+            return None
+        try:
+            active = battle_state.own_side.active_battler
+            active_index = getattr(active, "party_index", None)
+            self._sync_opponent_participation(battle_state)
+            return self._trainee_first_rotation_action(battle_state, active_index) or self._continue_exp_tag_line(
+                battle_state, active_index
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
     def decide_turn(self, battle_state: BattleState):
         # Battle tactics are owned by expectiminimax. The scheduler and
         # Nuzlocke policy publish objective facts into the normalized planner
@@ -3280,6 +3358,11 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # bookkeeping and lead selection between battles.
         self._publish_expectiminimax_experience_facts(battle_state)
         if _campaign_progression_is_active() or not hasattr(battle_state, "own_side"):
+            # The trainer-fight experience steps run before the planner. They sat below this return, so in Campaign Progression
+            # they were unreachable (run 15: no trainee swap, no tag continuation) while their unit tests passed.
+            campaign_step = self._campaign_experience_step(battle_state)
+            if campaign_step is not None:
+                return campaign_step
             return CampaignExpectiminimaxStrategy.decide_turn(self, battle_state)
 
         # Legacy strategy-local switching, capture delegation, and risk

@@ -572,6 +572,9 @@ class WildBattlePolicyInput:
     duplicate_encounter: bool = False
     preparation_requested: bool = False
     transit_requested: bool = False
+    # The party is healthy and a member is still under the reserve floor, so an encounter met on the way is a chance
+    # to train it rather than something to escape.
+    opportunistic_training: bool = False
     policy_intent: WildBattleIntent = WildBattleIntent.AUTO
     duplicate_policy: DuplicateEncounterPolicy = DuplicateEncounterPolicy.RUN
 
@@ -588,6 +591,12 @@ def choose_wild_battle_intent(value: WildBattlePolicyInput) -> WildBattleIntent:
         return WildBattleIntent.CAPTURE
     if value.policy_intent is not WildBattleIntent.AUTO:
         return value.policy_intent
+    if value.opportunistic_training and not (
+        value.duplicate_encounter and value.duplicate_policy is DuplicateEncounterPolicy.DEFEAT
+    ):
+        # An incidental encounter (a duplicate included) is training material while the bench is under its floor. An
+        # explicit objective policy intent was honoured above, and a duplicate policy that asks to defeat it still wins.
+        return WildBattleIntent.TRAIN
     if value.duplicate_encounter:
         if value.duplicate_policy is DuplicateEncounterPolicy.TRAIN:
             return WildBattleIntent.TRAIN

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Callable, Mapping
+from typing import Callable, Iterable, Mapping
 
 DEFAULT_RESERVE_GAP = 5
 DEFAULT_BUDGET_SECONDS = 2.0
@@ -32,6 +32,24 @@ def reserve_floor(
     if level_cap is not None:
         floor = min(floor, int(level_cap))
     return floor if floor > 0 else None
+
+
+def members_below_floor(
+    levels: Iterable[int], area_top_level: int | None, level_cap: int | None, gap: int = DEFAULT_RESERVE_GAP
+) -> tuple[int, ...]:
+    """The levels (of living, eligible members) that sit under the reserve floor, weakest first.
+
+    The same floor the training plan raises members to, so an incidental wild encounter can ask the same question
+    ("is anyone still under the floor?") without a plan being mounted.
+    """
+
+    ordered = sorted(int(level) for level in levels)
+    if not ordered:
+        return ()
+    floor = reserve_floor(ordered[-1], area_top_level, level_cap, gap)
+    if floor is None:
+        return ()
+    return tuple(level for level in ordered if level < floor)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,4 +112,4 @@ def raise_to_floor(
     return ReserveOutcome(floor, tuple((name, current[name]) for name in order), tuple(raised), tuple(skipped))
 
 
-__all__ = ["DEFAULT_RESERVE_GAP", "ReserveOutcome", "raise_to_floor", "reserve_floor"]
+__all__ = ["DEFAULT_RESERVE_GAP", "ReserveOutcome", "members_below_floor", "raise_to_floor", "reserve_floor"]

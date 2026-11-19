@@ -274,3 +274,14 @@ def test_the_lead_stays_when_the_best_odds_member_is_already_the_lowest_level():
     party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
     lead, marker = trainee_first_marker(party, [safe_assessment(0, "Zigzagoon")])
     assert lead == 0 and marker is None
+
+
+def test_capture_lead_is_only_for_the_area_being_hunted_not_the_way_there():
+    # Run 15: the sturdy starter led every Route 102 trainer on the way to the Woods and the bench never took part.
+    party = [member("Zigzagoon", 2, 13, 13), member("Torchic", 7, 23, 23)]
+    en_route = woods_context()
+    from dataclasses import replace
+
+    en_route = replace(en_route, current_map=(0, 17))
+    assert lead_for(en_route, party) is None
+    assert lead_for(woods_context(), party) == 1

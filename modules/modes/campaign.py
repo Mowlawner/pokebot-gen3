@@ -304,6 +304,44 @@ def _preparation_requested() -> bool:
     )
 
 
+def _opportunistic_training_wanted() -> bool:
+    """Whether a wild encounter met on the way should be fought as training.
+
+    True when the party is healthy (everyone at or above the opportunistic HP ratio, nobody statused) and at least one
+    living member is under the reserve floor for the area being walked: the bench is only usable if it is trained, and an
+    encounter already on the route costs no extra walking. Never raises; unknown facts mean no.
+    """
+
+    try:
+        from modules.battle_strategies.nuzlocke_level_balancing import (
+            _active_level_cap,
+            _field_encounter_level_ceiling,
+            _is_eligible_pokemon,
+        )
+        from modules.nuzlocke.training_reserve import members_below_floor
+
+        living = [
+            pokemon
+            for pokemon in get_party()
+            if _is_eligible_pokemon(pokemon) and getattr(pokemon, "current_hp", 0) > 0
+        ]
+        if len(living) < 2:
+            return False
+        for pokemon in living:
+            total = getattr(pokemon, "total_hp", 0)
+            if total <= 0 or pokemon.current_hp / total < 0.75:
+                return False
+            if getattr(getattr(pokemon, "status_condition", None), "name", "Healthy") != "Healthy":
+                return False
+        return bool(
+            members_below_floor(
+                (int(pokemon.level) for pokemon in living), _field_encounter_level_ceiling(), _active_level_cap()
+            )
+        )
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError, ZeroDivisionError):
+        return False
+
+
 def _report_wild_battle_intent(source: str, intent, controller=None, objective=None) -> None:
     """One record per wild battle naming the intent and every input that chose it.
 
@@ -3623,6 +3661,7 @@ class CampaignProgressionMode(BotMode):
                     context.campaign_wild_battle_intent = choose_wild_battle_intent(
                         WildBattlePolicyInput(
                             preparation_requested=_preparation_requested(),
+                            opportunistic_training=_opportunistic_training_wanted(),
                             policy_intent=getattr(
                                 resource_policy,
                                 "wild_battle_intent",
@@ -3706,6 +3745,7 @@ class CampaignProgressionMode(BotMode):
                 else choose_wild_battle_intent(
                     WildBattlePolicyInput(
                         preparation_requested=_preparation_requested(),
+                        opportunistic_training=_opportunistic_training_wanted(),
                         transit_requested=resource_policy is None,
                         duplicate_encounter=duplicate_encounter,
                         policy_intent=policy_intent,
