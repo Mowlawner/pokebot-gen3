@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Callable, Mapping
 
-from modules.nuzlocke.training_schedule import may_participate
+from modules.nuzlocke.training_schedule import exp_room_at_target, may_participate
 
 
 def blocked_party_indices(party, targets: Mapping, *, identity_of: Callable) -> tuple[int, ...]:
@@ -33,7 +33,9 @@ def blocked_party_indices(party, targets: Mapping, *, identity_of: Callable) -> 
         except Exception:  # an unreadable Pokémon is not blocked by a target it cannot be matched to
             continue
         target = targets.get(identity)
-        if target is not None and not may_participate(int(getattr(pokemon, "level", 0)), int(target)):
+        if target is not None and not may_participate(
+            int(getattr(pokemon, "level", 0)), int(target), exp_room_at_target(pokemon, target)
+        ):
             blocked.append(index)
     return tuple(blocked)
 

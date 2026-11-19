@@ -660,11 +660,11 @@ def _training_target_blocks(party_index) -> bool:
         return False
     try:
         from modules.nuzlocke.identity import PokemonIdentity
-        from modules.nuzlocke.training_schedule import may_participate
+        from modules.nuzlocke.training_schedule import exp_room_at_target, may_participate
 
         pokemon = get_party()[party_index]
         target = targets.get(PokemonIdentity.from_pokemon(pokemon))
-        return target is not None and not may_participate(int(pokemon.level), int(target))
+        return target is not None and not may_participate(int(pokemon.level), int(target), exp_room_at_target(pokemon, target))
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return False
 

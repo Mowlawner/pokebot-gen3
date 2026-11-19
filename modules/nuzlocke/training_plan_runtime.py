@@ -69,6 +69,7 @@ def plan_capture_training(
     member_steps: Callable | None = None,
     member_at_level: Callable | None = None,
     health: Callable | None = None,
+    survive_health: Callable | None = None,
     wild_exp: Callable | None = None,
     matchup: Callable | None = None,
     exp_to_reach: Callable | None = None,
@@ -87,7 +88,12 @@ def plan_capture_training(
 
     member_steps = member_steps or coverage_steps
     member_at_level = member_at_level or _member_at_level
-    health = health or assess_trainee  # independent = survives AND can finish the fights (see training_independence)
+    from modules.nuzlocke.wild_threat import assess_training_health
+
+    # A caller that supplies its own ``health`` supplies the only viability source; the live default asks two questions: can it FINISH the fights
+    # (independent / finisher, see training_independence) and can it merely survive one entry hit (a chain member).
+    survive_health = survive_health or (health if health is not None else assess_training_health)
+    health = health or assess_trainee
     wild_exp = wild_exp or expected_wild_exp
     matchup = matchup or matchup_score
     started = clock()
@@ -130,6 +136,15 @@ def plan_capture_training(
             viability_cache[key] = bool(health(member_at_level(by_name[name], level), table).viable_when_healed)
         return viability_cache[key]
 
+    hit_cache: dict = {}
+
+    def survives_a_hit(name: str, level: int, map_id, table) -> bool:
+        # A chain member only has to survive the map's worst single wild hit once (it leaves again before it acts): the plain survive test.
+        key = (name, level, map_id)
+        if key not in hit_cache:
+            hit_cache[key] = bool(survive_health(member_at_level(by_name[name], level), table).viable_when_healed)
+        return hit_cache[key]
+
     def routes_at(name: str, levels):
         found = []
         for map_id, table in tables:
@@ -140,13 +155,26 @@ def plan_capture_training(
                 other for other in levels if other != name and viable(other, levels[other], map_id, table)
             )
             if solo or partners:
-                found.append(TrainRoute(map_id, solo, partners, float(wild_exp(table))))
+                chain = tuple(
+                    other
+                    for other in levels
+                    if other != name and other not in partners and survives_a_hit(other, levels[other], map_id, table)
+                )
+                found.append(TrainRoute(map_id, solo, partners, float(wild_exp(table)), chain))
         return found
 
     start = {option.name: option.level for option in options}
 
+    # Real experience progress, when the party reports it: it is what lets a member at its target level still assist (room inside its level).
+    start_exp = {
+        name: float(member.total_exp)
+        for name, member in by_name.items()
+        if isinstance(getattr(member, "total_exp", None), (int, float)) and not isinstance(getattr(member, "total_exp", None), bool)
+    }
+    start_exp = start_exp if len(start_exp) == len(by_name) else None
+
     def trainable(plan: CoveragePlan) -> bool:
-        return simulate(start, dict(plan.targets), routes_at, exp_to_reach).reached
+        return simulate(start, dict(plan.targets), routes_at, exp_to_reach, start_exp=start_exp).reached
 
     plan = plan_coverage(
         options, weights, required=required, trainer_top_level=trainer_level, level_cap=level_cap, trainable=trainable
@@ -163,7 +191,7 @@ def plan_capture_training(
             floor = reserve_floor(max(start.values()), area_top, level_cap, reserve_gap)
 
             def reserve_trainable(candidate) -> bool:
-                outcome = simulate(start, dict(candidate), routes_at, exp_to_reach)
+                outcome = simulate(start, dict(candidate), routes_at, exp_to_reach, start_exp=start_exp)
                 return outcome.reached and not outcome.exceeded
 
             reserve = raise_to_floor(dict(plan.targets), start, floor, reserve_trainable, clock=clock)
@@ -178,8 +206,13 @@ def plan_capture_training(
         except Exception:  # the floor is an aid: the coverage plan stands without it
             reserve = None
     targets = dict(plan.targets)
-    first = choose_assignment(start, targets, lambda name: routes_at(name, start))
-    result = simulate(start, targets, routes_at, exp_to_reach)
+    first = choose_assignment(
+        start,
+        targets,
+        lambda name: routes_at(name, start),
+        room=(lambda name: exp_to_reach(name, targets[name] + 1) - 1 - start_exp[name]) if start_exp is not None else None,
+    )
+    result = simulate(start, targets, routes_at, exp_to_reach, start_exp=start_exp)
     return TrainingPlanOutcome(
         plan=plan,
         first=first,

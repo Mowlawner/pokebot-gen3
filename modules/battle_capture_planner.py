@@ -691,6 +691,22 @@ class TrainingRotation:
         )
 
 
+def _room_covers_share(context: Any, candidate: Any) -> bool:
+    """Whether a member's remaining experience room (below its planned target) covers its share of this fight.
+
+    A member standing at its target level may still help while it has room left in the level, but it must not be pushed over by the fight:
+    its share is the foe's reward divided by the participants it would make (everyone sent out so far plus itself). Unknown room (no
+    plan, or progress unknown) imposes nothing.
+    """
+
+    room = getattr(candidate, "exp_room", None)
+    if room is None:
+        return True
+    participants = len(set(getattr(context, "experience_participants", ()) or ())) + 1
+    reward = float(getattr(context, "experience_reward", 0) or 0)
+    return room >= reward / max(1, participants)
+
+
 def _rotation_may_continue(context: Any) -> bool:
     """Whether a training rotation may be chosen now: no switch yet, or a chain in progress.
 
@@ -724,6 +740,8 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
     for candidate in getattr(context, "switches", ()):
         index = getattr(candidate, "party_index", None)
         if index in (active_index, finisher.party_index) or index in blocked or index in participants or index in recent:
+            continue
+        if not _room_covers_share(context, candidate):
             continue
         hp = int(getattr(candidate, "hp", 0) or 0)
         if hp <= 0:
@@ -790,6 +808,7 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
         if getattr(candidate, "party_index", None) != active_index
         and getattr(candidate, "party_index", None) not in blocked  # at its planned target: it must not be leveled
         and int(getattr(candidate, "hp", 0) or 0) > 0
+        and _room_covers_share(context, candidate)
     ]
     best: TrainingRotation | None = None
     for candidate in bench:

@@ -443,6 +443,8 @@ class PlannerSwitch:
     escape_probability: float | None = None
     escape_guaranteed: bool = False
     level: int | None = None
+    # Experience this member can still gain without passing its planned training target (``None``: no plan, or progress unknown).
+    exp_room: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2819,6 +2821,24 @@ def _capture_ball_multiplier(battle_state: Any, ball: Any) -> float:
     return multiplier
 
 
+def _training_exp_room(pokemon) -> float | None:
+    """Experience ``pokemon`` can still gain without passing its planned target, only while a planned preparation is mounted."""
+
+    if getattr(context, "campaign_preparation_ceiling", None) is None:
+        return None
+    targets = getattr(context, "campaign_training_targets", None)
+    if not targets:
+        return None
+    try:
+        from modules.nuzlocke.identity import PokemonIdentity
+        from modules.nuzlocke.training_schedule import exp_room_at_target
+
+        target = targets.get(PokemonIdentity.from_pokemon(pokemon))
+        return None if target is None else exp_room_at_target(pokemon, target)
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def _training_ceiling_blocked_indices() -> tuple[int, ...]:
     """Party slots at or above their planned training target, only while a planned capture preparation is mounted."""
 
@@ -3145,6 +3165,7 @@ def plan_battle_state(
                     > getattr(getattr(opponent, "stats", None), "speed", None)
                 ),
                 level=getattr(pokemon, "level", None),
+                exp_room=_training_exp_room(pokemon),
             )
         )
 

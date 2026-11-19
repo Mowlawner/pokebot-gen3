@@ -35,6 +35,9 @@ class TrainRoute:
     independent: bool
     partners: tuple[str, ...] = ()
     exp_per_win: float = 0.0
+    # Members that can survive a switch-in hit on this map: in an assisted fight they take part first (a chain), so the finisher's share of the
+    # experience is 1 / participants instead of 1 / 2 (``battle_capture_planner.TRAINING_MAX_PARTICIPANTS``).
+    chain: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,19 +55,39 @@ class NoRoute:
     reason: str
 
 
-def may_participate(level: int, target: int | None) -> bool:
-    """Whether a member may take part in a preparation fight (lead or switch in): not once it is at its target.
+# Experience a member standing AT its target level must still have in hand, below the next level, to take part in a fight (about one wild
+# win's share when the fight is split four ways). The level is a coarse measure: a Lv8 member with 100 points left before Lv9 can still
+# finish dozens of chained fights without ever leveling.
+MIN_EXP_ROOM_TO_PARTICIPATE = 20
+
+
+def exp_room_at_target(pokemon, target) -> float | None:
+    """Experience ``pokemon`` can still gain without passing ``target`` (Lv target + 1 starts at the next threshold), or ``None`` if unknown."""
+
+    try:
+        needed = pokemon.species.level_up_type.get_experience_needed_for_level(int(target) + 1)
+        return float(needed - 1 - int(pokemon.total_exp))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def may_participate(level: int, target: int | None, exp_room: float | None = None) -> bool:
+    """Whether a member may take part in a preparation fight (lead or switch in): below its target, or at it with room left in the level.
 
     A member with no target (not part of the plan) is not restricted here. Safety overrides are the caller's, and are logged.
     """
 
-    return target is None or level < target
+    if target is None or level < target:
+        return True
+    return level == target and exp_room is not None and exp_room >= MIN_EXP_ROOM_TO_PARTICIPATE
 
 
 def choose_assignment(
     levels: Mapping[str, int],
     targets: Mapping[str, int],
     routes: Callable[[str], Sequence[TrainRoute]],
+    *,
+    room: Callable[[str], float] | None = None,
 ) -> Assignment | NoRoute | None:
     """The next training step, ``NoRoute`` when a trainee cannot be trained without overleveling, ``None`` when done."""
 
@@ -74,6 +97,11 @@ def choose_assignment(
 
     def headroom(name: str) -> int:
         return max(0, targets.get(name, levels.get(name, 0)) - levels.get(name, 0))
+
+    def can_assist(name: str) -> bool:
+        """A partner needs whole levels below its target, or (when progress is known) enough experience left inside its level."""
+
+        return headroom(name) > 0 or (room is not None and room(name) >= MIN_EXP_ROOM_TO_PARTICIPATE)
 
     independent = {name: [route for route in routes(name) if route.independent] for name in trainees}
     dependent = [name for name in trainees if not independent[name]]
@@ -85,9 +113,9 @@ def choose_assignment(
         for route in routes(name):
             if route.independent:
                 continue
-            partners = [p for p in route.partners if p != name and headroom(p) > 0]
+            partners = [p for p in route.partners if p != name and can_assist(p)]
             if partners:
-                best = max(partners, key=lambda p: (headroom(p), p))
+                best = max(partners, key=lambda p: (headroom(p), room(p) if room is not None else 0.0, p))
                 options.append((headroom(best), route.exp_per_win, route, best))
         if not options:
             return NoRoute(
@@ -124,6 +152,8 @@ def simulate(
     exp_to_reach: Callable[[str, int], int],
     *,
     max_fights: int = 20_000,
+    max_participants: int = 4,
+    start_exp: Mapping[str, float] | None = None,
 ) -> SimulationResult:
     """Run the schedule on an abstract model: each win gives its route's experience to the trainee (and a partner), split.
 
@@ -132,10 +162,19 @@ def simulate(
     """
 
     current = dict(levels)
-    exp = {name: exp_to_reach(name, level) for name, level in current.items()}
+    exp = {name: (start_exp or {}).get(name, exp_to_reach(name, level)) for name, level in current.items()}
+
+    def room(name: str) -> float:
+        target = targets.get(name)
+        return float("inf") if target is None else exp_to_reach(name, target + 1) - 1 - exp[name]
+
     result = SimulationResult(levels=current)
     while result.fights < max_fights:
-        decision = choose_assignment(current, targets, lambda name: routes_at(name, current))
+        # Experience room inside a level is only used when the members' real progress is known (``start_exp``): without it every member would
+        # look as if it had just reached its level.
+        decision = choose_assignment(
+            current, targets, lambda name: routes_at(name, current), room=room if start_exp is not None else None
+        )
         if decision is None:
             result.reached = True
             break
@@ -146,6 +185,17 @@ def simulate(
             r for r in routes_at(decision.trainee, current) if r.map_id == decision.map_id and r.independent == decision.independent
         )
         participants = [decision.trainee] + ([decision.partner] if decision.partner else [])
+        if decision.partner:
+            # The chain: other members below their target that survive the entry hit join the fight before the finisher, lowest level first.
+            joiners = sorted(
+                (
+                    name
+                    for name in route.chain
+                    if name not in participants and name in targets and current[name] < targets[name]
+                ),
+                key=lambda name: (current[name], name),
+            )
+            participants += joiners[: max(0, max_participants - len(participants))]
         share = route.exp_per_win / len(participants)
         for member in participants:
             exp[member] += share
@@ -160,4 +210,14 @@ def simulate(
     return result
 
 
-__all__ = ["Assignment", "NoRoute", "SimulationResult", "TrainRoute", "choose_assignment", "may_participate", "simulate"]
+__all__ = [
+    "Assignment",
+    "MIN_EXP_ROOM_TO_PARTICIPATE",
+    "NoRoute",
+    "SimulationResult",
+    "TrainRoute",
+    "choose_assignment",
+    "exp_room_at_target",
+    "may_participate",
+    "simulate",
+]
