@@ -368,3 +368,137 @@ def _party_slot_label(party_slots: tuple[object, ...], index: int | None) -> str
     )
     level = getattr(pokemon, "level", None)
     return f"{identity} Lv{level}" if level is not None else identity
+
+
+def second_battle_slot(party) -> int | None:
+    """The party position that fights beside the lead in a double battle.
+
+    The ROM sends out the first two members that can still battle, so the
+    second slot is the next living, non-egg member after the lead.
+    """
+
+    members = list(party)
+    lead = None
+    for index, member in enumerate(members):
+        if getattr(member, "is_egg", False) or getattr(member, "current_hp", 0) <= 0:
+            continue
+        if lead is None:
+            lead = index
+            continue
+        return index
+    return None
+
+
+def ensure_campaign_double_partner(partner_index: int, *, trainer_id: str, reason: str):
+    """Put the planned partner in the second battle slot for a double-battle trainer.
+
+    Runs after the lead handoff.  It moves the partner into the position that
+    fights beside the lead and verifies the party order from the party cache
+    (by personality value) before reporting success.  Returns ``True`` when
+    the partner already stands there or has been moved, ``False`` otherwise;
+    a failure never blocks the trainer approach, because the in-battle planner
+    still bounds the pair that is actually sent out.
+    """
+
+    if not isinstance(partner_index, int) or isinstance(partner_index, bool) or partner_index < 0:
+        return False
+
+    for _wait_frame in range(_LEAD_HANDOFF_TIMEOUT_FRAMES):
+        try:
+            script_context = get_global_script_context()
+            ready = (
+                get_game_state() is GameState.OVERWORLD
+                and not battle_is_active()
+                and get_last_battle_outcome() is not BattleOutcome.InProgress
+                and not (script_context is not None and script_context.is_active)
+                and player_avatar_is_standing_still()
+                and context.bot_mode != "Manual"
+            )
+            party = get_party()
+            partner = party[partner_index]
+            partner_alive = not partner.is_egg and partner.current_hp > 0
+            second_slot = second_battle_slot(party)
+            lead_index = party.first_non_fainted.index
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
+            ready = False
+            partner_alive = False
+            second_slot = None
+            lead_index = None
+        if not ready or not partner_alive or second_slot is None:
+            yield
+            continue
+        if partner_index == second_slot or partner_index == lead_index:
+            diagnostic_print(
+                lambda: (
+                    "CAMPAIGN_DOUBLE_PARTNER: "
+                    f"rotated=False trainer={trainer_id!r} partner={partner_index!r} second_slot={second_slot!r} "
+                    f"reason={reason!r} verified={partner_index == second_slot!r}"
+                ),
+                trace=True,
+                prefix="CAMPAIGN_DOUBLE_PARTNER",
+            )
+            return partner_index == second_slot
+
+        personality = getattr(partner, "personality_value", None)
+        rotation = None
+        with _campaign_trainer_lead_rotation_ownership(
+            trainer_id=trainer_id, target_index=partner_index, old_lead_index=second_slot
+        ):
+            try:
+                rotation = RotatePokemon(partner_index, second_slot)
+                menu_controller = MenuWrapper(rotation).step()
+                for _menu_frame in range(_LEAD_MENU_TIMEOUT_FRAMES):
+                    try:
+                        next(menu_controller)
+                    except StopIteration:
+                        break
+                    yield
+                else:
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_DOUBLE_PARTNER: "
+                            f"rotated=False trainer={trainer_id!r} partner={partner_index!r} outcome='rotation_timeout'"
+                        )
+                    )
+                    return False
+            except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError) as error:
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_DOUBLE_PARTNER: "
+                        f"rotated=False trainer={trainer_id!r} partner={partner_index!r} error={type(error).__name__!r}"
+                    )
+                )
+                return False
+            if rotation is not None and (rotation.failure is not None or not rotation.completed):
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_DOUBLE_PARTNER: "
+                        f"rotated=False trainer={trainer_id!r} partner={partner_index!r} "
+                        f"failure={getattr(rotation.failure, 'reason', 'rotation stopped without completion')!r}"
+                    )
+                )
+                return False
+            for _ in range(3):
+                yield
+                try:
+                    if getattr(get_party()[second_slot], "personality_value", None) == personality:
+                        diagnostic_print(
+                            lambda: (
+                                "CAMPAIGN_DOUBLE_PARTNER: "
+                                f"rotated=True trainer={trainer_id!r} partner={partner_index!r} "
+                                f"second_slot={second_slot!r} reason={reason!r} verified=True"
+                            ),
+                            trace=True,
+                            prefix="CAMPAIGN_DOUBLE_PARTNER",
+                        )
+                        return True
+                except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
+                    pass
+            print_always(
+                lambda: (
+                    "CAMPAIGN_DOUBLE_PARTNER: "
+                    f"rotated=False trainer={trainer_id!r} partner={partner_index!r} verified=False"
+                )
+            )
+            return False
+    return False

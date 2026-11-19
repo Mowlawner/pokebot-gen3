@@ -35,6 +35,9 @@ class CatalogTrainer:
     party_flags: int
     ai_flags: int
     party: tuple[CatalogPokemon, ...]
+    # ``struct Trainer.doubleBattle`` (a bool8 at offset 24, between the item list and the AI flags). The
+    # party is fought as a two-on-two battle when it is set.
+    double_battle: bool = False
 
     @property
     def party_size(self) -> int:
@@ -127,6 +130,7 @@ def parse_trainer_catalog(
             # matters for catalog display and long localized names.
             name = decoder(record[4:28])
             ai_flags = _u32(record, 28)
+            double_battle = record[24] != 0
             party_count = _u32(record, 32)
             party_pointer = _u32(record, 36)
             if party_count == 0:
@@ -173,6 +177,7 @@ def parse_trainer_catalog(
                     party_flags,
                     ai_flags,
                     party,
+                    double_battle,
                 )
             )
         except (IndexError, TypeError, ValueError):

@@ -131,6 +131,8 @@ class TrainerCheckpoint:
     rom_trainer_id: int | None = None
     trainer_class: int | None = None
     ai_flags: int | None = None
+    # ROM ``doubleBattle`` flag; ``None`` when the roster did not come from the active ROM table.
+    double_battle: bool | None = None
     gym_trainer: bool = False
     # A campaign fact that proves the checkpoint is behind the player.  This
     # is intentionally separate from the live object flag: the object may not
@@ -474,6 +476,7 @@ def _checkpoint_from_catalog_record(
             rom_trainer_id=trainer_id,
             trainer_class=record.trainer_class,
             ai_flags=record.ai_flags,
+            double_battle=bool(getattr(record, "double_battle", False)),
             gym_trainer="gym" in record.name.casefold(),
         )
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):

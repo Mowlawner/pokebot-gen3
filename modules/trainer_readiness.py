@@ -1007,7 +1007,36 @@ def assess_trainer_checkpoint(
         roster_plan=roster_plan,
         roster_covered_opponents=roster_covered,
         roster_opponent_count=roster_opponent_count,
+        double_battle=getattr(checkpoint, "double_battle", None),
+        partner_party_index=(
+            choose_double_battle_partner(lead_assessments, selected_party_index)
+            if getattr(checkpoint, "double_battle", None)
+            else None
+        ),
     )
+
+
+def choose_double_battle_partner(assessments, lead_party_index) -> int | None:
+    """The party member that should stand beside the lead in a two-on-two battle, or ``None``.
+
+    A double battle sends out two members at once and both face the foes' joint response, so the partner is the
+    best-ranked *other* party member (safe lines first, then full coverage, win probability and the lowest
+    faint risk, as for the lead itself).  A member whose own assessment is unsafe is still allowed only when
+    nothing safe exists, because the in-battle planner re-checks every turn and replaces a slot that cannot
+    survive.  PC candidates are never partners.
+    """
+
+    candidates = [
+        assessment
+        for assessment in assessments
+        if getattr(assessment, "source", "party") == "party"
+        and isinstance(getattr(assessment, "party_index", None), int)
+        and assessment.party_index >= 0
+        and assessment.party_index != lead_party_index
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda assessment: assessment.rank).party_index
 
 
 _LIVE_ASSESSMENT_CACHE_LIMIT = 256

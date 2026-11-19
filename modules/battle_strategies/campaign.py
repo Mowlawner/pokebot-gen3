@@ -572,10 +572,100 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         return None
 
     def decide_turn_in_double_battle(self, battle_state: BattleState, battler_index: int):
-        context.battle_decision_source = "CAMPAIGN EXPECTIMINIMAX STOP"
-        context.battle_decision_detail = "double-battle root ownership is not represented by the single-battle planner"
-        context.message = "CAMPAIGN EXPECTIMINIMAX STOP: no campaign double-battle root action was established"
+        """Choose one slot of the conservative joint double-battle plan.
+
+        The action-selection loop asks once per slot.  The joint plan is rebuilt
+        from the same battle state for each request, so both answers describe one
+        assignment (see ``modules/battle_double_planner.py``).  When no joint
+        action keeps every slot alive, the turn stops for review instead of
+        gambling a Pokémon.
+        """
+
+        plan = self._double_battle_plan(battle_state)
+        action = None if plan is None else plan.actions.get(battler_index)
+        if plan is not None and plan.ok and action is not None:
+            return self._double_turn_action(plan, action, battle_state)
+
+        reason = (
+            "double-battle planner could not be built from the live battle state"
+            if plan is None
+            else (plan.stop_reason or f"no joint action was established for slot {battler_index}")
+        )
+        context.battle_decision_source = "CAMPAIGN DOUBLE PLANNER STOP"
+        context.battle_decision_detail = reason
+        context.message = f"CAMPAIGN DOUBLE PLANNER STOP: {reason}"
+        diagnostic_print(
+            lambda: f"CAMPAIGN_DOUBLE_PLANNER_STOP: slot={battler_index!r} reason={reason!r}",
+            prefix="CAMPAIGN_DOUBLE_PLANNER_STOP:",
+        )
         return TurnAction.switch_to_manual()
+
+    def _double_battle_plan(self, battle_state: BattleState):
+        from modules.battle_double_planner import plan_double_battle
+
+        try:
+            own_side = battle_state.own_side
+            opponent_side = battle_state.opponent
+            own = {
+                slot: battler
+                for slot, battler in ((0, own_side.left_battler), (1, own_side.right_battler))
+                if battler is not None and getattr(battler, "current_hp", 0) > 0
+            }
+            foes = {
+                label: battler
+                for label, battler in (("left", opponent_side.left_battler), ("right", opponent_side.right_battler))
+                if battler is not None and getattr(battler, "current_hp", 0) > 0
+            }
+            active = {
+                getattr(battler, "party_index", None)
+                for battler in (own_side.left_battler, own_side.right_battler)
+                if battler is not None
+            }
+            party = get_party()
+            bench = [
+                (index, pokemon)
+                for index, pokemon in enumerate(party)
+                if index not in active and self.pokemon_can_battle(pokemon)
+            ]
+            util = BattleStrategyUtil(battle_state)
+            plan = plan_double_battle(
+                own,
+                foes,
+                bench=bench,
+                damage=util.calculate_move_damage_range,
+                banned_moves=getattr(context.config.battle, "banned_moves", ()),
+            )
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
+            return None
+        diagnostic_print(
+            lambda: (
+                "CAMPAIGN_DOUBLE_PLAN: "
+                f"ok={plan.ok!r} stop={plan.stop_reason!r} notes={plan.notes!r} "
+                f"rating={plan.rating!r} "
+                f"actions={ {slot: action.description for slot, action in plan.actions.items()}!r}"
+            ),
+            trace=True,
+            prefix="CAMPAIGN_DOUBLE_PLAN:",
+        )
+        return plan
+
+    @staticmethod
+    def _double_turn_action(plan, action, battle_state: BattleState):
+        from modules.battle_double_planner import DoubleSwitch
+
+        rating = plan.rating
+        context.battle_decision_source = "CAMPAIGN DOUBLE PLANNER"
+        margin = f"; modeled worst-case margin {rating.minimum_margin} HP" if rating is not None else ""
+        removed = f"; removes {rating.removed_foes} foe(s) before they act" if rating and rating.removed_foes else ""
+        if isinstance(action, DoubleSwitch):
+            context.battle_decision_detail = f"{action.description} so the slot survives the joint response{margin}"
+            context.message = f"CAMPAIGN DOUBLE PLANNER: {action.description}"
+            return TurnAction.rotate_lead(action.party_index)
+        context.battle_decision_detail = f"{action.description}{removed}{margin}"
+        context.message = f"CAMPAIGN DOUBLE PLANNER: {action.description}"
+        if action.target == "right":
+            return TurnAction.use_move_against_right_side_opponent(action.move_index)
+        return TurnAction.use_move(action.move_index)
 
     def decide_turn_in_safari_zone(self, battle_state: BattleState):
         return SafariTurnAction.switch_to_manual()

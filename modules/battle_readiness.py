@@ -46,6 +46,10 @@ class BattleReadiness:
     roster_plan: tuple[tuple[int, int], ...] = ()
     roster_covered_opponents: int = 0
     roster_opponent_count: int = 0
+    # The ROM flags this trainer as a two-on-two battle (``None`` when unknown) and which second party member
+    # should stand beside the lead for it. See ``choose_double_battle_partner``.
+    double_battle: bool | None = None
+    partner_party_index: int | None = None
 
     @property
     def ready(self) -> bool | None:

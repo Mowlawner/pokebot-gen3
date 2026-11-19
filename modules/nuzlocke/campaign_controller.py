@@ -39,7 +39,11 @@ from modules.navigation import (
 from modules.game_clock import active_game_seconds, battle_wall_seconds, game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
 from modules.trainer_identity import parse_trainer_affordance, trainer_ids_match
-from modules.modes.util.lead_rotation import CampaignTrainerLeadFailure, ensure_campaign_trainer_lead
+from modules.modes.util.lead_rotation import (
+    CampaignTrainerLeadFailure,
+    ensure_campaign_double_partner,
+    ensure_campaign_trainer_lead,
+)
 
 from .campaign_execution import CampaignExecutionResult, CampaignExecutionStatus, adapt_campaign_execution
 from .campaign_objectives import (
@@ -1395,6 +1399,20 @@ class CampaignController:
             if not rotated:
                 yield
                 continue
+
+            # A two-on-two trainer sends out two of our members: put the readiness-selected partner beside the lead.
+            # A failed handoff does not block the approach; the in-battle planner bounds whichever pair is sent out.
+            partner_index = getattr(readiness, "partner_party_index", None)
+            if getattr(readiness, "double_battle", None) and isinstance(partner_index, int):
+                self._publish_campaign_status(f"Placing the double-battle partner for {trainer_id}")
+                try:
+                    yield from ensure_campaign_double_partner(
+                        partner_index,
+                        trainer_id=trainer_id,
+                        reason="final trainer exposure staging (double battle)",
+                    )
+                except CampaignTrainerLeadFailure as error:
+                    print_always(lambda: f"CAMPAIGN_DOUBLE_PARTNER_FAILED: trainer={trainer_id!r} error={error}")
 
             self._publish_campaign_status(f"Trainer lead ready; exposing {trainer_id}")
             diagnostic_print(
