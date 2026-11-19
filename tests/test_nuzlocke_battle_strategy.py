@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import pytest
 from unittest.mock import patch
 
 from modules.battle_strategies import TurnAction
@@ -2884,3 +2885,137 @@ def test_preparation_ceiling_makes_the_member_below_it_the_field_lead():
     assert lead(None) == 1  # no preparation: coverage decides
     assert lead(6) == 0  # preparing for a Lv5-6 trainer: train the Lv3 member
     assert lead(2) == 1  # everyone is already past the ceiling: coverage decides again
+
+
+# --- the trainer free-switch chain: a second bench member shares the foe between the free tag and the finisher -----------------
+
+
+def _free_entry_chain(*, chain_survives=True, foe_moves=("Tackle",), blocked=(), participated=(), opt_out=False, cap_legal=lambda s: True):
+    """The trainer free-switch prompt with a free tag (slot 1), a finisher (slot 2) and a chain candidate (slot 3)."""
+
+    from modules.battle_strategies import nuzlocke_level_balancing as nlb
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    strategy._pending_exp_chain_index = None
+    active = SimpleNamespace(party_index=0)
+    next_opponent = SimpleNamespace(
+        index=1, is_empty=False, is_valid=True, current_hp=10, level=5,
+        moves=tuple(SimpleNamespace(move=SimpleNamespace(name=name), pp=1) for name in foe_moves),
+        species=SimpleNamespace(name="Zigzagoon"), ability=None,
+    )
+    battle_state = SimpleNamespace(
+        is_double_battle=False, is_trainer_battle=True,
+        own_side=SimpleNamespace(active_battler=active, active_battlers=[active]),
+        opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
+    )
+    mk = lambda level, hp, exp: SimpleNamespace(level=level, total_exp=exp, current_hp=hp, total_hp=hp, moves=(SimpleNamespace(move=object(), pp=1),))
+    current, tag, finisher, member = mk(10, 20, 900), mk(3, 12, 100), mk(8, 20, 500), mk(4, 14, 150)
+    party = (current, tag, finisher, member)
+    calls = []
+
+    def strongest(pokemon, _opponent):
+        return None if pokemon is tag else 0
+
+    def damage(_move, attacker, _defender, **_kwargs):
+        if attacker is member:
+            return SimpleNamespace(min=0, max=0)  # the chain member cannot finish the foe, so it can only be a chain member
+        return SimpleNamespace(min=10 if attacker is current else 8, max=10 if attacker is current else 8)
+
+    def survives(_util, _opponent, pokemon, _moves, **kwargs):
+        calls.append((pokemon, kwargs.get("min_survival")))
+        return chain_survives if pokemon is member else True
+
+    cap_calls = []
+
+    def cap(_state, participants, **_kwargs):
+        cap_calls.append(set(participants))
+        return cap_legal(set(participants))
+
+    with (
+        patch.object(context, "nuzlocke_runtime", None),
+        patch.object(context, "campaign_allow_exp_chain", not opt_out, create=True),
+        patch("modules.pokemon_party.get_opponent_party", return_value=(next_opponent,)),
+        patch.object(nlb, "get_party", return_value=party),
+        patch.object(nlb, "_eligible_indices", return_value=(0, 1, 2, 3)),
+        patch.object(nlb, "_training_target_blocks", side_effect=lambda index: index in blocked),
+        patch.object(strategy, "_participated_against_current_opponent", side_effect=lambda index: index in participated, create=True),
+        patch.object(strategy, "pokemon_can_battle", return_value=True),
+        patch.object(BattleStrategyUtil, "can_switch", return_value=True),
+        patch.object(BattleStrategyUtil, "get_strongest_move_against", side_effect=strongest),
+        patch.object(BattleStrategyUtil, "calculate_move_damage_range", side_effect=damage),
+        patch.object(strategy, "_survives_visible_response", side_effect=survives),
+        patch.object(nlb, "_participants_remain_cap_legal", side_effect=cap),
+    ):
+        picked = strategy.choose_trainer_replacement(battle_state)
+    return strategy, picked, member, calls, cap_calls
+
+
+def test_a_safe_bench_member_is_chained_between_the_free_tag_and_the_finisher():
+    strategy, picked, _member, _calls, cap_calls = _free_entry_chain()
+    assert picked == 1 and strategy._pending_exp_tag_index == 1
+    assert strategy._pending_exp_chain_index == 3 and strategy._pending_exp_finisher_index == 2
+    assert {0, 1, 2, 3} in cap_calls  # the level-cap projection saw all four participants
+
+
+def test_the_chain_member_must_clear_the_finishers_strict_survival_bar_because_it_takes_a_hit():
+    from modules.battle_strategies.nuzlocke_level_balancing import _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+
+    strategy, _picked, member, calls, _cap = _free_entry_chain()
+    assert (member, _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY) in calls  # judged at the strict bar, not a looser one
+    unsafe, picked, _m, _c, _caps = _free_entry_chain(chain_survives=False)
+    assert picked == 1 and unsafe._pending_exp_tag_index == 1 and unsafe._pending_exp_chain_index is None  # the line is unchanged
+
+
+@pytest.mark.parametrize(
+    "keywords",
+    [
+        dict(blocked=(3,)),  # at its planned target
+        dict(participated=(3,)),  # already took part against this foe
+        dict(opt_out=True),  # explicit opt-out
+        dict(cap_legal=lambda participants: 3 not in participants),  # the four-way split would break the level cap
+    ],
+)
+def test_no_chain_when_the_member_is_at_target_has_taken_part_is_opted_out_or_would_break_the_cap(keywords):
+    strategy, picked, _member, _calls, _caps = _free_entry_chain(**keywords)
+    assert picked == 1 and strategy._pending_exp_tag_index == 1 and strategy._pending_exp_chain_index is None
+
+
+def test_no_chain_against_a_foe_that_can_punish_a_swap_out():
+    strategy, _picked, _member, _calls, _caps = _free_entry_chain(foe_moves=("Tackle", "Pursuit"))
+    assert getattr(strategy, "_pending_exp_tag_index", None) is None and strategy._pending_exp_chain_index is None
+
+
+def _continuation(strategy, active_slot, *, chain_safe=True, finisher_after=2):
+    """Ask the strategy for the next action while ``active_slot`` is in, with the safety re-check stubbed."""
+
+    from modules.battle_strategies import nuzlocke_level_balancing as nlb
+
+    battle_state = SimpleNamespace(
+        is_double_battle=False, is_trainer_battle=True,
+        own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=active_slot)),
+        opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
+    )
+    with (
+        patch.object(strategy, "_trainee_first_rotation_action", return_value=None, create=True),
+        patch.object(strategy, "_chain_step_is_still_safe", return_value=chain_safe),
+        patch.object(strategy, "_battle_finisher_target", return_value=finisher_after),
+        patch.object(BattleStrategyUtil, "can_switch", return_value=True),
+        patch.object(nlb, "_eligible_indices", return_value=(0, 1, 2, 3)),
+    ):
+        return strategy._continue_exp_tag_line(battle_state, active_slot)
+
+
+def test_the_chain_is_entered_only_if_it_is_still_safe_and_then_the_finisher_follows():
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    strategy._pending_exp_tag_index, strategy._pending_exp_chain_index, strategy._pending_exp_finisher_index = 1, 3, 2
+    assert _continuation(strategy, active_slot=1) == (TurnAction.RotateLead, 3)  # the free tag leaves for the chain member
+    assert strategy._pending_exp_tag_index == 3 and strategy._pending_exp_chain_index is None
+    assert _continuation(strategy, active_slot=3) == (TurnAction.RotateLead, 2)  # which leaves for the finisher
+    assert strategy._pending_exp_tag_index is None
+
+
+def test_a_chain_step_that_is_no_longer_safe_is_skipped_straight_to_the_finisher():
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    strategy._pending_exp_tag_index, strategy._pending_exp_chain_index, strategy._pending_exp_finisher_index = 1, 3, 2
+    assert _continuation(strategy, active_slot=1, chain_safe=False) == (TurnAction.RotateLead, 2)
+    assert strategy._pending_exp_chain_index is None

@@ -770,6 +770,80 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         return bool(getattr(context, "campaign_allow_exp_tag", True))
 
     @staticmethod
+    def _campaign_exp_chain_enabled() -> bool:
+        """Whether a second bench member may share a trainer fight between the free tag and the finisher.
+
+        ``context.campaign_allow_exp_chain`` is an explicit opt-out.
+        """
+
+        return bool(getattr(context, "campaign_allow_exp_chain", True))
+
+    def _choose_chain_tag(
+        self,
+        battle_state: BattleState,
+        *,
+        active_index: int | None,
+        tag_index: int,
+        finisher: int,
+        opponent,
+        response_moves: tuple[str, ...],
+        util: BattleStrategyUtil,
+    ) -> int | None:
+        """A second bench member to share this foe's experience: it enters after the free tag and before the finisher.
+
+        The free tag takes no hit; this member enters on a turn, so the foe attacks it. It therefore has to clear the SAME strict survival
+        bar as the finisher (``_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY``, not a looser one), the swap-out hazard check for leaving again,
+        the ordinary switch guard and the level-cap projection with all four participants. Members that have already taken part against this
+        foe or are at their planned target are left out, and the lowest training priority goes first. ``None`` means no chain: the line
+        stays exactly the tag-then-finisher it always was. (Trainer-fight experience is worth sharing: the starter's share of a foe
+        drops from a half to a third.)
+        """
+
+        if not self._campaign_exp_chain_enabled() or active_index is None or not response_moves:
+            return None
+        from modules.battle_rotation_hazards import swap_out_hazards
+
+        level_cap = _active_level_cap()
+        try:
+            candidates = sorted(
+                (
+                    index
+                    for index in _eligible_indices(only_non_fainted=True)
+                    if index not in {active_index, tag_index, finisher}
+                    and not self._participated_against_current_opponent(index)
+                    and not self._ordinary_switch_guard_blocks(battle_state, index)
+                    and not _training_target_blocks(index)
+                ),
+                key=lambda index: _battle_training_priority(index, level_cap),
+            )
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        for index in candidates:
+            member = get_party()[index]
+            if not self.pokemon_can_battle(member):
+                continue
+            hazards = swap_out_hazards(
+                response_moves,
+                foe_ability=getattr(getattr(opponent, "ability", None), "name", None),
+                leaving_types=getattr(member, "types", ()),
+                leaving_ability=getattr(getattr(member, "ability", None), "name", None),
+                moves_complete=bool(response_moves),
+                swap_is_first_action=False,
+            )
+            if hazards.blocks_swap_out:
+                continue
+            if not self._survives_visible_response(
+                util, opponent, member, response_moves, min_survival=_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+            ):
+                continue
+            if not _participants_remain_cap_legal(
+                battle_state, {active_index, tag_index, index, finisher}, opponent=opponent
+            ):
+                continue
+            return index
+        return None
+
+    @staticmethod
     def _midfight_exp_tag_enabled() -> bool:
         """Whether the mid-fight tag, which makes the trainee take a hit, may be used.
 
@@ -797,6 +871,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # this state carries the continuation across the next turn boundary.
         self._pending_exp_tag_index: int | None = None
         self._pending_exp_finisher_index: int | None = None
+        # A second bench member that shares the fight between the free tag and the finisher (see ``_choose_chain_tag``).
+        self._pending_exp_chain_index: int | None = None
         # Battle-local EXP bookkeeping. Participation is scoped to the
         # currently active opposing Pokémon, not to the whole trainer battle:
         # every new opposing Pokémon is a fresh EXP opportunity.
@@ -1133,6 +1209,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         self._free_switch_origin = None
         self._pending_exp_tag_index = None
         self._pending_exp_finisher_index = None
+        self._pending_exp_chain_index = None
 
     def _recheck_after_free_switch(self, battle_state: BattleState, active_index: int | None):
         """Re-evaluate a free replacement before spending its first turn.
@@ -3369,29 +3446,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # generic planner to choose an action for a Pokémon that may have no
         # effective move.  Revalidate the finisher because HP, status, and
         # battle restrictions can change during the switch response.
-        pending_tag = getattr(self, "_pending_exp_tag_index", None)
-        pending_finisher = getattr(self, "_pending_exp_finisher_index", None)
-        if pending_tag is not None:
-            if active_index == pending_tag:
-                finisher = self._battle_finisher_target(battle_state, excluded={pending_tag})
-                if finisher is not None and finisher == pending_finisher:
-                    try:
-                        can_switch = BattleStrategyUtil(battle_state).can_switch()
-                    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
-                        can_switch = False
-                    if can_switch:
-                        self._pending_exp_tag_index = None
-                        self._pending_exp_finisher_index = None
-                        context.battle_decision_source = "NUZLOCKE EXP TAG CONTINUATION"
-                        context.battle_decision_detail = (
-                            f"return from temporary EXP tag {pending_tag} to finisher {pending_finisher}"
-                        )
-                        return TurnAction.rotate_lead(pending_finisher)
-            # A battle transition, unexpected active slot, or invalidated
-            # finisher ends the pending line. The ordinary policy below can
-            # still choose an effective replacement or an escape.
-            self._pending_exp_tag_index = None
-            self._pending_exp_finisher_index = None
+        exp_tag_action = self._continue_exp_tag_line(battle_state, active_index)
+        if exp_tag_action is not None:
+            return exp_tag_action
 
         participation_hold_reason = None
         # Lead rotation after the previous battle is a useful fallback, but
@@ -3878,6 +3935,77 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             context.battle_experience_values = ()
             context.battle_experience_participants = ()
 
+    def _continue_exp_tag_line(self, battle_state: BattleState, active_index: int | None):
+        """The next action of a previously authorized EXP-tag line (tag, optional chain member, finisher), or ``None``.
+
+        Returns a rotation while the line is live and still valid; any invalidation clears the line so the ordinary policy decides.
+        """
+
+        pending_tag = getattr(self, "_pending_exp_tag_index", None)
+        pending_finisher = getattr(self, "_pending_exp_finisher_index", None)
+        pending_chain = getattr(self, "_pending_exp_chain_index", None)
+        if pending_tag is not None:
+            if active_index == pending_tag and pending_chain is not None:
+                # The chain step happens only if it is still safe NOW (HP, status and the foe's moves can change between the prompt and
+                # this turn); otherwise the line goes straight to the finisher, as before.
+                self._pending_exp_chain_index = None
+                if self._chain_step_is_still_safe(battle_state, pending_chain, pending_tag, pending_finisher):
+                    self._pending_exp_tag_index = pending_chain
+                    context.battle_decision_source = "NUZLOCKE EXP TAG CHAIN"
+                    context.battle_decision_detail = (
+                        f"share the fight with chain member {pending_chain} before finisher {pending_finisher} "
+                        f"(free tag was {pending_tag})"
+                    )
+                    return TurnAction.rotate_lead(pending_chain)
+            if active_index == pending_tag:
+                finisher = self._battle_finisher_target(battle_state, excluded={pending_tag})
+                if finisher is not None and finisher == pending_finisher:
+                    try:
+                        can_switch = BattleStrategyUtil(battle_state).can_switch()
+                    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+                        can_switch = False
+                    if can_switch:
+                        self._pending_exp_tag_index = None
+                        self._pending_exp_finisher_index = None
+                        context.battle_decision_source = "NUZLOCKE EXP TAG CONTINUATION"
+                        context.battle_decision_detail = (
+                            f"return from temporary EXP tag {pending_tag} to finisher {pending_finisher}"
+                        )
+                        return TurnAction.rotate_lead(pending_finisher)
+            # A battle transition, unexpected active slot, or invalidated
+            # finisher ends the pending line. The ordinary policy below can
+            # still choose an effective replacement or an escape.
+            self._pending_exp_tag_index = None
+            self._pending_exp_finisher_index = None
+            self._pending_exp_chain_index = None
+
+        return None
+
+    def _chain_step_is_still_safe(self, battle_state: BattleState, chain_index: int, tag_index: int, finisher: int | None) -> bool:
+        """Re-validate the chain step at the moment it would happen; any doubt means skip it."""
+
+        try:
+            util = BattleStrategyUtil(battle_state)
+            opponent = battle_state.opponent.active_battler
+            response_moves = _known_opponent_move_names()
+            if not self._campaign_exp_chain_enabled() or not response_moves or not util.can_switch():
+                return False
+            member = get_party()[chain_index]
+            if not self.pokemon_can_battle(member):
+                return False
+            if not self._survives_visible_response(
+                util, opponent, member, response_moves, min_survival=_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY
+            ):
+                return False
+            # The line must still be able to END with the same finisher once the chain member has taken its turn.
+            if finisher is None or self._battle_finisher_target(battle_state, excluded={tag_index, chain_index}) != finisher:
+                return False
+            return _participants_remain_cap_legal(
+                battle_state, {tag_index, chain_index, finisher}, opponent=opponent
+            )
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
+            return False
+
     def _authorize_trainer_exp_tag(
         self,
         battle_state: BattleState,
@@ -3910,6 +4038,22 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         tag_index, finisher_index = plan
         self._pending_exp_tag_index = tag_index
         self._pending_exp_finisher_index = finisher_index
+        self._pending_exp_chain_index = self._choose_chain_tag(
+            battle_state,
+            active_index=active_index,
+            tag_index=tag_index,
+            finisher=finisher_index,
+            opponent=opponent,
+            response_moves=response_moves,
+            util=util,
+        )
+        if self._pending_exp_chain_index is not None:
+            print_always(
+                lambda: (
+                    "NUZLOCKE_EXP_TAG_CHAIN: "
+                    f"free tag={tag_index!r} then chain member={self._pending_exp_chain_index!r} then finisher={finisher_index!r}"
+                )
+            )
         context.battle_decision_source = "NUZLOCKE EXP TAG"
         context.battle_decision_detail = (
             f"free trainer replacement switch to safe tag {tag_index}; validated finisher is {finisher_index}; "
