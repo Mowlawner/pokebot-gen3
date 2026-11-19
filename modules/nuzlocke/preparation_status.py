@@ -7,6 +7,7 @@ import re
 
 from modules.goals import EngageTrainer, NavigationGoal, ReachLocation, SemanticTarget
 from modules.map_formatting import map_display_name
+from modules.trainer_identity import trainer_ids_match
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,10 +30,10 @@ def _humanize_script(script: str | None) -> str | None:
 
 def _trainer_source(overworld, trainer_id: str):
     for obj in getattr(overworld, "objects", ()):
-        if getattr(obj, "trainer_id", None) == trainer_id:
+        if trainer_ids_match(getattr(obj, "trainer_id", None), trainer_id):
             return obj
     for trigger in getattr(overworld, "triggers", ()):
-        if getattr(trigger, "affordance_id", None) == trainer_id:
+        if trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id):
             return trigger
     return None
 

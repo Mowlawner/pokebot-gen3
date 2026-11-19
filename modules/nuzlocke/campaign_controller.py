@@ -38,7 +38,7 @@ from modules.navigation import (
 )
 from modules.game_clock import active_game_seconds, battle_wall_seconds, game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
-from modules.trainer_identity import parse_trainer_affordance
+from modules.trainer_identity import parse_trainer_affordance, trainer_ids_match
 from modules.modes.util.lead_rotation import CampaignTrainerLeadFailure, ensure_campaign_trainer_lead
 
 from .campaign_execution import CampaignExecutionResult, CampaignExecutionStatus, adapt_campaign_execution
@@ -1106,7 +1106,7 @@ class CampaignController:
         matching = tuple(
             trigger
             for trigger in getattr(world, "triggers", ())
-            if getattr(trigger, "affordance_id", None) == trainer_id
+            if trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id)
         )
         hazards = frozenset(
             location

@@ -107,6 +107,7 @@ from .trainer_preparation import (
     select_trainer_source,
 )
 from modules.nuzlocke.source_evaluation_pool import SourceEvaluationPending
+from modules.trainer_identity import trainer_ids_match
 from .campaign_preparation_loop import (
     CampaignPreparationLoopController,
     TrainingMapUnreachable,
@@ -1128,10 +1129,10 @@ def _encounter_stage_trainer_script(overworld, trainer_id: str | None) -> str | 
     if not trainer_id:
         return None
     for obj in getattr(overworld, "objects", ()) or ():
-        if getattr(obj, "trainer_id", None) == trainer_id:
+        if trainer_ids_match(getattr(obj, "trainer_id", None), trainer_id):
             return getattr(obj, "script", None)
     for trigger in getattr(overworld, "triggers", ()) or ():
-        if getattr(trigger, "affordance_id", None) != trainer_id:
+        if not trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id):
             continue
         script = getattr(trigger, "script_symbol", None)
         if script:
@@ -1979,7 +1980,7 @@ def _mandatory_trainer_hazard_state(overworld, training_map):
             trigger
             for trigger in triggers
             if (
-                getattr(trigger, "affordance_id", None) == trainer_id
+                trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id)
                 or getattr(trigger, "script_symbol", None)
                 in {
                     symbol
@@ -1994,7 +1995,7 @@ def _mandatory_trainer_hazard_state(overworld, training_map):
         matching_objects = tuple(
             obj
             for obj in objects
-            if getattr(obj, "trainer_id", None) == trainer_id
+            if trainer_ids_match(getattr(obj, "trainer_id", None), trainer_id)
         )
         if any(getattr(item, "trainer_defeated", None) is True for item in (*matching, *matching_objects)):
             continue

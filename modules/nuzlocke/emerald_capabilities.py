@@ -1324,6 +1324,8 @@ def _publish_travel_route_evidence(
             )
         else:
             _clear_travel_route_evidence(world.map_id, semantic_target)
+        if not forced and not probed:
+            return forced  # no hazard trainer exists to blame: nothing was probed, so there is nothing to report (houses, empty maps)
         print_always(
             lambda: (
                 "CAMPAIGN_TRAVEL_ROUTE_EVIDENCE: "

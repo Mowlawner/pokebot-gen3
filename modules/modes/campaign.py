@@ -111,6 +111,7 @@ from modules.battle_strategies._interface import BattleStrategy
 from modules.battle_state import BattleOutcome, BattleType, get_battle_state, get_battle_type
 from modules.modes.util.lead_rotation import ensure_campaign_field_lead
 from modules.nuzlocke.field_lead import build_campaign_field_lead_context
+from modules.trainer_identity import trainer_ids_match
 from modules.trainer_checkpoints import (
     KNOWN_TRAINER_CHECKPOINTS,
     merge_trainer_checkpoints,
@@ -465,7 +466,7 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
             matching_triggers = tuple(
                 trigger
                 for trigger in triggers
-                if getattr(trigger, "affordance_id", None) == trainer_id
+                if trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id)
             )
             if trainer is None and not matching_triggers:
                 continue
@@ -760,7 +761,7 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
         matching_triggers = tuple(
             trigger
             for trigger in getattr(overworld, "triggers", ())
-            if getattr(trigger, "affordance_id", None) == trainer_id
+            if trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id)
         )
         if any(getattr(trigger, "trainer_defeated", None) is True for trigger in matching_triggers):
             # Static trainer observations remain available after the runtime
@@ -958,7 +959,7 @@ def _encounter_stage_checkpoint_for_id(overworld, trainer_id, evidence=None):
 
     evidence = evidence if evidence is not None else getattr(context, "campaign_encounter_stage", None)
     for checkpoint in tuple(getattr(evidence, "known_hazard_checkpoints", ()) or ()):
-        if getattr(checkpoint, "trainer_affordance_id", None) == trainer_id:
+        if trainer_ids_match(getattr(checkpoint, "trainer_affordance_id", None), trainer_id):
             return checkpoint
     # A trainer outside the camera has no live script: fall back to the ROM's static map template (supervised run 10, James).
     return trainer_checkpoint_for_route_risk(
@@ -973,10 +974,10 @@ def _trainer_script_for_id(overworld, trainer_id: str | None) -> str | None:
     if not trainer_id or overworld is None:
         return None
     for obj in getattr(overworld, "objects", ()):
-        if getattr(obj, "trainer_id", None) == trainer_id:
+        if trainer_ids_match(getattr(obj, "trainer_id", None), trainer_id):
             return getattr(obj, "script", None)
     for trigger in getattr(overworld, "triggers", ()):
-        if getattr(trigger, "affordance_id", None) != trainer_id:
+        if not trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id):
             continue
         script = getattr(trigger, "script_symbol", None)
         if script:
@@ -3342,7 +3343,7 @@ class CampaignProgressionMode(BotMode):
                     (
                         fact
                         for fact in tuple(getattr(context, "campaign_trainer_facts", ()) or ())
-                        if getattr(fact, "trainer_affordance_id", None) == route_trainer_id
+                        if trainer_ids_match(getattr(fact, "trainer_affordance_id", None), route_trainer_id)
                     ),
                     None,
                 )

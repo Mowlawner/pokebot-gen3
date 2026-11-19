@@ -185,3 +185,20 @@ def test_a_reachable_aligned_exit_claims_nothing(aligned_north):
     selected = _observed_exit_goal(two_exit_world(), two_exit_navigator(), TARGET, {}, POLICY)
     assert selected is not None and selected.warp is NORTH
     assert context.campaign_scripted_route is None
+
+
+def test_nothing_is_logged_when_there_was_no_hazard_trainer_to_probe(monkeypatch):
+    printed = []
+    monkeypatch.setattr(emerald_capabilities, "print_always", lambda producer: printed.append(producer()))
+    navigator = Mock()
+    navigator.world = SimpleNamespace(triggers=())
+    navigator.plan.side_effect = NavigationError("No legal route")
+    assert _observed_exit_goal(world(), navigator, TARGET, {}, POLICY) is None
+    assert printed == [] and context.campaign_scripted_route is None
+
+
+def test_a_probe_that_found_trainers_is_still_logged(monkeypatch):
+    printed = []
+    monkeypatch.setattr(emerald_capabilities, "print_always", lambda producer: printed.append(producer()))
+    _observed_exit_goal(world(), navigator_needing("nobody"), TARGET, {}, POLICY)  # James was probed and is not the cut
+    assert len(printed) == 1 and "CAMPAIGN_TRAVEL_ROUTE_EVIDENCE" in printed[0] and "forced=()" in printed[0]

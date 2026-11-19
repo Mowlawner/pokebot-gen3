@@ -1244,3 +1244,10 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   which cures from the bag or answers `"center"` (the loop then heals there). Both log `CAMPAIGN_POISON_CHECK` (poisoned members' HP, Center steps, survivable, cure, choice).
 - **Both poison types:** Antidote cures regular and toxic poison in every layer (battle executor and planner share `battle_item_effects`; the field policy canonicalizes `poisoned`/`bad_poison`/`badly poisoned`); tests cover both through the planner, the field policy and the loop.
 - **Not covered:** a controller step that mounts an `EngageTrainer` route while the party is poisoned, without a fresh readiness decision (run 12's walk toward James). The `CAMPAIGN_POISON_CHECK` lines will show whether the gate decides in that case.
+
+### 2026-11-19 — trainer id spellings, second pass (offline; not yet validated live)
+
+- **Audit:** after the engage-goal fix, ten more places compared a trigger's, object's, fact's or checkpoint's trainer id to a trainer id by exact string (the staging hazards in `_trainer_staging_location`, route-risk checkpoint and script lookups, the encounter-stage
+  and preparation-status trainer sources, the trainer-fact lookup on promotion in `campaign.py`, `resource_runtime`'s script/trigger/object matching). All now use `trainer_ids_match` (the registry's exact `trainer_checkpoint_for_id` is deliberately unchanged: a tolerant registry lookup
+  would change which story trainers preparation resolves). `tests/test_trainer_lookups_across_spellings.py`; reverting the `_trainer_script_for_id` trigger comparison fails it.
+- **Log noise:** `CAMPAIGN_TRAVEL_ROUTE_EVIDENCE` is no longer printed when there was no hazard trainer to probe (it printed in houses every run); a probe that found trainers still logs, `forced=()` included.
