@@ -1001,6 +1001,10 @@ class CampaignController:
         from modules.nuzlocke.readiness_prefetch import ReadinessPrefetcher
 
         self._readiness_prefetcher = ReadinessPrefetcher()
+        # Battles that have ended (any outcome, a flee included) and the count the latest COMPLETED readiness evaluation had seen. A trainer is
+        # only exposed once these agree: readiness exists to decide whether the party is ready NOW, and a battle changes that.
+        self._battle_epoch = 0
+        self._readiness_epoch = 0
         # A capability may have been selected before route analysis resolved a
         # mandatory trainer. Retain the promoted trainer goal across that
         # calculation boundary so the capability cannot remount and walk into
@@ -1247,6 +1251,7 @@ class CampaignController:
         staging_search_signature = None
         staging_location = None
         lead_waiting_frames = 0
+        battle_hold_frames = 0
         while True:
             observation = observe_agent()
             world = getattr(observation, "overworld", None)
@@ -1344,6 +1349,23 @@ class CampaignController:
                 ).run()
                 continue
 
+            # Readiness is re-examined after EVERY battle (a flee included) before a trainer is exposed: hold here until a completed
+            # evaluation has seen the latest one. A fresh RECOVER or PREPARE decision unmounts this loop; only a fresh "go" lets it
+            # continue. (Supervised run 12 walked a poisoned, hurt Torchic toward a trainer on a readiness that predated its last fight.)
+            if self._readiness_epoch != self._battle_epoch:
+                if battle_hold_frames % _LEAD_UNAVAILABLE_RECHECK_FRAMES == 0:
+                    self.request_readiness_recheck("trainer_exposure_battle_boundary")
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_TRAINER_EXPOSURE_HELD: "
+                            f"trainer={trainer_id!r} battles_ended={self._battle_epoch} readiness_saw={self._readiness_epoch} "
+                            "reason='a battle ended since readiness was last evaluated; not exposing the trainer until it is re-read'"
+                        )
+                    )
+                battle_hold_frames += 1
+                yield
+                continue
+            battle_hold_frames = 0
             readiness = getattr(context, "campaign_trainer_readiness", None)
             lead_index = getattr(readiness, "lead_party_index", None)
             if not isinstance(lead_index, int) or isinstance(lead_index, bool) or lead_index < 0:
@@ -2368,6 +2390,16 @@ class CampaignController:
             for prerequisite in _CAMPAIGN_FACT_PREREQUISITES.get(name, ())
         )
 
+    def _note_readiness_evaluated(self, evaluated) -> None:
+        """A readiness evaluation that finished (not pending) has now seen every battle that ended before it."""
+
+        try:
+            pending = _readiness_calculation_pending(evaluated)
+        except (AttributeError, TypeError, ValueError):
+            pending = True
+        if not pending:
+            self._readiness_epoch = self._battle_epoch
+
     def request_readiness_recheck(self, reason: str) -> None:
         """Require the next campaign refresh to observe readiness afresh.
 
@@ -2377,6 +2409,8 @@ class CampaignController:
         cannot authorize the next tactical step.
         """
 
+        if reason == "battle_ended":
+            self._battle_epoch += 1
         self._refresh_required = True
         self._refresh_required_reason = reason
         self._reset_encounter_stage_retry(reason)
@@ -3350,6 +3384,7 @@ class CampaignController:
                     # carry the old battle marker into a healthy encounter.
                     self._wild_battle_recovery_pending = False
             context.campaign_readiness_diagnostic = evaluated
+            self._note_readiness_evaluated(evaluated)
             # A route-risk promotion turns a map/capability objective into a
             # deliberate trainer checkpoint.  Use the enriched readiness goal
             # as the tactical owner for this boundary; otherwise an encounter
