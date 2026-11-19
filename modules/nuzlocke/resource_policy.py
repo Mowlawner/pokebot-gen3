@@ -287,6 +287,9 @@ class PartyResource:
     max_hp: int
     status: str | None = None
     fainted: bool = False
+    # Uses left and uses possible over the member's damaging moves (``None`` when PP was not observed).
+    damaging_pp: int | None = None
+    damaging_pp_max: int | None = None
 
     @property
     def hp_ratio(self) -> float:

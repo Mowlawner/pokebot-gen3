@@ -304,6 +304,32 @@ def _preparation_requested() -> bool:
     )
 
 
+def _route_difficulty_for_readiness(objective, route_analysis, trainer_engagement_required: bool) -> float | None:
+    """How hard the road toward the mounted objective is, for scaling how much healing benefit is enough.
+
+    Derived from observed facts only: the strongest wild level on the maps ahead against the party's median level, the trainers the
+    route is known to expose, and the route's length. ``None`` (a middle road) when the facts are unavailable.
+    """
+
+    try:
+        from modules.nuzlocke.healing_benefit import route_difficulty
+
+        field_context = build_campaign_field_lead_context(objective, campaign_state=runtime_campaign_state())
+        levels = [int(pokemon.level) for pokemon in get_party() if getattr(pokemon, "current_hp", 0) > 0]
+        risks = tuple(getattr(route_analysis, "trainer_risks", ()) or ())
+        trainers = sum(1 for risk in risks if getattr(risk, "exposed_on_normal_route", False))
+        if trainer_engagement_required:
+            trainers = max(1, trainers)
+        return route_difficulty(
+            area_top_level=field_context.encounter_level_ceiling,
+            party_levels=levels,
+            trainers_ahead=trainers,
+            route_cost=field_context.route_cost,
+        ).value
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
 def _opportunistic_training_wanted() -> bool:
     """Whether a wild encounter met on the way should be fought as training.
 
@@ -3513,6 +3539,7 @@ class CampaignProgressionMode(BotMode):
             capture_party_unsafe=capture_unsafe,
             capture_party_unprepared=capture_unprepared,
             capture_coverage=capture_coverage,
+            route_difficulty=_route_difficulty_for_readiness(objective, route_analysis, trainer_engagement_required),
         )
 
     def requires_explicit_battle_policy(self) -> bool:

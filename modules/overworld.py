@@ -1538,7 +1538,11 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
                 elevation=getattr(object_event.object_event_template, "elevation", None),
             )
             for object_event in get_map_objects()
-            if object_event.map_group_and_number == map_id and "isPlayer" not in object_event.flags
+            # 0xFF is OBJ_EVENT_ID_PLAYER: the player's own object has no map template. The ``isPlayer`` flag normally excludes
+            # it, but one frame of Wally's tutorial scene exposes the slot without the flag (one refresh exception per run).
+            if object_event.map_group_and_number == map_id
+            and "isPlayer" not in object_event.flags
+            and object_event.local_id != 0xFF
         )
 
     objects = trace.call("runtime_object_scan", scan_runtime_objects) if trace is not None else scan_runtime_objects()

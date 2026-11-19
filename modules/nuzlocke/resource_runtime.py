@@ -516,8 +516,11 @@ def observe_resource_snapshot() -> ResourceSnapshot:
             trace.mark("campaign_resource_observation_status", result.observation_status.value)
             trace.mark("campaign_resource_unavailable_components", ",".join(unavailable))
         return result
+    from modules.nuzlocke.healing_benefit import damaging_pp
+
     party_resources = tuple(
-        PartyResource(p.current_hp, p.total_hp, p.status_condition.value, p.current_hp <= 0) for p in party
+        PartyResource(p.current_hp, p.total_hp, p.status_condition.value, p.current_hp <= 0, *damaging_pp(p))
+        for p in party
     )
     bag_items = []
     try:

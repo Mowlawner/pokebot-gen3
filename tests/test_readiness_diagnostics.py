@@ -227,9 +227,10 @@ def test_policy_critical_hp_at_or_below_threshold_before_trainer_recovers():
     trainer = ((4, 4), 4, False)  # distance 1, within range
     assert policy.evaluate(readiness(4, trainer=trainer)).decision is ReadinessDecision.RECOVER
     assert policy.evaluate(readiness(4, trainer=trainer)).reason is ReadinessReason.CRITICAL_PARTY_HP
-    # Opportunistic recovery must not be bypassed merely because a trainer is
-    # imminent.  With no route analysis, the safe result is to re-observe.
-    assert policy.evaluate(readiness(5, trainer=trainer)).decision is ReadinessDecision.UNKNOWN
+    # An optional heal is advisory: with a trainer imminent, no Center known and no route analysis it must keep going, never
+    # sit in an unresolved UNKNOWN (run 16 idled 11,400 controller steps on that). Critical HP above still recovers.
+    result = policy.evaluate(readiness(5, trainer=trainer))
+    assert (result.decision, result.reason) == (ReadinessDecision.CONTINUE, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
 
 
 def test_petalburg_woods_uses_a_higher_recovery_threshold():
@@ -311,14 +312,14 @@ def test_policy_completes_restock_before_opportunistic_recovery():
         assert result == type(result)(ReadinessDecision.CONTINUE, ReadinessReason.PARTY_HEALTHY)
 
 
-def test_policy_rechecks_before_imminent_trainer_for_opportunistic_recovery():
+def test_an_imminent_trainer_never_leaves_an_optional_heal_unresolved():
     value = readiness(
         9,
         trainer=((4, 4), 4, False),
         recovery=Availability.KNOWN,
     )
     result = CampaignReadinessPolicy().evaluate(value)
-    assert result.decision is ReadinessDecision.UNKNOWN
+    assert result.decision is ReadinessDecision.CONTINUE
     assert result.reason is ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE
 
 
@@ -393,7 +394,7 @@ def test_unknown_exposed_trainer_hazard_defers_without_treating_route_as_safe():
 def test_policy_does_not_opportunistically_recover_for_minor_damage_or_long_detour():
     world = SimpleNamespace(map_id=(1, 2), player_coordinates=(3, 4), objects=())
     near = RouteRecovery(center_available=True, distance_to_center=8, safe_to_reach_center=True)
-    far = RouteRecovery(center_available=True, distance_to_center=21, safe_to_reach_center=True)
+    far = RouteRecovery(center_available=True, distance_to_center=80, safe_to_reach_center=True)
     minor = build_progression_readiness_diagnostic(
         snapshot((mon(0, 18, 20),)),
         overworld=world,

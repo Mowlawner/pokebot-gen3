@@ -8,9 +8,10 @@ from dataclasses import dataclass, asdict, replace
 from enum import Enum
 from typing import Any
 
+from .healing_benefit import HealBenefit, MemberSupplies, heal_benefit
 from .resource_policy import PartyResource, ResourceObservationStatus, ResourceSnapshot, RouteRecovery
 from .snapshots import NuzlockeSnapshot
-from modules.console import diagnostic_print
+from modules.console import diagnostic_print, print_always
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -160,6 +161,8 @@ class ProgressionReadinessDiagnostic:
     # table and a preparation has not yet been tried for this objective.
     capture_party_unprepared: bool | None = None
     capture_coverage: Any = None
+    # How hard the road ahead is (0 trivial .. 1 long and dangerous); ``None`` is a middle road. Scales how much healing benefit is enough.
+    route_difficulty: float | None = None
 
     @property
     def party_count(self) -> int | None:
@@ -441,6 +444,9 @@ def _readiness_observation_is_transient(value) -> bool:
     return False
 
 
+_last_heal_benefit_signature: tuple | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class CampaignReadinessPolicy:
     """Pure first-stage progression policy; it performs no recovery action."""
@@ -530,7 +536,10 @@ class CampaignReadinessPolicy:
         # has completed. Critical HP, poison, fainted members, and urgent
         # status recovery are handled above and remain authoritative.
         restock_transaction_active = getattr(readiness, "objective_id", None) in self._RESTOCK_OBJECTIVE_IDS
-        opportunistic_threshold = lowest_hp_ratio is not None and lowest_hp_ratio <= self.opportunistic_hp_ratio
+        # Whether a heal would materially benefit the party for the road ahead (HP fraction and absolute damaging-move PP, scaled by
+        # route difficulty). It replaces the old single-member HP-ratio trigger.
+        benefit = self.heal_benefit(readiness)
+        opportunistic_threshold = benefit.should_heal
         recovery_known = getattr(readiness, "recovery_availability", Availability.UNKNOWN) is Availability.KNOWN
         center_available = bool(recovery and recovery.center_available)
         center_safe = bool(recovery and recovery.safe_to_reach_center)
@@ -542,7 +551,7 @@ class CampaignReadinessPolicy:
                 f"map={getattr(readiness, 'current_map', None)!r} location={getattr(readiness, 'current_coordinates', None)!r} "
                 f"lowest_hp_ratio={lowest_hp_ratio!r} critical_threshold={critical_threshold!r} "
                 f"status_threshold={status_threshold!r} "
-                f"opportunistic_threshold={self.opportunistic_hp_ratio!r} critical={critical} "
+                f"heal_benefit=({benefit.describe()}) critical={critical} "
                 f"imminent_trainer={imminent} recovery_availability_known={recovery_known} "
                 f"center_available={center_available} center_safe={center_safe} "
                 f"route_analysis_available={getattr(readiness, 'route_analysis', None) is not None} "
@@ -685,7 +694,7 @@ class CampaignReadinessPolicy:
             and not trainer_targeted
             and not critical
             and readiness.lowest_hp_ratio is not None
-            and readiness.lowest_hp_ratio > self.opportunistic_hp_ratio
+            and not opportunistic_threshold
         ):
             return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.PARTY_HEALTHY)
         # Optional recovery and parent-route comparison are advisory while a
@@ -745,7 +754,7 @@ class CampaignReadinessPolicy:
                 # the safety action has been fully determined.
                 if (
                     getattr(readiness, "targetless", False)
-                    and readiness.lowest_hp_ratio <= self.opportunistic_hp_ratio
+                    and opportunistic_threshold
                     and self._completed_nearby_recovery_available(readiness)
                 ):
                     return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
@@ -757,8 +766,7 @@ class CampaignReadinessPolicy:
             if getattr(readiness, "route_analysis_timed_out", False):
                 if (
                     getattr(readiness, "targetless", False)
-                    and
-                    readiness.lowest_hp_ratio <= self.opportunistic_hp_ratio
+                    and opportunistic_threshold
                     and center_available
                     and center_safe
                     and readiness.recovery.distance_to_center is not None
@@ -769,44 +777,70 @@ class CampaignReadinessPolicy:
                 # prerequisite. Keep the existing tactical owner moving while
                 # the scheduler retries the bounded worker request.
                 return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
-            if readiness.lowest_hp_ratio <= self.opportunistic_hp_ratio and not restock_transaction_active:
-                # A completed recovery observation already contains an
-                # executable, trainer-safe route to a nearby healing source.
-                # Normal-vs-recovery composition is useful for deciding
-                # whether a long detour is worthwhile, but it must not turn a
-                # short, valid route (for example Route 104 -> Petalburg)
-                # into an indefinite wait when the parent route is not yet
-                # analyzable. The route object is required here so a mere
-                # catalog/distance hint cannot mount an unexecutable stop.
-                if (
-                    getattr(readiness, "targetless", False)
-                    and self._completed_nearby_recovery_available(readiness)
-                ):
+            if opportunistic_threshold and not restock_transaction_active:
+                # The party would materially benefit and the route analysis is not available (pending, timed out or not
+                # comparable). The recovery observation alone answers "is a Center near": a completed safe route, or a known
+                # Center within the detour threshold, is enough for a capability with or without a tactical goal of its own.
+                # The parent objective is replanned after healing.
+                if self._completed_nearby_recovery_available(readiness):
                     return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
-                # A trainer ahead is a reason to perform this safety check,
-                # not a reason to skip it. A known nearby healing source is
-                # sufficient even when the active capability has no tactical
-                # goal of its own.
                 if (
-                    getattr(readiness, "targetless", False)
-                    and center_available
+                    center_available
                     and center_safe
                     and readiness.recovery.distance_to_center is not None
                     and readiness.recovery.distance_to_center <= self.opportunistic_detour_threshold
                 ):
                     return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
-                if imminent or trainer_targeted:
-                    return ReadinessResult(ReadinessDecision.UNKNOWN, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
+                # No Center is near, or nothing is known yet. Healing here is advisory, so this must never be an unresolved
+                # UNKNOWN: run 16 idled for 11,400 controller steps on exactly that (a trainer ahead, one hurt member, no route
+                # analysis) until the no-progress guard stopped it. Keep moving; the scheduler asks again at its next boundary.
+                # (A trainer's modeled health floor and critical HP are enforced above and still block.)
                 return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
         elif not restock_transaction_active and self._opportunistic_recovery_available(readiness):
             return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
         if not critical:
             return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.PARTY_HEALTHY)
 
+    def heal_benefit(self, readiness: ProgressionReadinessDiagnostic) -> HealBenefit:
+        """Whether a full heal would materially benefit this party for the road ahead (see ``healing_benefit``)."""
+
+        members: list[MemberSupplies] = []
+        try:
+            snapshot = getattr(readiness, "resource_snapshot", None)
+            members = [
+                MemberSupplies(
+                    member.current_hp,
+                    member.max_hp,
+                    getattr(member, "damaging_pp", None),
+                    getattr(member, "damaging_pp_max", None),
+                )
+                for member in (getattr(snapshot, "usable_party", ()) if snapshot is not None else ())
+            ]
+        except (AttributeError, TypeError, ValueError):
+            members = []
+        if not members:
+            members = []
+            for member in getattr(readiness, "party", ()):
+                if not getattr(member, "usable", False):
+                    continue
+                if hasattr(member, "current_hp") and hasattr(member, "max_hp"):
+                    members.append(MemberSupplies(member.current_hp, member.max_hp))
+                elif hasattr(member, "hp_ratio"):
+                    # Only a ratio was observed: a hundred-point scale keeps the fraction exact.
+                    members.append(MemberSupplies(max(1, round(member.hp_ratio * 100)), 100))
+        benefit = heal_benefit(members, getattr(readiness, "route_difficulty", None))
+        # One line per change of verdict, so an idle or an unexpected heal shows its inputs without a trace-enabled run.
+        global _last_heal_benefit_signature
+        signature = (benefit.should_heal, benefit.reason, round(benefit.hp_missing_fraction, 2), benefit.pp_shortfall_uses)
+        if signature != _last_heal_benefit_signature and (benefit.should_heal or benefit.hp_missing_fraction >= 0.05):
+            _last_heal_benefit_signature = signature
+            print_always(lambda: f"OPPORTUNISTIC_HEAL_BENEFIT: {benefit.describe()}")
+        return benefit
+
     def _opportunistic_recovery_available(self, readiness: ProgressionReadinessDiagnostic) -> bool:
         """Return whether a safe nearby healing route meets policy thresholds."""
 
-        if readiness.lowest_hp_ratio is None or readiness.lowest_hp_ratio > self.opportunistic_hp_ratio:
+        if not self.heal_benefit(readiness).should_heal:
             return False
         analysis = readiness.route_analysis
         if analysis is None or analysis.normal_cost is None:
@@ -989,6 +1023,7 @@ def build_progression_readiness_diagnostic(
     capture_party_unsafe: bool | None = None,
     capture_party_unprepared: bool | None = None,
     capture_coverage: Any = None,
+    route_difficulty: float | None = None,
 ) -> ProgressionReadinessDiagnostic:
     """Build a point-in-time diagnostic without applying a survival policy."""
     members = _party(snapshot)
@@ -1088,6 +1123,7 @@ def build_progression_readiness_diagnostic(
         capture_party_unsafe=capture_party_unsafe,
         capture_party_unprepared=capture_party_unprepared,
         capture_coverage=capture_coverage,
+        route_difficulty=route_difficulty,
     )
 
 
