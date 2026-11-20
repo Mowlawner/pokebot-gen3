@@ -3709,6 +3709,104 @@ def clear_money_readiness_cache() -> None:
     _money_readiness_cache.clear()
 
 
+# One funding pass is bounded (run 22: 26 trainer attempts over ~8 minutes, none paid out, 17 frame stalls). The restock is
+# optional-but-preferred, so a pass that cannot find money quickly is released and travel resumes (``_defer_restock_on_current_map``).
+_MONEY_MAX_ATTEMPTS_PER_PASS = 6
+_MONEY_PASS_WALL_SECONDS = 240.0
+# An attempt that has not moved for this many frames (controllable overworld, no battle or script) is not going anywhere.
+_MONEY_STILL_FRAMES_LIMIT = 360
+_MONEY_MIN_ATTEMPT_FRAMES = 1200
+_MONEY_FRAMES_PER_ROUTE_COST = 24
+_MONEY_PENDING = "pending"
+# How long a background readiness search may run before the candidate is treated as unknown (frames keep advancing meanwhile).
+_MONEY_BACKGROUND_WAIT_SECONDS = 90.0
+
+# A trainer the catalog calls reachable but a local route search could not reach (or whose attempt went nowhere), remembered with
+# the map the player stood on: the verdict only holds from there, so another origin may try again.
+_money_unreachable: dict[tuple, tuple[tuple[int, int], str]] = {}
+
+
+def clear_money_unreachable() -> None:
+    _money_unreachable.clear()
+
+
+def _remember_money_unreachable(trainer, origin_map, reason: str) -> None:
+    if origin_map is not None:
+        _money_unreachable[(trainer.map_id, trainer.trainer_id)] = (origin_map, reason)
+
+
+def _money_unreachable_from(origin_map) -> frozenset:
+    """Funding trainers already found unreachable from ``origin_map``."""
+
+    if origin_map is None:
+        return frozenset()
+    return frozenset(identity for identity, (origin, _) in _money_unreachable.items() if origin == origin_map)
+
+
+def _money_attempt_budget_frames(trainer) -> int:
+    return max(_MONEY_MIN_ATTEMPT_FRAMES, int(trainer.estimated_route_cost) * _MONEY_FRAMES_PER_ROUTE_COST)
+
+
+class _MoneyAttemptTrace:
+    """What one trainer-funding attempt actually did, frame by frame (``CAMPAIGN_MONEY_ATTEMPT``).
+
+    Run 22's attempts "completed without a payout" after the full frame cap and the normal log could not say whether the player moved
+    at all. This records the start and end position, distinct tiles, the longest still stretch and the game states seen, and detects
+    an attempt that has stopped moving so it can be abandoned instead of waiting out the cap.
+    """
+
+    SAMPLE_EVERY = 6
+
+    def __init__(self, trainer, origin_map, origin_position) -> None:
+        self.trainer = trainer
+        self.origin_map = origin_map
+        self.origin_position = origin_position
+        self.frames = 0
+        self.tiles: set = set()
+        self.states: dict[str, int] = {}
+        self.still_frames = 0
+        self.longest_still = 0
+        self.last_position = None
+        self.last_map = None
+
+    def observe(self) -> None:
+        self.frames += 1
+        if self.frames % self.SAMPLE_EVERY:
+            return
+        try:
+            from modules.player import get_player_avatar
+
+            state = get_game_state()
+            self.states[state.name] = self.states.get(state.name, 0) + self.SAMPLE_EVERY
+            avatar = get_player_avatar()
+            position = (avatar.map_group_and_number, avatar.local_coordinates)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return
+        self.last_map, self.last_position = position[0], position[1]
+        self.tiles.add(position)
+        if position == getattr(self, "_previous", None) and state is GameState.OVERWORLD:
+            self.still_frames += self.SAMPLE_EVERY
+        else:
+            self.still_frames = 0
+        self._previous = position
+        self.longest_still = max(self.longest_still, self.still_frames)
+
+    @property
+    def stuck(self) -> bool:
+        return self.still_frames >= _MONEY_STILL_FRAMES_LIMIT
+
+    def report(self, outcome: str, detail: str = "") -> None:
+        print_always(
+            lambda: (
+                "CAMPAIGN_MONEY_ATTEMPT: "
+                f"trainer={self.trainer.trainer_id!r} trainer_map={self.trainer.map_id!r} outcome={outcome!r} "
+                f"origin={(self.origin_map, self.origin_position)!r} end={(self.last_map, self.last_position)!r} "
+                f"frames={self.frames} distinct_tiles={len(self.tiles)} longest_still_frames={self.longest_still} "
+                f"states={self.states!r} route_cost={self.trainer.estimated_route_cost!r} detail={detail!r}"
+            )
+        )
+
+
 def _money_party_signature(party) -> tuple | None:
     members = []
     try:
@@ -3737,8 +3835,18 @@ def _money_party_signature(party) -> tuple | None:
     return tuple(sorted(members))
 
 
-def _assess_money_trainer(candidate: _MoneyTrainerTarget) -> tuple[_MoneyTrainerTarget, bool]:
-    """Annotate one funding candidate; the flag says whether a search ran."""
+def _assess_money_trainer(
+    candidate: _MoneyTrainerTarget, *, background: bool = False
+) -> tuple[_MoneyTrainerTarget, bool]:
+    """Annotate one funding candidate; the flag says whether a search ran.
+
+    With ``background`` (and the live background worker enabled) the search runs off the emulator thread and a candidate whose
+    search is still running comes back with status ``pending``; the caller polls it across frames.
+    """
+
+    from modules import trainer_readiness
+
+    background = background and trainer_readiness.BACKGROUND_ASSESSMENT
 
     try:
         checkpoint = trainer_checkpoint_for_source(
@@ -3773,10 +3881,13 @@ def _assess_money_trainer(candidate: _MoneyTrainerTarget) -> tuple[_MoneyTrainer
                     checkpoint,
                     party,
                     expected_exp=projected_trainer_experience(checkpoint),
-                    time_budget_seconds=_MONEY_READINESS_BUDGET_SECONDS,
+                    time_budget_seconds=None if background else _MONEY_READINESS_BUDGET_SECONDS,
                 )
                 status = getattr(getattr(readiness, "status", None), "value", None) or "unknown"
                 reason = getattr(readiness, "reason", None)
+                if background and reason == trainer_readiness.PENDING_REASON:
+                    # Still searching off-thread: nothing to cache, nothing to report yet.
+                    return replace(candidate, readiness_status=_MONEY_PENDING, readiness_reason=reason), False
                 if key is not None:
                     _money_readiness_cache[key] = (status, reason)
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError) as error:
@@ -3804,6 +3915,32 @@ def _assess_money_trainer(candidate: _MoneyTrainerTarget) -> tuple[_MoneyTrainer
         prefix="CAMPAIGN_MONEY_TRAINER_READINESS",
     )
     return annotated, fresh
+
+
+def _assess_money_trainer_in_background(candidate: _MoneyTrainerTarget) -> Iterator[object]:
+    """Assess one funding candidate while the emulator keeps advancing frames; returns ``(candidate, fresh)``.
+
+    Run 22 spent 9 to 20 s per candidate on the emulator thread. The search runs on the assessment worker; this generator polls it
+    one frame at a time, and gives up (status ``unknown``) after ``_MONEY_BACKGROUND_WAIT_SECONDS``.
+    """
+
+    started = time.monotonic()
+    waited = False
+    while True:
+        result, fresh = _assess_money_trainer(candidate, background=True)
+        if result.readiness_status != _MONEY_PENDING:
+            return result, fresh or waited
+        waited = True
+        if time.monotonic() - started > _MONEY_BACKGROUND_WAIT_SECONDS:
+            return (
+                replace(
+                    candidate,
+                    readiness_status="unknown",
+                    readiness_reason="background readiness assessment did not finish in time",
+                ),
+                True,
+            )
+        yield None
 
 
 def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyTrainerTarget:
@@ -3870,7 +4007,7 @@ def _cooperative_money_trainer_candidates(
                 )
             )
             continue
-        result, fresh = _assess_money_trainer(candidate)
+        result, fresh = yield from _assess_money_trainer_in_background(candidate)
         annotated.append(result)
         found_ready = result.readiness_status == "ready"
         if fresh:
@@ -4024,7 +4161,10 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
     # stream then yields between map scans and readiness projections so the
     # emulator continues advancing frames while funding targets are resolved.
     yield None
-    candidate_stream = _money_trainer_candidates(observation, cooperative=True)
+    origin_map = getattr(overworld, "map_id", None)
+    candidate_stream = _money_trainer_candidates(
+        observation, cooperative=True, skip=_money_unreachable_from(origin_map)
+    )
     if isinstance(candidate_stream, tuple):
         # Preserve the injected synchronous adapter used by lightweight
         # capability callers and tests.
@@ -4063,7 +4203,14 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
     attempted: set[tuple[object, str]] = set()
     route_failures: list[str] = []
     candidates = ready_candidates
+    pass_started = time.monotonic()
     while candidates:
+        if len(attempted) >= _MONEY_MAX_ATTEMPTS_PER_PASS or time.monotonic() - pass_started > _MONEY_PASS_WALL_SECONDS:
+            route_failures.append(
+                f"funding pass bound reached after {len(attempted)} attempts "
+                f"and {time.monotonic() - pass_started:.0f}s without a payout"
+            )
+            break
         trainer = next(
             (
                 candidate
@@ -4120,9 +4267,14 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
         )
         route_completed_without_payout = True
         systemic_failure = False
-        for _ in range(1200):
+        attempt_origin_map = getattr(overworld, "map_id", None)
+        attempt = _MoneyAttemptTrace(
+            trainer, attempt_origin_map, getattr(overworld, "player_coordinates", None)
+        )
+        for _ in range(_money_attempt_budget_frames(trainer)):
             current_money = getattr(get_player(), "money", 0)
             if current_money > starting_money:
+                attempt.report("payout", f"wallet {starting_money}->{current_money}")
                 print_money_trainer_success(
                     trainer=trainer.trainer_id,
                     wallet_before=starting_money,
@@ -4136,6 +4288,9 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
                 detail = f"{type(error).__name__}: {error}{_traceback_hint(error)}"
                 route_failures.append(f"{trainer.trainer_id}: {detail}")
                 route_completed_without_payout = False
+                attempt.report("route_failed", detail[:300])
+                if "No legal route" in detail:
+                    _remember_money_unreachable(trainer, attempt_origin_map, "no legal local route")
                 # A recursion failure is in the navigation machinery, not in this trainer: every other candidate
                 # would repeat it (live run 28 tried 19 trainers, about 1,000 searches each, for minutes).
                 systemic_failure = isinstance(error, RecursionError)
@@ -4153,8 +4308,23 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
                     prefix="CAMPAIGN_MONEY_TRAINER_SEARCH",
                 )
                 break
+            attempt.observe()
+            if attempt.stuck:
+                detail = f"the player stopped moving for {attempt.still_frames} frames"
+                route_failures.append(f"{trainer.trainer_id}: {detail}")
+                route_completed_without_payout = False
+                attempt.report("no_movement", detail)
+                _remember_money_unreachable(trainer, attempt_origin_map, "attempt stopped moving")
+                print_money_trainer_failure(
+                    trainer=trainer.trainer_id,
+                    error=detail,
+                    action="try next reachable trainer candidate",
+                )
+                break
             yield
         if route_completed_without_payout:
+            attempt.report("frame_cap", "route did not finish within its frame budget")
+            _remember_money_unreachable(trainer, attempt_origin_map, "attempt exhausted its frame budget")
             route_failures.append(f"{trainer.trainer_id}: trainer route completed without an observed payout")
             print_money_trainer_failure(
                 trainer=trainer.trainer_id,
@@ -4174,7 +4344,9 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
             overworld = observation.overworld
             yield None
             refresh_stream = _money_trainer_candidates(
-                observation, cooperative=True, skip=frozenset(attempted)
+                observation,
+                cooperative=True,
+                skip=frozenset(attempted) | _money_unreachable_from(getattr(overworld, "map_id", None)),
             )
             if isinstance(refresh_stream, tuple):
                 refreshed = refresh_stream

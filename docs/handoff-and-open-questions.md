@@ -1448,3 +1448,15 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Reserve effect.** When exposed, `RecoverySupplyPolicy.needs_restock(..., poison_exposed=True)` tops Antidotes up to the target (4) instead of only the lower threshold (2). The existing restock deferral still releases the objective when unaffordable.
 - **Unvalidated live.** The listener mid-walk behavior, the exposure answer on Route 104 / Woods approach, and the shopping plan agreeing with the objective predicate.
 - **Still open.** `_select_bag_recovery_item` can still pick an HP item for a poisoned party through the generic field-item path; the bridge rule only governs the listener.
+
+## 2026-11-20 — Run 22: the funding sweep that never paid out
+
+- **Evidence (run 22, `supervised_1120_130800`, ended by the supervisor on `CAMPAIGN_CONTROLLER_STALLED` at 18:19 UTC, ~11 min).** The Antidote top-up (poison-exposed reserve) could not be afforded under the $200 cash floor, so `earn_money` swept 26 trainer candidates over ~8 minutes with no payout: 13 attempts ran their full 1200-frame cap ("completed without an observed payout"), 9 failed with `NavigationError: No legal route`, 5 were the release path. Each fresh readiness search blocked the emulator thread 9-20 s (17 frame stalls > 8 s, 0 fps windows).
+- **What the log shows, and does not.** The catalog ranks trainers as "static reachable map catalog" by map-graph connectivity. A local route search from Route 103 to Route 110 returned `not found` (956 tiles expanded), so catalog reachability is not local reachability. The log does not say why the 1200-frame attempts never produced a fight; the normal log did not record position or movement for those attempts. That cause is **unproven**.
+- **Fixes.**
+  - A funding pass is bounded: at most 6 attempts and 240 s, then the existing release/deferral path resumes travel.
+  - An attempt that has not moved for 360 controllable-overworld frames is abandoned (battle and script states do not count as still); the frame cap now scales with route cost (min 1200).
+  - A trainer that fails with "No legal route", stops moving, or exhausts its frame budget is remembered as unreachable *from that origin map* and skipped on refreshes and later passes from the same map.
+  - Money-trainer readiness searches run on the assessment worker; the generator polls one frame at a time (90 s ceiling, then `unknown`). Without the background worker the old synchronous 20 s budget applies.
+- **Diagnostic.** One `CAMPAIGN_MONEY_ATTEMPT` line per attempt (always on): outcome (`payout`, `route_failed`, `no_movement`, `frame_cap`), origin and end position, frames, distinct tiles, longest still stretch, game states seen, route cost. Use it to answer why the routes never produced a fight.
+- **Idea not built (owner suggestion).** When every funding trainer is beaten, look for static item balls on the ground and sell them (`sell_in_shop` exists). No item-ball catalog exists yet: it needs ROM object extraction per map plus each ball's pickup flag as completion evidence, with source and revision provenance.
