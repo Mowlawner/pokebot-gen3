@@ -108,6 +108,8 @@ class SearchSwitch:
     # action-specific Gen III flee chance after the switch.
     escape_probability: float | None = None
     escape_guaranteed: bool = False
+    # Truant (Slakoth, Slaking): acts only every other turn.
+    truant: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +219,12 @@ class SearchState:
     # Prevent consecutive healing actions from becoming a fixed point in an
     # avoid encounter.  A move, switch, or escape attempt breaks the streak.
     healing_streak: int = 0
+    # Truant: ``*_loafing`` is the game's truant counter for the coming turn (it skips its action and the counter flips at the end
+    # of every turn; a Truant member switched in starts with the counter set, so it acts on the turn after the switch).
+    player_truant: bool = False
+    player_loafing: bool = False
+    opponent_truant: bool = False
+    opponent_loafing: bool = False
 
 
 def _normalized_status(status: str | None) -> str:
@@ -1323,13 +1331,32 @@ def _apply_residual_damage(state: SearchState) -> SearchState:
 
     player_damage = residual(state.player_status, state.player_max_hp)
     opponent_damage = residual(state.opponent_status, state.opponent_max_hp)
-    if not player_damage and not opponent_damage:
+    # Truant flips its counter at the end of every turn (battle_util.c ABILITYEFFECT_ENDTURN).
+    toggles = {}
+    if state.player_truant:
+        toggles["player_loafing"] = not state.player_loafing
+    if state.opponent_truant:
+        toggles["opponent_loafing"] = not state.opponent_loafing
+    if not player_damage and not opponent_damage and not toggles:
         return state
     return replace(
         state,
         player_hp=max(0, state.player_hp - player_damage),
         opponent_hp=max(0, state.opponent_hp - opponent_damage),
+        **toggles,
     )
+
+
+def _opponent_action_probability(state: SearchState) -> float:
+    """Chance the opponent's selected action happens this turn: zero while a Truant opponent loafs, else its status roll."""
+
+    if state.opponent_truant and state.opponent_loafing:
+        return 0.0
+    return _status_action_probability(state.opponent_status)
+
+
+def _opponent_skip_label(state: SearchState) -> str:
+    return "TRUANT_LOAF" if state.opponent_truant and state.opponent_loafing else "STATUS_SKIP"
 
 
 def _acts_first(
@@ -3222,6 +3249,7 @@ class Expectiminimax:
                     state.player_status,
                     escape_probability=state.escape_probability,
                     escape_guaranteed=state.escape_guaranteed,
+                    truant=state.player_truant,
                 ),
             )
         return replace(
@@ -3242,6 +3270,8 @@ class Expectiminimax:
             player_party_index=replacement.party_index,
             player_switches=available,
             player_stat_stages=(),
+            player_truant=replacement.truant,
+            player_loafing=replacement.truant,
             player_bide_turns=0,
             player_bide_damage=0,
             player_bide_target=None,
@@ -3416,7 +3446,21 @@ class Expectiminimax:
         self._memo[key] = value
         return value
 
+    def _player_loafs_value(self, state: SearchState, depth: int) -> _Value:
+        """The player's Truant member loafs: its selected move is not used (no PP), the opponent acts alone."""
+
+        responses = self._opponent_choices(state, None)
+        if not responses:
+            return self._prepend(("TRUANT_LOAF",), self._next_turn(_cancel_bide(state, player=True), depth + 1))
+        choices = [
+            self._prepend(("TRUANT_LOAF",), self._opponent_response_move_value(state, response, depth))
+            for response in responses
+        ]
+        return self._choose_opponent_value(choices)
+
     def _player_move_value_unblocked(self, state: SearchState, move: SearchMove, depth: int) -> _Value:
+        if state.player_truant and state.player_loafing:
+            return self._player_loafs_value(state, depth)
         state = _consume_player_move_pp(state, move)
         responses = self._opponent_choices(state, move)
         if not responses:
@@ -3515,7 +3559,7 @@ class Expectiminimax:
         if response_move.causes_opponent_escape:
             return self._opponent_escape_value(state, response_move)
         branches = []
-        action_probability = _status_action_probability(state.opponent_status)
+        action_probability = _opponent_action_probability(state)
         if action_probability < 1.0:
             branches.append(
                 (
@@ -3525,14 +3569,16 @@ class Expectiminimax:
                     # to execute, just as it would when the opponent has no
                     # usable move.
                     self._prepend(
-                        ("STATUS_SKIP",),
+                        (_opponent_skip_label(state),),
                         self._player_first_without_response(
                             _cancel_bide(state, player=False), player_move, depth
                         ),
                     ),
                 )
             )
-        for outcome in _move_outcomes_for_state(state, response_move, attacker_is_player=False):
+        for outcome in (
+            () if action_probability <= 0.0 else _move_outcomes_for_state(state, response_move, attacker_is_player=False)
+        ):
             after_damage = _apply_move_damage(
                 state, response_move, outcome, attacker_is_player=False
             )
@@ -3610,18 +3656,20 @@ class Expectiminimax:
         if response.causes_opponent_escape:
             return self._opponent_escape_value(state, response)
         branches = []
-        action_probability = _status_action_probability(state.opponent_status)
+        action_probability = _opponent_action_probability(state)
         if action_probability < 1.0:
             branches.append(
                 (
                     1.0 - action_probability,
                     self._prepend(
-                        ("STATUS_SKIP",),
+                        (_opponent_skip_label(state),),
                         self._next_turn(_cancel_bide(state, player=False), depth + 1),
                     ),
                 )
             )
-        for outcome in _move_outcomes_for_state(state, response, attacker_is_player=False):
+        for outcome in (
+            () if action_probability <= 0.0 else _move_outcomes_for_state(state, response, attacker_is_player=False)
+        ):
             after_damage = _apply_move_damage(
                 state, response, outcome, attacker_is_player=False
             )
@@ -3654,18 +3702,20 @@ class Expectiminimax:
                 choices.append(self._opponent_escape_value(state, response))
                 continue
             branches = []
-            action_probability = _status_action_probability(state.opponent_status)
+            action_probability = _opponent_action_probability(state)
             if action_probability < 1.0:
                 branches.append(
                     (
                         1.0 - action_probability,
                         self._prepend(
-                            ("STATUS_SKIP",),
+                            (_opponent_skip_label(state),),
                             self._next_turn(_cancel_bide(state, player=False), depth + 1),
                         ),
                     )
                 )
-            for outcome in _move_outcomes_for_state(state, response, attacker_is_player=False):
+            for outcome in (
+                () if action_probability <= 0.0 else _move_outcomes_for_state(state, response, attacker_is_player=False)
+            ):
                 after_damage = _apply_move_damage(
                     state, response, outcome, attacker_is_player=False
                 )
@@ -4085,6 +4135,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
                     getattr(switch, "status", None),
                     escape_probability=getattr(switch, "escape_probability", None),
                     escape_guaranteed=bool(getattr(switch, "escape_guaranteed", False)),
+                    truant=bool(getattr(switch, "truant", False)),
                 )
             )
     player_items = []
@@ -4195,6 +4246,10 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         ),
         escape_attempts=getattr(planner_context, "escape_attempts", None),
         escape_guaranteed=bool(getattr(planner_context, "escape_guaranteed", False)),
+        player_truant=bool(getattr(planner_context, "player_truant", False)),
+        player_loafing=bool(getattr(planner_context, "player_loafing", False)),
+        opponent_truant=bool(getattr(planner_context, "opponent_truant", False)),
+        opponent_loafing=bool(getattr(planner_context, "opponent_loafing", False)),
         player_bide_turns=max(0, int(getattr(planner_context, "player_bide_turns", 0) or 0)),
         player_bide_damage=max(0, int(getattr(planner_context, "player_bide_damage", 0) or 0)),
         opponent_bide_turns=max(0, int(getattr(planner_context, "opponent_bide_turns", 0) or 0)),

@@ -2640,6 +2640,49 @@ class AgentControlLoop:
         trainer_mode = getattr(constraints, "trainer_mode", None)
         return getattr(trainer_mode, "name", None) == "AVOID"
 
+    def _blocked_move_evidence(self, action: NavigationAction, world, *, final: bool) -> str:
+        """What the observation says about a step that did not happen, for the ``MOVEMENT_BLOCKED`` record.
+
+        Run 24 logged four blocked East steps with no cause: the reason was only written to the stutter trace. This states what is
+        known at the moment the step is judged blocked: what occupies the destination tile, what the static tile says about it, and
+        which runtime objects are close, so a wandering NPC, a learned block and a wall can be told apart afterwards.
+        """
+
+        destination = action.destination[1]
+        source = action.source[1]
+        occupants = [
+            f"object#{item.local_id}(script={item.script!r}, movement={item.movement_type!r}, "
+            f"action={item.movement_action!r}, trainer={item.trainer_type!r})"
+            for item in getattr(world, "objects", ())
+            if item.location == action.destination
+        ]
+        nearby = [
+            f"object#{item.local_id}@{item.location[1]} movement={item.movement_type!r} action={item.movement_action!r}"
+            for item in getattr(world, "objects", ())
+            if item.location[0] == world.map_id
+            and item.location != action.destination
+            and abs(item.location[1][0] - destination[0]) + abs(item.location[1][1] - destination[1]) <= 2
+        ]
+        tile = world.tile_at(destination) if hasattr(world, "tile_at") else None
+        source_tile = world.tile_at(source) if hasattr(world, "tile_at") else None
+        tile_text = (
+            "unobserved"
+            if tile is None
+            else f"blocked={tile.blocked} elevation={tile.elevation} behavior={tile.metatile_behavior} "
+            f"encounters={tile.has_encounters} warp={tile.warp is not None} forced={tile.forced_movement_to!r}"
+        )
+        return (
+            f"final={final} source={action.source!r} destination={action.destination!r} direction={action.direction.name!r} "
+            f"run={action.run!r} facing={getattr(getattr(world, 'facing', None), 'name', None)!r} "
+            f"movement_state={getattr(getattr(world, 'movement_state', None), 'name', None)!r} "
+            f"player_elevation={getattr(world, 'player_elevation', None)!r} "
+            f"source_elevation={getattr(source_tile, 'elevation', None)!r} destination_tile=({tile_text}) "
+            f"occupied_by={occupants!r} in_dynamic_blocked={destination in getattr(world, 'dynamic_blocked_coordinates', ())} "
+            f"in_static_blocked={destination in getattr(world, 'static_blocked_coordinates', ())} "
+            f"previously_learned_block={action.destination in self._locally_blocked_destinations} "
+            f"nearby_objects={nearby[:4]!r}"
+        )
+
     def _remember_blocked_destination(self, action: NavigationAction | None, reason: str) -> None:
         """Remember a movement destination that the emulator refused."""
 
@@ -4725,7 +4768,12 @@ class AgentControlLoop:
                     destination_blocked = self._in_flight_move.destination[1] in self._blocked_coordinates(
                         observation.overworld
                     )
-                    if not destination_blocked and self._movement_blocked_retries == 0:
+                    _retrying = not destination_blocked and self._movement_blocked_retries == 0
+                    print_always(
+                        lambda: "MOVEMENT_BLOCKED: "
+                        + self._blocked_move_evidence(self._in_flight_move, observation.overworld, final=not _retrying)
+                    )
+                    if _retrying:
                         # A standing frame can be a transient script/input
                         # boundary. Retry a legal, unoccupied destination once
                         # before paying for synchronous replanning.

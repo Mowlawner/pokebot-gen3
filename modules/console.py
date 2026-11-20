@@ -634,6 +634,8 @@ def print_battle_end(
     opponent_roster: Iterable[str] | None = None,
     total_damage_taken: int = 0,
     damage_by_pokemon: Iterable[tuple[str, int]] = (),
+    total_damage_dealt: int = 0,
+    damage_dealt_by_pokemon: Iterable[tuple[str, int]] = (),
     items_used: Iterable[str] = (),
     moves_used: Iterable[str] = (),
     experience_gained: Iterable[tuple[str, int]] = (),
@@ -649,7 +651,11 @@ def print_battle_end(
     details.add_row("Type", battle_type or "unknown")
     details.add_row("Opponent party", _battle_roster_text(opponent_roster))
     details.add_row("Damage taken", str(total_damage_taken))
-    details.add_row("Damage by Pokémon", _battle_roster_text(f"{name}={amount}" for name, amount in damage_by_pokemon))
+    details.add_row("Taken by Pokémon", _battle_roster_text(f"{name}={amount}" for name, amount in damage_by_pokemon))
+    details.add_row("Damage dealt", str(total_damage_dealt))
+    details.add_row(
+        "Dealt by Pokémon", _battle_roster_text(f"{name}={amount}" for name, amount in damage_dealt_by_pokemon)
+    )
     details.add_row("Items used", _battle_roster_text(items_used))
     details.add_row("Moves used", _battle_roster_text(moves_used))
     details.add_row("EXP gained", _battle_roster_text(f"{name}={amount}" for name, amount in experience_gained))

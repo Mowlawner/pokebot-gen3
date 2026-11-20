@@ -456,6 +456,8 @@ class PlannerSwitch:
     level: int | None = None
     # Experience this member can still gain without passing its planned training target (``None``: no plan, or progress unknown).
     exp_room: float | None = None
+    # A Truant member (Slakoth, Slaking) acts only every other turn; a replacement is switched in on its skipped turn.
+    truant: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -580,6 +582,9 @@ class PlannerContext:
     # action is the skipped one, so the planner counts the right number of its attacks.
     opponent_truant: bool = False
     opponent_loafing: bool = False
+    # The same for the active member of the player's side: ``player_loafing`` says its next action is the skipped one.
+    player_truant: bool = False
+    player_loafing: bool = False
     # Why swapping the active Pokémon out would be punished or impossible (Pursuit, a trapping ability, foe moves
     # not fully known). ``None`` means no hazard was found. See ``modules/battle_rotation_hazards.py``.
     swap_out_hazard: str | None = None
@@ -3182,6 +3187,7 @@ def plan_battle_state(
                 ),
                 level=getattr(pokemon, "level", None),
                 exp_room=_training_exp_room(pokemon),
+                truant=_opponent_has_truant(pokemon),
             )
         )
 
@@ -3340,6 +3346,8 @@ def plan_battle_state(
         opponent_bide_damage=opponent_bide_damage,
         opponent_truant=_opponent_has_truant(opponent),
         opponent_loafing=_opponent_is_loafing(opponent),
+        player_truant=_opponent_has_truant(active),
+        player_loafing=_opponent_is_loafing(active),
         swap_out_hazard=swap_out_hazard,
         ceiling_blocked_indices=_training_ceiling_blocked_indices(),
     )

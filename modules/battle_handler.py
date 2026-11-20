@@ -443,6 +443,35 @@ def _print_battle_events(knowledge, already_logged: int) -> int:
 _BATTLE_END_UNSET = object()
 
 
+def damage_dealt_by_party(knowledge) -> dict:
+    """HP the opponent lost, attributed to the player's party member on the field just before each loss.
+
+    Attribution is approximate by construction: the opponent's HP drop is credited to whoever was active in the last observation
+    before it, so a drop from poison, recoil or weather counts for the active member too, and damage landing on the same frame as
+    a switch is credited to the member that was switched out. The totals are exact; the split is a diagnostic.
+    """
+
+    observations = sorted(
+        (o for o in getattr(knowledge, "observations", ()) if getattr(o, "frame", None) is not None),
+        key=lambda o: o.frame,
+    )
+    dealt: dict = {}
+    for event in getattr(knowledge, "damage_history", ()):
+        if event.side != "opponent" or event.amount <= 0:
+            continue
+        active = None
+        for observation in observations:
+            if event.frame is not None and observation.frame >= event.frame:
+                break
+            if observation.player_active:
+                active = observation.player_active[0].party_index
+        if active is None:
+            first = next((o for o in observations if o.player_active), None)
+            active = first.player_active[0].party_index if first is not None else None
+        dealt[active] = dealt.get(active, 0) + event.amount
+    return dealt
+
+
 def _print_battle_end(
     outcome,
     *,
@@ -456,10 +485,12 @@ def _print_battle_end(
         if actions is _BATTLE_END_UNSET:
             actions = get_last_completed_battle_actions()
         damage_by_party: dict[int | None, int] = {}
+        dealt_by_party: dict[int | None, int] = {}
         faints = []
         switches = []
         total_damage = 0
         if knowledge is not None:
+            dealt_by_party = damage_dealt_by_party(knowledge)
             for event in knowledge.damage_history:
                 if event.side == "player":
                     total_damage += event.amount
@@ -528,6 +559,10 @@ def _print_battle_end(
             opponent_roster=opponent_roster,
             total_damage_taken=total_damage,
             damage_by_pokemon=((names_by_party.get(index, f"slot {index}"), amount) for index, amount in damage_by_party.items()),
+            total_damage_dealt=sum(dealt_by_party.values()),
+            damage_dealt_by_pokemon=(
+                (names_by_party.get(index, f"slot {index}"), amount) for index, amount in dealt_by_party.items()
+            ),
             items_used=item_names,
             moves_used=move_names,
             experience_gained=experience_gained,
@@ -538,7 +573,8 @@ def _print_battle_end(
             lambda: (
                 "BATTLE_FINISHED: "
                 f"outcome={getattr(outcome, 'name', outcome)!r} battle_type={battle_type!r} "
-                f"total_damage_taken={total_damage!r} items_used={item_names!r} moves_used={move_names!r} "
+                f"total_damage_taken={total_damage!r} total_damage_dealt={sum(dealt_by_party.values())!r} "
+                f"items_used={item_names!r} moves_used={move_names!r} "
                 f"faints={faints!r} switches={switch_names!r}"
             ),
             trace=True,
