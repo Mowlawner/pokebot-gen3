@@ -149,26 +149,13 @@ def assess_training_health(pokemon, encounters) -> TrainingHealthAssessment:
 
     ``viable_when_healed`` is False when even a full-HP member cannot clear the
     map's worst hit. Healing cannot fix that, so callers must change plan
-    instead of cycling through the Pokémon Center.
+    instead of cycling through the Pokémon Center. The verdict itself is
+    ``exposure_safety.assess_exposure`` for a member that fights the encounter.
     """
 
-    threat = worst_wild_threat(pokemon, encounters)
-    if threat is None:
-        return TrainingHealthAssessment(False, True, None, "no wild threat estimate; not forcing a heal")
-    floor = threat.safe_hp_floor()
-    total = int(pokemon.total_hp)
-    current = int(pokemon.current_hp)
-    description = (
-        f"worst wild hit {threat.normal_max} (critical {threat.critical_max}) from "
-        f"{threat.species} {threat.move}; needs more than {floor - 1} HP"
-    )
-    if total < floor:
-        return TrainingHealthAssessment(
-            current < floor, False, floor, f"even at full HP ({total}) the lead is not safe here: {description}"
-        )
-    if current < floor:
-        return TrainingHealthAssessment(True, True, floor, f"HP {current}/{total} is below the safe floor: {description}")
-    return TrainingHealthAssessment(False, True, floor, f"HP {current}/{total} clears the safe floor: {description}")
+    from .exposure_safety import FIGHTS_THE_ENCOUNTER, assess_exposure
+
+    return assess_exposure(pokemon, encounters, FIGHTS_THE_ENCOUNTER)
 
 
 def capture_party_unsafe(party, encounters) -> bool | None:

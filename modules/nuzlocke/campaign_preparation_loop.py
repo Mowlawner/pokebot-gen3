@@ -202,28 +202,44 @@ class CampaignPreparationLoopController:
         yield from ensure_campaign_trainer_lead(planned, trainer_id="preparation", reason="the planned trainee leads")
 
     def _assess_lead_health(self) -> None:
-        """Heal when the lead cannot survive this map's worst wild hit.
+        """Heal when whoever is exposed on this map cannot survive its worst wild hit.
 
         The inherited rule heals only when the lead cannot battle at all, and
         its HP test is a flat percentage (20 by default) that leaves a 19 HP
         starter training at 5 HP. If even full HP is not enough, healing would
         only cycle through the Center, so the loop stops and says why.
+
+        The question is the same one the map ranking asked (``exposure_safety.assess_training_line``): the lead may train
+        alone, or lead and swap out before the foe acts while a partner takes the entry hit and finishes. Judging the lead
+        alone contradicted a ranking that had chosen the map for exactly that rotation (run 25).
         """
 
         try:
-            lead = get_party().non_eggs[0]
+            from modules.nuzlocke.exposure_safety import assess_training_line
+            from modules.nuzlocke.identity import PokemonIdentity
+            from modules.nuzlocke.training_maps import swap_hazard_fraction
+            from modules.nuzlocke.training_targets import training_partners
+
+            party = get_party()
+            lead = party.non_eggs[0]
             if lead.current_hp <= 0:
                 return
             encounters = land_encounters_for_map(get_player_location()[0])
-            assessment = assess_training_health(lead, encounters)
+            partners = training_partners(
+                lead, party, getattr(context, "campaign_training_targets", None), identity_of=PokemonIdentity.from_pokemon
+            )
+            line = assess_training_line(
+                lead, partners, encounters, swap_hazard_fraction=swap_hazard_fraction(lead, encounters)
+            )
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return
-        if assessment.reason != self._last_health_reason and (assessment.needs_heal or not assessment.viable_when_healed):
-            self._last_health_reason = assessment.reason
-            print_always(lambda: f"CAMPAIGN_PREPARATION_HEALTH: {assessment.reason}")
-        if not assessment.viable_when_healed:
-            self._unsafe_reason = assessment.reason
-        elif assessment.needs_heal:
+        reason = line.reason
+        if reason != self._last_health_reason and (line.needs_heal or not line.viable):
+            self._last_health_reason = reason
+            print_always(lambda: f"CAMPAIGN_PREPARATION_HEALTH: mode={line.mode.value} {reason}")
+        if not line.viable:
+            self._unsafe_reason = reason
+        elif line.needs_heal:
             self._needs_healing = True
 
     def on_battle_started(self, encounter: "EncounterInfo | None") -> BattleAction | BattleStrategy | None:

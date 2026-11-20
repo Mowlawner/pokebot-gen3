@@ -40,6 +40,45 @@ def blocked_party_indices(party, targets: Mapping, *, identity_of: Callable) -> 
     return tuple(blocked)
 
 
+def training_partners(trainee, party, targets: Mapping | None, *, identity_of: Callable, living_only: bool = True) -> list:
+    """The members that may help ``trainee`` train: living, not the trainee itself, and not blocked at their own target.
+
+    A member at its target must not take part at all (it would be leveled past it), so it cannot be a partner. Every place that
+    asks "can a partner take the hit for this trainee" builds its partner list here; run 25's loop, ranking and approach choice
+    each built their own and disagreed.
+    """
+
+    members = [
+        pokemon
+        for pokemon in party or ()
+        if not getattr(pokemon, "is_egg", False) and (not living_only or int(getattr(pokemon, "current_hp", 0) or 0) > 0)
+    ]
+    try:
+        trainee_identity = identity_of(trainee)
+    except Exception:  # an unreadable Pokémon cannot be matched: fall back to object identity
+        trainee_identity = None
+    blocked_slots = set(blocked_party_indices(party, targets or {}, identity_of=identity_of))
+    blocked = set()
+    for index, pokemon in enumerate(party or ()):
+        if index in blocked_slots:
+            try:
+                blocked.add(identity_of(pokemon))
+            except Exception:
+                continue
+    partners = []
+    for pokemon in members:
+        try:
+            identity = identity_of(pokemon)
+        except Exception:
+            identity = None
+        if pokemon is trainee or (identity is not None and identity == trainee_identity):
+            continue
+        if identity is not None and identity in blocked:
+            continue
+        partners.append(pokemon)
+    return partners
+
+
 def desired_trainee_index(
     party,
     targets: Mapping,

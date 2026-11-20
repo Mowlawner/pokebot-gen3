@@ -645,6 +645,26 @@ def execute_heal_party() -> Iterator[object]:
         return
 
 
+def _training_trainee_and_partners(living):
+    """The member being trained and the members that may help it, the same way for every preparation decision.
+
+    The plan names the trainee when there is one; otherwise it is the lowest-level living member. Partners are the others that
+    are not blocked at their own target (``training_targets.training_partners``). The map options, the approach map and the
+    loop's safety gate used to build these separately, with different trainees and different partner lists.
+    """
+
+    from .training_targets import training_partners
+
+    trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
+    targets = getattr(context, "campaign_training_targets", None)
+    party = list(get_party())
+    if targets:
+        planned = _planned_trainee_index()
+        if planned is not None and 0 <= planned < len(party):
+            trainee = party[planned]
+    return trainee, training_partners(trainee, party, targets, identity_of=PokemonIdentity.from_pokemon)
+
+
 def _approach_training_map_for(training_map):
     """Prefer a map on the way to ``training_map`` that is at least as good a place to train.
 
@@ -667,13 +687,13 @@ def _approach_training_map_for(training_map):
         route_maps = tuple(route.maps)
         if len(route_maps) < 2 or route_maps[-1] != planned:
             return training_map
-        trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
+        trainee, partners = _training_trainee_and_partners(living)
         option = choose_approach_training_map(
             trainee,
             planned,
             route_maps,
             dict(graph.map_costs(current_map)),
-            partners=[pokemon for pokemon in living if pokemon is not trainee],
+            partners=partners,
             reachable_check=lambda map_id: not _area_encounter_open(map_id)
             and (map_id == current_map or _campaign_can_reach_now(map_id)),
         )
@@ -3619,28 +3639,27 @@ def _planned_trainee_index() -> int | None:
     targets = getattr(context, "campaign_training_targets", None)
     if not targets:
         return None
+    from .exposure_safety import assess_training_line
     from .training_independence import assess_trainee
-    from .training_schedule import exp_room_at_target, may_participate
-    from .training_targets import desired_trainee_index
-    from .wild_threat import assess_training_health, land_encounters_for_map
+    from .training_maps import swap_hazard_fraction
+    from .training_targets import desired_trainee_index, training_partners
+    from .wild_threat import land_encounters_for_map
 
     party = get_party()
     encounters = land_encounters_for_map(get_player_location()[0])
 
     def assisted(pokemon, index) -> bool:
-        """May this member lead although it cannot train alone: it survives an entry hit and a finisher with room exists."""
+        """May this member lead although it cannot train alone: a partner with room could take the entry hit and finish.
 
-        if not assess_training_health(pokemon, encounters).viable_when_healed:
-            return False
-        for other_index, other in enumerate(party):
-            if other_index == index or getattr(other, "is_egg", False) or int(getattr(other, "current_hp", 0)) <= 0:
-                continue
-            target = targets.get(PokemonIdentity.from_pokemon(other))
-            if target is not None and not may_participate(int(other.level), int(target), exp_room_at_target(other, target)):
-                continue
-            if assess_trainee(other, encounters).viable_when_healed:
-                return True
-        return False
+        The member leaves before the foe acts, so it only has to be alive (``exposure_safety``); it used to be required to
+        survive the worst hit itself, which ruled out exactly the trainees rotation exists for.
+        """
+
+        partners = training_partners(pokemon, party, targets, identity_of=PokemonIdentity.from_pokemon)
+        line = assess_training_line(
+            pokemon, partners, encounters, swap_hazard_fraction=swap_hazard_fraction(pokemon, encounters)
+        )
+        return line.viable
 
     return desired_trainee_index(
         party,
@@ -3711,29 +3730,7 @@ def execute_campaign_preparation(
                 ]
                 options = ()
                 if living:
-                    trainee = min(living, key=lambda pokemon: (pokemon.level, pokemon.total_exp))
-                    partners = [pokemon for pokemon in living if pokemon is not trainee]
-                    targets = getattr(context, "campaign_training_targets", None)
-                    if targets:
-                        # The plan names the trainee, and a member at its target cannot be a partner (it would be leveled).
-                        from .training_targets import blocked_party_indices
-
-                        party = list(get_party())
-                        planned = _planned_trainee_index()
-                        trainee_identity = PokemonIdentity.from_pokemon(trainee)
-                        if planned is not None and 0 <= planned < len(party):
-                            trainee = party[planned]
-                            trainee_identity = PokemonIdentity.from_pokemon(trainee)
-                        blocked = {
-                            PokemonIdentity.from_pokemon(party[i])
-                            for i in blocked_party_indices(party, targets, identity_of=PokemonIdentity.from_pokemon)
-                        }
-                        # Pokémon objects are rebuilt on each read, so members are matched by identity.
-                        partners = [
-                            pokemon
-                            for pokemon in living
-                            if PokemonIdentity.from_pokemon(pokemon) not in blocked | {trainee_identity}
-                        ]
+                    trainee, partners = _training_trainee_and_partners(living)
                     options = choose_training_map_options(
                         trainee,
                         original,

@@ -69,10 +69,18 @@ def test_an_empty_or_unknown_table_never_forces_a_heal():
     assert assessment.needs_heal is False and assessment.viable_when_healed is True
 
 
-def make_loop(lead, encounters):
+class FakeParty(list):
+    """A party that is iterable like the real one, with ``non_eggs``."""
+
+    @property
+    def non_eggs(self):
+        return [member for member in self if not getattr(member, "is_egg", False)]
+
+
+def make_loop(lead, encounters, *others):
     controller = loop_module.CampaignPreparationLoopController()
     patches = (
-        patch.object(loop_module, "get_party", lambda: SimpleNamespace(non_eggs=[lead])),
+        patch.object(loop_module, "get_party", lambda: FakeParty([lead, *others])),
         patch.object(loop_module, "land_encounters_for_map", lambda map_id: encounters),
         patch.object(loop_module, "get_player_location", lambda: ((0, 16), (1, 1))),
         patch.object(loop_module, "print_always", lambda message: None),

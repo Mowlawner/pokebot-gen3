@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from typing import Callable, Iterable
 
+from modules.nuzlocke.exposure_safety import MAX_ROTATION_HAZARD_FRACTION, TrainingMode, assess_training_line
 from modules.nuzlocke.training_independence import assess_trainee
 from modules.nuzlocke.wild_threat import assess_training_health, land_encounters_for_map  # noqa: F401
 
@@ -79,7 +80,7 @@ def _full_hp(pokemon):
 
 
 # A partner-led map whose table is mostly swap-hazard species gives the trainee no experience; drop it.
-MAX_PARTNER_LED_HAZARD_FRACTION = 0.5
+MAX_PARTNER_LED_HAZARD_FRACTION = MAX_ROTATION_HAZARD_FRACTION
 
 
 def swap_hazard_fraction(trainee, encounters) -> float:
@@ -128,17 +129,12 @@ def rank_training_maps(
             continue
         # A member is viable on a map only when it can FINISH most of its fights there, not merely survive them (``training_independence``):
         # the live training decision flees the rest, so a survive-only map is a map where the trainee earns almost nothing.
-        assessment = assess_trainee(healthy, encounters)
-        partner_led = False
-        if not assessment.viable_when_healed:
-            partner_assessments = [assess_trainee(partner, encounters) for partner in healthy_partners]
-            viable = [item for item in partner_assessments if item.viable_when_healed]
-            if not viable:
-                continue
-            assessment = viable[0]
-            partner_led = True
-            if swap_hazard_fraction(trainee, encounters) > MAX_PARTNER_LED_HAZARD_FRACTION:
-                continue
+        hazard = swap_hazard_fraction(trainee, encounters)
+        line = assess_training_line(healthy, healthy_partners, encounters, swap_hazard_fraction=hazard)
+        if line.mode is TrainingMode.UNSAFE:
+            continue
+        partner_led = line.mode is TrainingMode.ROTATION
+        assessment = line.exposed
         floor = assessment.floor
         options.append(
             TrainingMapOption(
@@ -148,7 +144,7 @@ def rank_training_maps(
                 worst_hit=(floor - 1) if floor is not None else 0,
                 reason=("partner-led: " if partner_led else "") + assessment.reason,
                 partner_led=partner_led,
-                swap_hazard_fraction=swap_hazard_fraction(trainee, encounters),
+                swap_hazard_fraction=hazard,
             )
         )
     options.sort(key=lambda option: (-option.score, -option.expected_exp, option.route_cost, option.map_id))
