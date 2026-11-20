@@ -55,6 +55,93 @@ class PortReachability(Protocol):
     A map is one node of the world graph, but a map such as Emerald's Route 104 is not one walking area: its north and south parts
     are joined only through Petalburg Woods. Implementations answer from the map's own tiles (the same walkability the local
     planner uses). ``None`` means "cannot tell"; the graph then keeps the edge, exactly as it did before this check existed.
+    ``capabilities`` names field moves the player holds (``"surf"``): reachability is judged with them.
+    """
+
+    def exit_reachable(
+        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge", capabilities: frozenset = frozenset()
+    ) -> bool | None:
+        """Whether ``edge``'s exit can be reached on foot from any of ``arrivals`` (``None`` arrivals: anywhere)."""
+
+    def arrival_reaches(
+        self,
+        map_id: MapId,
+        arrivals: tuple[Coordinate, ...] | None,
+        coordinate: Coordinate,
+        capabilities: frozenset = frozenset(),
+    ) -> bool | None:
+        """Whether ``coordinate`` (or a standable tile beside it) can be reached on foot from any of ``arrivals``."""
+
+    def exit_distance(
+        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge", capabilities: frozenset = frozenset()
+    ) -> int | None:
+        """Walking steps from the nearest arrival to ``edge``'s exit; ``None`` when unknown or unreachable."""
+
+    def arrival_distance(
+        self,
+        map_id: MapId,
+        arrivals: tuple[Coordinate, ...] | None,
+        coordinate: Coordinate,
+        capabilities: frozenset = frozenset(),
+    ) -> int | None:
+        """Walking steps from the nearest arrival to ``coordinate``; ``None`` when unknown or unreachable."""
+
+
+@dataclass(frozen=True)
+class WalkingCost:
+    """What it takes to walk between two locations across maps, judged tile by tile.
+
+    ``status`` is ``reachable`` (with the capabilities held), ``gated`` (reachable only with ``requires``, e.g. Surf),
+    ``unreachable`` (not even then) or ``unknown`` (the tiles could not say; ``cost`` is then the old map-level estimate when there
+    is one). ``cost`` is the exact walking steps plus each transition's constant for the route the port check chose.
+    """
+
+    status: str
+    cost: int | None = None
+    requires: frozenset = frozenset()
+    route: "WorldRoute | None" = None
+
+
+@dataclass(frozen=True)
+class WorldEdge:
+    source_map: MapId
+    destination_map: MapId
+    kind: str
+    source_coordinates: tuple[Coordinate, ...]
+    destination_coordinates: tuple[Coordinate, ...]
+    warp_index: int | None = None
+    required_facing: object | None = None
+    connection_direction: str | None = None
+    # A conservative map-level estimate.  Callers that have better movement
+    # information (for example a test graph or a cached map planner) can
+    # supply it without changing the graph topology.
+    # One transition is deliberately more expensive than a handful of local
+    # inputs.  This keeps a direct goal advance ahead of a cheap exit, while
+    # callers can provide measured estimates when they have them.
+    estimated_cost: int = 10
+
+
+@dataclass(frozen=True)
+class WorldRoute:
+    maps: tuple[MapId, ...]
+    edges: tuple[WorldEdge, ...]
+    estimated_cost: int = 0
+    # When a portal-aware planner specializes the route, retain the exact
+    # executable transition chosen for each edge.  Static map-only callers
+    # leave this empty and continue to use the topology-only route contract.
+    selected_transitions: tuple[object, ...] = ()
+
+
+class WorldNavigationError(RuntimeError):
+    pass
+
+
+class PortReachability(Protocol):
+    """Answers whether a map's exit can be walked to from where the player arrives, inside that one map.
+
+    A map is one node of the world graph, but a map such as Emerald's Route 104 is not one walking area: its north and south parts
+    are joined only through Petalburg Woods. Implementations answer from the map's own tiles (the same walkability the local
+    planner uses). ``None`` means "cannot tell"; the graph then keeps the edge, exactly as it did before this check existed.
     """
 
     def exit_reachable(
@@ -297,6 +384,7 @@ class WorldMapGraph:
         check_ports: bool = False,
         from_coordinate: Coordinate | None = None,
         to_coordinate: Coordinate | None = None,
+        capabilities: frozenset = frozenset(),
     ) -> WorldRoute:
         """Return the cheapest route, optionally preferring interior warps.
 
@@ -310,7 +398,9 @@ class WorldMapGraph:
         is not one walking area, like Route 104, otherwise lets the cheapest edge lead into a half with no road onward.
         """
         if check_ports and self.reachability is not None:
-            return self._route_with_ports(source_map, target_map, prefer_interior, from_coordinate, to_coordinate)
+            return self._route_with_ports(
+                source_map, target_map, prefer_interior, from_coordinate, to_coordinate, frozenset(capabilities)
+            )
         if source_map == target_map:
             return WorldRoute((source_map,), ())
         # Dijkstra retains the old insertion-order behavior for equal-cost
@@ -340,6 +430,72 @@ class WorldMapGraph:
                 heapq.heappush(queue, (next_distance, order, edge.destination_map))
         raise WorldNavigationError(f"No map route from {source_map!r} to {target_map!r}")
 
+    def route_cost(
+        self,
+        route: WorldRoute,
+        from_coordinate: Coordinate | None,
+        to_coordinate: Coordinate | None,
+        capabilities: frozenset = frozenset(),
+    ) -> int | None:
+        """Exact cost of walking ``route``: steps inside each map to its exit, plus each transition's constant.
+
+        ``None`` when any leg is unknown (no start tile, or tiles that could not say). The route itself is whatever the search
+        chose; this prices it, it does not search again.
+        """
+
+        if self.reachability is None or from_coordinate is None:
+            return None
+        arrivals: tuple | None = (from_coordinate,)
+        total = 0
+        for edge in route.edges:
+            steps = self.reachability.exit_distance(edge.source_map, arrivals, edge, capabilities)
+            if steps is None:
+                return None
+            total += steps + max(1, edge.estimated_cost)
+            arrivals = edge.destination_coordinates
+        if to_coordinate is not None:
+            steps = self.reachability.arrival_distance(route.maps[-1], arrivals, to_coordinate, capabilities)
+            if steps is None:
+                return None
+            total += steps
+        return total
+
+    def walking_cost(
+        self,
+        source: tuple[MapId, Coordinate],
+        target: tuple[MapId, Coordinate],
+        capabilities: frozenset = frozenset(),
+    ) -> WalkingCost:
+        """Reachability and exact cost between two locations, with the gate that would open it.
+
+        Tries the capabilities held first, then with Surf added: a trainer behind water is ``gated`` (requires Surf), not merely
+        unreachable, and a trainer in a part of a map with no road to the player is ``unreachable`` whatever is held.
+        """
+
+        capabilities = frozenset(capabilities)
+        if self.reachability is None:
+            return WalkingCost("unknown", self.estimate_location_cost(source, target))
+        (source_map, from_coordinate), (target_map, to_coordinate) = source, target
+        for tried, status in ((capabilities, "reachable"), (capabilities | {"surf"}, "gated")):
+            if status == "gated" and tried == capabilities:
+                break
+            try:
+                route = self.route(
+                    source_map,
+                    target_map,
+                    check_ports=True,
+                    from_coordinate=from_coordinate,
+                    to_coordinate=to_coordinate,
+                    capabilities=tried,
+                )
+            except WorldNavigationError:
+                continue
+            cost = self.route_cost(route, from_coordinate, to_coordinate, tried)
+            if cost is None:
+                return WalkingCost("unknown", self.estimate_location_cost(source, target), route=route)
+            return WalkingCost(status, cost, tried - capabilities, route)
+        return WalkingCost("unreachable")
+
     def _route_with_ports(
         self,
         source_map: MapId,
@@ -347,6 +503,7 @@ class WorldMapGraph:
         prefer_interior: bool,
         from_coordinate: Coordinate | None,
         to_coordinate: Coordinate | None,
+        capabilities: frozenset = frozenset(),
     ) -> WorldRoute:
         """Cheapest route whose consecutive edges are walkable inside each map (lazy constraint generation).
 
@@ -356,13 +513,18 @@ class WorldMapGraph:
         """
 
         if source_map == target_map:
-            return WorldRoute((source_map,), ())
+            # Same map: free unless the destination tile is in another part of it (Route 104's south part from its north
+            # part), which has to be walked around through other maps.
+            if from_coordinate is None or to_coordinate is None:
+                return WorldRoute((source_map,), ())
+            if self.reachability.arrival_reaches(source_map, (from_coordinate,), to_coordinate, capabilities) is not False:
+                return WorldRoute((source_map,), ())
         forbidden_pairs: set[tuple[WorldEdge | None, WorldEdge]] = set()
         forbidden_ends: set[WorldEdge] = set()
         route = None
         for _ in range(self._MAX_PORT_REJECTIONS + 1):
             route = self._search_edge_states(source_map, target_map, prefer_interior, forbidden_pairs, forbidden_ends)
-            violation = self._first_port_violation(route, target_map, from_coordinate, to_coordinate)
+            violation = self._first_port_violation(route, target_map, from_coordinate, to_coordinate, capabilities)
             if violation is None:
                 return route
             kind, previous_edge, edge = violation
@@ -378,16 +540,17 @@ class WorldMapGraph:
         target_map: MapId,
         from_coordinate: Coordinate | None,
         to_coordinate: Coordinate | None,
+        capabilities: frozenset = frozenset(),
     ):
         arrivals = (from_coordinate,) if from_coordinate is not None else None
         previous_edge: WorldEdge | None = None
         for edge in route.edges:
-            if self.reachability.exit_reachable(edge.source_map, arrivals, edge) is False:
+            if self.reachability.exit_reachable(edge.source_map, arrivals, edge, capabilities) is False:
                 return ("pair", previous_edge, edge)
             arrivals = edge.destination_coordinates
             previous_edge = edge
         if to_coordinate is not None and previous_edge is not None:
-            if self.reachability.arrival_reaches(target_map, arrivals, to_coordinate) is False:
+            if self.reachability.arrival_reaches(target_map, arrivals, to_coordinate, capabilities) is False:
                 return ("end", previous_edge, previous_edge)
         return None
 

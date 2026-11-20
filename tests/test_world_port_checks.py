@@ -32,7 +32,7 @@ class FakeReachability:
         self.answer = answer
         self.asked = []
 
-    def exit_reachable(self, map_id, arrivals, edge):
+    def exit_reachable(self, map_id, arrivals, edge, capabilities=frozenset()):
         self.asked.append((map_id, arrivals, edge))
         if self.answer is not None:
             return self.answer(map_id, arrivals, edge)
@@ -40,7 +40,7 @@ class FakeReachability:
             return True
         return bool(set(arrivals) & ROAD_TO_TOWN_ONLY_FROM_SOUTH)
 
-    def arrival_reaches(self, map_id, arrivals, coordinate):
+    def arrival_reaches(self, map_id, arrivals, coordinate, capabilities=frozenset()):
         return bool(arrivals) and SOUTH_ARRIVAL in arrivals
 
 
@@ -108,3 +108,123 @@ def test_the_same_map_needs_no_check():
     fake = FakeReachability()
     assert graph(fake).route(HUB, HUB, check_ports=True).edges == ()
     assert fake.asked == []
+
+
+# -- exact costs and gates ------------------------------------------------------------------------------------------------
+
+from modules.world_navigation import WalkingCost  # noqa: E402
+
+
+class DistanceReachability(FakeReachability):
+    """Adds step distances: 3 steps to every exit, 2 to a destination tile; ``surf`` opens the way to the town."""
+
+    def __init__(self, needs_surf_for_town=False, distance=3):
+        super().__init__()
+        self.needs_surf = needs_surf_for_town
+        self.distance = distance
+
+    def exit_reachable(self, map_id, arrivals, edge, capabilities=frozenset()):
+        if self.needs_surf and edge is ROAD_TO_TOWN and "surf" not in capabilities:
+            return False
+        return super().exit_reachable(map_id, arrivals, edge, capabilities)
+
+    def exit_distance(self, map_id, arrivals, edge, capabilities=frozenset()):
+        return None if self.distance is None or arrivals is None else self.distance
+
+    def arrival_distance(self, map_id, arrivals, coordinate, capabilities=frozenset()):
+        return None if self.distance is None else 2
+
+    def arrival_reaches(self, map_id, arrivals, coordinate, capabilities=frozenset()):
+        return True
+
+
+def test_the_exact_cost_is_steps_plus_each_transitions_constant():
+    g = graph(DistanceReachability())
+    route = g.route(HUB, TOWN, check_ports=True)
+    assert g.route_cost(route, (1, 1), (4, 4)) == (3 + 10) + (3 + 10) + 2  # two edges (south exit, road onward) and the last leg
+    assert g.route_cost(route, None, None) is None  # no start tile: unknown, never guessed
+
+
+def test_walking_cost_reachable_gated_unreachable_and_unknown():
+    town = (TOWN, (4, 4))
+    here = (HUB, (1, 1))
+    reachable = graph(DistanceReachability()).walking_cost(here, town)
+    assert (reachable.status, reachable.cost, reachable.requires) == ("reachable", 28, frozenset())
+    assert reachable.route.edges == (HUB_SOUTH, ROAD_TO_TOWN)
+
+    gated = graph(DistanceReachability(needs_surf_for_town=True)).walking_cost(here, town)
+    assert (gated.status, gated.requires) == ("gated", frozenset({"surf"}))
+    held = graph(DistanceReachability(needs_surf_for_town=True)).walking_cost(here, town, frozenset({"surf"}))
+    assert (held.status, held.requires) == ("reachable", frozenset())
+
+    never = DistanceReachability()
+    never.answer = lambda map_id, arrivals, edge: edge is not ROAD_TO_TOWN
+    assert graph(never).walking_cost(here, town).status == "unreachable"
+
+    unknown = graph(DistanceReachability(distance=None)).walking_cost(here, town)
+    assert unknown.status == "unknown" and unknown.route is not None  # a route exists in the graph; its legs cannot be priced
+
+
+def test_a_graph_without_a_provider_reports_unknown_not_reachable():
+    assert graph(None).walking_cost((HUB, (1, 1)), (TOWN, (4, 4))).status == "unknown"
+
+
+def test_a_tile_in_another_part_of_the_same_map_is_walked_around_through_other_maps():
+    class TwoHalves(DistanceReachability):
+        def arrival_reaches(self, map_id, arrivals, coordinate, capabilities=frozenset()):
+            return bool(arrivals) and SOUTH_ARRIVAL in arrivals  # the tile is in the south part
+
+    g = graph(TwoHalves())
+    route = g.route(ROAD, ROAD, check_ports=True, from_coordinate=NORTH_ARRIVAL, to_coordinate=(18, 67))
+    assert route.edges == (ROAD_TO_HUB_NORTH, HUB_SOUTH)
+    same = g.route(ROAD, ROAD, check_ports=True, from_coordinate=SOUTH_ARRIVAL, to_coordinate=(18, 67))
+    assert same.edges == ()
+
+
+class TestFundingCatalogUsesTileCosts:
+    """The catalog drops trainers the tiles cannot confirm and ranks the rest by the exact cost."""
+
+    def candidates(self, walk):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        from modules.nuzlocke import emerald_capabilities as caps
+
+        current_map, target_map = (0, 99), (0, 25)
+        graph_double = Mock()
+        graph_double.map_costs.return_value = ((current_map, 0), (target_map, 3))
+        graph_double.estimate_location_cost.return_value = 12
+        graph_double.walking_cost.return_value = walk
+        observed = SimpleNamespace(
+            trainer_id="trainer:(0, 25):7", trainer_defeated=False, location=(target_map, (8, 6)), script="x"
+        )
+        observation = SimpleNamespace(overworld=SimpleNamespace(map_id=current_map, player_coordinates=(3, 4)))
+        caps._unwalkable_money_trainers_reported.clear()
+        reports = []
+        with (
+            patch("modules.world_navigation.get_world_map_graph", return_value=graph_double),
+            patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=None),
+            patch.object(caps, "get_map_metadata", return_value=SimpleNamespace()),
+            patch.object(
+                caps, "static_trainer_observations", side_effect=lambda m, _md: (observed,) if m == target_map else ()
+            ),
+            patch.object(caps, "_money_trainer_source_is_payout_capable", return_value=True),
+            patch.object(caps, "print_always", side_effect=lambda m: reports.append(m() if callable(m) else m)),
+        ):
+            found = [c for batch in caps._catalogued_money_trainer_candidate_batches(observation) for c in batch]
+        return found, reports
+
+    def test_a_walkable_trainer_is_ranked_by_the_exact_cost(self):
+        found, reports = self.candidates(WalkingCost("reachable", 98))
+        assert [(c.trainer_id, c.estimated_route_cost) for c in found] == [("trainer:(0, 25):7", 98)] and reports == []
+
+    @pytest.mark.parametrize("status", ["gated", "unreachable", "unknown"])
+    def test_a_trainer_the_tiles_cannot_confirm_is_dropped_and_reported_once(self, status):
+        requires = frozenset({"surf"}) if status == "gated" else frozenset()
+        found, reports = self.candidates(WalkingCost(status, None, requires))
+        assert found == []
+        assert len(reports) == 1 and f"status='{status}'" in reports[0]
+
+    def test_a_graph_that_cannot_judge_keeps_the_old_estimate(self):
+        found, _ = self.candidates(None)  # Mock result is not a WalkingCost: legacy estimate (12) applies
+        assert [c.estimated_route_cost for c in found] == [12]

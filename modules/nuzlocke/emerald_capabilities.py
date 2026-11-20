@@ -3587,6 +3587,53 @@ def _observed_money_trainer_candidates(observation) -> tuple[_MoneyTrainerTarget
 
 
 _gated_money_maps_reported: set = set()
+_unwalkable_money_trainers_reported: set = set()
+
+
+def _money_walk_capabilities(campaign_state) -> frozenset:
+    """Field moves the campaign currently holds, as the port check names them (``"surf"``)."""
+
+    if campaign_state is None:
+        return frozenset()
+    try:
+        from .encounter_catalog import EncounterMethod, campaign_encounter_methods
+
+        return frozenset({"surf"}) if EncounterMethod.SURF in campaign_encounter_methods(campaign_state) else frozenset()
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return frozenset()
+
+
+def _money_walking_cost(graph, source, target, capabilities):
+    """The graph's tile-checked ``WalkingCost``, or ``None`` when the graph cannot give one (no provider, test doubles)."""
+
+    from modules.world_navigation import WalkingCost
+
+    try:
+        if getattr(graph, "reachability", None) is None:
+            return None
+        walk = graph.walking_cost(source, target, capabilities)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+    return walk if isinstance(walk, WalkingCost) else None
+
+
+def _report_money_trainer_not_walkable(trainer_id: str, map_id, walk) -> None:
+    """One record per trainer the tiles say cannot be walked to now: ``gated`` (needs Surf), ``unreachable`` or ``unknown``.
+
+    ``unknown`` is dropped too: parser uncertainty is not an open route, and funding is optional, so a trainer whose route the
+    static tiles cannot confirm is not worth a walk that may go nowhere.
+    """
+
+    key = (trainer_id, walk.status, tuple(sorted(walk.requires)))
+    if key in _unwalkable_money_trainers_reported:
+        return
+    _unwalkable_money_trainers_reported.add(key)
+    print_always(
+        lambda: (
+            "CAMPAIGN_MONEY_TRAINER_NOT_WALKABLE: "
+            f"trainer={trainer_id!r} map={map_id!r} status={walk.status!r} requires={tuple(sorted(walk.requires))!r}"
+        )
+    )
 
 
 def _money_map_is_gated(state, map_id, graph) -> bool:
@@ -3653,6 +3700,8 @@ def _catalogued_money_trainer_candidate_batches(observation) -> Iterator[tuple[_
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
         campaign_state = None
 
+    walk_capabilities = _money_walk_capabilities(campaign_state)
+
     for map_address in MapRSE:
         map_id = map_address.value
         if map_id not in map_costs:
@@ -3707,13 +3756,22 @@ def _catalogued_money_trainer_candidate_batches(observation) -> Iterator[tuple[_
                 continue
             estimated_cost = None
             if isinstance(current_coordinates, tuple) and len(current_coordinates) == 2:
-                try:
-                    estimated_cost = graph.estimate_location_cost(
-                        (current_map, current_coordinates),
-                        (map_id, trainer_location[1]),
-                    )
-                except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
-                    estimated_cost = None
+                walk = _money_walking_cost(
+                    graph, (current_map, current_coordinates), (map_id, trainer_location[1]), walk_capabilities
+                )
+                if walk is not None:
+                    if walk.status != "reachable":
+                        _report_money_trainer_not_walkable(str(trainer_id), map_id, walk)
+                        continue
+                    estimated_cost = walk.cost
+                else:
+                    try:
+                        estimated_cost = graph.estimate_location_cost(
+                            (current_map, current_coordinates),
+                            (map_id, trainer_location[1]),
+                        )
+                    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                        estimated_cost = None
             if estimated_cost is None:
                 estimated_cost = map_costs[map_id]
             map_candidates.append(
