@@ -3791,7 +3791,7 @@ class PreparationCeilingLifecycleTests(unittest.TestCase):
 
         seen = []
 
-        def fake(training_map, *, target_level, ready_check=None):
+        def fake(training_map, *, target_level, ready_check=None, minimum_level=0):
             context.campaign_preparation_ceiling = target_level
             seen.append(context.campaign_preparation_ceiling)
             yield None
@@ -3819,7 +3819,7 @@ class PreparationMapSwitchTests(unittest.TestCase):
 
         attempts = []
 
-        def fake(training_map, *, target_level, ready_check=None):
+        def fake(training_map, *, target_level, ready_check=None, minimum_level=0):
             attempts.append(training_map)
             yield None
             if len(attempts) == 1:
@@ -3838,7 +3838,7 @@ class PreparationMapSwitchTests(unittest.TestCase):
         from modules.nuzlocke import resource_runtime as rr
         from modules.nuzlocke.campaign_preparation_loop import TrainingMapUnsafe
 
-        def fake(training_map, *, target_level, ready_check=None):
+        def fake(training_map, *, target_level, ready_check=None, minimum_level=0):
             yield None
             raise TrainingMapUnsafe("too strong")
 
@@ -3851,7 +3851,7 @@ class PreparationMapSwitchTests(unittest.TestCase):
     def test_an_ordinary_failure_on_the_planned_map_is_not_swallowed(self):
         from modules.nuzlocke import resource_runtime as rr
 
-        def fake(training_map, *, target_level, ready_check=None):
+        def fake(training_map, *, target_level, ready_check=None, minimum_level=0):
             yield None
             raise RuntimeError("stale route")
 
@@ -3868,7 +3868,7 @@ class PreparationMapSwitchTests(unittest.TestCase):
 
         attempts = []
 
-        def fake(training_map, *, target_level, ready_check=None):
+        def fake(training_map, *, target_level, ready_check=None, minimum_level=0):
             attempts.append(training_map)
             yield None
             raise TrainingMapUnsafe("too strong") if len(attempts) == 1 else rr.NavigationError("no route")

@@ -32,7 +32,10 @@ class EmeraldBossDefinition:
     display_name: str
     level_cap: int
     completion_fact: str
+    # The level preparation aims for: the boss's highest level, which is also the level cap (grinding the party to the cap is
+    # common practice; owner 2026-11-20). ``minimum_level`` is the boss's lowest level: nobody should go in below it.
     preparation_level: int = 0
+    minimum_level: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,7 +287,8 @@ EMERALD_BOSSES: tuple[EmeraldBossDefinition, ...] = (
         "Roxanne",
         15,
         "first_badge_obtained",
-        14,
+        15,
+        minimum_level=12,
     ),
 )
 
@@ -406,7 +410,7 @@ EMERALD_CAPABILITY_DEFINITIONS: tuple[EmeraldCapabilityDefinition, ...] = (
         "prepare_roxanne",
         capability_id="emerald_preparation",
         semantic_target=SemanticTarget.map(MapRSE.ROUTE116.value),
-        preparation_level=14,
+        preparation_level=EMERALD_BOSSES[0].preparation_level,
     ),
     EmeraldCapabilityDefinition(
         "defeat_roxanne",

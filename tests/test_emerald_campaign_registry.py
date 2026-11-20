@@ -2,6 +2,7 @@ import unittest
 
 from modules.nuzlocke.campaign_state import CampaignFacts, Fact, FactStatus
 from modules.nuzlocke.emerald_campaign_registry import (
+    EMERALD_BOSSES,
     active_emerald_boss,
     emerald_bosses,
     emerald_capability_definition,
@@ -59,7 +60,10 @@ class EmeraldCampaignRegistryTests(unittest.TestCase):
         self.assertIsNotNone(definition)
         self.assertEqual(definition.capability_id, "emerald_preparation")
         self.assertEqual(definition.semantic_target.target_map, MapRSE.ROUTE116.value)
-        self.assertEqual(definition.preparation_level, 14)
+        # The target is the boss's highest level (also the level cap); the floor is her lowest (Geodude 12, Geodude 12, Nosepass 15).
+        self.assertEqual(definition.preparation_level, 15)
+        roxanne = next(boss for boss in EMERALD_BOSSES if boss.objective_id == "defeat_roxanne")
+        self.assertEqual((roxanne.minimum_level, roxanne.preparation_level, roxanne.level_cap), (12, 15, 15))
 
     def test_petalburg_capability_definition_owns_norman_target(self):
         definition = emerald_capability_definition("complete_petalburg_wally")

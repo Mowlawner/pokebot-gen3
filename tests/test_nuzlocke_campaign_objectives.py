@@ -1717,7 +1717,7 @@ class CampaignObjectiveTests(unittest.TestCase):
             if "prepare_roxanne" in completed:
                 state = replace(
                     state,
-                    party=Fact.known(tuple(replace(pokemon, level=14) for pokemon in state.party.value)),
+                    party=Fact.known(tuple(replace(pokemon, level=15) for pokemon in state.party.value)),
                 )
             selection = plan_campaign(state, goal=ultimate_emerald_campaign_goal())
             if expected_id is None:
@@ -1726,6 +1726,35 @@ class CampaignObjectiveTests(unittest.TestCase):
             else:
                 self.assertEqual(selection.status, ObjectiveStatus.READY, expected_id)
                 self.assertEqual(selection.objective.objective_id, expected_id)
+
+    def test_an_accepted_preparation_lets_the_planner_move_on_to_roxanne_and_lapses_with_the_party(self):
+        """Preparation ends by readiness or a bounded stall: the planner must move on, not remount it forever (runs 24-25)."""
+
+        from modules.nuzlocke import preparation_acceptance
+
+        preparation_acceptance.reset()
+        self.addCleanup(preparation_acceptance.reset)
+        facts = self.facts(
+            **{
+                name: True
+                for name in (
+                    "text_speed_fast", "new_game_setup_complete", "wall_clock_set", "rival_met", "birch_rescued",
+                    "starter_obtained", "intro_rival_battle_complete", "pokedex_received", "pokeballs_available",
+                    "pokeballs_ready", "nuzlocke_started", "pokeballs_received", "petalburg_wally_scene_complete",
+                    "petalburg_woods_scene_complete",
+                )
+            }
+        )
+        state = self.state(balls=5, campaign_facts=facts)
+        below = replace(state, party=Fact.known(tuple(replace(pokemon, level=12) for pokemon in state.party.value)))
+        goal = ultimate_emerald_campaign_goal()
+        self.assertEqual(plan_campaign(below, goal=goal).objective.objective_id, "prepare_roxanne")
+
+        preparation_acceptance.accept("prepare_roxanne", below.party.value, "ready_line")
+        self.assertEqual(plan_campaign(below, goal=goal).objective.objective_id, "defeat_roxanne")
+
+        leveled = replace(below, party=Fact.known(tuple(replace(pokemon, level=13) for pokemon in below.party.value)))
+        self.assertEqual(plan_campaign(leveled, goal=goal).objective.objective_id, "prepare_roxanne")
 
     def test_empty_definition_and_all_complete(self):
         empty = select_campaign_objective(self.state(), ())

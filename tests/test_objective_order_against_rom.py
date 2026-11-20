@@ -260,3 +260,17 @@ def test_the_controller_chain_carries_the_rom_derived_prerequisites(rom_model):
             if needed_fact in _CAMPAIGN_FACT_PREREQUISITES and needed_fact not in _controller_closure(fact):
                 missing.append(f"{fact} needs {needed_fact} ({why})")
     assert missing == []
+
+
+def test_roxanne_level_band_is_her_party_in_the_rom(rom_model):
+    """Floor = her lowest level, cap and preparation target = her highest (owner, 2026-11-20); the numbers come from the source."""
+
+    from modules.nuzlocke.emerald_campaign_registry import EMERALD_BOSSES
+
+    text = (SOURCE / "src" / "data" / "trainer_parties.h").read_text()
+    block = re.search(r"sParty_Roxanne1\[\]\s*=\s*\{(.*?)\n\};", text, re.S)
+    assert block, "sParty_Roxanne1 not found in the source tree"
+    levels = [int(level) for level in re.findall(r"\.lvl\s*=\s*(\d+)", block.group(1))]
+    assert levels, "no levels parsed"
+    roxanne = next(boss for boss in EMERALD_BOSSES if boss.objective_id == "defeat_roxanne")
+    assert (roxanne.minimum_level, roxanne.level_cap, roxanne.preparation_level) == (min(levels), max(levels), max(levels))

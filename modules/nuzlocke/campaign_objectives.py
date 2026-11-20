@@ -371,7 +371,9 @@ def party_has_usable_pokemon() -> CampaignPredicate:
     return CampaignPredicate("party_has_usable_pokemon", "party has a usable Pokémon", evaluate)
 
 
-def party_meets_level_target(target_level: int, *, satisfied_by_fact: str | None = None) -> CampaignPredicate:
+def party_meets_level_target(
+    target_level: int, *, satisfied_by_fact: str | None = None, accepted_objective: str | None = None
+) -> CampaignPredicate:
     """Require every currently living, non-egg party member to meet a level.
 
     Party levels are current-save observations, not durable campaign events.
@@ -381,6 +383,10 @@ def party_meets_level_target(target_level: int, *, satisfied_by_fact: str | None
     ``satisfied_by_fact`` names a later milestone that makes the preparation moot (the badge it prepared for): once that fact is
     observed true, the predicate is true whatever the party looks like. The predicate id is unchanged, so a prerequisite built from
     the plain predicate still resolves to the same preparation producer.
+
+    ``accepted_objective`` names a preparation whose recorded acceptance (``preparation_acceptance``) also satisfies it: the party
+    is ready for the fight, or nothing can be trained safely any more, so waiting for every member to reach the target would
+    only stall the run. The record belongs to one exact party and lapses when the party changes.
     """
 
     if target_level < 1:
@@ -392,6 +398,11 @@ def party_meets_level_target(target_level: int, *, satisfied_by_fact: str | None
         if satisfied_by_fact is not None:
             milestone = evaluate_emerald_fact(state, satisfied_by_fact)
             if milestone.status is FactStatus.KNOWN and milestone.value:
+                return Fact.known(True)
+        if accepted_objective is not None and state.party.is_known:
+            from .preparation_acceptance import accepted
+
+            if accepted(accepted_objective, state.party.value or ()):
                 return Fact.known(True)
         if not state.party.is_known:
             return Fact(None, state.party.status)
@@ -575,7 +586,9 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             # The Devon Goods theft is a consequence of the badge, not a step toward it (see ``complete_rustboro_goods_stolen``).
             prerequisites=(campaign_fact("petalburg_woods_scene_complete"),),
             completion=party_meets_level_target(
-                emerald_bosses()[0].preparation_level, satisfied_by_fact="first_badge_obtained"
+                emerald_bosses()[0].preparation_level,
+                satisfied_by_fact="first_badge_obtained",
+                accepted_objective="prepare_roxanne",
             ),
             execution_id="prepare_roxanne",
             destination=MapRSE.ROUTE116.value,
@@ -589,7 +602,7 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             # live party is below the registered target, while allowing this
             # prerequisite to pass directly once the target is met.
             prerequisites=(
-                party_meets_level_target(emerald_bosses()[0].preparation_level),
+                party_meets_level_target(emerald_bosses()[0].preparation_level, accepted_objective="prepare_roxanne"),
                 campaign_fact("petalburg_woods_scene_complete"),
             ),
             completion=campaign_fact("first_badge_obtained"),

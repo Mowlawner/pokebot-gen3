@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import count
 import traceback
+from types import SimpleNamespace
 from time import monotonic
 
 from modules.items import InvalidItemIndexError, get_item_bag, get_item_storage, get_item_by_name
@@ -3686,14 +3687,148 @@ def carry_preparation_finished(living, *, level_cap) -> bool:
     return bool(levels) and max(levels) >= int(level_cap)
 
 
+def _boss_checkpoint(objective_id):
+    """The boss's own trainer checkpoint (its roster), resolved from the campaign's semantic binding and the ROM; ``None`` if not.
+
+    A gym leader is not a "trainer type" object (her script starts the battle), so the static trainer scan never lists her. The
+    roster comes from the battle script instead: the checkpoint resolver decodes the script's ``trainerbattle`` opcode and reads
+    the party from the ROM trainer table. The affordance id only has to name the gym's map; its local id is not used to find the party.
+    """
+
+    from modules.trainer_checkpoints import trainer_checkpoint_for_source
+    from modules.trigger_bindings import get_trigger_binding
+
+    from .emerald_campaign_registry import emerald_capability_definition
+
+    definition = emerald_capability_definition(objective_id)
+    interaction = getattr(getattr(definition, "semantic_target", None), "interaction_id", None)
+    binding = get_trigger_binding(interaction) if interaction else None
+    if binding is None or not binding.script_symbol:
+        return None
+    return trainer_checkpoint_for_source(f"trainer:{binding.map_id}:0", script_symbol=binding.script_symbol)
+
+
+def boss_ready_check(objective_id):
+    """A zero-argument check: does the live party have a ready line against this boss's roster?
+
+    The boss has no registry checkpoint, so one is resolved from the ROM the first time it is asked. ``False`` whenever the roster
+    cannot be resolved or assessed: unknown readiness never ends a preparation.
+    """
+
+    cache = {"resolved": False, "check": None}
+
+    def check() -> bool:
+        if not cache["resolved"]:
+            cache["resolved"] = True
+            try:
+                checkpoint = _boss_checkpoint(objective_id)
+                cache["check"] = trainer_checkpoint_ready_check(checkpoint) if checkpoint is not None else None
+            except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                cache["check"] = None
+        if cache["check"] is None:
+            return False
+        try:
+            return bool(cache["check"]())
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return False
+
+    return check
+
+
+def _live_party_view(party):
+    """The party as the planner's facts see it (identity and level), so an acceptance recorded here matches the planner's."""
+
+    return [
+        SimpleNamespace(
+            identity=PokemonIdentity.from_pokemon(pokemon),
+            level=getattr(pokemon, "level", 0),
+            is_egg=getattr(pokemon, "is_egg", False),
+        )
+        for pokemon in party
+    ]
+
+
+def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, ready_check) -> bool:
+    """End a preparation by readiness: a ready line against the boss and nobody below the boss's lowest level.
+
+    Reaching ``target_level`` needs no acceptance (the level predicate is true by itself). Returns whether it accepted.
+    """
+
+    from . import preparation_acceptance
+
+    try:
+        living = [p for p in get_party() if not p.is_egg and p.current_hp > 0]
+        if not living or any(int(p.level) < minimum_level for p in living):
+            return False
+        if all(int(p.level) >= target_level for p in living):
+            return False
+        if ready_check is None or not ready_check():
+            return False
+        preparation_acceptance.accept(objective_id, _live_party_view(get_party()), "ready_line")
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+    print_always(
+        lambda: (
+            "CAMPAIGN_PREPARATION_ACCEPTED: "
+            f"objective={objective_id!r} reason='ready line against the boss' "
+            f"levels={[int(p.level) for p in living]!r} minimum={minimum_level} target={target_level}"
+        )
+    )
+    return True
+
+
+def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_check, error) -> bool:
+    """Every nearby map was tried and rejected: end the preparation if it is ready or has stalled long enough; else ``False``.
+
+    Run 25 re-raised here forever (the controller retried the same failing plan until the supervisor stopped the run). Order
+    (owner, 2026-11-20): proceed when readiness says ready; otherwise keep trying, and only after ``STALL_LIMIT`` exhausted passes
+    with an unchanged party hand off to the fight on the best available line, loudly (the standing rule for a mandatory trainer:
+    do the best, never stop the run). Never hands off when nobody is at the boss's lowest level.
+    """
+
+    if objective_id is None:
+        return False
+    from . import preparation_acceptance
+
+    if _accept_preparation_if_ready(
+        objective_id, target_level=target_level, minimum_level=minimum_level, ready_check=ready_check
+    ):
+        return True
+    try:
+        party = get_party()
+        living = [p for p in party if not p.is_egg and p.current_hp > 0]
+        count = preparation_acceptance.note_stall(objective_id, _live_party_view(party))
+        if count < preparation_acceptance.STALL_LIMIT:
+            return False
+        if not any(int(p.level) >= minimum_level for p in living):
+            return False
+        preparation_acceptance.accept(objective_id, _live_party_view(party), "no_safe_training")
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+    print_always(
+        lambda: (
+            "CAMPAIGN_PREPARATION_HANDOFF: "
+            f"objective={objective_id!r} reason='no safe way to train further after {preparation_acceptance.STALL_LIMIT} "
+            f"exhausted passes; fighting on the best available line' levels={[int(p.level) for p in living]!r} "
+            f"minimum={minimum_level} target={target_level} last_error={str(error)[:160]!r}"
+        )
+    )
+    return True
+
+
 def execute_campaign_preparation(
     training_map,
     *,
     target_level: int,
     ready_check=None,
     carry_rule: bool = False,
+    objective_id: str | None = None,
+    minimum_level: int = 0,
 ) -> Iterator[object]:
     """Run preparation, and drop its lead-selection ceiling however it ends.
+
+    ``objective_id`` and ``minimum_level`` (the boss's lowest level) let a boss preparation end by readiness or, after a bounded
+    stall, by hand-off (``preparation_acceptance``); without them behavior is unchanged.
 
     ``carry_rule`` (capture preparation) judges the preparation by the strongest member, not the whole party: it ends
     when ``ready_check`` (capture coverage) passes or the carry reaches the level cap.
@@ -3714,14 +3849,26 @@ def execute_campaign_preparation(
             try:
                 extra = {"carry_rule": True} if carry_rule else {}
                 yield from _execute_campaign_preparation(
-                    current, target_level=target_level, ready_check=ready_check, **extra
+                    current, target_level=target_level, ready_check=ready_check, minimum_level=minimum_level, **extra
                 )
+                if objective_id is not None:
+                    _accept_preparation_if_ready(
+                        objective_id, target_level=target_level, minimum_level=minimum_level, ready_check=ready_check
+                    )
                 return
             except (TrainingMapUnsafe, NavigationError, BotModeError, RuntimeError) as error:
                 moved = _map_id_value(current) != original
                 if not isinstance(error, (TrainingMapUnsafe, TrainingMapUnreachable)) and not moved:
                     raise
                 if len(tried) > MAX_OPTIONS_TRIED:
+                    if _preparation_exhausted(
+                        objective_id,
+                        target_level=target_level,
+                        minimum_level=minimum_level,
+                        ready_check=ready_check,
+                        error=error,
+                    ):
+                        return
                     raise
                 living = [
                     pokemon
@@ -3745,6 +3892,14 @@ def execute_campaign_preparation(
                             f"planned={original!r} tried={sorted(tried)!r} reason={error}"
                         )
                     )
+                    if _preparation_exhausted(
+                        objective_id,
+                        target_level=target_level,
+                        minimum_level=minimum_level,
+                        ready_check=ready_check,
+                        error=error,
+                    ):
+                        return
                     raise
                 choice = options[0]
                 tried.add(choice.map_id)
@@ -3769,6 +3924,7 @@ def _execute_campaign_preparation(
     target_level: int,
     ready_check=None,
     carry_rule: bool = False,
+    minimum_level: int = 0,
 ) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
 
@@ -3923,6 +4079,8 @@ def _execute_campaign_preparation(
 
         if ready_check is None or not living:
             return False
+        if any(int(getattr(pokemon, "level", 0)) < minimum_level for pokemon in living):
+            return False  # a ready line is not enough while someone is below the boss's lowest level
         signature = tuple(
             (
                 getattr(getattr(pokemon, "species", None), "name", None),

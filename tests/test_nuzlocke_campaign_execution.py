@@ -171,7 +171,14 @@ class CampaignExecutionAdapterTests(unittest.TestCase):
             self.assertEqual(result.status, CampaignExecutionStatus.READY)
             self.assertIsNotNone(result.capability)
             self.assertEqual(list(result.capability()), ["training"])
-        execute.assert_called_once_with(MapRSE.ROUTE116.value, target_level=14)
+        execute.assert_called_once()
+        args, kwargs = execute.call_args
+        self.assertEqual(args, (MapRSE.ROUTE116.value,))
+        self.assertEqual(
+            {key: kwargs[key] for key in ("target_level", "objective_id", "minimum_level")},
+            {"target_level": 15, "objective_id": "prepare_roxanne", "minimum_level": 12},
+        )
+        self.assertTrue(callable(kwargs["ready_check"]))
 
     def test_selection_statuses_are_preserved_without_translation(self):
         objective = self.objectives["set_text_speed"]

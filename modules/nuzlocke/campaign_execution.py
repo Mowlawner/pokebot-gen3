@@ -178,7 +178,11 @@ class CampaignExecutionAdapter:
                     "prepare_roxanne has no registered Emerald preparation capability",
                     objective.execution_id,
                 )
-            from .resource_runtime import execute_campaign_preparation
+            from .emerald_campaign_registry import EMERALD_BOSSES
+            from .resource_runtime import boss_ready_check, execute_campaign_preparation
+
+            def emerald_bosses_minimum_level(boss_objective_id: str) -> int:
+                return next((boss.minimum_level for boss in EMERALD_BOSSES if boss.objective_id == boss_objective_id), 0)
 
             return CampaignExecutionResult(
                 objective,
@@ -188,6 +192,9 @@ class CampaignExecutionAdapter:
                 capability=lambda: execute_campaign_preparation(
                     capability_definition.semantic_target.target_map,
                     target_level=capability_definition.preparation_level,
+                    ready_check=boss_ready_check("defeat_roxanne"),
+                    objective_id=objective.objective_id,
+                    minimum_level=emerald_bosses_minimum_level("defeat_roxanne"),
                 ),
             )
 
