@@ -396,7 +396,7 @@ def live_party_readiness_members(party: Iterable[object]) -> tuple[TrainerReadin
     return tuple(result)
 
 
-def live_storage_readiness_members(storage) -> tuple[TrainerReadinessMember, ...]:
+def live_storage_readiness_members(storage, *, excluded_box_numbers=frozenset()) -> tuple[TrainerReadinessMember, ...]:
     """Normalize readable PC Pokémon for hypothetical roster evaluation.
 
     Negative indexes keep PC candidates distinct from current party slots and
@@ -407,6 +407,10 @@ def live_storage_readiness_members(storage) -> tuple[TrainerReadinessMember, ...
 
     result = []
     for box in getattr(storage, "boxes", ()) or ():
+        # A boxed Pokémon has no battle HP: it reads back at full health, so a dead Pokémon in the record box looks like a healthy
+        # candidate (run 21 kept trying to withdraw its dead starter). ``excluded_box_numbers`` removes such boxes outright.
+        if getattr(box, "number", None) in excluded_box_numbers:
+            continue
         for slot in getattr(box, "slots", ()) or ():
             pokemon = getattr(slot, "pokemon", None)
             if pokemon is None or getattr(pokemon, "is_egg", False):
@@ -1100,7 +1104,7 @@ def clear_live_assessment_cache() -> None:
     _line_cache.clear()
 
 
-def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):
+def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio, pc_members=()):
     """Identify a live assessment by everything the search reads from the party.
 
     The readiness search is expensive (seconds to minutes with several
@@ -1136,7 +1140,19 @@ def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio):
                 for p in getattr(checkpoint, "party", ()) or ()
             ),
         )
-        return (checkpoint_key, party_key, expected_exp, round(float(required_hp_ratio), 4))
+        # PC candidates are search inputs too: an assessment that offers a boxed Pokémon as a lead is a different question.
+        pc_key = tuple(
+            (
+                member.party_index,
+                member.species,
+                member.level,
+                member.max_hp,
+                member.current_hp,
+                tuple(sorted(str(getattr(getattr(move, "move", None), "name", "")) for move in member.moves)),
+            )
+            for member in pc_members
+        )
+        return (checkpoint_key, party_key, expected_exp, round(float(required_hp_ratio), 4), pc_key)
     except (AttributeError, TypeError, ValueError):
         return None
 
@@ -1177,7 +1193,7 @@ _assessment_started: dict = {}  # key -> monotonic submit time, for the age of w
 _assessment_latest: dict = {}
 
 
-def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio):
+def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio, pc_members=()):
     from modules import search_telemetry
     from modules.stutter_trace import suppress_background_instrumentation
 
@@ -1195,6 +1211,7 @@ def _assessment_worker(key, checkpoint, members, expected_exp, required_hp_ratio
             checkpoint,
             members,
             expected_exp=expected_exp,
+            pc_candidates=pc_members,
             required_hp_ratio=required_hp_ratio,
             time_budget_seconds=BACKGROUND_ASSESSMENT_SECONDS,
             line_executor=_line_executor(),
@@ -1257,7 +1274,7 @@ def background_assessment_age() -> float | None:
     return max(ages) if ages else None
 
 
-def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ratio) -> BattleReadiness:
+def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ratio, pc_members=()) -> BattleReadiness:
     global _assessment_executor
     from concurrent.futures import ThreadPoolExecutor
 
@@ -1288,7 +1305,7 @@ def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ra
         _assessment_latest[getattr(checkpoint, "checkpoint_id", None)] = key
         _assessment_started[key] = time.monotonic()
         _assessment_futures[key] = _assessment_executor.submit(
-            _assessment_worker, key, checkpoint, members, expected_exp, required_hp_ratio
+            _assessment_worker, key, checkpoint, members, expected_exp, required_hp_ratio, pc_members
         )
     return BattleReadiness(
         getattr(checkpoint, "checkpoint_id", None),
@@ -1367,14 +1384,16 @@ def assess_live_trainer_checkpoint(
 
     members = live_members_with_exact_stats(party)
     pc_members = tuple(pc_candidates or ())
-    key = None if pc_members else _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio)
+    # PC candidates used to switch caching and the background worker OFF (``key = None``): with any Pokémon in a box, every readiness
+    # refresh re-ran the whole search on the emulator thread (run 21: 20 frame stalls of 2.3-7.9 s). They are part of the key now.
+    key = _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio, pc_members)
     if key is not None and key in _live_assessment_cache:
         return _live_assessment_cache[key]
     cached = cached_assessment(key, time_budget_seconds)
     if cached is not None:
         return cached
     if BACKGROUND_ASSESSMENT and key is not None and time_budget_seconds is None:
-        return _assess_in_background(key, checkpoint, tuple(members), expected_exp, required_hp_ratio)
+        return _assess_in_background(key, checkpoint, tuple(members), expected_exp, required_hp_ratio, pc_members)
     result = assess_trainer_checkpoint(
         checkpoint,
         tuple(members),

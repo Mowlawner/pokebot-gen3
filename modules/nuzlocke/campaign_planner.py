@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -174,7 +175,9 @@ def _route_steps(candidate) -> int | None:
     return None
 
 
-def _poison_cure_stop(objective, readiness, candidates, decision, reason) -> "CampaignPlan | None":
+def _poison_cure_stop(
+    objective, readiness, candidates, decision, reason, observed_stop: "RecoveryStop | None" = None
+) -> "CampaignPlan | None":
     """Cure poison from the bag when the walk to the Center is not survivable; otherwise let the Center route stand.
 
     The Center is preferred because it costs no consumable, but only when every poisoned member arrives with a comfortable margin
@@ -189,6 +192,13 @@ def _poison_cure_stop(objective, readiness, candidates, decision, reason) -> "Ca
     if resources is None or not getattr(resources, "has_poisoned_party", False):
         return None
     steps = min((s for s in (_route_steps(candidate) for candidate in candidates) if s is not None), default=None)
+    if steps is None and observed_stop is not None:
+        # The live path rarely has route-analysis candidates (run 21: ``candidates=0``); the recovery worker's own verified route is
+        # the measurement then. Without this the walk was never checked and a poisoned starter with Antidotes in the bag walked ~50
+        # steps to a Center and fainted on the way.
+        steps = _route_steps(SimpleNamespace(first_route=getattr(observed_stop, "route", None)))
+        if steps is None:
+            steps = getattr(getattr(readiness, "recovery", None), "distance_to_center", None)
     survivable = poison_walk_survivable(resources, steps)
     item = poison_cure_item(resources)
     choice = "center_walk" if survivable else ("bag_cure" if item is not None else "center_walk_at_risk")
@@ -292,6 +302,12 @@ def build_campaign_plan(
         # selected Center path; only the comparison against other Centers is
         # incomplete. Preserve that safety route and let the campaign replan
         # its parent objective after healing.
+        if getattr(reason, "value", reason) == ReadinessReason.POISONED_PARTY.value:
+            poison_stop = _poison_cure_stop(
+                objective, readiness, (), decision, reason, observed_stop=observed_recovery_stop
+            )
+            if poison_stop is not None:
+                return poison_stop
         if observed_recovery_stop is not None:
             return CampaignPlan(
                 objective.objective_id,

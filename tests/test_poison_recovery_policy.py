@@ -95,3 +95,58 @@ def test_antidote_cures_regular_and_toxic_poison_through_the_field_policy():
     full_heal = HealingResource("Full Heal", 1, 0)
     assert poison_cure_item(snapshot(poisoned(20), items=(full_heal, ANTIDOTE))).name == "Antidote"  # the cheaper cure first
     assert poison_cure_item(snapshot(poisoned(20), items=(full_heal,))).name == "Full Heal"
+
+
+# -- the live path: no route-analysis candidates, only the recovery worker's verified route (run 21) ---------------------------
+
+
+def observed_plan(resources, steps=None, distance=None):
+    route = SimpleNamespace(metrics=SimpleNamespace(movement_actions=steps, total_route_cost=steps)) if steps is not None else SimpleNamespace(metrics=None)
+    readiness = SimpleNamespace(
+        readiness_decision=ReadinessDecision.RECOVER,
+        readiness_reason=ReadinessReason.POISONED_PARTY,
+        route_analysis=RouteAnalysis(Goal(), None, None, ()),  # candidates=0, as in the live run
+        recovery=SimpleNamespace(
+            center_available=True,
+            safe_to_reach_center=True,
+            route=route,
+            center_location=((0, 0), (20, 16)),
+            distance_to_center=distance,
+            route_origin=((24, 11), (21, 35)),
+            calculation_pending=False,
+            calculation_timed_out=False,
+            candidate_diagnostics=(),
+        ),
+        resource_snapshot=resources,
+        current_map=(24, 11),
+        current_coordinates=(21, 35),
+    )
+    return build_campaign_plan(PARENT, readiness)
+
+
+def test_run_21_a_poisoned_starter_with_antidotes_cures_instead_of_walking_to_the_center():
+    # Torchic 12/27 poisoned, ~50 steps from the Petalburg Center, 4 Antidotes in the bag: it fainted on the walk.
+    resources = snapshot(poisoned(12, 27), items=(ANTIDOTE,))
+    stop = observed_plan(resources, steps=50).recovery_stop
+    assert stop.execution_kind == "field_item" and stop.urgency is RecoveryUrgency.CRITICAL
+
+
+def test_the_observed_route_still_stands_when_the_walk_is_survivable_or_nothing_cures():
+    assert observed_plan(snapshot(poisoned(27, 27), items=(ANTIDOTE,)), steps=12).recovery_stop.execution_kind == "center_route"
+    assert observed_plan(snapshot(poisoned(12, 27)), steps=50).recovery_stop.execution_kind == "center_route"
+
+
+def test_the_walk_is_measured_from_the_recovery_distance_when_the_route_has_no_metrics():
+    resources = snapshot(poisoned(12, 27), items=(ANTIDOTE,))
+    assert observed_plan(resources, steps=None, distance=50).recovery_stop.execution_kind == "field_item"
+    # An unmeasurable walk is not trusted when a cure exists.
+    assert observed_plan(resources, steps=None, distance=None).recovery_stop.execution_kind == "field_item"
+
+
+def test_the_poison_check_is_logged_on_the_live_path(capsys):
+    from unittest.mock import patch
+
+    printed = []
+    with patch("modules.console.print_always", lambda message: printed.append(message() if callable(message) else message)):
+        observed_plan(snapshot(poisoned(12, 27), items=(ANTIDOTE,)), steps=50)
+    assert any("CAMPAIGN_POISON_CHECK" in line and "choice='bag_cure'" in line for line in printed)

@@ -416,8 +416,15 @@ def _pc_trainer_readiness_candidates():
     try:
         from modules.pokemon_storage import get_pokemon_storage
 
+        from modules.nuzlocke.resource_runtime import FAINTED_POKEMON_BOX
+
         storage = get_pokemon_storage()
-        return live_storage_readiness_members(storage) if storage is not None else ()
+        # Dead Pokémon are never used again (Nuzlocke): the record box is not a source of lead candidates.
+        return (
+            live_storage_readiness_members(storage, excluded_box_numbers=frozenset({FAINTED_POKEMON_BOX}))
+            if storage is not None
+            else ()
+        )
     except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
         return ()
 

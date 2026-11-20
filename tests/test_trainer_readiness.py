@@ -670,3 +670,50 @@ def test_a_deep_search_gets_a_bounded_slice_of_time(monkeypatch):
     seen.clear()
     tr._search_pre_battle_line(object(), 100.0, None)
     assert seen[1][1] <= tr._PRE_BATTLE_DEEP_SECONDS
+
+
+def test_pc_candidates_use_the_cache_and_the_background_worker_instead_of_a_synchronous_search_every_call(monkeypatch):
+    """Run 21: any boxed Pokémon switched caching and the worker off, so every refresh re-ran the full search on the emulator thread."""
+
+    import time as _time
+    from types import SimpleNamespace
+
+    from modules import trainer_readiness as tr
+    from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
+
+    checkpoint = TrainerCheckpoint("pc:test", (0, 17), "trainer:pc", "PC", (TrainerPokemon("Poochyena", 5, ("Tackle",)),))
+    pokemon = SimpleNamespace(
+        is_egg=False, current_hp=20, total_hp=20, level=9, name="Starter",
+        species=SimpleNamespace(name="Treecko"), stats=SimpleNamespace(speed=30), moves=(),
+    )
+
+    def boxed(index, hp=20):
+        return SimpleNamespace(party_index=index, species="Zigzagoon", level=4, max_hp=20, current_hp=hp, moves=())
+
+    seen = []
+
+    def slow_assess(*args, **kwargs):
+        seen.append((kwargs.get("pc_candidates"), kwargs.get("time_budget_seconds")))
+        _time.sleep(0.1)
+        return BattleReadiness("pc:test", BattleReadinessStatus.READY, reason="settled")
+
+    monkeypatch.setattr(tr, "assess_trainer_checkpoint", slow_assess)
+    monkeypatch.setattr(tr, "BACKGROUND_ASSESSMENT", True)
+    tr._live_assessment_cache.clear()
+    tr._assessment_futures.clear()
+    tr._assessment_latest.clear()
+
+    pc = (boxed(-1),)
+    first = tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=pc)
+    assert first.reason == tr.PENDING_REASON  # returned at once; the search is on the worker thread
+    deadline = _time.monotonic() + 3
+    result = first
+    while result.reason == tr.PENDING_REASON and _time.monotonic() < deadline:
+        _time.sleep(0.05)
+        result = tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=pc)
+    assert result.reason == "settled"
+    assert seen == [(pc, tr.BACKGROUND_ASSESSMENT_SECONDS)]  # the worker searched WITH the PC candidates
+    assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=pc).reason == "settled"
+    assert len(seen) == 1  # cached: asking again does not search again
+    # A different boxed roster is a different question.
+    assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=(boxed(-1, hp=7),)).reason == tr.PENDING_REASON
