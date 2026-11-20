@@ -3671,3 +3671,83 @@ class ExitSearchRecursionTests(unittest.TestCase):
 
         self.assertIsNotNone(selected)
         self.assertIs(selected.warp, exits[0])
+
+
+class ExitSourceMatchTests(unittest.TestCase):
+    """Live run 17: the Petalburg Pokémon Center exit stalled when the group plan's warp destination differed from both doors'."""
+
+    def _world(self):
+        from modules.overworld import OverworldObservation, TileObservation, WarpObservation
+
+        source, outdoors = (8, 4), (0, 0)
+        exits = (
+            WarpObservation((source, (7, 8)), (outdoors, (20, 16)), required_facing=Direction.South),
+            WarpObservation((source, (6, 8)), (outdoors, (20, 16)), required_facing=Direction.South),
+        )
+        world = OverworldObservation(
+            source,
+            (7, 4),
+            Direction.South,
+            True,
+            tuple(
+                TileObservation((source, coordinate), False, frozenset(Direction))
+                for coordinate in ((7, 4), exits[0].entry[1], exits[1].entry[1])
+            ),
+            exits,
+            (),
+            (),
+            transitions=exits,
+        )
+        return world, exits
+
+    def _select(self, final_action):
+        from modules.world_navigation import WorldRoute
+
+        world, exits = self._world()
+        outdoors, far_target = (0, 0), (0, 19)
+        graph = WorldMapGraph((WorldEdge(outdoors, far_target, "connection", ((10, 0),), ((10, 9),)),))
+        navigator = Mock()
+
+        def plan(_start, goal, algorithm):
+            if goal.warps:
+                return SimpleNamespace(
+                    actions=(final_action,),
+                    metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=4, movement_actions=4),
+                )
+            raise NavigationError("no single-door plan")
+
+        navigator.plan.side_effect = plan
+        with (
+            patch("modules.world_navigation.get_world_map_graph", return_value=graph),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.classify_transition_relevance",
+                return_value=TransitionRelevance.RELEVANT,
+            ),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.transition_world_route",
+                side_effect=lambda warp, _target, _graph: WorldRoute((outdoors, far_target), (), 10),
+            ),
+        ):
+            return _observed_exit_goal(world, navigator, SemanticTarget.map(far_target)), exits
+
+    def test_a_warp_plan_naming_its_door_is_used_even_when_the_destination_record_differs(self):
+        warp_action = SimpleNamespace(
+            action_type=SimpleNamespace(name="WARP"),
+            source=((8, 4), (7, 8)),
+            destination=((0, 0), (7, 8)),
+        )
+        selected, exits = self._select(warp_action)
+        self.assertIsNotNone(selected)
+        self.assertIs(selected.warp, exits[0])
+
+    def test_a_group_plan_that_does_not_end_in_a_warp_is_still_rejected(self):
+        move_action = SimpleNamespace(action_type=SimpleNamespace(name="MOVE"), source=None, destination=None)
+        selected, _ = self._select(move_action)
+        self.assertIsNone(selected)
+
+    def test_a_warp_whose_source_matches_no_door_is_still_rejected(self):
+        stray = SimpleNamespace(
+            action_type=SimpleNamespace(name="WARP"), source=((8, 4), (1, 1)), destination=((0, 0), (1, 1))
+        )
+        selected, _ = self._select(stray)
+        self.assertIsNone(selected)

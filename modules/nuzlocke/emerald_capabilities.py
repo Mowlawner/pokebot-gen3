@@ -1042,8 +1042,29 @@ def _observed_exit_goal(
                     if single_plan is not None:
                         individual.append((single_plan, transition))
                 if not individual:
-                    skipped_candidates["no_matching_transition"] = skipped_candidates.get("no_matching_transition", 0) + 1
-                    continue
+                    # Live run 17 stood in the Petalburg Pokémon Center for 180 s: the group plan ended in a WARP at door (7, 8) whose
+                    # recorded destination differed from both doors' ((0, 0), (7, 8) against (20, 16)), and neither single-door goal
+                    # could be planned. The plan itself is executable and names its door by source tile, so use it. A group plan that
+                    # does not end in a warp (the case above) is still rejected.
+                    by_source = tuple(
+                        transition
+                        for transition in group
+                        if plan.actions
+                        and plan.actions[-1].action_type.name == "WARP"
+                        and action_source_matches(transition)
+                    )
+                    if not by_source:
+                        skipped_candidates["no_matching_transition"] = skipped_candidates.get("no_matching_transition", 0) + 1
+                        continue
+                    warp = by_source[0]
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_EXIT_SOURCE_MATCH: "
+                            f"map={getattr(world, 'map_id', None)!r} door={getattr(warp, 'entry', None)!r} "
+                            "reason='group plan ends in a warp whose source names the door; its destination record differs'"
+                        )
+                    )
+                    individual = [(plan, warp)]
                 plan, warp = min(
                     individual,
                     key=lambda item: (
