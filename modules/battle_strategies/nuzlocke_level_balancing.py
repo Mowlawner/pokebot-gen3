@@ -3343,38 +3343,10 @@ class EmeraldIntroRivalBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
 
 
 class RoxanneBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
-    """Open a Roxanne battle with the strongest observed party matchup."""
+    """The strategy the campaign names for the Roxanne fight.
 
-    def __init__(self):
-        super().__init__()
-        self._opening_matchup_considered = False
-
-    def decide_turn(self, battle_state: BattleState):
-        # Matchup selection is part of the expectiminimax root action set.
-        return super().decide_turn(battle_state)
-
-        # Legacy opening-matchup selector retained below as reference only.
-        if not self._opening_matchup_considered:
-            self._opening_matchup_considered = True
-            active = battle_state.own_side.active_battler
-            opponent = battle_state.opponent.active_battler
-            util = BattleStrategyUtil(battle_state)
-            active_damage = util.get_strongest_move_against(active, opponent)
-            active_max = (
-                util.calculate_move_damage_range(active.moves[active_damage].move, active, opponent).max
-                if active_damage is not None
-                else 0
-            )
-            candidates = []
-            for index in _eligible_indices(only_non_fainted=True):
-                if index == active.party_index:
-                    continue
-                pokemon = get_party()[index]
-                move = util.get_strongest_move_against(pokemon, opponent)
-                if move is None:
-                    continue
-                damage = util.calculate_move_damage_range(pokemon.moves[move].move, pokemon, opponent).max
-                candidates.append((damage, pokemon.current_hp, -index, index))
-            if candidates and max(candidates)[0] > active_max and util.can_switch():
-                return TurnAction.rotate_lead(max(candidates)[3])
-        return super().decide_turn(battle_state)
+    It adds no rules of its own: the opening matchup is part of the expectiminimax root action set, so Roxanne is fought by the same
+    planner as every other campaign battle. The class stays so the objective-to-strategy mapping (and its tests) keep a named
+    target, and so a Roxanne-specific rule has an obvious home if one is ever needed. (An unreachable legacy opening-matchup
+    selector from the original 2026-08-31 commit was removed here.)
+    """
