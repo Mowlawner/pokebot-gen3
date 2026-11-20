@@ -358,13 +358,13 @@ class CampaignFactsTests(unittest.TestCase):
                 "receive_pokedex",
                 "complete_petalburg_wally",
                 "complete_petalburg_woods",
+                "prepare_roxanne",
+                "defeat_roxanne",
                 "complete_rustboro_goods_stolen",
                 "report_devon_goods",
                 "recover_devon_goods",
                 "return_devon_goods",
                 "meet_mr_stone",
-                "prepare_roxanne",
-                "defeat_roxanne",
             ),
         )
 

@@ -1448,13 +1448,13 @@ class CampaignObjectiveTests(unittest.TestCase):
                 "receive_pokedex",
                 "complete_petalburg_wally",
                 "complete_petalburg_woods",
+                "prepare_roxanne",
+                "defeat_roxanne",
                 "complete_rustboro_goods_stolen",
                 "report_devon_goods",
                 "recover_devon_goods",
                 "return_devon_goods",
                 "meet_mr_stone",
-                "prepare_roxanne",
-                "defeat_roxanne",
             ),
         )
 
@@ -1504,43 +1504,33 @@ class CampaignObjectiveTests(unittest.TestCase):
             campaign_facts=self.facts(**complete, visited_petalburg=True, petalburg_wally_scene_complete=True)
         )
         self.assertEqual(select_available_campaign_task(state).objective.objective_id, "complete_petalburg_woods")
-        state = self.state(
-            campaign_facts=self.facts(
-                **complete,
-                visited_petalburg=True,
-                petalburg_wally_scene_complete=True,
-                petalburg_woods_scene_complete=True,
-            )
+        woods_done = dict(
+            **complete,
+            visited_petalburg=True,
+            petalburg_wally_scene_complete=True,
+            petalburg_woods_scene_complete=True,
         )
-        self.assertEqual(
-            select_available_campaign_task(state).objective.objective_id,
-            "complete_rustboro_goods_stolen",
-        )
-        state = self.state(
-            campaign_facts=self.facts(
-                **complete,
-                visited_petalburg=True,
-                petalburg_wally_scene_complete=True,
-                petalburg_woods_scene_complete=True,
-                devon_goods_recovered=True,
-            )
-        )
-        self.assertEqual(
-            select_available_campaign_task(state).objective.objective_id,
-            "complete_rustboro_goods_stolen",
-        )
-        state = self.state(
-            campaign_facts=self.facts(
-                **complete,
-                visited_petalburg=True,
-                petalburg_wally_scene_complete=True,
-                petalburg_woods_scene_complete=True,
-                devon_goods_recovered=True,
-                visited_rustboro=True,
-                devon_goods_stolen=True,
-            )
-        )
+        # Roxanne comes straight after the Woods: the gym has no story guard in the ROM, and the Devon Goods theft scene needs the badge.
+        state = self.state(campaign_facts=self.facts(**woods_done))
         self.assertEqual(select_available_campaign_task(state).objective.objective_id, "prepare_roxanne")
+        state = self.state(campaign_facts=self.facts(**woods_done, visited_rustboro=True))
+        self.assertEqual(select_available_campaign_task(state).objective.objective_id, "prepare_roxanne")
+        # The theft scene cannot be reached before the badge, whatever else is true.
+        state = self.state(campaign_facts=self.facts(**woods_done, visited_rustboro=True, devon_goods_recovered=True))
+        self.assertEqual(select_available_campaign_task(state).objective.objective_id, "prepare_roxanne")
+        state = self.state(
+            campaign_facts=self.facts(**woods_done, visited_rustboro=True, first_badge_obtained=True)
+        )
+        self.assertEqual(
+            select_available_campaign_task(state).objective.objective_id,
+            "complete_rustboro_goods_stolen",
+        )
+        state = self.state(
+            campaign_facts=self.facts(
+                **woods_done, visited_rustboro=True, first_badge_obtained=True, devon_goods_stolen=True
+            )
+        )
+        self.assertEqual(select_available_campaign_task(state).objective.objective_id, "recover_devon_goods")
 
     def test_recovery_restock_interrupt_precedes_campaign_progression(self):
         complete = self.facts(
@@ -1712,9 +1702,7 @@ class CampaignObjectiveTests(unittest.TestCase):
         for fact, next_objective in (
             ("pokeballs_ready", "complete_petalburg_wally"),
             ("petalburg_wally_scene_complete", "complete_petalburg_woods"),
-            ("petalburg_woods_scene_complete", "complete_rustboro_goods_stolen"),
-            ("devon_goods_stolen", "recover_devon_goods"),
-            ("devon_goods_recovered", "prepare_roxanne"),
+            ("petalburg_woods_scene_complete", "prepare_roxanne"),
             ("prepare_roxanne", "defeat_roxanne"),
             ("first_badge_obtained", None),
         ):

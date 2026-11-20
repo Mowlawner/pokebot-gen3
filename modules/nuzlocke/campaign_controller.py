@@ -197,7 +197,7 @@ _CAMPAIGN_FACT_PREREQUISITES = {
     "petalburg_wally_scene_complete": ("visited_petalburg",),
     "petalburg_woods_scene_complete": ("petalburg_wally_scene_complete",),
     "visited_rustboro": ("petalburg_woods_scene_complete",),
-    "devon_goods_stolen": ("visited_rustboro",),
+    "devon_goods_stolen": ("first_badge_obtained",),
     "devon_goods_reported": ("devon_goods_stolen",),
     "devon_goods_recovered": ("devon_goods_stolen",),
     "devon_goods_returned": ("devon_goods_recovered",),

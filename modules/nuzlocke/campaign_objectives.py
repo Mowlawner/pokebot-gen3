@@ -371,12 +371,16 @@ def party_has_usable_pokemon() -> CampaignPredicate:
     return CampaignPredicate("party_has_usable_pokemon", "party has a usable Pokémon", evaluate)
 
 
-def party_meets_level_target(target_level: int) -> CampaignPredicate:
+def party_meets_level_target(target_level: int, *, satisfied_by_fact: str | None = None) -> CampaignPredicate:
     """Require every currently living, non-egg party member to meet a level.
 
     Party levels are current-save observations, not durable campaign events.
     Dead Pokémon are excluded using the rules projection so a healed fainted
     Pokémon cannot make preparation appear complete or be selected for battle.
+
+    ``satisfied_by_fact`` names a later milestone that makes the preparation moot (the badge it prepared for): once that fact is
+    observed true, the predicate is true whatever the party looks like. The predicate id is unchanged, so a prerequisite built from
+    the plain predicate still resolves to the same preparation producer.
     """
 
     if target_level < 1:
@@ -385,6 +389,10 @@ def party_meets_level_target(target_level: int) -> CampaignPredicate:
     def evaluate(state: CampaignState) -> Fact[bool]:
         """Evaluate the target level against the living observed party."""
 
+        if satisfied_by_fact is not None:
+            milestone = evaluate_emerald_fact(state, satisfied_by_fact)
+            if milestone.status is FactStatus.KNOWN and milestone.value:
+                return Fact.known(True)
         if not state.party.is_known:
             return Fact(None, state.party.status)
         if not state.dead_pokemon.is_known:
@@ -560,12 +568,48 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             destination=MapRSE.PETALBURG_WOODS.value,
         ),
         CampaignObjective(
+            objective_id="prepare_roxanne",
+            description="Prepare the living party for Roxanne",
+            # The Rustboro gym has no story guard in the ROM: Roxanne's script (RustboroCity_Gym_EventScript_Roxanne) tests no flag
+            # or variable, and nothing blocks the gym door. The Woods scene opens the way to Rustboro; that is the whole prerequisite.
+            # The Devon Goods theft is a consequence of the badge, not a step toward it (see ``complete_rustboro_goods_stolen``).
+            prerequisites=(campaign_fact("petalburg_woods_scene_complete"),),
+            completion=party_meets_level_target(
+                emerald_bosses()[0].preparation_level, satisfied_by_fact="first_badge_obtained"
+            ),
+            execution_id="prepare_roxanne",
+            destination=MapRSE.ROUTE116.value,
+        ),
+        CampaignObjective(
+            objective_id="defeat_roxanne",
+            description="Defeat Roxanne and earn the first badge",
+            # Preparation is a real executable dependency, not merely an
+            # available side task.  Reusing the same predicate ID lets the
+            # dependency planner resolve the preparation producer when the
+            # live party is below the registered target, while allowing this
+            # prerequisite to pass directly once the target is met.
+            prerequisites=(
+                party_meets_level_target(emerald_bosses()[0].preparation_level),
+                campaign_fact("petalburg_woods_scene_complete"),
+            ),
+            completion=campaign_fact("first_badge_obtained"),
+            execution_id="defeat_roxanne",
+            destination=MapRSE.RUSTBORO_CITY_GYM.value,
+            resource_policy=ResourceObjective(
+                "defeat_roxanne",
+                readiness=ReadinessImportance.IMPORTANT,
+                encounters=EncounterPolicy.PRESERVE,
+                mandatory_battle=True,
+                minimum_hp_ratio=0.75,
+            ),
+        ),
+        CampaignObjective(
             objective_id="complete_rustboro_goods_stolen",
             description="Complete the Rustboro Devon Goods theft scene",
-            # Rustboro arrival is a consequence of pursuing this ROM-owned
-            # scene. The scene's completion flag, rather than the map visit,
-            # is the progression boundary.
-            prerequisites=(campaign_fact("petalburg_woods_scene_complete"),),
+            # ROM guard (pokeemerald RustboroCity map.json): the five StolenGoodsTrigger tiles fire only while
+            # VAR_RUSTBORO_CITY_STATE == 1, and the only script that sets it to 1 is RustboroCity_Gym_EventScript_RoxanneDefeated.
+            # The theft scene therefore happens after the first badge, never before it.
+            prerequisites=(campaign_fact("first_badge_obtained"),),
             completion=campaign_fact("devon_goods_stolen"),
             execution_id="complete_rustboro_goods_stolen",
             destination=MapRSE.RUSTBORO_CITY.value,
@@ -610,40 +654,6 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             execution_id="meet_mr_stone",
             destination=MapRSE.RUSTBORO_CITY_DEVON_CORP_3F.value,
             task_kind="optional",
-        ),
-        CampaignObjective(
-            objective_id="prepare_roxanne",
-            description="Prepare the living party for Roxanne",
-            # Rustboro arrival is an observed side effect of the Devon Goods
-            # corridor. The recovered-goods boundary is the durable story
-            # prerequisite that opens the gym preparation route.
-            prerequisites=(campaign_fact("devon_goods_recovered"),),
-            completion=party_meets_level_target(emerald_bosses()[0].preparation_level),
-            execution_id="prepare_roxanne",
-            destination=MapRSE.ROUTE116.value,
-        ),
-        CampaignObjective(
-            objective_id="defeat_roxanne",
-            description="Defeat Roxanne and earn the first badge",
-            # Preparation is a real executable dependency, not merely an
-            # available side task.  Reusing the same predicate ID lets the
-            # dependency planner resolve the preparation producer when the
-            # live party is below the registered target, while allowing this
-            # prerequisite to pass directly once the target is met.
-            prerequisites=(
-                party_meets_level_target(emerald_bosses()[0].preparation_level),
-                campaign_fact("devon_goods_recovered"),
-            ),
-            completion=campaign_fact("first_badge_obtained"),
-            execution_id="defeat_roxanne",
-            destination=MapRSE.RUSTBORO_CITY_GYM.value,
-            resource_policy=ResourceObjective(
-                "defeat_roxanne",
-                readiness=ReadinessImportance.IMPORTANT,
-                encounters=EncounterPolicy.PRESERVE,
-                mandatory_battle=True,
-                minimum_hp_ratio=0.75,
-            ),
         ),
     )
 
