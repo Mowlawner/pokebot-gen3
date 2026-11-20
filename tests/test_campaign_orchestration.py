@@ -1016,6 +1016,62 @@ class CampaignOrchestrationTests(unittest.TestCase):
         assert diagnostic.party_availability is Availability.KNOWN
         assert diagnostic.lowest_hp_ratio == 20 / 23
 
+    def test_an_explicit_recovery_request_gets_its_route_observed_even_when_the_party_looks_healthy(self):
+        """Run 20: the funding gate asked for recovery, but no route was ever computed because the real-difficulty test said no."""
+
+        mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
+        mode._readiness_evaluated = False
+        mode.controller = SimpleNamespace(_wild_battle_recovery_pending=True)
+        mode._observe_route_recovery_async = Mock(return_value=RouteRecovery())
+        snapshot = SimpleNamespace(
+            frame=1,
+            game_state=SimpleNamespace(name="OVERWORLD"),
+            party=(),
+            party_available=False,
+            player_available=True,
+            player=SimpleNamespace(map_group=0, map_number=18, coordinates=(10, 3)),
+        )
+        resources = ResourceSnapshot((PartyResource(20, 23),), observation_status=ResourceObservationStatus.VALID)
+        overworld = SimpleNamespace(
+            map_id=(0, 18),
+            player_coordinates=(10, 3),
+            controllable=True,
+            transition_in_progress=False,
+            objects=(),
+        )
+        objective = SimpleNamespace(
+            objective_id="receive_pokedex",
+            destination=(0, 7),
+            resource_policy=SimpleNamespace(minimum_hp_ratio=0.5),
+        )
+
+        def observe(pending):
+            mode.controller._wild_battle_recovery_pending = pending
+            mode._observe_route_recovery_async.reset_mock()
+            with (
+                patch("modules.modes.campaign.perceive_overworld", return_value=overworld),
+                patch("modules.modes.campaign.publish_shared_overworld_observation"),
+                patch("modules.modes.campaign.get_nuzlocke_snapshot", return_value=snapshot),
+                patch("modules.modes.campaign.get_game_state", return_value=GameState.OVERWORLD),
+                patch(
+                    "modules.modes.campaign.observe_interaction",
+                    return_value=SimpleNamespace(
+                        interaction_phase=SimpleNamespace(),
+                        script_active=False,
+                        dialogue_waiting=False,
+                        field_message_lifecycle_active=False,
+                        native_function=None,
+                    ),
+                ),
+                patch("modules.modes.campaign.observe_resource_snapshot", return_value=resources),
+                patch("modules.modes.campaign.observe_route_recovery"),
+            ):
+                mode._readiness_input(objective, None)
+            return mode._observe_route_recovery_async.called
+
+        assert observe(True) is True
+        assert observe(False) is False
+
     def test_readiness_route_analysis_uses_coherent_overworld_when_snapshot_player_is_stale(self):
         mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
         mode._readiness_evaluated = False

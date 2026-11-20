@@ -2890,7 +2890,14 @@ class CampaignProgressionMode(BotMode):
             supplies_from_resources(resources.party),
             _route_difficulty_for_readiness(objective, None, False),
         ).should_heal
-        recovery_needed = critical_recovery_needed or opportunistic_recovery_needed
+        # An explicit request (the money routine wants the party healed before a funding fight; a battle policy declined a fight) must
+        # get its recovery route observed even when the real-difficulty test says the party does not need healing: the controller can only
+        # force the recovery once it knows the route. Without this the funding gate waited for a recovery that was never computed
+        # (run 20: 61 requests in 18 s, then the no-progress stop).
+        explicit_recovery_requested = bool(
+            resource_observation_valid and getattr(getattr(self, "controller", None), "_wild_battle_recovery_pending", False)
+        )
+        recovery_needed = critical_recovery_needed or opportunistic_recovery_needed or explicit_recovery_requested
         # Critical recovery is a safety decision, not a detour optimization.
         # ``observe_route_recovery`` already selected and retained the
         # executable route to the nearest safe healing source. Running the
