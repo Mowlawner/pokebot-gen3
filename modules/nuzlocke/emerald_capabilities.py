@@ -3926,9 +3926,69 @@ def _undefeated_money_trainer(observation):
     return candidates[0].trainer_id if candidates else None
 
 
-def _earn_money_from_safe_trainer() -> Iterator[object]:
-    """Fight one nearby undefeated trainer and verify that money increased."""
+_FUNDING_HEAL_WAIT_FRAMES = 240
 
+
+def _party_needs_healing_before_funding() -> bool:
+    """Whether a Center visit would materially help the party, judged at the hardest end (a trainer fight is next).
+
+    The same benefit test as opportunistic healing, with the most permissive threshold: a funding fight is a trainer battle, and
+    the money is for recovery items, so free healing comes first (live run 18 fought money trainers with a hurt, drained party).
+    """
+
+    try:
+        from modules.nuzlocke.healing_benefit import PERMISSIVE_DIFFICULTY, heal_benefit, supplies_from_pokemon
+        from modules.pokemon_party import get_party
+
+        return heal_benefit(supplies_from_pokemon(get_party()), PERMISSIVE_DIFFICULTY).should_heal
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
+def _await_healing_before_funding() -> Iterator[object]:
+    """Ask the controller to heal a party that would benefit before a funding fight, and wait for it.
+
+    The controller turns the request into a recovery route when a healing source is known and reachable (the readiness policy
+    allows healing during the earn-money phase). If the party is still hurt after the wait, no heal was possible and fighting
+    for money anyway is the run-18 failure, so the funding attempt is released instead.
+    """
+
+    if not _party_needs_healing_before_funding():
+        return
+    controller = getattr(getattr(context, "bot_mode_instance", None), "controller", None)
+    request = getattr(controller, "request_recovery_after_wild_battle", None)
+    if callable(request):
+        request("money_trainer_health")
+    print_always(
+        lambda: (
+            "CAMPAIGN_MONEY_TRAINER_HEALTH: the party would benefit from a Center before a funding fight; "
+            "requested recovery and waiting for it"
+        )
+    )
+    for _ in range(_FUNDING_HEAL_WAIT_FRAMES):
+        yield None
+        if not _party_needs_healing_before_funding():
+            return
+    raise RuntimeError("The party needs healing before a funding fight and no recovery was possible")
+
+
+def _earn_money_from_safe_trainer() -> Iterator[object]:
+    """Fight one nearby undefeated trainer and verify that money increased.
+
+    Marks the restock phase ``earning_money`` for its duration: unlike the Mart purchase, earning is not a transaction a Center
+    detour could break, so the readiness policy may heal here.
+    """
+
+    previous_phase = getattr(context, "campaign_restock_phase", None)
+    context.campaign_restock_phase = "earning_money"
+    try:
+        yield from _earn_money_from_safe_trainer_body()
+    finally:
+        if getattr(context, "campaign_restock_phase", None) == "earning_money":
+            context.campaign_restock_phase = previous_phase if previous_phase != "earning_money" else "traveling"
+
+
+def _earn_money_from_safe_trainer_body() -> Iterator[object]:
     from modules.player import get_player
 
     observation = _emerald_observation(False, "earn_money")
@@ -3940,6 +4000,7 @@ def _earn_money_from_safe_trainer() -> Iterator[object]:
         and getattr(overworld, "player_coordinates", None) is not None
         else _restock_location()
     )
+    yield from _await_healing_before_funding()
     print_money_trainer_request(
         location=current_location,
         wallet=starting_money,
@@ -3999,6 +4060,8 @@ def _earn_money_from_safe_trainer() -> Iterator[object]:
         )
         if trainer is None:
             break
+        # A failed route to one trainer must not walk the party into the next one hurt.
+        yield from _await_healing_before_funding()
         attempted.add((trainer.map_id, trainer.trainer_id))
         diagnostic_print(
             lambda: (

@@ -3549,6 +3549,7 @@ class CampaignProgressionMode(BotMode):
             capture_party_unprepared=capture_unprepared,
             capture_coverage=capture_coverage,
             route_difficulty=_route_difficulty_for_readiness(objective, route_analysis, trainer_engagement_required),
+            restock_phase=getattr(context, "campaign_restock_phase", None),
         )
 
     def requires_explicit_battle_policy(self) -> bool:

@@ -163,6 +163,8 @@ class ProgressionReadinessDiagnostic:
     capture_coverage: Any = None
     # How hard the road ahead is (0 trivial .. 1 long and dangerous); ``None`` is a middle road. Scales how much healing benefit is enough.
     route_difficulty: float | None = None
+    # The restock capability's phase (``context.campaign_restock_phase``): which part of a restock is running, if one is.
+    restock_phase: str | None = None
 
     @property
     def party_count(self) -> int | None:
@@ -481,6 +483,8 @@ class CampaignReadinessPolicy:
         }
     )
 
+    _MART_TRANSACTION_PHASES = frozenset({"shop_interaction", "purchase_complete", "mart_exit_complete"})
+
     _TRAINER_RISK_ORDER = {
         "avoidable": 0,
         "costly": 1,
@@ -533,7 +537,13 @@ class CampaignReadinessPolicy:
         # damage into an opportunistic Center detour before that transaction
         # has completed. Critical HP, poison, fainted members, and urgent
         # status recovery are handled above and remain authoritative.
-        restock_transaction_active = getattr(readiness, "objective_id", None) in self._RESTOCK_OBJECTIVE_IDS
+        # Only the Mart purchase itself is a transaction that a Center detour would break. Walking to the Mart and, above all, earning
+        # the money for it (fighting trainers) are not: free healing is wanted there (live run 18 fought money trainers with a
+        # hurt party because every restock phase suppressed it). ``restock_phase`` unknown keeps the old, conservative behavior.
+        restock_phase = getattr(readiness, "restock_phase", None)
+        restock_transaction_active = getattr(readiness, "objective_id", None) in self._RESTOCK_OBJECTIVE_IDS and (
+            restock_phase is None or restock_phase in self._MART_TRANSACTION_PHASES
+        )
         # Whether a heal would materially benefit the party for the road ahead (HP fraction and absolute damaging-move PP, scaled by
         # route difficulty). It replaces the old single-member HP-ratio trigger.
         benefit = self.heal_benefit(readiness)
@@ -1017,6 +1027,7 @@ def build_progression_readiness_diagnostic(
     capture_party_unprepared: bool | None = None,
     capture_coverage: Any = None,
     route_difficulty: float | None = None,
+    restock_phase: str | None = None,
 ) -> ProgressionReadinessDiagnostic:
     """Build a point-in-time diagnostic without applying a survival policy."""
     members = _party(snapshot)
@@ -1117,6 +1128,7 @@ def build_progression_readiness_diagnostic(
         capture_party_unprepared=capture_party_unprepared,
         capture_coverage=capture_coverage,
         route_difficulty=route_difficulty,
+        restock_phase=restock_phase,
     )
 
 
