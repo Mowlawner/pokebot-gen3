@@ -3410,6 +3410,44 @@ def finish_planner_decision(decision: PlannerDecision, planner_context: "Planner
             prefix="BATTLE_PLANNER_EMPTY_ROOT",
         )
     diagnostic_print(lambda: format_planner_decision_diagnostic(decision, planner_context), trace=True)
+    diagnostic_print(
+        lambda: format_battle_roots(decision, planner_context), trace=False, prefix="BATTLE_ROOTS"
+    )
+
+
+def format_battle_roots(decision: PlannerDecision, planner_context: "PlannerContext") -> str:
+    """One line naming EVERY root the search scored (moves, switches, items, run) and the facts that can make a root unsafe.
+
+    The Battle Action panel lists only the switch alternatives, so when a switch beat an attack the attack's score and safety
+    flag were invisible (run 18's Taillow loop). Always on: it is one line per decision.
+    """
+
+    result = getattr(decision, "stochastic_result", None)
+    roots = tuple(getattr(result, "root_evaluations", ()) or ())
+    chosen = f"{getattr(getattr(decision, 'action', None), 'value', None)}:{getattr(decision, 'target', None)}"
+    parts = []
+    for root in roots:
+        category = getattr(getattr(root, "category", None), "value", getattr(root, "category", None))
+        parts.append(
+            f"{root.action_kind}:{root.action_name}[{root.action_index}] score={root.expected_score:.1f} "
+            f"cat={category} safe={root.projection_safe} progress={root.objective_progress:.2f} "
+            f"faint={root.active_faint_probability:.3f} wipe={root.party_wipe_probability:.3f} "
+            f"win={root.win_probability:.2f} budget={root.budget_exhaustion}"
+        )
+    return (
+        "BATTLE_ROOTS: "
+        f"chosen={chosen} class={getattr(getattr(decision, 'classification', None), 'value', None)} "
+        f"active={planner_context.active_name}({planner_context.active_hp}/{planner_context.active_max_hp}) "
+        f"foe={planner_context.opponent_name}({planner_context.opponent_hp}/{planner_context.opponent_max_hp}) "
+        f"objective={planner_context.battle_objective} facts_complete={planner_context.opponent_response_facts_complete} "
+        f"unsupported_foe_moves={planner_context.unsupported_opponent_moves!r} "
+        f"unsupported_ceiling={planner_context.unsupported_response_ceiling} "
+        f"foe_damage_max={planner_context.opponent_damage_max} switch_streak={planner_context.switch_streak} "
+        f"cycle_pressure={planner_context.switch_cycle_pressure} "
+        f"stages={dict(planner_context.active_stat_stages)!r} "
+        f"nodes={getattr(result, 'expanded_nodes', None)} budget={getattr(result, 'budget_exhaustion', None)} "
+        f"roots=[{' | '.join(parts)}]"
+    )
 
 
 def _mechanics_supported(move: Any) -> bool:
