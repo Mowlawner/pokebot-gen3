@@ -1184,6 +1184,39 @@ class PoisonListener(BotListener):
             yield
 
 
+class PoisonBridgeListener(BotListener):
+    """Spend a Potion on a poisoned member at the last-resort moment (about to faint, or maximal benefit) when no cure is held.
+
+    Only modes that opt in (``poison_bridge_enabled``) get this; the decision itself is ``resource_policy.poison_bridge``.
+    """
+
+    _CHECK_INTERVAL_FRAMES = 20
+
+    def handle_frame(self, bot_mode: BotMode, frame: FrameInfo):
+        if (
+            not getattr(bot_mode, "poison_bridge_enabled", False)
+            or frame.game_state != GameState.OVERWORLD
+            or frame.frame_count % self._CHECK_INTERVAL_FRAMES != 0
+            or frame.script_stack
+            or self.bridge.__qualname__ in frame.controller_stack
+            or not player_avatar_is_standing_still()
+        ):
+            return
+        party = get_party()
+        if not any(
+            pokemon.is_valid and pokemon.current_hp > 0 and pokemon.status_condition == StatusCondition.Poison
+            for pokemon in party
+        ):
+            return
+        from modules.nuzlocke.resource_runtime import poison_bridge_step
+
+        context.controller_stack.append(self.bridge(poison_bridge_step))
+
+    @isolate_inputs
+    def bridge(self, step):
+        yield from step()
+
+
 class WhiteoutListener(BotListener):
     def handle_frame(self, bot_mode: BotMode, frame: FrameInfo):
         if (

@@ -5772,10 +5772,14 @@ def _close_field_recovery_menus(item_name: str) -> Iterator[object]:
     raise RuntimeError(f"Recovery item {item_name!r} did not close its menus")
 
 
-def _use_field_recovery_item(item: HealingResource) -> Iterator[object]:
-    """Use one medicine and drive the ROM's target-party menu to completion."""
+def _use_field_recovery_item(item: HealingResource, target_index: int | None = None) -> Iterator[object]:
+    """Use one medicine and drive the ROM's target-party menu to completion.
 
-    target_index = _recovery_target_index(item)
+    ``target_index`` names the party slot when the caller already chose one; otherwise the policy picks it.
+    """
+
+    if target_index is None:
+        target_index = _recovery_target_index(item)
     before = observe_resource_snapshot()
     before_quantity = next(
         (candidate.quantity for candidate in before.bag_healing_items if candidate.name == item.name),
@@ -5841,6 +5845,37 @@ def _use_field_recovery_item(item: HealingResource) -> Iterator[object]:
             return
         yield
     raise RuntimeError(f"Recovery item {item.name!r} was not observed as consumed")
+
+
+def poison_bridge_step() -> Iterator[object]:
+    """Spend an HP item on a poisoned member only at the last-resort moments (``poison_bridge``); otherwise do nothing.
+
+    Runs from a per-frame listener while the party walks, so it must be cheap to decline and must never raise into the walk.
+    """
+
+    from .resource_policy import poison_bridge
+
+    snapshot = observe_resource_snapshot()
+    if not snapshot.has_poisoned_party:
+        return
+    bridge = poison_bridge(snapshot)
+    if bridge is None:
+        return
+    diagnostic_print(
+        lambda: (
+            "CAMPAIGN_POISON_BRIDGE: "
+            f"item={bridge.item.name!r} party_index={bridge.party_index} reason={bridge.reason!r} "
+            f"member={snapshot.party[bridge.party_index]!r}"
+        ),
+        trace=True,
+    )
+    print_always(
+        lambda: f"CAMPAIGN_POISON_BRIDGE: using {bridge.item.name} on party slot {bridge.party_index} ({bridge.reason})"
+    )
+    try:
+        yield from _use_field_recovery_item(bridge.item, bridge.party_index)
+    except RuntimeError as error:
+        print_always(lambda: f"CAMPAIGN_POISON_BRIDGE_FAILED: {error}")
 
 
 def use_best_bag_healing_item() -> Iterator[object]:

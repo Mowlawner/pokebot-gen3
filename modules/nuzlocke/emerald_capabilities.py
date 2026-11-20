@@ -3208,6 +3208,18 @@ def _finish_shop_exit_dialogue() -> Iterator[object]:
     yield from _finish_scripted_interruption(accept_shop_menu_boundary=False)
 
 
+def _poison_exposed_ahead_now() -> bool:
+    """Whether the road ahead holds wild species that can poison; unobservable state answers ``False``."""
+
+    try:
+        from .campaign_controller import runtime_campaign_state
+        from .campaign_objectives import poison_exposed_ahead
+
+        return poison_exposed_ahead(runtime_campaign_state())
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        return False
+
+
 def _baseline_shopping_plan(
     *,
     include_pokeballs: bool = True,
@@ -3230,7 +3242,9 @@ def _baseline_shopping_plan(
     antidote_count = bag.quantity_of(antidote)
     potion_count = bag.quantity_of(potion)
     recovery_policy = _recovery_supply_policy()
-    recovery_required = recovery_policy.needs_restock(antidote_count, potion_count)
+    recovery_required = recovery_policy.needs_restock(
+        antidote_count, potion_count, poison_exposed=_poison_exposed_ahead_now()
+    )
 
     ball = None
     pokeball_required = False

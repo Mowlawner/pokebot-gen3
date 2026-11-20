@@ -1440,3 +1440,11 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   Test: `test_pc_candidates_use_the_cache_and_the_background_worker...` (fails with the old key).
 - **Withdrawn suggestion:** swapping a poisoned lead out does not stop overworld poison (every poisoned party member loses HP on the walk); only a cure or a shorter walk does.
 - **Not done:** an Antidote reserve preference before routes whose wild table poisons (Petalburg Woods), and bridging an unsurvivable walk with a Potion when there is no cure.
+
+## 2026-11-20 — Poison bridge and poison-aware Antidote reserve
+
+- **Potion bridge (last resort).** `resource_policy.poison_bridge` spends an HP item on a poisoned member only when no bag item cures the poison AND either the member is at 1 HP (the next tick faints it) or the item would restore its full amount (missing HP >= heal amount). Full-heal items only at 1 HP. Smallest sufficient item first. Driven mid-walk by `PoisonBridgeListener` (opt-in via `CampaignProgressionMode.poison_bridge_enabled`), which calls `resource_runtime.poison_bridge_step`. Logs `CAMPAIGN_POISON_BRIDGE`.
+- **Poison exposure from game data.** `poison_exposure.py`: a wild species is a poisoner if one of the last four level-up moves at or below its encounter level has a poisoning effect in `moves.json`, or it has Poison Point / Effect Spore. `campaign_objectives.poison_exposed_ahead` applies this to the wild land tables of the corridor to the next three unfinished objectives. No route is named. Unroutable positions (Mart interior) keep the last answer.
+- **Reserve effect.** When exposed, `RecoverySupplyPolicy.needs_restock(..., poison_exposed=True)` tops Antidotes up to the target (4) instead of only the lower threshold (2). The existing restock deferral still releases the objective when unaffordable.
+- **Unvalidated live.** The listener mid-walk behavior, the exposure answer on Route 104 / Woods approach, and the shopping plan agreeing with the objective predicate.
+- **Still open.** `_select_bag_recovery_item` can still pick an HP item for a poisoned party through the generic field-item path; the bridge rule only governs the listener.

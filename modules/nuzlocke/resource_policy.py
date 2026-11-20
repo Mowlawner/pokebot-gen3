@@ -248,8 +248,16 @@ class RecoverySupplyPolicy:
         if self.potion_target <= self.potion_lower_threshold:
             raise ValueError("Potion target must exceed its lower threshold")
 
-    def needs_restock(self, antidotes: int, potions: int) -> bool:
-        return antidotes < self.antidote_lower_threshold or potions < self.potion_lower_threshold
+    def needs_restock(self, antidotes: int, potions: int, poison_exposed: bool = False) -> bool:
+        """Whether a medicine restock is wanted.
+
+        ``poison_exposed`` says the road ahead holds wild species that can poison (``poison_exposure``). Antidotes are then topped up
+        to their target before setting out, not merely kept above the lower threshold: poison walks a party member to death, and
+        an Antidote is the only cheap answer.
+        """
+
+        antidote_floor = self.antidote_target if poison_exposed else self.antidote_lower_threshold
+        return antidotes < antidote_floor or potions < self.potion_lower_threshold
 
     def desired_quantities(self, antidotes: int, potions: int) -> dict[str, int]:
         return {
@@ -747,6 +755,46 @@ def poison_cure_item(snapshot: "ResourceSnapshot") -> HealingResource | None:
         candidates = [item for item in snapshot.bag_status_items if item.cures(member.status)]
         if candidates:
             return min(candidates, key=lambda item: (item.cures_all_statuses, item.reserve_tier, item.name))
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class PoisonBridge:
+    """A last-resort HP item use on a poisoned member: the party slot and the item."""
+
+    party_index: int
+    item: HealingResource
+    reason: str
+
+
+def poison_bridge(snapshot: "ResourceSnapshot") -> PoisonBridge | None:
+    """Whether an HP item should be spent on a poisoned member right now, when no bag item cures the poison.
+
+    A bridge is a last resort, saved for one of two moments:
+
+    * the member cannot take another poison step (1 HP), so the next tick faints it; or
+    * the item would give its maximal benefit: the member is missing at least the item's full healing amount.
+
+    Anything else walks on (or heals at a Center). A member at 0 HP is already fainted and never a target. The smallest item that
+    serves is used, so a Potion is spent before a Max Potion.
+    """
+
+    if poison_cure_item(snapshot) is not None:
+        return None
+    items = sorted(snapshot.bag_hp_items, key=lambda item: (item.reserve_tier, item.amount_healed, item.name))
+    if not items:
+        return None
+    poisoned = [
+        (index, member)
+        for index, member in enumerate(snapshot.party)
+        if not member.fainted and member.current_hp > 0 and _canonical_status(member.status) == "poison"
+    ]
+    for index, member in sorted(poisoned, key=lambda entry: (entry[1].current_hp, entry[0])):
+        if member.current_hp <= 1:
+            return PoisonBridge(index, items[0], "next poison tick would faint the member")
+        for item in items:
+            if not item.heals_to_full and member.current_hp <= member.max_hp - item.amount_healed:
+                return PoisonBridge(index, item, f"{item.name} would restore its full {item.amount_healed} HP")
     return None
 
 

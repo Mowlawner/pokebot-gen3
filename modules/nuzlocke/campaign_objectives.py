@@ -711,7 +711,7 @@ def campaign_restock_item_summary(state: CampaignState, objective_id: str | None
     antidotes = quantities.get("antidote", 0)
     potions = quantities.get("potion", 0)
     recovery = recovery_supply_policy()
-    recovery_required = recovery.needs_restock(antidotes, potions)
+    recovery_required = recovery.needs_restock(antidotes, potions, poison_exposed=poison_exposed_ahead(state))
     if recovery_required:
         desired = recovery.desired_quantities(antidotes, potions)
         planned.extend((name, quantity) for name, quantity in desired.items() if quantity)
@@ -779,6 +779,65 @@ def _active_story_scene_blocks_restock(state: CampaignState) -> bool:
     )
 
 
+_POISON_LOOKAHEAD_OBJECTIVES = 3
+_poison_exposure_cache: dict[tuple, bool] = {}
+# The answer while the player stands somewhere the world graph cannot route from (a Mart or Center interior mid-transaction): the
+# last answer from a routable position. Recomputing from an interior would read "no corridor" as "no exposure" and flip the plan.
+_last_poison_exposure = False
+
+
+def poison_exposed_ahead(state: CampaignState) -> bool:
+    """Whether the road through the next few unfinished objectives holds wild species that can poison.
+
+    Read from game data: the corridor from the player's map to each upcoming objective's map, the wild land table of every map on
+    it, and each species' learnset and abilities (``poison_exposure``). No route is named here. Unknown facts (no map, no graph, no
+    encounter data) answer ``False``: the ordinary reserve floor still applies.
+    """
+
+    global _last_poison_exposure
+    try:
+        from modules.player import get_player_avatar
+
+        from .field_lead import _map_id, _route_corridor, _threats_for_maps, objective_map
+        from .poison_exposure import poisoning_species
+
+        current = _map_id(get_player_avatar().map_group_and_number)
+        if current is None:
+            return False
+        targets = []
+        for objective in initial_emerald_campaign():
+            completion = objective.completion.evaluate(state)
+            if completion.status is not FactStatus.KNOWN or completion.value:
+                continue
+            target = objective_map(objective)
+            if target is not None and (not targets or targets[-1] != target):
+                targets.append(target)
+            if len(targets) >= _POISON_LOOKAHEAD_OBJECTIVES:
+                break
+        if not targets:
+            return False
+        methods = campaign_encounter_methods(state)
+        key = (current, tuple(targets), tuple(sorted(method.value for method in methods)))
+        cached = _poison_exposure_cache.get(key)
+        if cached is not None:
+            return cached
+        graph = get_world_map_graph()
+        maps: list = []
+        origin = current
+        for target in targets:
+            corridor, cost = _route_corridor(origin, target, graph)
+            if cost is None:
+                return _last_poison_exposure
+            maps.extend(map_id for map_id in corridor if map_id not in maps)
+            origin = target
+        exposed = bool(poisoning_species(_threats_for_maps(tuple(maps), methods)))
+        _poison_exposure_cache[key] = exposed
+        _last_poison_exposure = exposed
+        return exposed
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
 def _recovery_restock_is_required(state: CampaignState) -> bool:
     pokedex = state.campaign_facts.pokedex_received
     pokeballs_received = state.campaign_facts.pokeballs_received
@@ -796,7 +855,7 @@ def _recovery_restock_is_required(state: CampaignState) -> bool:
         or counts is None
     ):
         return False
-    return recovery_supply_policy().needs_restock(*counts)
+    return recovery_supply_policy().needs_restock(*counts, poison_exposed=poison_exposed_ahead(state))
 
 
 def recovery_supply_sufficient() -> CampaignPredicate:
@@ -806,7 +865,9 @@ def recovery_supply_sufficient() -> CampaignPredicate:
         counts = _observed_recovery_quantities(state)
         if counts is None:
             return Fact(None, state.inventory.status)
-        return Fact.known(not recovery_supply_policy().needs_restock(*counts))
+        return Fact.known(
+            not recovery_supply_policy().needs_restock(*counts, poison_exposed=poison_exposed_ahead(state))
+        )
 
     return CampaignPredicate("recovery_items_sufficient", "Antidote and Potion reserves are sufficient", evaluate)
 

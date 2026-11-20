@@ -1687,6 +1687,9 @@ def _overworld_position_is_coherent(overworld) -> bool:
 class CampaignProgressionMode(BotMode):
     """Bot mode that delegates each frame to observation-driven campaign planning."""
 
+    # Opt in to the last-resort Potion bridge for poisoned members (``PoisonBridgeListener``).
+    poison_bridge_enabled = True
+
     @staticmethod
     def name() -> str:
         """Return the user-facing mode name."""
