@@ -39,6 +39,7 @@ from modules.navigation import (
 from modules.game_clock import active_game_seconds, battle_wall_seconds, game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
 from modules.trainer_identity import parse_trainer_affordance, trainer_ids_match
+from modules.nuzlocke.healing_benefit import PERMISSIVE_DIFFICULTY
 from modules.modes.util.lead_rotation import (
     CampaignTrainerLeadFailure,
     ensure_campaign_double_partner,
@@ -3346,10 +3347,14 @@ class CampaignController:
             wild_battle_recovery_active = False
             if self._wild_battle_recovery_pending and isinstance(evaluated, ProgressionReadinessDiagnostic):
                 lowest_hp_ratio = getattr(evaluated, "lowest_hp_ratio", None)
+                # The battle policy has already asked for healing; this only checks that something material can be healed.
+                requested_heal_has_benefit = self._readiness_policy.heal_benefit(
+                    evaluated, difficulty=PERMISSIVE_DIFFICULTY
+                ).should_heal
                 if (
                     isinstance(lowest_hp_ratio, (int, float))
                     and not isinstance(lowest_hp_ratio, bool)
-                    and lowest_hp_ratio <= self._readiness_policy.opportunistic_hp_ratio
+                    and requested_heal_has_benefit
                 ):
                     wild_battle_recovery_active = True
                     recovery_pending = _readiness_calculation_pending(evaluated)
@@ -3395,7 +3400,7 @@ class CampaignController:
                 elif (
                     isinstance(lowest_hp_ratio, (int, float))
                     and not isinstance(lowest_hp_ratio, bool)
-                    and lowest_hp_ratio > self._readiness_policy.opportunistic_hp_ratio
+                    and not requested_heal_has_benefit
                 ):
                     # A later authoritative observation may show that the
                     # party has already recovered by another route. Do not
@@ -3687,7 +3692,7 @@ class CampaignController:
                     below_trainer_floor
                     or (
                         isinstance(lowest_hp_ratio, (int, float))
-                        and lowest_hp_ratio <= self._readiness_policy.opportunistic_hp_ratio
+                        and self._readiness_policy.heal_benefit(evaluated, difficulty=PERMISSIVE_DIFFICULTY).should_heal
                         and (
                             short_recovery
                             # A mandatory trainer is a deliberate safety
@@ -4009,7 +4014,7 @@ class CampaignController:
                     targetless_capability_boundary
                     and not targetless_story_capability
                     and evaluated.lowest_hp_ratio is not None
-                    and evaluated.lowest_hp_ratio <= self._readiness_policy.opportunistic_hp_ratio
+                    and self._readiness_policy.heal_benefit(evaluated).should_heal
                     and evaluated.readiness_reason
                     in {
                         ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE,

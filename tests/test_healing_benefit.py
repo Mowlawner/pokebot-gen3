@@ -151,3 +151,46 @@ def test_pp_from_the_resource_snapshot_drives_the_policy():
 
     assert CampaignReadinessPolicy().evaluate(diagnostic).decision is ReadinessDecision.CONTINUE
     assert CampaignReadinessPolicy().evaluate(replace(diagnostic, resource_snapshot=dry)).decision is ReadinessDecision.RECOVER
+
+
+def test_explicit_requests_use_the_permissive_end_of_the_scale():
+    from modules.nuzlocke.healing_benefit import PERMISSIVE_DIFFICULTY
+
+    party = [(25, 35), (14, 20), (14, 20)]  # about 29% of HP missing
+    diagnostic = _diagnostic(party, recovery=None, difficulty=0.0, trainer=False)
+    policy = CampaignReadinessPolicy()
+    assert not policy.heal_benefit(diagnostic).should_heal  # an easy road tolerates it
+    assert policy.heal_benefit(diagnostic, difficulty=PERMISSIVE_DIFFICULTY).should_heal  # a requested heal only checks for something to heal
+    full = _diagnostic([(35, 35), (20, 20)], recovery=None, difficulty=0.0, trainer=False)
+    assert not policy.heal_benefit(full, difficulty=PERMISSIVE_DIFFICULTY).should_heal
+
+
+def test_supplies_helpers_skip_fainted_and_unusable_members():
+    from modules.nuzlocke.healing_benefit import supplies_from_pokemon, supplies_from_resources
+
+    resources = [PartyResource(0, 20, "none", True), PartyResource(10, 20, "none", False, 5, 40)]
+    assert supplies_from_resources(resources) == [MemberSupplies(10, 20, 5, 40)]
+    egg = SimpleNamespace(is_egg=True, current_hp=1, total_hp=1, moves=[])
+    live = SimpleNamespace(is_egg=False, current_hp=7, total_hp=14, moves=[])
+    assert supplies_from_pokemon([egg, live]) == [MemberSupplies(7, 14, 0, 0)]
+
+
+def test_a_trainer_that_needs_preparation_heals_a_party_short_of_pp_when_a_center_is_near():
+    # Full HP everywhere, but the members are nearly out of damaging-move uses, a trainer wants PREPARE and the road is hard.
+    near = RouteRecovery(center_available=True, distance_to_center=5, safe_to_reach_center=True, route=object())
+    diagnostic = _diagnostic([(35, 35), (17, 17)], recovery=near, difficulty=1.0, trainer=True)
+    diagnostic = replace_prepare(diagnostic)
+    dry = ResourceSnapshot((PartyResource(35, 35, "none", False, 2, 60), PartyResource(17, 17, "none", False, 1, 40)))
+    from dataclasses import replace
+
+    result = CampaignReadinessPolicy().evaluate(replace(diagnostic, resource_snapshot=dry))
+    assert (result.decision, result.reason) == (ReadinessDecision.RECOVER, ReadinessReason.OPPORTUNISTIC_RECOVERY)
+    result = CampaignReadinessPolicy().evaluate(diagnostic)
+    assert result.decision is ReadinessDecision.PREPARE
+
+
+def replace_prepare(diagnostic):
+    from dataclasses import replace
+
+    readiness = SimpleNamespace(checkpoint_id="x", status=SimpleNamespace(value="prepare"), required_hp_ratio=0.3, roster_action=None)
+    return replace(diagnostic, trainer_readiness=readiness)

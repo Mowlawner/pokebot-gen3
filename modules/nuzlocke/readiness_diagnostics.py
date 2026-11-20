@@ -460,10 +460,8 @@ class CampaignReadinessPolicy:
     # higher floor for them, while allowing a healthy paralyzed/burned/frozen
     # member to continue toward the current objective.
     status_hp_ratio: float = 0.5
-    # Reuse the existing important-objective minimum-health concept for
-    # opportunistic recovery, but only when a nearby Center makes recovery a
-    # small tactical detour rather than a general healing mandate.
-    opportunistic_hp_ratio: float = 0.75
+    # Opportunistic recovery is decided by ``healing_benefit`` (material HP and PP benefit, scaled by the road ahead) when a Center
+    # is within this many steps; there is no fixed HP ratio any more.
     opportunistic_detour_threshold: int = 50
     # Some exposed routes deserve a deliberate recovery margin before the
     # ordinary global critical threshold. Petalburg Woods is the first such
@@ -736,8 +734,7 @@ class CampaignReadinessPolicy:
                 # the same readiness result cannot repeat forever.
                 if (
                     not restock_transaction_active
-                    and readiness.lowest_hp_ratio is not None
-                    and readiness.lowest_hp_ratio <= self.opportunistic_hp_ratio
+                    and opportunistic_threshold
                 ):
                     if self._opportunistic_recovery_available(readiness):
                         return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
@@ -801,7 +798,7 @@ class CampaignReadinessPolicy:
         if not critical:
             return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.PARTY_HEALTHY)
 
-    def heal_benefit(self, readiness: ProgressionReadinessDiagnostic) -> HealBenefit:
+    def heal_benefit(self, readiness: ProgressionReadinessDiagnostic, difficulty: float | None = None) -> HealBenefit:
         """Whether a full heal would materially benefit this party for the road ahead (see ``healing_benefit``)."""
 
         members: list[MemberSupplies] = []
@@ -828,7 +825,7 @@ class CampaignReadinessPolicy:
                 elif hasattr(member, "hp_ratio"):
                     # Only a ratio was observed: a hundred-point scale keeps the fraction exact.
                     members.append(MemberSupplies(max(1, round(member.hp_ratio * 100)), 100))
-        benefit = heal_benefit(members, getattr(readiness, "route_difficulty", None))
+        benefit = heal_benefit(members, difficulty if difficulty is not None else getattr(readiness, "route_difficulty", None))
         # One line per change of verdict, so an idle or an unexpected heal shows its inputs without a trace-enabled run.
         global _last_heal_benefit_signature
         signature = (benefit.should_heal, benefit.reason, round(benefit.hp_missing_fraction, 2), benefit.pp_shortfall_uses)
@@ -852,14 +849,9 @@ class CampaignReadinessPolicy:
                 ),
                 trace=True,
             )
-            # A targetful capability needs proof that the outbound route
-            # still reaches its parent destination after the Center visit.
-            # The selected Center route is sufficient only for a targetless
-            # capability, where there is no continuation to preserve.
-            return bool(
-                getattr(readiness, "targetless", False)
-                and self._completed_nearby_recovery_available(readiness)
-            )
+            # Without a route comparison the recovery observation alone says whether a Center is near: a completed, safe,
+            # bounded route is sufficient, with or without a tactical goal (the parent objective is replanned after healing).
+            return self._completed_nearby_recovery_available(readiness)
         candidates = tuple(
             candidate for candidate in analysis.candidates if candidate.reachable and candidate.detour is not None
         )
@@ -1168,9 +1160,8 @@ def evaluate_progression_readiness(
             f"location={readiness.current_coordinates!r} lowest_hp_ratio={readiness.lowest_hp_ratio!r} "
             f"critical_threshold={active_policy.critical_hp_ratio_for(readiness.objective_id)!r} "
             f"status_threshold={active_policy.status_hp_ratio_for(readiness.objective_id)!r} "
-            f"opportunistic_threshold={active_policy.opportunistic_hp_ratio!r} "
             f"critical={readiness.lowest_hp_ratio is not None and readiness.lowest_hp_ratio < active_policy.critical_hp_ratio_for(readiness.objective_id)} "
-            f"opportunistic_threshold_met={readiness.lowest_hp_ratio is not None and readiness.lowest_hp_ratio <= active_policy.opportunistic_hp_ratio} "
+            f"heal_benefit=({active_policy.heal_benefit(readiness).describe()}) "
             f"imminent_trainer={_has_imminent_trainer(readiness)} "
             f"recovery_availability_known={readiness.recovery_availability is Availability.KNOWN} "
             f"center_available={bool(recovery and recovery.center_available)} "

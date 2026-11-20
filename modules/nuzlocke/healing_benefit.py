@@ -70,6 +70,36 @@ def damaging_pp(pokemon) -> tuple[int | None, int | None]:
         return None, None
 
 
+def supplies_from_resources(party) -> list[MemberSupplies]:
+    """``MemberSupplies`` for the usable members of ``PartyResource``-like records (hp, max_hp, optional PP)."""
+
+    return [
+        MemberSupplies(
+            member.current_hp,
+            member.max_hp,
+            getattr(member, "damaging_pp", None),
+            getattr(member, "damaging_pp_max", None),
+        )
+        for member in party
+        if not getattr(member, "fainted", False) and member.current_hp > 0 and member.max_hp > 0
+    ]
+
+
+def supplies_from_pokemon(party) -> list[MemberSupplies]:
+    """``MemberSupplies`` for the living members of a live party."""
+
+    return [
+        MemberSupplies(pokemon.current_hp, pokemon.total_hp, *damaging_pp(pokemon))
+        for pokemon in party
+        if not getattr(pokemon, "is_egg", False) and pokemon.current_hp > 0 and pokemon.total_hp > 0
+    ]
+
+
+# Explicit recovery requests (the training planner declined a fight, a trainer is about to be exposed) have already decided that
+# healing is wanted. They only check that there is something material to heal, so they use the most permissive end of the scale.
+PERMISSIVE_DIFFICULTY = 1.0
+
+
 @dataclass(frozen=True, slots=True)
 class RouteDifficulty:
     value: float

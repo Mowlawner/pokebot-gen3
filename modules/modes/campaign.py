@@ -111,6 +111,13 @@ from modules.battle_strategies._interface import BattleStrategy
 from modules.battle_state import BattleOutcome, BattleType, get_battle_state, get_battle_type
 from modules.modes.util.lead_rotation import ensure_campaign_field_lead
 from modules.nuzlocke.field_lead import build_campaign_field_lead_context
+from modules.nuzlocke.healing_benefit import (
+    PERMISSIVE_DIFFICULTY,
+    damaging_pp,
+    heal_benefit,
+    supplies_from_pokemon,
+    supplies_from_resources,
+)
 from modules.trainer_identity import trainer_ids_match
 from modules.trainer_checkpoints import (
     KNOWN_TRAINER_CHECKPOINTS,
@@ -2877,10 +2884,12 @@ class CampaignProgressionMode(BotMode):
         # stable-overworld objective. Objective resource metadata still
         # controls battle/encounter posture, but never whether this safety
         # check is eligible.
-        opportunistic_recovery_needed = (
-            resource_observation_valid
-            and resources.worst_hp_ratio <= readiness_policy.opportunistic_hp_ratio
-        )
+        # Only observe recovery when the policy could want it: the same benefit test, against the road toward this objective (its
+        # trainers are not known yet, so this is the road without them; the policy re-judges with everything once recovery is known).
+        opportunistic_recovery_needed = resource_observation_valid and heal_benefit(
+            supplies_from_resources(resources.party),
+            _route_difficulty_for_readiness(objective, None, False),
+        ).should_heal
         recovery_needed = critical_recovery_needed or opportunistic_recovery_needed
         # Critical recovery is a safety decision, not a detour optimization.
         # ``observe_route_recovery`` already selected and retained the
@@ -3790,16 +3799,9 @@ class CampaignProgressionMode(BotMode):
             if preparation_requested:
                 try:
                     party = tuple(get_party())
-                    ratios = tuple(
-                        pokemon.current_hp / pokemon.total_hp
-                        for pokemon in party
-                        if getattr(pokemon, "total_hp", 0) > 0 and getattr(pokemon, "current_hp", 0) > 0
-                    )
-                    low_health_for_preparation = bool(
-                        ratios
-                        and min(ratios)
-                        <= (getattr(getattr(self, "_readiness_policy", None), "opportunistic_hp_ratio", 0.75))
-                    )
+                    low_health_for_preparation = heal_benefit(
+                        supplies_from_pokemon(party), PERMISSIVE_DIFFICULTY
+                    ).should_heal
                 except (AttributeError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
                     low_health_for_preparation = False
             diagnostic_print(
@@ -3822,6 +3824,7 @@ class CampaignProgressionMode(BotMode):
                             pokemon.total_hp,
                             getattr(pokemon.status_condition, "value", None),
                             pokemon.current_hp <= 0,
+                            *damaging_pp(pokemon),
                         )
                         for pokemon in party
                     )
@@ -3852,9 +3855,7 @@ class CampaignProgressionMode(BotMode):
                 or (
                     decision is ResourceDecision.PREFER_RUN
                     and snapshot is not None
-                    and snapshot.worst_hp_ratio <= getattr(
-                        getattr(self, "_readiness_policy", None), "opportunistic_hp_ratio", 0.75
-                    )
+                    and heal_benefit(supplies_from_resources(snapshot.party), PERMISSIVE_DIFFICULTY).should_heal
                 )
             )
             if encounter is not None and resource_boundary_requires_recovery and callable(request_recovery):
