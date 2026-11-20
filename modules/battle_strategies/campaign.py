@@ -10,15 +10,21 @@ being reached through ``super()``.
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Optional
 
 from modules.battle_observation import default_battle_recorder, observe_current_battle
 from modules.battle_planner import (
+    BattlePlanner,
+    PlanPending,
     PlannerAction,
     PlannerConfidence,
     PlannerDecision,
     PlannerDecisionClass,
     PlannerSafety,
+    finish_planner_decision,
     plan_battle_state,
 )
 from modules.battle_readiness import assess_battle_readiness, established_search_probability
@@ -26,7 +32,7 @@ from modules.battle_state import BattlePokemon, BattleState, get_battle_state
 from modules.battle_strategies._interface import BattleStrategy, SafariTurnAction, TurnAction
 from modules.battle_strategies._util import BattleStrategyUtil
 from modules.battle_move_policy import choose_move_replacement
-from modules.console import diagnostic_print
+from modules.console import diagnostic_print, print_always
 from modules.context import context
 from modules.pokemon import LearnedMove, Move, Pokemon
 from modules.pokemon_party import get_party
@@ -35,6 +41,53 @@ from modules.trainer_checkpoints import trainer_checkpoint_for_battle
 
 
 _CAMPAIGN_PLANNER_RETRY_LIMIT = 60
+
+# The expectiminimax search is pure and CPU-bound (up to 1.5 s per turn). Run on the emulator thread it froze every frame while it
+# thought (run 17: the window hung for a second on each battle turn), so it runs on a worker thread and the battle loop advances
+# frames, without input, until the answer is ready. Only the search moves: all emulator reads stay on the calling thread.
+_PLAN_EXECUTOR: ThreadPoolExecutor | None = None
+# A search that has not answered after this long is abandoned and decided synchronously (the search itself is bounded far below it).
+_BACKGROUND_PLAN_TIMEOUT_SECONDS = 8.0
+# Sleeping a few milliseconds per waiting frame hands the GIL to the search; a spinning frame loop would starve it.
+_BACKGROUND_PLAN_WAIT_SLEEP_SECONDS = 0.004
+
+
+@dataclass
+class _PendingPlan:
+    signature: tuple
+    future: object
+    planner_context: object
+    started: float
+
+
+def _plan_executor() -> ThreadPoolExecutor:
+    global _PLAN_EXECUTOR
+    if _PLAN_EXECUTOR is None:
+        _PLAN_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nuzbot-battle-plan")
+    return _PLAN_EXECUTOR
+
+
+def _background_planning_enabled() -> bool:
+    """Only the live campaign plans in the background; tests and other modes keep the synchronous path."""
+
+    return getattr(context, "bot_mode", None) == "Campaign Progression" and bool(
+        getattr(context, "campaign_background_planner", True)
+    )
+
+
+def _plan_signature(battle_state) -> tuple:
+    """Facts that cannot change while the battle menu waits; a different value means a stale answer."""
+
+    own = getattr(getattr(battle_state, "own_side", None), "active_battler", None)
+    opponent = getattr(getattr(battle_state, "opponent", None), "active_battler", None)
+    return (
+        getattr(own, "party_index", None),
+        getattr(own, "current_hp", None),
+        getattr(opponent, "current_hp", None),
+        getattr(getattr(opponent, "species", None), "name", None),
+        getattr(battle_state, "current_turn", None),
+        len(getattr(context, "battle_pending_switches", None) or ()),
+    )
 
 
 class CampaignExpectiminimaxStrategy(BattleStrategy):
@@ -393,11 +446,65 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         )
         return True
 
+    def _plan_without_blocking(self, battle_state: BattleState):
+        """The planner decision for this boundary; raises ``PlanPending`` while a background search is still running."""
+
+        if not _background_planning_enabled():
+            return plan_battle_state(battle_state, default_battle_recorder.knowledge)
+        signature = _plan_signature(battle_state)
+        pending: _PendingPlan | None = getattr(self, "_pending_plan", None)
+        if pending is not None:
+            self._pending_plan = None
+            age = time.monotonic() - pending.started
+            if pending.signature != signature:
+                diagnostic_print(
+                    lambda: "CAMPAIGN_BACKGROUND_PLAN: discarded a stale search (the battle state changed)",
+                    trace=True,
+                    prefix="CAMPAIGN_BACKGROUND_PLAN",
+                )
+            elif not pending.future.done():
+                if age <= _BACKGROUND_PLAN_TIMEOUT_SECONDS:
+                    self._pending_plan = pending
+                    raise PlanPending
+                print_always(
+                    lambda: (
+                        f"CAMPAIGN_BACKGROUND_PLAN: search still unanswered after {age:.1f}s; "
+                        "abandoning it and deciding synchronously"
+                    )
+                )
+                return plan_battle_state(battle_state, default_battle_recorder.knowledge)
+            else:
+                decision = pending.future.result()
+                finish_planner_decision(decision, pending.planner_context)
+                return decision
+
+        def run(planner_context):
+            # A capture search calls back into live reads (ball multipliers read the map and the Pokédex); it stays synchronous.
+            if getattr(planner_context, "capture_probability_for_state", None) is not None:
+                return BattlePlanner().plan(planner_context)
+            future = _plan_executor().submit(BattlePlanner().plan, planner_context)
+            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic())
+            raise PlanPending
+
+        return plan_battle_state(battle_state, default_battle_recorder.knowledge, planner_runner=run)
+
+    @staticmethod
+    def _wait_for_background_plan():
+        """Advance a frame without input while the search runs (the executor's existing retry transport)."""
+
+        context.battle_planner_retry_requested = True
+        context.battle_decision_source = "CAMPAIGN EXPECTIMINIMAX PLANNING"
+        context.battle_decision_detail = "expectiminimax is searching on a worker thread; frames keep rendering"
+        time.sleep(_BACKGROUND_PLAN_WAIT_SLEEP_SECONDS)
+        return TurnAction.switch_to_manual()
+
     def _decide_turn_after_reconciliation(self, battle_state: BattleState):
 
         planner_error = None
         try:
-            planner_decision = plan_battle_state(battle_state, default_battle_recorder.knowledge)
+            planner_decision = self._plan_without_blocking(battle_state)
+        except PlanPending:
+            return self._wait_for_background_plan()
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError) as error:
             planner_error = error
             self._planner_boundary_diagnostic(

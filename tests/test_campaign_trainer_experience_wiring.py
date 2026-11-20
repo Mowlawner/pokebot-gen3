@@ -98,3 +98,60 @@ def test_the_opening_is_considered_once_per_battle():
     assert marker is not None
     assert _marker([_member(2), _member(10)], considered=True)[0] is None
     assert strategy._opening_considered is True
+
+
+def _replacement(planner_result, *, campaign=True, tag=2, double=False):
+    strategy = _strategy()
+    battle_state = SimpleNamespace(is_double_battle=double)
+    with (
+        patch.object(module, "_campaign_progression_is_active", return_value=campaign),
+        patch.object(strategy, "_choose_trainer_replacement_with_expectiminimax", return_value=planner_result),
+        patch.object(strategy, "_campaign_free_entry_tag", return_value=tag) as tag_step,
+    ):
+        return strategy.choose_trainer_replacement(battle_state), tag_step
+
+
+def test_free_entry_tag_is_authorized_when_the_planner_answers_stay():
+    # Run 17: the planner said "stay" at the prompt and the tag logic below the early return was never reached.
+    choice, tag_step = _replacement((True, None))
+    assert choice == 2
+    tag_step.assert_called_once()
+
+
+def test_a_switch_the_planner_chose_stands_and_no_tag_is_tried():
+    choice, tag_step = _replacement((True, 4))
+    assert choice == 4
+    tag_step.assert_not_called()
+
+
+def test_no_tag_when_it_is_not_a_campaign_battle_or_no_tag_is_authorized():
+    choice, tag_step = _replacement((True, None), campaign=False)
+    assert choice is None
+    tag_step.assert_not_called()
+    choice, _ = _replacement((True, None), tag=None)
+    assert choice is None
+
+
+def test_free_entry_tag_helper_runs_the_authorization_with_the_incoming_foe():
+    strategy = _strategy()
+    incoming = SimpleNamespace(
+        index=1,
+        is_empty=False,
+        is_valid=True,
+        current_hp=20,
+        moves=(SimpleNamespace(move=SimpleNamespace(name="Tackle"), pp=10),),
+    )
+    battle_state = SimpleNamespace(
+        is_double_battle=False,
+        opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
+        own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
+    )
+    with (
+        patch("modules.pokemon_party.get_opponent_party", return_value=[SimpleNamespace(index=0), incoming]),
+        patch.object(strategy, "_sync_opponent_participation"),
+        patch.object(strategy, "_authorize_trainer_exp_tag", return_value=3) as authorize,
+        patch.object(module, "BattleStrategyUtil"),
+    ):
+        assert strategy._campaign_free_entry_tag(battle_state) == 3
+    kwargs = authorize.call_args.kwargs
+    assert kwargs["active_index"] == 0 and kwargs["response_moves"] == ("Tackle",) and kwargs["opponent"] is incoming

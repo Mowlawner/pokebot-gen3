@@ -2861,11 +2861,57 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 return True, None
             return False, None
 
+    def _campaign_free_entry_tag(self, battle_state: BattleState) -> int | None:
+        """Authorize the free-entry EXP tag for the trainer Pokémon about to come out, or ``None`` (single battles only)."""
+
+        if getattr(battle_state, "is_double_battle", False):
+            return None
+        try:
+            from modules.pokemon_party import get_opponent_party
+
+            current_index = battle_state.opponent.active_battler.party_index
+            next_opponent = next(
+                (
+                    pokemon
+                    for pokemon in (get_opponent_party() or ())
+                    if getattr(pokemon, "index", -1) > current_index
+                    and not pokemon.is_empty
+                    and pokemon.is_valid
+                    and pokemon.current_hp > 0
+                ),
+                None,
+            )
+            if next_opponent is None:
+                return None
+            self._sync_opponent_participation(battle_state, opponent=next_opponent)
+            response_moves = tuple(
+                learned.move.name
+                for learned in getattr(next_opponent, "moves", ())
+                if learned is not None and getattr(learned, "move", None) is not None and getattr(learned, "pp", 1) > 0
+            )
+            tag_index = self._authorize_trainer_exp_tag(
+                battle_state,
+                active_index=getattr(battle_state.own_side.active_battler, "party_index", None),
+                opponent=next_opponent,
+                response_moves=response_moves,
+                util=BattleStrategyUtil(battle_state),
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        return tag_index
+
     def choose_trainer_replacement(self, battle_state: BattleState) -> int | None:
         """Choose a safe EXP-aware replacement for a trainer's next Pokémon."""
 
         planner_handled, planner_choice = self._choose_trainer_replacement_with_expectiminimax(battle_state)
         if planner_handled:
+            if planner_choice is None and _campaign_progression_is_active():
+                # The planner answered "stay": it has no incentive to hand experience to a weak member, and the free-entry EXP tag
+                # (below the old return) was unreachable live (run 17: a free switch was never taken). A planner-chosen switch is
+                # a safety or strategy decision and stands; "stay" is where the tag may be authorized, under its own safety checks.
+                tag_index = self._campaign_free_entry_tag(battle_state)
+                if tag_index is not None:
+                    return tag_index
             return planner_choice
 
         self._sync_opponent_participation(battle_state)

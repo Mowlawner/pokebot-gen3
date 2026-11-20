@@ -2879,12 +2879,17 @@ def _swap_out_hazard_reason(active: Any, opponent: Any, response_names: Any, *, 
     return hazards.describe()
 
 
+class PlanPending(Exception):
+    """Raised by a ``planner_runner`` that has handed the search to a background worker; the caller waits and asks again."""
+
+
 def plan_battle_state(
     battle_state: Any,
     knowledge: BattleKnowledge | None = None,
     *,
     incoming_opponent: Any | None = None,
     free_switch: bool = False,
+    planner_runner: Any | None = None,
 ) -> PlannerDecision:
     """Build planner facts from the live battle APIs, then make one decision.
 
@@ -3373,7 +3378,16 @@ def plan_battle_state(
         ),
         trace=True,
     )
-    decision = BattlePlanner().plan(planner_context)
+    # ``planner_runner`` lets a caller own WHERE the (pure, CPU-bound) search runs, e.g. on a worker thread so the emulator frames keep
+    # rendering. Everything above read live state on the calling thread; ``plan`` reads only ``planner_context``.
+    decision = planner_runner(planner_context) if planner_runner is not None else BattlePlanner().plan(planner_context)
+    finish_planner_decision(decision, planner_context)
+    return decision
+
+
+def finish_planner_decision(decision: PlannerDecision, planner_context: "PlannerContext") -> None:
+    """Report a finished decision (shared by the synchronous path and a background search consumed later)."""
+
     if decision.stochastic_result is None:
         diagnostic_print(
             lambda: (
@@ -3396,7 +3410,6 @@ def plan_battle_state(
             prefix="BATTLE_PLANNER_EMPTY_ROOT",
         )
     diagnostic_print(lambda: format_planner_decision_diagnostic(decision, planner_context), trace=True)
-    return decision
 
 
 def _mechanics_supported(move: Any) -> bool:
