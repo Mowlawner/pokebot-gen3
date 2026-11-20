@@ -1610,7 +1610,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 _log_battle_action_lifecycle(
                     "dispatched", battle_state, strategy, action, (index, target_index), battler_index
                 )
-                yield from battle_action_use_item(battle_state, index, target_index)
+                yield from battle_action_use_item(battle_state, index, target_index, battler_index)
 
             case TurnAction.RotateLead:
                 requested_switch_index = index
@@ -1729,7 +1729,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                                     fallback, battler_index, fallback_index, battle_state
                                 )
                             elif fallback in (TurnAction.RunAway, SafariTurnAction.RunAway):
-                                yield from scroll_to_battle_action(3)
+                                yield from scroll_to_battle_action(3, battler_index > 1)
                                 context.emulator.press_button("A")
                                 yield
                             else:
@@ -1791,7 +1791,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                         TurnAction.RunAway,
                         SafariTurnAction.RunAway,
                     ):
-                        yield from scroll_to_battle_action(3)
+                        yield from scroll_to_battle_action(3, battler_index > 1)
                         context.emulator.press_button("A")
                         yield
                     else:
@@ -1936,9 +1936,9 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                                     fallback, battler_index, fallback_index, battle_state
                                 )
                             elif fallback is TurnAction.UseItem:
-                                yield from battle_action_use_item(battle_state, fallback_index, None)
+                                yield from battle_action_use_item(battle_state, fallback_index, None, battler_index)
                             elif fallback is TurnAction.RunAway:
-                                yield from scroll_to_battle_action(3)
+                                yield from scroll_to_battle_action(3, battler_index > 1)
                                 context.emulator.press_button("A")
                                 yield
                             else:
@@ -1972,7 +1972,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
                     in_battle_index = None
 
-                yield from scroll_to_battle_action(2)
+                yield from scroll_to_battle_action(2, battler_index > 1)
                 # JP roms need a little delay
                 for _ in range(5):
                     yield
@@ -1990,7 +1990,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                     raise RuntimeError("Tried to run away from a trainer battle.")
                 _log_battle_action_lifecycle("validated", battle_state, strategy, action, index, battler_index)
                 _log_battle_action_lifecycle("dispatched", battle_state, strategy, action, index, battler_index)
-                yield from scroll_to_battle_action(3)
+                yield from scroll_to_battle_action(3, battler_index > 1)
                 context.emulator.press_button("A")
                 yield
 
@@ -2072,7 +2072,7 @@ def _recover_failed_battle_item(item: Item, stage: str):
 
 
 @debug.track
-def battle_action_use_item(battle_state: BattleState, item: Item, target_index: int = 0):
+def battle_action_use_item(battle_state: BattleState, item: Item, target_index: int = 0, battler_index: int = 0):
     """Execute one battle-item turn with explicit ROM-state boundaries."""
 
     def press_battle_button(button: str) -> None:
@@ -2088,7 +2088,7 @@ def battle_action_use_item(battle_state: BattleState, item: Item, target_index: 
             context.emulator.press_button(button)
 
     target_pokemon = _capture_party_member(target_index) if target_index is not None else None
-    yield from scroll_to_battle_action(1)
+    yield from scroll_to_battle_action(1, battler_index > 1)
     press_battle_button("A")
     yield
     for _ in range(_BATTLE_ITEM_TRANSITION_TIMEOUT):
@@ -2224,7 +2224,7 @@ def battle_action_use_move(
         "HandleInputChooseMove",
         "HandleAction_ChooseMove",
     ):
-        yield from scroll_to_battle_action(0)
+        yield from scroll_to_battle_action(0, battler_index > 1)
         yield
         context.emulator.press_button("A")
     for _ in range(6 if context.rom.is_rse else 8):

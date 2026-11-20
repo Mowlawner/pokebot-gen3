@@ -47,12 +47,13 @@ def test_the_line_names_every_root_with_its_score_and_safety_flag():
         assert fact in line
 
 
-def test_it_is_printed_unconditionally_not_only_in_trace_mode():
+def test_it_goes_through_print_always_not_the_diagnostic_filter():
     context = _context()
     decision = BattlePlanner().plan(context)
     calls = []
-    with patch("modules.battle_planner.diagnostic_print", lambda message, **kwargs: calls.append((message(), kwargs))):
+    with (
+        patch("modules.battle_planner.diagnostic_print", lambda message, **kwargs: None),
+        patch("modules.battle_planner.print_always", lambda message: calls.append(message())),
+    ):
         finish_planner_decision(decision, context)
-    roots_calls = [(text, kwargs) for text, kwargs in calls if text.startswith("BATTLE_ROOTS:")]
-    assert len(roots_calls) == 1
-    assert roots_calls[0][1]["trace"] is False
+    assert len([text for text in calls if text.startswith("BATTLE_ROOTS:")]) == 1

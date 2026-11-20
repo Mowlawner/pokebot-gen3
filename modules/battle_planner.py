@@ -3417,9 +3417,8 @@ def finish_planner_decision(decision: PlannerDecision, planner_context: "Planner
             prefix="BATTLE_PLANNER_EMPTY_ROOT",
         )
     diagnostic_print(lambda: format_planner_decision_diagnostic(decision, planner_context), trace=True)
-    diagnostic_print(
-        lambda: format_battle_roots(decision, planner_context), trace=False, prefix="BATTLE_ROOTS"
-    )
+    # ``print_always``, not ``diagnostic_print(trace=False)``: that printed nothing in headless runs (run 19 logged 0 root lines).
+    print_always(lambda: format_battle_roots(decision, planner_context))
 
 
 def format_battle_roots(decision: PlannerDecision, planner_context: "PlannerContext") -> str:

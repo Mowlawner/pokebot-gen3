@@ -251,7 +251,7 @@ def test_battle_action_handler_refreshes_state_after_using_item():
         context.bot_mode = previous_bot_mode
 
     assert read_state.call_count == 2
-    use_item.assert_called_once_with(low_state, potion, 0)
+    use_item.assert_called_once_with(low_state, potion, 0, 0)
     assert strategy.decide_turn.call_count == 2
     assert strategy.decide_turn.call_args_list[1].args == (healed_state,)
 

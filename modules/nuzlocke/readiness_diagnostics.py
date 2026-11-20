@@ -446,7 +446,7 @@ def _readiness_observation_is_transient(value) -> bool:
     return False
 
 
-_last_heal_benefit_signature: tuple | None = None
+_last_heal_benefit_signature: dict | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -838,10 +838,15 @@ class CampaignReadinessPolicy:
         benefit = heal_benefit(members, difficulty if difficulty is not None else getattr(readiness, "route_difficulty", None))
         # One line per change of verdict, so an idle or an unexpected heal shows its inputs without a trace-enabled run.
         global _last_heal_benefit_signature
-        # Keyed on the verdict and its reason only: the numbers change with every step and made this print 202 times in run 17.
+        # One line per change of verdict PER DIFFICULTY BUCKET. The policy asks at several difficulties (the real road ahead and the
+        # permissive end used by explicit requests), and a single shared key flipped between them on every call: 589 lines in run 19.
+        global _last_heal_benefit_signature
+        bucket = round(benefit.difficulty * 4) / 4
         signature = (benefit.should_heal, benefit.reason)
-        if signature != _last_heal_benefit_signature:
-            _last_heal_benefit_signature = signature
+        last = _last_heal_benefit_signature if isinstance(_last_heal_benefit_signature, dict) else {}
+        if last.get(bucket) != signature:
+            last[bucket] = signature
+            _last_heal_benefit_signature = last
             print_always(lambda: f"OPPORTUNISTIC_HEAL_BENEFIT: {benefit.describe()}")
         return benefit
 

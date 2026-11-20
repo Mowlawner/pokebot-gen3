@@ -111,8 +111,11 @@ def _select_in_menu(
 
 
 @debug.track
-def scroll_to_battle_action(action_index: int) -> Generator:
-    yield from _select_in_menu("gActionSelectionCursor", action_index)
+def scroll_to_battle_action(action_index: int, is_right_side_pokemon: bool = False) -> Generator:
+    # In a double battle the action cursor is one byte per battler: the right-side Pokémon (battler 2) uses the THIRD byte. Reading
+    # the first byte for it timed out whenever the left slot had left its own cursor elsewhere (live run 19: the left slot switched,
+    # its cursor stayed on "Pokémon", and the right slot's move selection waited 180 frames for a cursor that was never its own).
+    yield from _select_in_menu("gActionSelectionCursor", action_index, is_right_side_pokemon)
 
 
 @debug.track

@@ -218,3 +218,18 @@ def patch_print(lines):
         "modules.nuzlocke.readiness_diagnostics.print_always",
         lambda message: lines.append(message() if callable(message) else message),
     )
+
+
+def test_alternating_callers_at_different_difficulties_do_not_make_the_line_flip_every_call():
+    import modules.nuzlocke.readiness_diagnostics as diagnostics
+
+    lines = []
+    diagnostics._last_heal_benefit_signature = None
+    policy = CampaignReadinessPolicy()
+    near = RouteRecovery(center_available=True, distance_to_center=5, safe_to_reach_center=True)
+    party = [(25, 35), (14, 20), (14, 20)]  # about 29% of HP missing: tolerated on an easy road, healed on a hard one
+    with patch_print(lines):
+        for _ in range(20):  # the real caller (easy road) and the permissive caller interleave, as in run 19
+            policy.heal_benefit(_diagnostic(party, recovery=near, difficulty=0.0, trainer=False))
+            policy.heal_benefit(_diagnostic(party, recovery=near, difficulty=1.0, trainer=False))
+    assert len(lines) == 2
