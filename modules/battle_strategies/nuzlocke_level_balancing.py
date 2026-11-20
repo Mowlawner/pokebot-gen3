@@ -2635,7 +2635,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         """Find a safe tag and finisher for a specified opposing Pokémon.
 
         ``free_entry`` is the trainer Switch-prompt entry: the tag arrives before the foe acts and leaves on its
-        first action, so it takes no damage and its own survival is not part of the plan. The finisher takes
+        first action, so it takes no damage, its own survival is not part of the plan, and a member that could fight
+        the foe qualifies as readily as one that cannot. The finisher takes
         the foe's hit and must clear the stricter ``_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY``. A swap-out
         hazard (Pursuit, a trapping ability, foe moves not known) rejects the tag for either entry.
         """
@@ -2661,7 +2662,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             (
                 index
                 for index in _eligible_indices(only_non_fainted=True)
-                if index != active_index and index not in capable_indices
+                # A mid-fight tag takes the foe's hit, so it is only for members that cannot fight the foe anyway (they would just
+                # be a free target). The free-entry tag takes no hit and leaves on its first action, so EVERY bench member that
+                # has not taken part is a candidate: it is experience distribution, whether or not the member could fight.
+                if index != active_index and (free_entry or index not in capable_indices)
                 and not self._participated_against_current_opponent(index)
                 and not self._ordinary_switch_guard_blocks(battle_state, index)
             ),

@@ -619,7 +619,7 @@ def test_nuzlocke_trainer_replacement_uses_free_switch_for_safe_exp_tag():
     assert len(strategy._free_switch_history) == 1
 
 
-def _free_entry_replacement(*, foe_moves=("Tackle",), foe_ability=None, survives_fn=None):
+def _free_entry_replacement(*, foe_moves=("Tackle",), foe_ability=None, survives_fn=None, tag_can_attack=False):
     """Run the trainer free-switch prompt with a trainee that cannot attack; return the strategy and the pick."""
 
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
@@ -647,7 +647,7 @@ def _free_entry_replacement(*, foe_moves=("Tackle",), foe_ability=None, survives
     finisher_calls = []
 
     def strongest_move(pokemon, _opponent):
-        return None if pokemon is tag else 0
+        return None if (pokemon is tag and not tag_can_attack) else 0
 
     def damage_range(_move, attacker, _defender, **_kwargs):
         return SimpleNamespace(min=10 if attacker is current else 8, max=10 if attacker is current else 8)
@@ -670,6 +670,15 @@ def _free_entry_replacement(*, foe_moves=("Tackle",), foe_ability=None, survives
     ):
         picked = strategy.choose_trainer_replacement(battle_state)
     return strategy, picked, tag, finisher_calls
+
+
+def test_free_entry_tag_is_open_to_a_bench_member_that_could_fight_the_foe():
+    # The free entry is experience distribution: it takes no hit and leaves on its first action, so a capable low-level member
+    # qualifies exactly like one that cannot attack (run 18: three prompts, no tag, because only incapable members were tried).
+    strategy, picked, _tag, calls = _free_entry_replacement(tag_can_attack=True)
+    assert picked == 1
+    assert strategy._pending_exp_tag_index == 1
+    assert any(bar is not None for _, bar in calls)  # the finisher still had to clear the strict survival bar
 
 
 def test_free_entry_tag_is_rejected_when_the_foe_has_pursuit():

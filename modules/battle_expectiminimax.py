@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields as _dataclass_fields, replace as _dataclass_replace
 from enum import Enum
 from functools import lru_cache
-from time import monotonic
+from time import monotonic, thread_time
 from typing import Callable
 
 
@@ -303,6 +303,17 @@ class SearchConfig:
     # the emulator frame loop indefinitely. ``None`` is useful to callers
     # that explicitly want an unbounded offline evaluation.
     max_duration_seconds: float | None = 0.75
+    # Measure ``max_duration_seconds`` in the search thread's own CPU time instead of wall-clock time. A search that shares the
+    # machine with a frame loop, a window and other worker threads then does the same amount of work however busy they are
+    # (live run 18: a 1.5 s wall-clock budget reached ~40% fewer nodes under load and its decisions turned "incomplete").
+    cpu_time_budget: bool = False
+    # An unresolved switch or item must not beat a damaging move that is clearly better in expected score (live run 18: eleven
+    # switches with the foe untouched). Root selection ranks "projection safe" before score, so a root marked unsafe loses to any
+    # root marked safe however large the gap. When a damaging move leads by at least this much, keeps every modeled risk inside the
+    # safe bounds and survives the worst known immediate response, it is chosen instead. ``None`` keeps the old ranking.
+    attack_over_switch_margin: float | None = None
+    # A wall-clock ceiling that always applies, so CPU-time accounting can never leave a search running while the thread is starved.
+    max_wall_seconds: float | None = None
     # Useful EXP is a secondary objective among otherwise comparable safe
     # lines.  Safety and objective success retain dominant terminal values.
     experience_weight: float = 0.0
@@ -1391,6 +1402,8 @@ class Expectiminimax:
         self._budget_exhausted = False
         self._budget_exhaustion: str | None = None
         self._deadline: float | None = None
+        self._wall_deadline: float | None = None
+        self._now = thread_time if self.config.cpu_time_budget else monotonic
         self._root_node_limit: int | None = None
         self._root_nodes_start = 0
         self._turn_limit = self.config.max_turns
@@ -1457,7 +1470,10 @@ class Expectiminimax:
         self._budget_exhausted = False
         self._budget_exhaustion = None
         duration = self.config.max_duration_seconds
-        self._deadline = monotonic() + duration if duration is not None else None
+        self._deadline = self._now() + duration if duration is not None else None
+        self._wall_deadline = (
+            monotonic() + self.config.max_wall_seconds if self.config.max_wall_seconds is not None else None
+        )
         self._turn_limit = self.config.max_turns
         self._memo.clear()
         if state.player_hp <= 0:
@@ -1612,12 +1628,12 @@ class Expectiminimax:
                 self._root_node_limit = remaining_nodes
                 self._turn_limit = turn_limit
                 if phase_end is not None:
-                    remaining_time = max(0.0, phase_end - monotonic())
+                    remaining_time = max(0.0, phase_end - self._now())
                     root_duration = remaining_time / max(1, len(remaining_roots) + 1)
                     self._deadline = min(
                         global_deadline,
-                        monotonic() + root_duration,
-                    ) if global_deadline is not None else monotonic() + root_duration
+                        self._now() + root_duration,
+                    ) if global_deadline is not None else self._now() + root_duration
                 else:
                     self._deadline = global_deadline
                 if action_kind == "move":
@@ -1708,7 +1724,7 @@ class Expectiminimax:
                 if self._budget_exhausted or root_limit_reached:
                     any_root_budget_exhausted = True
                     first_budget_exhaustion = first_budget_exhaustion or candidate_budget_exhaustion
-            if phase_end is not None and monotonic() >= phase_end:
+            if phase_end is not None and self._now() >= phase_end:
                 continue
         self._root_node_limit = None
         self._deadline = global_deadline
@@ -1864,6 +1880,7 @@ class Expectiminimax:
             candidates,
             key=root_selection_key,
         )
+        selected_candidate = self._prefer_clearly_better_attack(state, candidates, selected_candidate)
         value, action_kind, action_index, action_name, selected_category, selected_budget_exhaustion = selected_candidate
         selected_move = next(
             (move for move in state.player_moves if move.index == action_index),
@@ -2263,6 +2280,38 @@ class Expectiminimax:
             tuple(turn_order),
         )
 
+    def _prefer_clearly_better_attack(self, state: SearchState, candidates, selected):
+        """Replace a selected switch or item by a damaging move that leads clearly in score and stays inside every safety bound."""
+
+        margin = self.config.attack_over_switch_margin
+        if (
+            margin is None
+            or not state.campaign_owned
+            or state.battle_objective not in {"defeat", "training"}
+            or selected[1] not in {"switch", "item"}
+            or not state.response_facts_complete
+            or state.player_hp <= self._response_ceiling(state)
+        ):
+            return selected
+        damaging = {move.index for move in state.player_moves if move.damage_max > 0}
+        config = self.config
+        qualified = [
+            candidate
+            for candidate in candidates
+            if candidate[1] == "move"
+            and candidate[2] in damaging
+            and not candidate[0].objective_failed
+            and candidate[0].score - selected[0].score >= margin
+            and candidate[0].active_faint <= config.maximum_safe_catastrophic_probability
+            and candidate[0].party_wipe <= config.maximum_safe_catastrophic_probability
+            and candidate[0].run_loss <= config.maximum_safe_loss_probability
+            and candidate[0].loss <= config.maximum_safe_loss_probability
+            and candidate[0].encounter_loss <= config.maximum_safe_encounter_loss_probability
+        ]
+        if not qualified:
+            return selected
+        return max(qualified, key=lambda candidate: candidate[0].score)
+
     def _within_budget(self) -> bool:
         """Reserve one search expansion while honoring both live budgets."""
 
@@ -2274,7 +2323,11 @@ class Expectiminimax:
             self._budget_exhausted = True
             self._budget_exhaustion = self._budget_exhaustion or "nodes"
             return False
-        if self._deadline is not None and monotonic() >= self._deadline:
+        if self._deadline is not None and self._now() >= self._deadline:
+            self._budget_exhausted = True
+            self._budget_exhaustion = self._budget_exhaustion or "time"
+            return False
+        if self._wall_deadline is not None and monotonic() >= self._wall_deadline:
             self._budget_exhausted = True
             self._budget_exhaustion = self._budget_exhaustion or "time"
             return False

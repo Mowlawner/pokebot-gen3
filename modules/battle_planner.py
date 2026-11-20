@@ -157,6 +157,13 @@ _CAMPAIGN_SEARCH_CONFIG = SearchConfig(
     # (tools/compare_early_stop.py, tools/profile_battle_search.py).
     max_nodes=9_000,
     max_duration_seconds=1.50,
+    # The 1.5 s is search CPU time, so the work done does not shrink when the search shares the machine with the frame loop, the
+    # window or other threads (run 18: 77 wall-clock expiries in 25 battles against about 20 per run before the search moved to a
+    # worker thread). The wall-clock ceiling only guards against a starved or wedged thread.
+    cpu_time_budget=True,
+    max_wall_seconds=8.0,
+    # A damaging move that leads an unresolved switch or item by this much, inside every safety bound, wins (see SearchConfig).
+    attack_over_switch_margin=100.0,
     # Campaign fights (trainers above all) are experience opportunities the bench can share: up to four participants count, the lead and
     # finisher included (``battle_capture_planner.TRAINING_MAX_PARTICIPANTS``), instead of the single voluntary experience switch the
     # generic default allows. The search tracks who has already taken part, so more participants cannot make it switch in a loop.
