@@ -3581,6 +3581,41 @@ def _observed_money_trainer_candidates(observation) -> tuple[_MoneyTrainerTarget
     return tuple(sorted(candidates, key=lambda item: (item.estimated_route_cost, item.trainer_id)))
 
 
+_gated_money_maps_reported: set = set()
+
+
+def _money_map_is_gated(state, map_id, graph) -> bool:
+    """Whether the campaign's registered access requirements keep ``map_id`` closed for funding trainers right now.
+
+    The first of two layers: registered gates (badges, story facts, field moves such as Surf, mandatory trainer checkpoints) are
+    cheap and carry provenance. ``UNKNOWN`` stays open here on purpose, because the second layer (the route planner's own
+    "no route" during an attempt) catches whatever the registry does not list. Nothing is gated when the check itself fails.
+    """
+
+    try:
+        from .campaign_reachability import CampaignReachabilityStatus, assess_campaign_reachability
+
+        result = assess_campaign_reachability(state, tuple(map_id), graph=graph)
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+    if result.status not in (
+        CampaignReachabilityStatus.UNREACHABLE,
+        CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION,
+    ):
+        return False
+    key = (tuple(map_id), result.status, tuple(result.blockers))
+    if key not in _gated_money_maps_reported:
+        _gated_money_maps_reported.add(key)
+        print_always(
+            lambda: (
+                "CAMPAIGN_MONEY_MAP_GATED: "
+                f"map={tuple(map_id)!r} status={result.status.value!r} blockers={tuple(result.blockers)!r} "
+                f"requirements={tuple(result.access_requirement_ids)!r} checkpoints={tuple(result.checkpoint_ids)!r}"
+            )
+        )
+    return True
+
+
 def _catalogued_money_trainer_candidate_batches(observation) -> Iterator[tuple[_MoneyTrainerTarget, ...]]:
     """Yield reachable undefeated trainers one map batch at a time.
 
@@ -3606,9 +3641,19 @@ def _catalogued_money_trainer_candidate_batches(observation) -> Iterator[tuple[_
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         return
 
+    try:
+        from .campaign_controller import runtime_campaign_state
+
+        campaign_state = runtime_campaign_state()
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        campaign_state = None
+
     for map_address in MapRSE:
         map_id = map_address.value
         if map_id not in map_costs:
+            continue
+        if campaign_state is not None and _money_map_is_gated(campaign_state, map_id, graph):
+            yield ()
             continue
         try:
             if getattr(getattr(context, "rom", None), "is_rs", False) and not map_address.exists_on_rs:
@@ -3715,6 +3760,9 @@ _MONEY_MAX_ATTEMPTS_PER_PASS = 6
 _MONEY_PASS_WALL_SECONDS = 240.0
 # An attempt that has not moved for this many frames (controllable overworld, no battle or script) is not going anywhere.
 _MONEY_STILL_FRAMES_LIMIT = 360
+# ...and when the route planner has already said "no route" during the attempt, a short pause is enough to be sure (run 22: Route 110
+# trainers behind Surf waited out the whole cap although the planner answered "not found" at once).
+_MONEY_NO_ROUTE_STILL_FRAMES = 30
 _MONEY_MIN_ATTEMPT_FRAMES = 1200
 _MONEY_FRAMES_PER_ROUTE_COST = 24
 _MONEY_PENDING = "pending"
@@ -3724,6 +3772,15 @@ _MONEY_BACKGROUND_WAIT_SECONDS = 90.0
 # A trainer the catalog calls reachable but a local route search could not reach (or whose attempt went nowhere), remembered with
 # the map the player stood on: the verdict only holds from there, so another origin may try again.
 _money_unreachable: dict[tuple, tuple[tuple[int, int], str]] = {}
+
+
+def _navigation_search_failure_count() -> int:
+    try:
+        from modules.agent_control import navigation_search_failure_count
+
+        return navigation_search_failure_count()
+    except (AttributeError, ImportError):
+        return 0
 
 
 def clear_money_unreachable() -> None:
@@ -3768,6 +3825,7 @@ class _MoneyAttemptTrace:
         self.longest_still = 0
         self.last_position = None
         self.last_map = None
+        self._failures_at_start = _navigation_search_failure_count()
 
     def observe(self) -> None:
         self.frames += 1
@@ -3792,7 +3850,13 @@ class _MoneyAttemptTrace:
         self.longest_still = max(self.longest_still, self.still_frames)
 
     @property
+    def planner_found_no_route(self) -> bool:
+        return _navigation_search_failure_count() > self._failures_at_start
+
+    @property
     def stuck(self) -> bool:
+        if self.planner_found_no_route and self.still_frames >= _MONEY_NO_ROUTE_STILL_FRAMES:
+            return True
         return self.still_frames >= _MONEY_STILL_FRAMES_LIMIT
 
     def report(self, outcome: str, detail: str = "") -> None:
@@ -4310,10 +4374,13 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
                 break
             attempt.observe()
             if attempt.stuck:
-                detail = f"the player stopped moving for {attempt.still_frames} frames"
+                no_route = attempt.planner_found_no_route
+                detail = f"the player stopped moving for {attempt.still_frames} frames" + (
+                    " after the route planner found no route" if no_route else ""
+                )
                 route_failures.append(f"{trainer.trainer_id}: {detail}")
                 route_completed_without_payout = False
-                attempt.report("no_movement", detail)
+                attempt.report("no_route" if no_route else "no_movement", detail)
                 _remember_money_unreachable(trainer, attempt_origin_map, "attempt stopped moving")
                 print_money_trainer_failure(
                     trainer=trainer.trainer_id,
@@ -4390,6 +4457,31 @@ def _restock_wallet() -> int | None:
         return getattr(get_player(), "money", None)
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return None
+
+
+def _release_restock_for_missing_route(objective_id: str, error: BaseException) -> bool:
+    """Release the restock when the planner found no safe route to the Mart; ``False`` leaves other errors to the caller.
+
+    The Mart route keeps ``TrainerMode.AVOID``, so "no legal route" can mean an unresolved trainer's sight line blocks the only road
+    (AGENTS.md: a safe search that returns ``not_found`` never authorizes a permissive route). Retrying forever is not safe either:
+    run 23 stood 240 s in Petalburg Woods repeating the same failed search until the supervisor stopped it. The restock is a
+    preference, so it is deferred on this map and campaign travel resumes; a map change reopens it.
+    """
+
+    if "No legal route" not in str(error):
+        return False
+    _defer_restock_on_current_map(objective_id, "no legal route to the Poké Mart under trainer avoidance")
+    context.campaign_restock_phase = "campaign_resume"
+    context.campaign_restock_owner = None
+    context.message = "Restock deferred: no safe route to the Poké Mart from here; resuming campaign travel."
+    print_always(
+        lambda: (
+            "CAMPAIGN_RESTOCK_DEFERRED: "
+            f"objective={objective_id!r} reason='no legal route to the Poké Mart' action='release_capability' "
+            f"error={str(error)[:200]!r}"
+        )
+    )
+    return True
 
 
 def _defer_restock_on_current_map(objective_id: str, reason: str) -> None:
@@ -4645,6 +4737,10 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
                 # Re-observe after a completed or invalidated local route so
                 # the target can be reacquired from the current affordances.
                 navigation = None
+            except Exception as error:
+                if not _release_restock_for_missing_route(objective_id, error):
+                    raise
+                return
             yield
             continue
 
@@ -4691,6 +4787,10 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
             # reacquire it from the next observation instead of stranding the
             # capability or falling back to an unrelated exit.
             navigation = None
+        except Exception as error:
+            if not _release_restock_for_missing_route(objective_id, error):
+                raise
+            return
         yield
 
 

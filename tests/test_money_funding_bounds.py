@@ -214,3 +214,160 @@ class TestBackgroundAssessment:
             (result, _), _, _ = self.drive([pending])
         assert result.readiness_status == "unknown"
         assert "did not finish" in result.readiness_reason
+
+
+# -- the planner's own "no route" ends an attempt at once ----------------------------------------------------------------
+
+
+def test_a_planner_failure_during_the_attempt_ends_it_after_a_short_pause():
+    failures = {"count": 0}
+
+    def search_that_finds_nothing():
+        failures["count"] += 1  # the planner answered "not found" as the attempt started
+        yield from standing_still()
+
+    with patch.object(caps, "_navigation_search_failure_count", side_effect=lambda: failures["count"]):
+        candidates = [trainer(1)]
+
+        def navigations():
+            return search_that_finds_nothing()
+
+        error, frames, navigate, reports, _ = run_body(candidates, [navigations()], avatar=Avatar())
+    assert isinstance(error, RuntimeError)
+    assert frames < 120  # not the 360-frame still limit, and nowhere near the cap
+    assert any("outcome='no_route'" in r for r in reports)
+    assert caps._money_unreachable_from(ORIGIN) == {((0, 25), "trainer:(0, 25):1")}
+
+
+def test_without_a_planner_failure_a_short_pause_is_not_enough_to_give_up():
+    def pause_then_pay():
+        for _ in range(caps._MONEY_NO_ROUTE_STILL_FRAMES * 3):
+            yield
+        player.money = 500
+        yield
+
+    player = SimpleNamespace(money=100)
+    error, _, _, reports, _ = run_body([trainer(1)], [pause_then_pay()], avatar=Avatar(), money=player)
+    assert error is None and any("outcome='payout'" in r for r in reports)
+
+
+# -- registered access gates ----------------------------------------------------------------------------------------------
+
+
+class TestRegisteredGates:
+    def gate(self, status, blockers=("needs surf_available",)):
+        from modules.nuzlocke.campaign_reachability import CampaignReachability
+
+        caps._gated_money_maps_reported.clear()
+        result = CampaignReachability((0, 25), status, blockers=blockers, access_requirement_ids=("route110:surf",))
+        reports = []
+        with (
+            patch("modules.nuzlocke.campaign_reachability.assess_campaign_reachability", return_value=result),
+            patch.object(caps, "print_always", side_effect=lambda m: reports.append(m() if callable(m) else m)),
+        ):
+            gated = caps._money_map_is_gated(object(), (0, 25), object())
+            caps._money_map_is_gated(object(), (0, 25), object())  # the same gate is reported once
+        return gated, reports
+
+    def test_closed_gates_hide_the_map_and_are_reported_once(self):
+        from modules.nuzlocke.campaign_reachability import CampaignReachabilityStatus as Status
+
+        for status in (Status.UNREACHABLE, Status.REACHABLE_AFTER_PREPARATION):
+            gated, reports = self.gate(status)
+            assert gated is True and len(reports) == 1 and "route110:surf" in reports[0]
+
+    def test_open_and_unknown_maps_stay_visible_for_the_route_planner_to_judge(self):
+        from modules.nuzlocke.campaign_reachability import CampaignReachabilityStatus as Status
+
+        for status in (Status.REACHABLE_NOW, Status.UNKNOWN):
+            assert self.gate(status)[0] is False
+
+    def test_a_failing_check_gates_nothing(self):
+        with patch("modules.nuzlocke.campaign_reachability.assess_campaign_reachability", side_effect=RuntimeError("x")):
+            assert caps._money_map_is_gated(object(), (0, 25), object()) is False
+
+    def test_the_catalog_skips_gated_maps(self):
+        from unittest.mock import Mock
+
+        current_map, target_map = (0, 99), (0, 25)
+        graph = Mock()
+        graph.map_costs.return_value = ((current_map, 0), (target_map, 3))
+        graph.estimate_location_cost.return_value = 12
+        observed = SimpleNamespace(
+            trainer_id="trainer:(0, 25):7", trainer_defeated=False, location=(target_map, (8, 6)), script="x"
+        )
+        observation = SimpleNamespace(overworld=SimpleNamespace(map_id=current_map, player_coordinates=(3, 4)))
+
+        def batches(gated):
+            with (
+                patch("modules.world_navigation.get_world_map_graph", return_value=graph),
+                patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=object()),
+                patch.object(caps, "_money_map_is_gated", side_effect=lambda s, m, g: gated and m == target_map),
+                patch.object(caps, "get_map_metadata", return_value=SimpleNamespace()),
+                patch.object(
+                    caps,
+                    "static_trainer_observations",
+                    side_effect=lambda m, _md: (observed,) if m == target_map else (),
+                ),
+                patch.object(caps, "_money_trainer_source_is_payout_capable", return_value=True),
+            ):
+                return [c for batch in caps._catalogued_money_trainer_candidate_batches(observation) for c in batch]
+
+        assert [c.trainer_id for c in batches(False)] == ["trainer:(0, 25):7"]
+        assert batches(True) == []
+
+
+# -- a restock whose route to the Mart does not exist is released, not retried forever (run 23) -----------------------
+
+
+class TestRestockWithoutARoute:
+    def test_only_a_missing_route_releases_the_restock(self):
+        with patch.object(caps, "_defer_restock_on_current_map") as defer, patch.object(caps, "print_always"):
+            assert caps._release_restock_for_missing_route("restock_recovery_items", RuntimeError("NavigationError: No legal route from A to B"))
+            defer.assert_called_once()
+            defer.reset_mock()
+            assert not caps._release_restock_for_missing_route("restock_recovery_items", RuntimeError("something else"))
+            defer.assert_not_called()
+
+    @pytest.mark.parametrize("steps_before_failure", [0, 1])
+    def test_the_mart_walk_hitting_no_route_defers_and_returns(self, steps_before_failure):
+        class NavigationError(RuntimeError):
+            pass
+
+        def failing_navigation():
+            for _ in range(steps_before_failure):
+                yield
+            raise NavigationError("No legal route from (Petalburg Woods, (15, 5)) to ReachWarp(...)")
+
+        source = SimpleNamespace(source_id="mart")
+        overworld = SimpleNamespace(map_id=(24, 11), player_coordinates=(15, 5))
+        with (
+            patch.object(caps, "_shop_main_menu_is_active", return_value=False),
+            patch.object(caps, "_shop_task_is_active", return_value=False),
+            patch.object(caps, "_scripted_interruption_is_actionable", return_value=False),
+            patch.object(caps, "_rom_script_is_active", return_value=False),
+            patch.object(caps, "_baseline_shopping_plan", return_value=([("Antidote", 2)], True, False)),
+            patch.object(caps, "_restock_wallet", return_value=900),
+            patch.object(caps, "publish_restock_request", create=True),
+            patch.object(caps, "print_restock_request"),
+            patch.object(caps, "_emerald_observation", return_value=SimpleNamespace(overworld=overworld)),
+            patch.object(caps, "_nearest_pokeball_source", return_value=source),
+            patch.object(caps, "_pokeball_source_target", return_value=SimpleNamespace()),
+            patch.object(caps, "emerald_pokeball_source_entrances", return_value=()),
+            patch.object(caps, "_publish_navigation_intent"),
+            patch.object(caps, "_restock_location", return_value=((24, 11), (15, 5))),
+            patch.object(caps, "observation_driven_overworld_progression", return_value=failing_navigation()),
+            patch.object(caps, "_defer_restock_on_current_map") as defer,
+            patch.object(caps, "print_always"),
+        ):
+            generator = caps.execute_pokeball_restock("restock_recovery_items")
+            steps = 0
+            try:
+                while steps < 50:
+                    next(generator)
+                    steps += 1
+            except StopIteration:
+                pass
+        assert steps < 50, "the generator kept retrying instead of releasing the restock"
+        defer.assert_called_once()
+        assert caps.context.campaign_restock_phase == "campaign_resume"

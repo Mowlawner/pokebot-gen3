@@ -277,6 +277,24 @@ def _dump_slow_navigation_search(world, start, goal, elapsed_ms: float) -> None:
         )
 
 
+
+_navigation_search_failures = 0
+
+
+def _note_navigation_search_failure() -> None:
+    global _navigation_search_failures
+    _navigation_search_failures += 1
+
+
+def navigation_search_failure_count() -> int:
+    """How many route searches have ended without a route (not cancelled) since the process started.
+
+    A caller that mounted a navigation can compare this before and after to learn that the planner itself said "no route", which
+    is a different fact from "the route is long": the money-funding attempt uses it to give up at once on an unreachable trainer.
+    """
+
+    return _navigation_search_failures
+
 class _SingleFlightNavigationPlanner:
     """Run one tactical world search away from the emulator frame thread."""
 
@@ -3258,6 +3276,7 @@ class AgentControlLoop:
                 )
                 _dump_slow_navigation_search(world, start, planning_goal, elapsed_ms)
                 if not isinstance(error, NavigationSearchCancelled):
+                    _note_navigation_search_failure()
                     _publish_scripted_route_evidence(world, start, planning_goal, cancel_check)
                 raise
 
