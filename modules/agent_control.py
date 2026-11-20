@@ -4369,7 +4369,13 @@ class AgentControlLoop:
                     # transition authoritative and wait for a real tile
                     # before recording runtime transition evidence or
                     # invalidating the route.
-                    if observation.overworld.tile_at(observed[1]) is None:
+                    # The same holds for the SOURCE coordinate: for a few frames after the map id flips the avatar still reads the
+                    # coordinate it had in the old map, and that coordinate is usually a real tile in the new one. Recording it as
+                    # the observed destination corrupted the Pokémon Center's door in live run 17 (observed ((0, 0), (7, 8)) instead
+                    # of (20, 16)) and every later exit through it failed. A genuine arrival on the source coordinate is still
+                    # accepted once the settling allowance below is spent.
+                    stale_source_coordinate = pending.source is not None and observed[1] == pending.source[1]
+                    if observation.overworld.tile_at(observed[1]) is None or stale_source_coordinate:
                         pending.settling_observations += 1
                         if pending.settling_observations <= self._pending_transition_watchdog_limit:
                             if pending.settling_observations == 1:

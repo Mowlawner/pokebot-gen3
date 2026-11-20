@@ -193,7 +193,10 @@ class TestTransitionExecution(unittest.TestCase):
 
     def test_destination_observation_clears_pending_transition(self):
         action = transition()
-        loop, emulator, selected = self.make_loop([observation(), observation(map_id=(0, 9), valid_tile=True)], action)
+        # The avatar arrives at the predicted destination, not on the source coordinate (that is the stale-read case below).
+        loop, emulator, selected = self.make_loop(
+            [observation(), observation(map_id=(0, 9), position=(1, 1), valid_tile=True)], action
+        )
         resumed = ActionDecision(AgentAction(AgentActionType.WAIT_REOBSERVE))
         with patch("modules.agent_control.context.emulator", emulator), patch(
             "modules.agent_control.select_action", side_effect=(selected, resumed)
@@ -222,6 +225,40 @@ class TestTransitionExecution(unittest.TestCase):
         self.assertIsNone(loop._pending_transition)
         record.assert_not_called()
         self.assertEqual(emulator.released, ["Down", "Down"])
+
+    def test_stale_source_coordinate_on_the_destination_map_waits_without_runtime_override(self):
+        # Live run 17: the Pokémon Center door was observed as ((0, 0), (7, 8)): the new map id with the old map's coordinate.
+        action = transition(destination=((0, 9), (5, 8)))
+        stale = observation(map_id=(0, 9), position=(8, 8), valid_tile=True)  # the source coordinate, a real tile here
+        arrived = observation(map_id=(0, 9), position=(5, 8), valid_tile=True)
+        loop, emulator, selected = self.make_loop([observation(), stale, stale, arrived], action)
+        resumed = ActionDecision(AgentAction(AgentActionType.WAIT_REOBSERVE))
+        with patch("modules.agent_control.context.emulator", emulator), patch(
+            "modules.agent_control.select_action", side_effect=(selected, resumed)
+        ), patch("modules.agent_control.record_runtime_transition_observation") as record:
+            loop.step()
+            for _ in range(2):
+                settling = loop.step()
+                self.assertIsNotNone(loop._pending_transition)
+                self.assertEqual(settling[2].result_type, ActionResultType.WAITING)
+            loop.step()
+
+        self.assertIsNone(loop._pending_transition)
+        record.assert_not_called()
+
+    def test_a_source_coordinate_that_never_changes_is_accepted_after_the_settling_allowance(self):
+        action = transition(destination=((0, 9), (5, 8)))
+        stale = observation(map_id=(0, 9), position=(8, 8), valid_tile=True)
+        loop, emulator, selected = self.make_loop([observation()] + [stale] * 6, action)
+        loop._pending_transition_watchdog_limit = 2
+        resumed = ActionDecision(AgentAction(AgentActionType.WAIT_REOBSERVE))
+        with patch("modules.agent_control.context.emulator", emulator), patch(
+            "modules.agent_control.select_action", side_effect=(selected, resumed, resumed, resumed, resumed, resumed, resumed)
+        ), patch("modules.agent_control.record_runtime_transition_observation") as record:
+            loop.step()
+            for _ in range(5):
+                loop.step()
+        record.assert_called_once()
 
     def test_destination_releases_warp_direction_before_first_tactical_input(self):
         action = transition(destination=((0, 9), (5, 8)))
@@ -304,7 +341,9 @@ class TestTransitionExecution(unittest.TestCase):
 
     def test_map_connection_releases_direction_at_destination_without_changing_pending_behavior(self):
         action = transition("map_connection")
-        loop, emulator, selected = self.make_loop([observation(), observation(map_id=(0, 9), valid_tile=True)], action)
+        loop, emulator, selected = self.make_loop(
+            [observation(), observation(map_id=(0, 9), position=(1, 1), valid_tile=True)], action
+        )
         with patch("modules.agent_control.context.emulator", emulator), patch(
             "modules.agent_control.select_action",
             side_effect=(selected, ActionDecision(AgentAction(AgentActionType.WAIT_REOBSERVE))),

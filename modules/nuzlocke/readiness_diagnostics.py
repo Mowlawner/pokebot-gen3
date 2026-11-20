@@ -828,8 +828,9 @@ class CampaignReadinessPolicy:
         benefit = heal_benefit(members, difficulty if difficulty is not None else getattr(readiness, "route_difficulty", None))
         # One line per change of verdict, so an idle or an unexpected heal shows its inputs without a trace-enabled run.
         global _last_heal_benefit_signature
-        signature = (benefit.should_heal, benefit.reason, round(benefit.hp_missing_fraction, 2), benefit.pp_shortfall_uses)
-        if signature != _last_heal_benefit_signature and (benefit.should_heal or benefit.hp_missing_fraction >= 0.05):
+        # Keyed on the verdict and its reason only: the numbers change with every step and made this print 202 times in run 17.
+        signature = (benefit.should_heal, benefit.reason)
+        if signature != _last_heal_benefit_signature:
             _last_heal_benefit_signature = signature
             print_always(lambda: f"OPPORTUNISTIC_HEAL_BENEFIT: {benefit.describe()}")
         return benefit

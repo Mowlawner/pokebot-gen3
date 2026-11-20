@@ -194,3 +194,27 @@ def replace_prepare(diagnostic):
 
     readiness = SimpleNamespace(checkpoint_id="x", status=SimpleNamespace(value="prepare"), required_hp_ratio=0.3, roster_action=None)
     return replace(diagnostic, trainer_readiness=readiness)
+
+
+def test_the_benefit_line_is_logged_once_per_change_of_verdict_not_per_evaluation(capsys):
+    import modules.nuzlocke.readiness_diagnostics as diagnostics
+
+    lines = []
+    diagnostics._last_heal_benefit_signature = None
+    policy = CampaignReadinessPolicy()
+    near = RouteRecovery(center_available=True, distance_to_center=5, safe_to_reach_center=True)
+    with patch_print(lines):
+        for hp in (20, 19, 18, 17, 16):  # the missing-HP numbers change every evaluation; the verdict flips once, at 16/20 (10%)
+            policy.heal_benefit(_diagnostic([(hp, 20), (20, 20)], recovery=near, difficulty=1.0, trainer=False))
+        policy.heal_benefit(_diagnostic([(20, 20), (20, 20)], recovery=near, difficulty=1.0, trainer=False))
+    # not-needed (20..17), needed (16), not-needed again (full): three lines for six evaluations, not one per evaluation
+    assert [("heal=True" in line) for line in lines] == [False, True, False]
+
+
+def patch_print(lines):
+    from unittest.mock import patch
+
+    return patch(
+        "modules.nuzlocke.readiness_diagnostics.print_always",
+        lambda message: lines.append(message() if callable(message) else message),
+    )
