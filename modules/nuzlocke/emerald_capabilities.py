@@ -662,7 +662,12 @@ def _observed_exit_goal(
             from modules.world_navigation import get_world_map_graph
 
             route_graph = get_world_map_graph()
-            world_route = route_graph.route(world.map_id, semantic_target.target_map)
+            world_route = route_graph.route(
+                world.map_id,
+                semantic_target.target_map,
+                check_ports=True,
+                from_coordinate=world.player_coordinates,
+            )
             if world_route.edges:
                 planned_next_edges = tuple(edge for edge in world_route.edges if edge.source_map == world.map_id)
                 planned_next_maps = frozenset(edge.destination_map for edge in planned_next_edges)

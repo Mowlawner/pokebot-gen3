@@ -163,7 +163,7 @@ def aligned_north():
     edge = SimpleNamespace(
         source_map=WOODS, destination_map=ROUTE_104, source_coordinates=((14, 5),), kind="warp", estimated_cost=1
     )
-    graph = SimpleNamespace(route=lambda *_: SimpleNamespace(edges=(edge,), maps=(WOODS, ROUTE_104), estimated_cost=1))
+    graph = SimpleNamespace(route=lambda *_, **__: SimpleNamespace(edges=(edge,), maps=(WOODS, ROUTE_104), estimated_cost=1))
     with patch("modules.world_navigation.get_world_map_graph", return_value=graph):
         yield
 

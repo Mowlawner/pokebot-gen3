@@ -271,7 +271,14 @@ def classify_transition_relevance(
     if destination_map == target.target_map:
         return TransitionRelevance.RELEVANT
     try:
-        (graph or get_world_map_graph()).route(destination_map, target.target_map)
+        # Port-checked from the tile this transition arrives on: an exit into a half of a map with no road onward (Route 104's
+        # north half, from the Woods' north exits) is not relevant to a target beyond it.
+        (graph or get_world_map_graph()).route(
+            destination_map,
+            target.target_map,
+            check_ports=True,
+            from_coordinate=transition.destination[1],
+        )
     except WorldNavigationError:
         return TransitionRelevance.IRRELEVANT
     return TransitionRelevance.RELEVANT
@@ -296,6 +303,8 @@ def transition_world_route(
             transition.destination[0],
             target.target_map,
             prefer_interior=target.kind is SemanticTargetKind.INTERACTION,
+            check_ports=True,
+            from_coordinate=transition.destination[1],
         )
     except WorldNavigationError:
         return None

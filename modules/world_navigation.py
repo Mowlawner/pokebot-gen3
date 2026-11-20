@@ -4,7 +4,7 @@ from collections import deque
 import heapq
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Mapping
+from typing import Mapping, Protocol
 
 from modules.context import context
 from modules.map import get_map_data
@@ -47,6 +47,23 @@ class WorldRoute:
 
 class WorldNavigationError(RuntimeError):
     pass
+
+
+class PortReachability(Protocol):
+    """Answers whether a map's exit can be walked to from where the player arrives, inside that one map.
+
+    A map is one node of the world graph, but a map such as Emerald's Route 104 is not one walking area: its north and south parts
+    are joined only through Petalburg Woods. Implementations answer from the map's own tiles (the same walkability the local
+    planner uses). ``None`` means "cannot tell"; the graph then keeps the edge, exactly as it did before this check existed.
+    """
+
+    def exit_reachable(
+        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge"
+    ) -> bool | None:
+        """Whether ``edge``'s exit can be reached on foot from any of ``arrivals`` (``None`` arrivals: anywhere)."""
+
+    def arrival_reaches(self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, coordinate: Coordinate) -> bool | None:
+        """Whether ``coordinate`` can be reached on foot from any of ``arrivals``."""
 
 
 def route_with_edge_filter(graph: "WorldMapGraph", source_map: MapId, target_map: MapId, edge_allowed) -> WorldRoute:
@@ -117,8 +134,13 @@ def _connection_coordinates(
 
 
 class WorldMapGraph:
-    def __init__(self, edges: tuple[WorldEdge, ...] = ()):
+    # Pairs the port check may reject before the search gives up and keeps the last route (each rejection re-runs one small
+    # search; real routes need one or two).
+    _MAX_PORT_REJECTIONS = 32
+
+    def __init__(self, edges: tuple[WorldEdge, ...] = (), reachability: PortReachability | None = None):
         self.edges = edges
+        self.reachability = reachability
         self._outgoing: dict[MapId, tuple[WorldEdge, ...]] = {}
         self._incoming: dict[MapId, tuple[WorldEdge, ...]] = {}
         for edge in edges:
@@ -266,14 +288,29 @@ class WorldMapGraph:
 
     @lru_cache(maxsize=8192)
     @traced("world_map_route_calculation")
-    def route(self, source_map: MapId, target_map: MapId, *, prefer_interior: bool = False) -> WorldRoute:
+    def route(
+        self,
+        source_map: MapId,
+        target_map: MapId,
+        *,
+        prefer_interior: bool = False,
+        check_ports: bool = False,
+        from_coordinate: Coordinate | None = None,
+        to_coordinate: Coordinate | None = None,
+    ) -> WorldRoute:
         """Return the cheapest route, optionally preferring interior warps.
 
         The ordinary route remains a weighted shortest path.  Interaction
         targets may opt into a large boundary penalty so an all-warp route
         through a building (for example, first floor to second floor) beats
         an outdoor detour that only happens to be globally reachable.
+
+        With ``check_ports`` the route must also be walkable inside every map it crosses: each exit has to be reachable from the
+        tile where the previous edge arrives (``from_coordinate`` for the first map, ``to_coordinate`` for the last). A map that
+        is not one walking area, like Route 104, otherwise lets the cheapest edge lead into a half with no road onward.
         """
+        if check_ports and self.reachability is not None:
+            return self._route_with_ports(source_map, target_map, prefer_interior, from_coordinate, to_coordinate)
         if source_map == target_map:
             return WorldRoute((source_map,), ())
         # Dijkstra retains the old insertion-order behavior for equal-cost
@@ -302,6 +339,104 @@ class WorldMapGraph:
                 order += 1
                 heapq.heappush(queue, (next_distance, order, edge.destination_map))
         raise WorldNavigationError(f"No map route from {source_map!r} to {target_map!r}")
+
+    def _route_with_ports(
+        self,
+        source_map: MapId,
+        target_map: MapId,
+        prefer_interior: bool,
+        from_coordinate: Coordinate | None,
+        to_coordinate: Coordinate | None,
+    ) -> WorldRoute:
+        """Cheapest route whose consecutive edges are walkable inside each map (lazy constraint generation).
+
+        Start from the plain shortest route, ask the reachability provider about only the (arrival, exit) pairs on that route, and
+        forbid any pair it rejects, then search again. Only maps on candidate routes are ever examined, so the first query does
+        not build connectivity for the whole world.
+        """
+
+        if source_map == target_map:
+            return WorldRoute((source_map,), ())
+        forbidden_pairs: set[tuple[WorldEdge | None, WorldEdge]] = set()
+        forbidden_ends: set[WorldEdge] = set()
+        route = None
+        for _ in range(self._MAX_PORT_REJECTIONS + 1):
+            route = self._search_edge_states(source_map, target_map, prefer_interior, forbidden_pairs, forbidden_ends)
+            violation = self._first_port_violation(route, target_map, from_coordinate, to_coordinate)
+            if violation is None:
+                return route
+            kind, previous_edge, edge = violation
+            if kind == "pair":
+                forbidden_pairs.add((previous_edge, edge))
+            else:
+                forbidden_ends.add(edge)
+        return route
+
+    def _first_port_violation(
+        self,
+        route: WorldRoute,
+        target_map: MapId,
+        from_coordinate: Coordinate | None,
+        to_coordinate: Coordinate | None,
+    ):
+        arrivals = (from_coordinate,) if from_coordinate is not None else None
+        previous_edge: WorldEdge | None = None
+        for edge in route.edges:
+            if self.reachability.exit_reachable(edge.source_map, arrivals, edge) is False:
+                return ("pair", previous_edge, edge)
+            arrivals = edge.destination_coordinates
+            previous_edge = edge
+        if to_coordinate is not None and previous_edge is not None:
+            if self.reachability.arrival_reaches(target_map, arrivals, to_coordinate) is False:
+                return ("end", previous_edge, previous_edge)
+        return None
+
+    def _search_edge_states(
+        self,
+        source_map: MapId,
+        target_map: MapId,
+        prefer_interior: bool,
+        forbidden_pairs: set,
+        forbidden_ends: set,
+    ) -> WorldRoute:
+        """Dijkstra over (map, incoming edge) states so a forbidden (incoming, outgoing) pair removes only that pairing."""
+
+        start = (source_map, None)
+        queue: list[tuple[int, int, tuple]] = [(0, 0, start)]
+        order = 0
+        distances: dict[tuple, int] = {start: 0}
+        came_from: dict[tuple, tuple | None] = {start: None}
+        while queue:
+            distance, _, state = heapq.heappop(queue)
+            if distance != distances[state]:
+                continue
+            current, incoming = state
+            if current == target_map and incoming is not None and incoming not in forbidden_ends:
+                edges: list[WorldEdge] = []
+                walker = state
+                while came_from[walker] is not None:
+                    previous_state = came_from[walker]
+                    edges.append(walker[1])
+                    walker = previous_state
+                edges.reverse()
+                return WorldRoute(
+                    (source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance
+                )
+            for edge in self.outgoing(current):
+                if (incoming, edge) in forbidden_pairs:
+                    continue
+                edge_cost = max(1, edge.estimated_cost)
+                if prefer_interior and edge.kind == "connection":
+                    edge_cost += 1_000_000
+                next_state = (edge.destination_map, edge)
+                next_distance = distance + edge_cost
+                if next_distance >= distances.get(next_state, float("inf")):
+                    continue
+                distances[next_state] = next_distance
+                came_from[next_state] = state
+                order += 1
+                heapq.heappush(queue, (next_distance, order, next_state))
+        raise WorldNavigationError(f"No port-checked map route from {source_map!r} to {target_map!r}")
 
     @staticmethod
     def _unroll(
@@ -336,5 +471,9 @@ def get_world_map_graph() -> WorldMapGraph:
             for map_address in map_enum
             if not context.rom.is_rs or map_address.exists_on_rs
         }
-        _world_graph_cache[game_key] = WorldMapGraph.from_map_data(maps)
+        graph = WorldMapGraph.from_map_data(maps)
+        from modules.map_connectivity import StaticPortReachability
+
+        graph.reachability = StaticPortReachability()
+        _world_graph_cache[game_key] = graph
     return _world_graph_cache[game_key]

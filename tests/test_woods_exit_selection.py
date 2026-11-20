@@ -151,29 +151,37 @@ def test_the_world_graph_routes_the_woods_through_the_north_exit():
 
 
 @pytest.mark.parametrize("start", [(15, 5), (15, 6), (16, 30), (17, 37)])
-@pytest.mark.xfail(
-    strict=True,
-    reason="_observed_exit_goal follows the world graph's north-exit edge from every Woods tile (the defect under test)",
-)
 def test_exit_selection_toward_petalburg_uses_a_south_exit(woods, start):
-    """What should hold once exit selection stops trusting the one-node Route 104: leave by the south exit (y = 38)."""
+    """Exit selection is port-checked: from every Woods tile it leaves by the south exit (y = 38), never the north pair."""
 
     target = _exit_goal(woods, start)
     assert target.warp.entry[1][1] == 38
 
 
-def test_with_the_chosen_exit_blocked_the_fallback_lands_in_the_same_dead_end(woods):
-    """Why the failure repeats: the sibling of (14, 5) is (15, 5), also a north exit, also the north half of Route 104."""
+def test_with_the_north_exit_blocked_the_selector_still_leaves_by_the_south_exit(woods):
+    """Before the port check, a blocked (14, 5) left only its sibling (15, 5): the same dead-end half. Now it never offers it."""
 
     from modules.goals import ReachWarp
     from modules.navigation import NavigationError
 
     blocked = frozenset({(14, 5)})
-    # The goal that names only (14, 5) has no route once that tile is remembered as blocked: the live error message.
+    # A goal that names only (14, 5) still has no route once that tile is blocked (the live error message)...
     warp = woods.transition(WOODS, (14, 5))
     goal = _policy(ReachWarp(destination_map=warp.destination[0], destination=warp.destination, warp=warp))
     with pytest.raises(NavigationError, match="No legal route"):
         _plan(woods.observation(WOODS, (15, 5), blocked), (WOODS, (15, 5)), goal)
-    # The selector's fallback is the sibling warp, which lands in Route 104's north half again.
-    target = _exit_goal(woods, (15, 5), blocked)
-    assert target.warp.entry[1] == (15, 5) and target.warp.destination[1] == (11, 30)
+    # ...but the selector no longer asks for it, and does not fall back to the sibling north warp either.
+    assert _exit_goal(woods, (15, 5), blocked).warp.entry[1][1] == 38
+
+
+def test_the_port_checked_graph_route_leaves_the_woods_by_the_south_exit():
+    """The root, fixed: with ports checked the cheapest Woods -> Route 104 edge toward Petalburg is a south exit."""
+
+    from modules.world_navigation import get_world_map_graph
+
+    graph = get_world_map_graph()
+    plain = graph.route(WOODS, PETALBURG_MART)
+    checked = graph.route(WOODS, PETALBURG_MART, check_ports=True, from_coordinate=(15, 5))
+    assert plain.edges[0].source_coordinates == ((14, 5),)  # the unchecked route is unchanged (opt-in per call)
+    assert checked.edges[0].source_coordinates[0][1] == 38
+    assert checked.maps[:2] == (WOODS, ROUTE_104)
