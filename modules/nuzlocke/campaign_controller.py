@@ -1515,13 +1515,18 @@ class CampaignController:
 
     _DEFERRED_REFRESH_SECONDS = 2.0
 
-    def _schedule_deferred_refresh(self, requested_again: bool, status) -> None:
-        """Keep a refresh's own retry request when nothing is mounted to act on it."""
+    def _schedule_deferred_refresh(self, requested_again: bool, status, *, deferred_idle: bool = False) -> None:
+        """Keep a refresh's own retry request when nothing is mounted to act on it.
+
+        ``deferred_idle``: the refresh ended with readiness deferred (status READY, nothing mounted, no refresh pending). Nothing
+        else would ever re-read it, so it is retried on the timer (live run 31 idled 15,000 steps on
+        ``readiness deferred: RECOVERY_CAPABILITY_UNKNOWN`` after a recovery route calculation timed out).
+        """
 
         if (
-            (requested_again or self._recovery_status == "RETRYABLE_UNAVAILABLE")
+            (requested_again or deferred_idle or self._recovery_status == "RETRYABLE_UNAVAILABLE")
             and self._tactical_loop is None
-            and status is CampaignControllerStatus.UNKNOWN
+            and (status is CampaignControllerStatus.UNKNOWN or deferred_idle)
             and self._deferred_refresh_at is None
         ):
             self._deferred_refresh_at = monotonic() + self._DEFERRED_REFRESH_SECONDS
@@ -5767,7 +5772,15 @@ class CampaignController:
                     ):
                         self._refresh_required = False
                         self._refresh_required_reason = None
-                        self._schedule_deferred_refresh(refresh_requested_again, current.status)
+                        self._schedule_deferred_refresh(
+                            refresh_requested_again,
+                            current.status,
+                            deferred_idle=(
+                                current.status is CampaignControllerStatus.READY
+                                and self._tactical_loop is None
+                                and self.transition_reason.startswith("readiness deferred:")
+                            ),
+                        )
                 diagnostic_print(
                     lambda: (
                         "CAMPAIGN_REFRESH_BOUNDARY: "
