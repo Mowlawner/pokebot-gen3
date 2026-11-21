@@ -665,13 +665,14 @@ def test_a_party_that_is_covered_or_already_prepared_continues():
         assert CampaignReadinessPolicy().evaluate(prepared_diagnostic(unprepared=flag)).decision is ReadinessDecision.CONTINUE
 
 
-def _unprepared_trainer_diagnostic(hp=20, **extra):
+def _unprepared_trainer_diagnostic(hp=20, recovery=None, recovery_availability=Availability.UNKNOWN, **extra):
     """A healthy lone starter, a known trainer checkpoint whose assessment says "prepare"."""
 
     return build_progression_readiness_diagnostic(
         snapshot((mon(0, hp, 20),)),
         overworld=SimpleNamespace(map_id=(1, 4), player_coordinates=(6, 5), objects=()),
-        recovery_availability=Availability.UNKNOWN,
+        recovery=recovery,
+        recovery_availability=recovery_availability,
         overworld_availability=Availability.KNOWN,
         trainer_checkpoint=SimpleNamespace(checkpoint_id="route103:intro_rival"),
         trainer_readiness=SimpleNamespace(required_hp_ratio=0.5, status=SimpleNamespace(value="prepare")),
@@ -696,3 +697,35 @@ def test_a_battle_that_may_be_lost_still_yields_to_critical_health():
     result = CampaignReadinessPolicy().evaluate(_unprepared_trainer_diagnostic(hp=2, losing_is_acceptable=True))
     assert result.reason is not ReadinessReason.BATTLE_MAY_BE_LOST
     assert result.decision is not ReadinessDecision.CONTINUE
+
+
+NEAR_CENTER = RouteRecovery(center_available=True, distance_to_center=8, safe_to_reach_center=True, route=object())
+
+
+def test_the_intro_rival_is_entered_at_full_health_when_a_center_is_near():
+    """Formality, not training: but a party that is missing HP heals first when the Center is close and the route safe."""
+
+    result = CampaignReadinessPolicy().evaluate(
+        _unprepared_trainer_diagnostic(
+            hp=17, recovery=NEAR_CENTER, recovery_availability=Availability.KNOWN, losing_is_acceptable=True
+        )
+    )
+    assert result == type(result)(ReadinessDecision.RECOVER, ReadinessReason.OPPORTUNISTIC_RECOVERY)
+
+
+def test_the_intro_rival_is_not_delayed_for_a_heal_with_no_near_center():
+    result = CampaignReadinessPolicy().evaluate(
+        _unprepared_trainer_diagnostic(
+            hp=17, recovery=None, recovery_availability=Availability.KNOWN, losing_is_acceptable=True
+        )
+    )
+    assert result == type(result)(ReadinessDecision.CONTINUE, ReadinessReason.BATTLE_MAY_BE_LOST)
+
+
+def test_a_full_health_party_goes_straight_to_the_intro_rival_even_with_a_near_center():
+    result = CampaignReadinessPolicy().evaluate(
+        _unprepared_trainer_diagnostic(
+            hp=20, recovery=NEAR_CENTER, recovery_availability=Availability.KNOWN, losing_is_acceptable=True
+        )
+    )
+    assert result == type(result)(ReadinessDecision.CONTINUE, ReadinessReason.BATTLE_MAY_BE_LOST)

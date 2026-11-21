@@ -742,8 +742,14 @@ class CampaignReadinessPolicy:
             if status == "unknown":
                 return ReadinessResult(ReadinessDecision.UNKNOWN, ReadinessReason.TRAINER_BATTLE_UNKNOWN)
             if status == "prepare" and getattr(readiness, "losing_is_acceptable", False) and not critical:
-                # A lone starter walking to the introductory rival has nothing to prepare with, and losing that fight only ends a
-                # run that has barely begun. Go and fight it; do not hold the objective for training (runs 27-29).
+                # The introductory rival is a formality: it is entered at full HP and PP (a Center that is near is used for
+                # that), but never trained for. Losing it only ends a run that has barely begun (runs 27-29).
+                if (
+                    not restock_transaction_active
+                    and (benefit.hp_missing_fraction > 0 or benefit.pp_shortfall_uses > 0)
+                    and self._completed_nearby_recovery_available(readiness)
+                ):
+                    return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
                 return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.BATTLE_MAY_BE_LOST)
             if status == "prepare":
                 # Healing is useful when the party is genuinely hurt, but it
