@@ -2182,6 +2182,16 @@ class _TrainerProgressGuard:
             sum(int(getattr(pokemon, "current_hp", 0) or 0) for pokemon in party),
         )
 
+    def exclude(self, trainer_id: str, reason: str) -> None:
+        """Drop ``trainer_id`` for the rest of this preparation, saying why (once)."""
+
+        if trainer_id in self.excluded:
+            return
+        self.excluded.add(trainer_id)
+        print_always(
+            lambda: f"CAMPAIGN_PREPARATION_TRAINER_EXCLUDED: trainer={trainer_id!r} reason={reason!r}; not selecting it again in this preparation"
+        )
+
     def record(self, goal, before: tuple) -> None:
         """Call after an engagement goal returned normally."""
 
@@ -2202,6 +2212,70 @@ class _TrainerProgressGuard:
                     "(no movement, no battle); not selecting it again in this preparation'"
                 )
             )
+
+
+# An engagement goal whose player has not moved for this many frames (controllable overworld) is not going anywhere. Live run 26 sat
+# 180 s, until the supervisor's stall limit, on a goal for a trainer the player could not walk to.
+_PREPARATION_STILL_FRAMES_LIMIT = 600
+_PREPARATION_STILL_SAMPLE_EVERY = 6
+
+
+class _StillnessWatch:
+    """Counts the frames the player has stood still in the controllable overworld (a battle, script or move resets it)."""
+
+    def __init__(self) -> None:
+        self.frames = 0
+        self.still_frames = 0
+        self._previous = None
+        self.position = None
+
+    def observe(self) -> None:
+        self.frames += 1
+        if self.frames % _PREPARATION_STILL_SAMPLE_EVERY:
+            return
+        try:
+            state = get_game_state()
+            position = get_player_location()
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return
+        self.position = position
+        if position == self._previous and state is GameState.OVERWORLD:
+            self.still_frames += _PREPARATION_STILL_SAMPLE_EVERY
+        else:
+            self.still_frames = 0
+        self._previous = position
+
+    @property
+    def stuck(self) -> bool:
+        return self.still_frames >= _PREPARATION_STILL_FRAMES_LIMIT
+
+
+def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard"):
+    """Run a trainer-engagement goal; give up on its trainer if the player stops moving. Returns True when abandoned.
+
+    The goal's own loop only returns when the goal completes or raises; a goal that is mounted but cannot move (no route, a trainer
+    the tiles cannot reach) neither completes nor raises, so it is watched from outside: after ``_PREPARATION_STILL_FRAMES_LIMIT``
+    frames without movement the trainer is excluded and the caller re-selects from what remains (grass is the fallback).
+    """
+
+    watch = _StillnessWatch()
+    generator = AgentControlLoop(lambda: observe(goal=navigation_goal), goal=navigation_goal).run()
+    target = getattr(navigation_goal, "target", navigation_goal)
+    trainer_id = getattr(target, "trainer_id", None)
+    while True:
+        try:
+            value = next(generator)
+        except StopIteration:
+            return False
+        watch.observe()
+        if watch.stuck and trainer_id is not None:
+            generator.close()
+            guard.exclude(
+                trainer_id,
+                f"the player did not move for {watch.still_frames} frames at {watch.position!r} while heading for it",
+            )
+            return True
+        yield value
 
 
 _unwalkable_preparation_trainers_reported: set = set()
@@ -4303,10 +4377,15 @@ def _execute_campaign_preparation(
         )
         progress_before = _TrainerProgressGuard.signature()
         try:
-            yield from AgentControlLoop(
-                lambda: observe_agent(goal=navigation_goal),
-                goal=navigation_goal,
-            ).run()
+            if isinstance(navigation_goal, NavigationGoal) and isinstance(navigation_goal.target, EngageTrainer):
+                abandoned = yield from _run_engagement_goal(navigation_goal, observe_agent, trainer_guard)
+                if abandoned:
+                    continue
+            else:
+                yield from AgentControlLoop(
+                    lambda: observe_agent(goal=navigation_goal),
+                    goal=navigation_goal,
+                ).run()
         except NavigationError as error:
             diagnostic_print(
                 lambda: (
@@ -4429,13 +4508,15 @@ def _execute_campaign_preparation(
             trace=True,
         )
         progress_before = _TrainerProgressGuard.signature()
+        if isinstance(trainer_goal, NavigationGoal) and isinstance(trainer_goal.target, EngageTrainer):
+            abandoned = yield from _run_engagement_goal(trainer_goal, observe_agent, continuation_guard)
+            if not abandoned:
+                continuation_guard.record(trainer_goal, progress_before)
+            continue
         yield from AgentControlLoop(
             lambda: observe_agent(goal=trainer_goal),
             goal=trainer_goal,
         ).run()
-        if isinstance(trainer_goal, NavigationGoal) and isinstance(trainer_goal.target, EngageTrainer):
-            continuation_guard.record(trainer_goal, progress_before)
-            continue
         # The first encounter has already been resolved. A reachable grass
         # goal is the training destination; fight wild battles for experience
         # until the target is reached.  Grass is the fallback, so also stop when

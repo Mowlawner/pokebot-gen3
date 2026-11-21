@@ -1,0 +1,117 @@
+"""A preparation trainer goal that is mounted but not moving is abandoned and its trainer excluded (live run 26 sat 180 s on one)."""
+
+import pytest
+
+from modules.goals import EncounterMode, EngageTrainer, GoalConstraints, NavigationGoal, TrainerMode
+from modules.memory import GameState
+from modules.nuzlocke import resource_runtime as rr
+
+TRAINER = "trainer:(0, 19):25"
+GOAL = NavigationGoal(EngageTrainer(TRAINER), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE), encounter_mode=EncounterMode.IGNORE)
+
+
+class Script:
+    """Stands in for the control loop and the game: ``positions`` is read once per sampled frame."""
+
+    def __init__(self, monkeypatch, positions, states=None, frames=None):
+        self.positions = iter(positions)
+        self.states = iter(states) if states is not None else None
+        self.current = None
+        self.closed = False
+        self.frames = frames
+        script = self
+
+        class Loop:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def run(self):
+                try:
+                    count = 0
+                    while script.frames is None or count < script.frames:
+                        count += 1
+                        yield None
+                finally:
+                    script.closed = True
+
+        monkeypatch.setattr(rr, "AgentControlLoop", Loop)
+        monkeypatch.setattr(rr, "get_player_location", self._location)
+        monkeypatch.setattr(rr, "get_game_state", self._state)
+        monkeypatch.setattr(rr, "print_always", lambda message: None)
+
+    def _location(self):
+        self.current = next(self.positions, self.current)
+        return self.current
+
+    def _state(self):
+        return next(self.states) if self.states is not None else GameState.OVERWORLD
+
+
+def drive(generator):
+    steps = 0
+    try:
+        while True:
+            next(generator)
+            steps += 1
+    except StopIteration as stop:
+        return stop.value, steps
+
+
+def test_a_goal_that_never_moves_is_abandoned_and_the_trainer_excluded(monkeypatch):
+    Script(monkeypatch, [((0, 19), (11, 39))] * 10_000, frames=5000)  # bounded: a missing detector fails, not hangs
+    guard = rr._TrainerProgressGuard()
+    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, guard))
+    assert abandoned is True
+    assert TRAINER in guard.excluded
+    assert steps <= rr._PREPARATION_STILL_FRAMES_LIMIT + 2 * rr._PREPARATION_STILL_SAMPLE_EVERY
+    assert steps >= rr._PREPARATION_STILL_FRAMES_LIMIT - 2 * rr._PREPARATION_STILL_SAMPLE_EVERY  # not hasty
+
+
+def test_a_goal_that_keeps_moving_is_left_alone(monkeypatch):
+    script = Script(monkeypatch, [((0, 19), (x, 39)) for x in range(10_000)], frames=3000)
+    guard = rr._TrainerProgressGuard()
+    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, guard))
+    assert abandoned is False and not guard.excluded
+    assert steps == 3000 and script.closed
+
+
+def test_standing_through_a_battle_is_not_stillness(monkeypatch):
+    """Frames in a battle or script are not the controllable overworld: the position does not move there, and that is fine."""
+
+    Script(monkeypatch, [((0, 19), (11, 39))] * 10_000, states=[GameState.BATTLE] * 10_000, frames=3000)
+    guard = rr._TrainerProgressGuard()
+    abandoned, _ = drive(rr._run_engagement_goal(GOAL, lambda **_: None, guard))
+    assert abandoned is False and not guard.excluded
+
+
+def test_an_abandoned_goal_closes_its_control_loop(monkeypatch):
+    script = Script(monkeypatch, [((0, 19), (11, 39))] * 10_000, frames=5000)
+    drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard()))
+    assert script.closed
+
+
+def test_a_navigation_error_still_propagates(monkeypatch):
+    from modules.navigation import NavigationError
+
+    Script(monkeypatch, [((0, 19), (11, 39))] * 10)
+
+    class Failing:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def run(self):
+            yield None
+            raise NavigationError("No legal route")
+
+    monkeypatch.setattr(rr, "AgentControlLoop", Failing)
+    with pytest.raises(NavigationError):
+        drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard()))
+
+
+def test_both_preparation_loops_use_the_watched_driver():
+    """Source wiring: an engagement goal must not be mounted by a bare AgentControlLoop in either preparation loop."""
+
+    import inspect
+
+    source = inspect.getsource(rr)
+    assert source.count("_run_engagement_goal(") == 3  # the definition and two call sites
