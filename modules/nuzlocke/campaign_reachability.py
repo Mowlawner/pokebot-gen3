@@ -166,6 +166,25 @@ def _default_access_requirements() -> tuple[CampaignAccessRequirement, ...]:
         return ()
 
 
+def _recorded_defeated_trainer_ids() -> frozenset:
+    """Trainer affordance ids the campaign has recorded as defeated (``context.campaign_defeated_trainer_ids``)."""
+
+    try:
+        from modules.context import context
+
+        recorded = getattr(context, "campaign_defeated_trainer_ids", ()) or ()
+    except (AttributeError, ImportError):
+        return frozenset()
+    ids = set()
+    for item in recorded:
+        if isinstance(item, tuple):
+            if len(item) == 2 and item[0] in ("trainer_affordance_id", "checkpoint_id"):
+                ids.add(item[1])
+        elif isinstance(item, str):
+            ids.add(item)
+    return frozenset(ids)
+
+
 def assess_campaign_reachability(
     state: CampaignState,
     destination: tuple[int, int],
@@ -173,6 +192,7 @@ def assess_campaign_reachability(
     graph: WorldMapGraph | None = None,
     checkpoints: tuple[TrainerCheckpoint, ...] = KNOWN_TRAINER_CHECKPOINTS,
     access_requirements: tuple[CampaignAccessRequirement, ...] | None = None,
+    defeated_trainer_ids: frozenset | None = None,
 ) -> CampaignReachability:
     """Assess whether ``destination`` is executable from the current state.
 
@@ -216,6 +236,22 @@ def assess_campaign_reachability(
             blockers.append(f"{checkpoint.checkpoint_id}: checkpoint clearance is unresolved")
         else:
             blockers.append(f"{checkpoint.checkpoint_id}: mandatory trainer preparation required")
+
+    # Trainers the ROM's own geometry makes unavoidable on an intermediate map of this route (``WorldMapGraph.route_gates``): no list,
+    # derived from tiles and trainer templates. A trainer is cleared when the campaign recorded its defeat.
+    try:
+        derived_gates = route_graph.route_gates(route)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        derived_gates = ()
+    if derived_gates:
+        defeated = _recorded_defeated_trainer_ids() if defeated_trainer_ids is None else frozenset(defeated_trainer_ids)
+        registered = {getattr(checkpoint, "trainer_affordance_id", None) for checkpoint in checkpoints if getattr(checkpoint, "mandatory", False)}
+        for gate_map, gate_id in derived_gates:
+            trainer_id = gate_id.lstrip("~")
+            if trainer_id in defeated or trainer_id in registered:
+                continue
+            checkpoint_ids.append(f"gate:{trainer_id}")
+            blockers.append(f"{trainer_id}: unavoidable trainer on map {gate_map!r}; preparation required")
 
     access_requirement_ids: list[str] = []
     unresolved_access: list[str] = []

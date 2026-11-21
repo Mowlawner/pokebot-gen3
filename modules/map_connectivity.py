@@ -169,6 +169,107 @@ class StaticPortReachability:
             return None
         return any(tile in distances for tile in sources)
 
+    # -- trainers as gates ---------------------------------------------------------------------------------------------------
+
+    def _trainer_hazards(self, map_id: MapId) -> dict:
+        """``{trainer affordance id: sight-line tiles}`` of the map's ROM trainer templates (cached)."""
+
+        cache = self.__dict__.setdefault("_hazard_cache", {})
+        if map_id in cache:
+            return cache[map_id]
+        result: dict = {}
+        try:
+            from modules.map import get_map_metadata
+            from modules.overworld import (
+                _static_map_observations,
+                prewarm_static_map_observation,
+                static_trainer_observations,
+                trainer_hazard_locations,
+            )
+
+            prewarm_static_map_observation(map_id)
+            tiles = _static_map_observations[map_id].tiles
+            trainers = static_trainer_observations(map_id, get_map_metadata(map_id), ())
+            for trainer in trainers:
+                hazards = frozenset(
+                    location[1] for location in trainer_hazard_locations(trainer, tiles, trainers) if location[0] == map_id
+                )
+                result[trainer.trainer_id] = hazards
+        except Exception:  # static data unavailable: no gates can be derived for this map
+            result = {}
+        cache[map_id] = result
+        return result
+
+    def _reachable_with_hazards_blocked(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities, blocked: frozenset) -> bool | None:
+        built = self._world(map_id, capabilities)
+        sources = self._edge_sources(map_id, edge, capabilities)
+        if built is None or sources is None:
+            return None
+        from dataclasses import replace
+
+        world = built[0]
+        tiles = {
+            location: (replace(tile, blocked=True) if location[1] in blocked and location[0] == map_id else tile)
+            for location, tile in world.tiles.items()
+        }
+        world = replace(world, tiles=tiles)
+        starts = [
+            (map_id, coordinate)
+            for coordinate in arrivals
+            if (map_id, coordinate) in tiles and not tiles[(map_id, coordinate)].blocked
+        ]
+        seen = set(starts)
+        queue = deque(starts)
+        while queue:
+            here = queue.popleft()
+            if here[1] in sources:
+                return True
+            for _direction, destination, is_transition in world.neighbors(here):
+                if is_transition or destination[0] != map_id or destination in seen:
+                    continue
+                seen.add(destination)
+                queue.append(destination)
+        return False
+
+    def gate_trainers(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()) -> tuple[str, ...] | None:
+        """Trainers whose sight line alone cuts the walk from ``arrivals`` to ``edge``'s exit (``()``: none; ``None``: cannot tell).
+
+        The walk is possible with trainers as obstacles (their own tiles) and their sight lines crossable. A trainer is a gate when
+        forbidding only its sight line makes the exit unreachable: every way on crosses it (Calvin on Route 102; Gina and Mia on
+        Route 104's land strip are two gates in series). Several trainers that only block together, each avoidable alone, are not
+        reported individually; that case returns the trainers that stand on the open walk, flagged by an ``~`` prefix.
+        Derived from the ROM's tiles and trainer templates, with no list of trainers.
+        """
+
+        if arrivals is None:
+            return None
+        arrivals = tuple(arrivals)
+        hazards = self._trainer_hazards(map_id)
+        if not hazards:
+            return ()
+        open_walk = self._reachable_with_hazards_blocked(map_id, arrivals, edge, capabilities, frozenset())
+        if open_walk is None:
+            return None
+        if not open_walk:
+            return ()
+        everyone = frozenset().union(*hazards.values())
+        if self._reachable_with_hazards_blocked(map_id, arrivals, edge, capabilities, everyone):
+            return ()
+        singles = tuple(
+            sorted(
+                trainer_id
+                for trainer_id, tiles in hazards.items()
+                if tiles and not self._reachable_with_hazards_blocked(map_id, arrivals, edge, capabilities, tiles)
+            )
+        )
+        if singles:
+            return singles
+        # Only together do they cut the way: report the ones whose sight lines the open walk would cross, marked as a joint gate.
+        distances = self._distances(map_id, arrivals, capabilities) or {}
+        on_walk = tuple(sorted(f"~{trainer_id}" for trainer_id, tiles in hazards.items() if tiles & set(distances)))
+        return on_walk
+
+
     def arrival_distance(
         self, map_id: MapId, arrivals, coordinate: Coordinate, capabilities: frozenset = frozenset()
     ) -> int | None:

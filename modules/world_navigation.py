@@ -380,6 +380,25 @@ class WorldMapGraph:
                 heapq.heappush(queue, (next_distance, order, edge.destination_map))
         raise WorldNavigationError(f"No map route from {source_map!r} to {target_map!r}")
 
+    def route_gates(self, route: WorldRoute, capabilities: frozenset = frozenset()) -> tuple[tuple[MapId, str], ...]:
+        """``(map, trainer id)`` for every trainer that gates the walk across an intermediate map of ``route``.
+
+        Derived from the ROM's tiles and trainer templates (``PortReachability.gate_trainers``): the first map is where the player
+        already stands and the last is the destination, so neither is crossed. A provider that cannot tell contributes nothing here;
+        callers keep "unknown" separate from "open". An ``~`` prefix marks trainers that only gate together.
+        """
+
+        provider = self.reachability
+        gate_trainers = getattr(provider, "gate_trainers", None)
+        if gate_trainers is None:
+            return ()
+        gates: list[tuple[MapId, str]] = []
+        for index in range(1, len(route.maps) - 1):
+            arrivals = route.edges[index - 1].destination_coordinates
+            found = gate_trainers(route.maps[index], tuple(arrivals), route.edges[index], frozenset(capabilities))
+            gates.extend((route.maps[index], trainer_id) for trainer_id in (found or ()))
+        return tuple(gates)
+
     def route_cost(
         self,
         route: WorldRoute,
