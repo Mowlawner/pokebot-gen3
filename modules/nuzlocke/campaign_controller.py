@@ -934,6 +934,32 @@ def _report_controller_exception(kind: str, error: BaseException, **fields) -> N
     )
 
 
+class _ExposureDeferralLog:
+    """Counts the frames the trainer-exposure loop has deferred (no staging tile found) so a long deferral is in the normal log.
+
+    The ``state='deferred'`` diagnostic is trace-only, so a loop that stood still for 180 s (live run 33) was visible only as the
+    supervisor's controller stall. One record after ``NOTE_FRAMES`` and a second, louder one after ``STUCK_FRAMES`` say that it is
+    waiting, where, and for whom; nothing here changes what the loop does.
+    """
+
+    NOTE_FRAMES = 120
+    STUCK_FRAMES = 1800
+
+    def __init__(self) -> None:
+        self.frames = 0
+
+    def deferred(self) -> str | None:
+        self.frames += 1
+        if self.frames == self.NOTE_FRAMES:
+            return "deferred"
+        if self.frames == self.STUCK_FRAMES:
+            return "stuck"
+        return None
+
+    def reset(self) -> None:
+        self.frames = 0
+
+
 class CampaignController:
     """Select and mount one tactical goal, reevaluating at event boundaries."""
 
@@ -1302,6 +1328,7 @@ class CampaignController:
         # readiness-selected lead have both been established.
         staging_search_signature = None
         staging_location = None
+        deferral_log = _ExposureDeferralLog()
         lead_waiting_frames = 0
         battle_hold_frames = 0
         while True:
@@ -1377,8 +1404,19 @@ class CampaignController:
                     trace=True,
                     prefix="CAMPAIGN_TRAINER_EXPOSURE",
                 )
+                note = deferral_log.deferred()
+                if note is not None:
+                    print_always(
+                        lambda: (
+                            f"CAMPAIGN_TRAINER_EXPOSURE_DEFERRED: state={note!r} trainer={trainer_id!r} current={current!r} "
+                            f"frames={deferral_log.frames} mode={getattr(engagement_plan.mode, 'value', None)!r} "
+                            f"reason={getattr(engagement_plan, 'reason', None)!r} "
+                            "meaning='no staging tile is reachable; the loop is standing still'"
+                        )
+                    )
                 yield
                 continue
+            deferral_log.reset()
 
             staging_goal = NavigationGoal(
                 ReachLocation(staging_location),
