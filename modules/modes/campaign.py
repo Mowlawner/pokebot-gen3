@@ -2701,7 +2701,9 @@ class CampaignProgressionMode(BotMode):
         )
         if isinstance(trainer_target, EngageTrainer):
             trainer_engagement_required = True
-            trainer_checkpoint = trainer_checkpoint_for_source(
+            # A promoted trainer can be on a map the player is not on (a gate ahead on the route) and then has no live script:
+            # the ROM's static template for the same map and object resolves it (live run 32 idled on an unresolved roster).
+            trainer_checkpoint = trainer_checkpoint_for_route_risk(
                 trainer_target.trainer_id,
                 script_symbol=_trainer_script_for_id(overworld, trainer_target.trainer_id),
             )

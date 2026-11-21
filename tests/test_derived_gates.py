@@ -188,3 +188,62 @@ def test_route_analysis_promotes_calvin_and_no_other_route_102_trainer(graph_rom
     policy = CampaignReadinessPolicy()
     promoted = {risk.trainer_id for risk in analysis.trainer_risks if policy.trainer_risk_requires_engagement(risk)}
     assert promoted == {"trainer:(0, 17):2"}
+
+
+@pytest.mark.emulator
+def test_a_promoted_gate_trainer_on_another_map_resolves_its_roster_from_its_id_alone(graph_rom):
+    """Live run 32: a promoted gate on a map the player was not on had no script symbol, so its roster never resolved and the campaign idled."""
+
+    from modules.trainer_checkpoints import trainer_checkpoint_for_route_risk
+
+    for trainer_id, expected in (
+        ("trainer:(0, 19):25", {"Zigzagoon"}),  # Winston, Route 104
+        ("trainer:(0, 19):23", {"Seedot", "Lotad"}),  # Gina and Mia, a double battle
+        ("trainer:(0, 17):2", {"Poochyena"}),  # Calvin, Route 102
+    ):
+        checkpoint = trainer_checkpoint_for_route_risk(trainer_id)
+        assert checkpoint is not None, trainer_id
+        assert expected <= {member.species for member in checkpoint.party}, trainer_id
+
+
+@pytest.mark.emulator
+def test_a_route_is_judged_for_gates_once_not_on_every_campaign_evaluation(graph_rom, monkeypatch):
+    """Run 32 stalled the frame thread for 2-5 s, 66 times, recomputing the same gates on every evaluation."""
+
+    provider = graph_rom.reachability
+    route = graph_rom.route((0, 9), (0, 3), check_ports=True)
+    graph_rom.route_gates(route)  # warm
+    calls = []
+    real = provider._derive_gate_trainers
+    monkeypatch.setattr(provider, "_derive_gate_trainers", lambda *args, **kwargs: calls.append(args) or real(*args, **kwargs))
+    for _ in range(5):
+        graph_rom.route_gates(route)
+    assert calls == []
+
+
+@pytest.mark.emulator
+def test_a_cold_derivation_for_the_longest_route_is_cheap(graph_rom):
+    import time
+
+    from modules.map_connectivity import StaticPortReachability
+    from modules.world_navigation import WorldMapGraph
+
+    fresh = WorldMapGraph(graph_rom.edges, reachability=StaticPortReachability())
+    route = fresh.route((0, 9), (0, 3), check_ports=True)
+    started = time.perf_counter()
+    fresh.route_gates(route)
+    assert time.perf_counter() - started < 1.0
+
+
+def test_readiness_for_a_promoted_trainer_resolves_it_the_way_route_risks_do():
+    """Structural (the readiness input is built deep inside the campaign mode): a promoted ``EngageTrainer`` goal may name a trainer on a map
+    the player is not on, so it must use the resolver that falls back to the ROM's static template (live run 32)."""
+
+    import inspect
+
+    from modules.modes import campaign
+
+    source = inspect.getsource(campaign)
+    marker = "if isinstance(trainer_target, EngageTrainer):"
+    block = source[source.index(marker):][:900]
+    assert "trainer_checkpoint_for_route_risk(" in block and "trainer_checkpoint_for_source(" not in block

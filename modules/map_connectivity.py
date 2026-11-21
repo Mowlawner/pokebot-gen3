@@ -201,22 +201,22 @@ class StaticPortReachability:
         return result
 
     def _reachable_with_hazards_blocked(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities, blocked: frozenset) -> bool | None:
+        """Whether ``edge``'s exit can be walked to from ``arrivals`` when the ``blocked`` tiles cannot be entered.
+
+        The map's tiles are not copied (run 32: copying them per search made every campaign evaluation stall the frame thread for
+        seconds); a blocked tile is simply never entered, which is what making it a wall did.
+        """
+
         built = self._world(map_id, capabilities)
         sources = self._edge_sources(map_id, edge, capabilities)
         if built is None or sources is None:
             return None
-        from dataclasses import replace
-
         world = built[0]
-        tiles = {
-            location: (replace(tile, blocked=True) if location[1] in blocked and location[0] == map_id else tile)
-            for location, tile in world.tiles.items()
-        }
-        world = replace(world, tiles=tiles)
+        tiles = world.tiles
         starts = [
             (map_id, coordinate)
             for coordinate in arrivals
-            if (map_id, coordinate) in tiles and not tiles[(map_id, coordinate)].blocked
+            if (map_id, coordinate) in tiles and not tiles[(map_id, coordinate)].blocked and coordinate not in blocked
         ]
         seen = set(starts)
         queue = deque(starts)
@@ -225,7 +225,7 @@ class StaticPortReachability:
             if here[1] in sources:
                 return True
             for _direction, destination, is_transition in world.neighbors(here):
-                if is_transition or destination[0] != map_id or destination in seen:
+                if is_transition or destination[0] != map_id or destination in seen or destination[1] in blocked:
                     continue
                 seen.add(destination)
                 queue.append(destination)
@@ -244,6 +244,13 @@ class StaticPortReachability:
         if arrivals is None:
             return None
         arrivals = tuple(arrivals)
+        cache = self.__dict__.setdefault("_gate_cache", {})
+        key = (map_id, arrivals, edge, frozenset(capabilities))
+        if key not in cache:
+            cache[key] = self._derive_gate_trainers(map_id, arrivals, edge, capabilities)
+        return cache[key]
+
+    def _derive_gate_trainers(self, map_id: MapId, arrivals: tuple, edge: WorldEdge, capabilities: frozenset) -> tuple[str, ...] | None:
         hazards = self._trainer_hazards(map_id)
         if not hazards:
             return ()

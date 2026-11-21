@@ -5776,9 +5776,17 @@ class CampaignController:
                             refresh_requested_again,
                             current.status,
                             deferred_idle=(
-                                current.status is CampaignControllerStatus.READY
-                                and self._tactical_loop is None
-                                and self.transition_reason.startswith("readiness deferred:")
+                                self._tactical_loop is None
+                                and not self._refresh_required
+                                and (
+                                    (
+                                        current.status is CampaignControllerStatus.READY
+                                        and self.transition_reason.startswith("readiness deferred:")
+                                    )
+                                    # An UNKNOWN controller with nothing mounted and no refresh pending is parked: nothing would
+                                    # ever re-read it (live run 32: "mandatory trainer roster unresolved" idled to NO_PROGRESS).
+                                    or current.status is CampaignControllerStatus.UNKNOWN
+                                )
                             ),
                         )
                 diagnostic_print(
