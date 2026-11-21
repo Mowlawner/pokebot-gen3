@@ -2851,6 +2851,129 @@ def _plan_semantic_cross_map_chain(
     return result, route
 
 
+def _prefer_observed_boundary_candidates(
+    global_world: NavigationWorld, observation_world: NavigationWorld, start: Location
+) -> NavigationWorld:
+    """Keep only the live map-boundary candidates of the current map in a global world.
+
+    The live overlay has already filtered map-boundary endpoints for collision, objects, and the current map state. Static metadata
+    can contain every geometric boundary row, including endpoints that are not executable from this observation. Keep those static
+    fallbacks on destination maps, but do not make them compete with the live source map candidates.
+    """
+
+    observed_current_connections = tuple(
+        transition
+        for transition in (observation_world.transitions or observation_world.warps)
+        if transition.entry[0] == start[0] and transition.kind == "map_connection"
+    )
+    if not observed_current_connections:
+        return global_world
+    return replace(
+        global_world,
+        transitions=tuple(
+            transition
+            for transition in global_world.transitions
+            if transition.entry[0] != start[0]
+            or transition.kind != "map_connection"
+            or transition in observed_current_connections
+        ),
+    )
+
+
+def _goal_target_coordinates(world: NavigationWorld, goal: NavigationGoal, map_id: MapId) -> tuple[tuple[int, int], ...]:
+    """Tiles of ``map_id`` that satisfy ``goal`` and can be judged for walkability; empty when the goal names none."""
+
+    target = goal.target
+    if isinstance(target, ReachLocation):
+        return (target.location[1],) if target.location[0] == map_id else ()
+    if isinstance(target, SemanticTarget):
+        return (target.location[1],) if target.location is not None and target.location[0] == map_id else ()
+    if isinstance(target, EngageTrainer):
+        coordinates: set[tuple[int, int]] = set()
+        for trigger in world.triggers:
+            if not trainer_ids_match(trigger.affordance_id, target.trainer_id):
+                continue
+            for location in (
+                *trigger.locations,
+                *trigger.navigation_locations,
+                *trigger.activation_locations,
+                *getattr(trigger, "engagement_locations", ()),
+                *trigger.hazard_locations,
+            ):
+                if location is not None and location[0] == map_id:
+                    coordinates.add(location[1])
+        return tuple(sorted(coordinates))
+    return ()
+
+
+def _plan_through_other_walking_area(
+    world: NavigationWorld,
+    start: Location,
+    navigation_goal: NavigationGoal,
+    graph: WorldMapGraph | None,
+    *,
+    algorithm: str,
+    caller: str | None,
+    max_expansions: int | None,
+    max_route_cost: int | None,
+    cost_ceiling,
+    cancel_check,
+) -> tuple[NavigationPlan, WorldRoute] | None:
+    """Plan to a target on the player's own map that can only be walked to by leaving the map and coming back.
+
+    Route 104 is two walking areas joined only through Petalburg Woods, so a trainer in the other half is on the same map and
+    still has no local route. The graph's tile-checked walking cost says whether such a way round exists and through which maps;
+    the exact state search then runs over those maps. ``None`` when the target is not in another walking area (or cannot be
+    judged): the caller keeps the local failure, so an unjudged target is never treated as reachable.
+    """
+
+    coordinates = _goal_target_coordinates(world, navigation_goal, start[0])
+    if not coordinates:
+        return None
+    try:
+        graph = graph or get_world_map_graph()
+        if getattr(graph, "reachability", None) is None:
+            return None
+        best = None
+        for coordinate in coordinates:
+            walk = graph.walking_cost(start, (start[0], coordinate))
+            if walk.status != "reachable" or walk.route is None or not walk.route.edges or walk.cost is None:
+                continue
+            if best is None or walk.cost < best.cost:
+                best = walk
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+    if best is None:
+        return None
+    route = best.route
+    diagnostic_print(
+        lambda: (
+            "NAVIGATION_OTHER_WALKING_AREA: "
+            f"start={start!r} goal={navigation_goal.target!r} maps={route.maps!r} cost={best.cost!r}"
+        ),
+        trace=True,
+        prefix="NAVIGATION_OTHER_WALKING_AREA",
+    )
+    global_world = _global_navigation_world(
+        world,
+        graph,
+        enrich_maps=tuple(route.maps),
+        allow_pokemon_center_destination=_goal_allows_pokemon_center_destination(navigation_goal),
+    )
+    global_world = _prefer_observed_boundary_candidates(global_world, world, start)
+    plan = GoalAwareNavigator(global_world).plan(
+        start,
+        navigation_goal,
+        algorithm=algorithm,
+        caller=caller,
+        max_expansions=max_expansions,
+        max_route_cost=max_route_cost,
+        cost_ceiling=cost_ceiling,
+        cancel_check=cancel_check,
+    )
+    return plan, route
+
+
 @traced("world_map_and_candidate_planning")
 def plan_with_world_navigation(
     world: NavigationWorld,
@@ -2933,19 +3056,41 @@ def plan_with_world_navigation(
             )
             return local_plan, None
     if target_map is None or target_map == start[0]:
-        return (
-            GoalAwareNavigator(world).plan(
+        try:
+            return (
+                GoalAwareNavigator(world).plan(
+                    start,
+                    goal,
+                    algorithm=algorithm,
+                    caller=caller,
+                    max_expansions=max_expansions,
+                    max_route_cost=max_route_cost,
+                    cost_ceiling=cost_ceiling,
+                    cancel_check=cancel_check,
+                ),
+                None,
+            )
+        except NavigationSearchLimitExceeded:
+            raise
+        except NavigationError:
+            if target_map is None:
+                raise
+            # No local route is not yet "unreachable": the target may be in another walking area of this map.
+            around = _plan_through_other_walking_area(
+                world,
                 start,
-                goal,
+                navigation_goal,
+                graph,
                 algorithm=algorithm,
                 caller=caller,
                 max_expansions=max_expansions,
                 max_route_cost=max_route_cost,
                 cost_ceiling=cost_ceiling,
                 cancel_check=cancel_check,
-            ),
-            None,
-        )
+            )
+            if around is None:
+                raise
+            return around
 
     trace = getattr(context, "stutter_trace", None)
     trace_graph_start = trace.now() if trace is not None else 0
@@ -3016,28 +3161,7 @@ def plan_with_world_navigation(
         enrich_maps=tuple(route.maps),
         allow_pokemon_center_destination=_goal_allows_pokemon_center_destination(navigation_goal),
     )
-    observed_current_connections = tuple(
-        transition
-        for transition in (world.transitions or world.warps)
-        if transition.entry[0] == start[0] and transition.kind == "map_connection"
-    )
-    if observed_current_connections:
-        # The live overlay has already filtered map-boundary endpoints for
-        # collision, objects, and the current map state. Static metadata can
-        # contain every geometric boundary row, including endpoints that are
-        # not executable from this observation. Keep those static fallbacks on
-        # destination maps, but do not make them compete with the live source
-        # map candidates.
-        global_world = replace(
-            global_world,
-            transitions=tuple(
-                transition
-                for transition in global_world.transitions
-                if transition.entry[0] != start[0]
-                or transition.kind != "map_connection"
-                or transition in observed_current_connections
-            ),
-        )
+    global_world = _prefer_observed_boundary_candidates(global_world, world, start)
     if isinstance(navigation_goal.target, SemanticTarget):
         composed = _plan_semantic_cross_map_chain(
             global_world,

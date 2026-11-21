@@ -120,11 +120,11 @@ def test_the_north_exit_pair_is_a_legal_local_route_too(woods):
         assert _plan(woods.observation(WOODS, (15, 5)), (WOODS, (15, 5)), goal).actions
 
 
-def test_route_104s_north_half_is_a_dead_end_for_a_petalburg_bound_walk(woods):
-    """The north exits land in a half of Route 104 that has no road to its south part."""
+def test_route_104s_north_half_reaches_a_south_tile_only_through_the_woods(woods):
+    """The north exits land in a half of Route 104 that has no road to its south part: a south tile is planned through the Woods."""
 
     from modules.goals import EncounterMode, GoalConstraints, NavigationGoal, ReachLocation, TrainerMode
-    from modules.navigation import NavigationError
+    from modules.navigation import NavigationActionType
 
     def goal(xy):
         return NavigationGoal(
@@ -133,9 +133,16 @@ def test_route_104s_north_half_is_a_dead_end_for_a_petalburg_bound_walk(woods):
             encounter_mode=EncounterMode.IGNORE,
         )
 
-    with pytest.raises(NavigationError, match="No legal route"):
-        _plan(woods.observation(ROUTE_104, (10, 29)), (ROUTE_104, (10, 29)), goal((14, 45)))
-    # Control: the same destination is reachable from the south part, so the planner is not simply refusing the target.
+    from modules.navigation import NavigationWorld, plan_with_world_navigation
+
+    start = (ROUTE_104, (10, 29))
+    plan, route = plan_with_world_navigation(
+        NavigationWorld.from_overworld(woods.observation(ROUTE_104, (10, 29))), start, goal((14, 45)), caller="test"
+    )
+    assert route.maps == (ROUTE_104, WOODS, ROUTE_104)
+    assert plan.destination == (ROUTE_104, (14, 45))
+    assert any(action.action_type is NavigationActionType.WARP for action in plan.actions)
+    # Control: from the south part the same destination is a plain local walk.
     assert _plan(woods.observation(ROUTE_104, (11, 39)), (ROUTE_104, (11, 39)), goal((14, 45))).actions
 
 
@@ -185,3 +192,78 @@ def test_the_port_checked_graph_route_leaves_the_woods_by_the_south_exit():
     assert plain.edges[0].source_coordinates == ((14, 5),)  # the unchecked route is unchanged (opt-in per call)
     assert checked.edges[0].source_coordinates[0][1] == 38
     assert checked.maps[:2] == (WOODS, ROUTE_104)
+
+
+# --- A trainer in the other half of Route 104 (live run 26: Winston, from the south half, sat 180 s on "No legal route") ------------
+
+
+def _trainer_goal(local_id):
+    from modules.goals import EncounterMode, EngageTrainer, GoalConstraints, NavigationGoal, TrainerMode
+
+    return NavigationGoal(
+        EngageTrainer(f"trainer:{ROUTE_104}:{local_id}"),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE),
+        encounter_mode=EncounterMode.IGNORE,
+    )
+
+
+def _with_trainer_triggers(observation):
+    """Add the ROM trainer templates' triggers, as perception does (the static observation fixture carries none)."""
+
+    from modules.map import get_map_metadata
+    from modules.overworld import (
+        TriggerObservation,
+        resolve_object_activation_positions,
+        static_trainer_observations,
+        trainer_engagement_locations,
+        trainer_hazard_locations,
+    )
+
+    trainers = static_trainer_observations(observation.map_id, get_map_metadata(observation.map_id))
+    tiles = observation.tiles
+    size = get_map_metadata(observation.map_id).map_size
+    triggers = list(observation.triggers)
+    for trainer in trainers:
+        activation = resolve_object_activation_positions(trainer, trainers, tiles, size)
+        triggers.append(
+            TriggerObservation(
+                trigger_id=f"static_object:{trainer.local_id}:{trainer.script}",
+                locations=frozenset({trainer.location}),
+                activation_locations=frozenset(location for location, _ in activation),
+                kind="trainer_hazard",
+                affordance_id=trainer.trainer_id,
+                hazard_locations=trainer_hazard_locations(trainer, tiles, trainers),
+                hazard_kind="trainer",
+                engagement_locations=trainer_engagement_locations(trainer, tiles, trainers),
+                trainer_defeated=trainer.trainer_defeated,
+                requires_input=False,
+            )
+        )
+    return replace(observation, triggers=tuple(triggers))
+
+
+def _plan_with_route(world_observation, start, goal):
+    from modules.navigation import NavigationWorld, plan_with_world_navigation
+
+    return plan_with_world_navigation(NavigationWorld.from_overworld(world_observation), start, goal, caller="test")
+
+
+def test_a_trainer_in_the_north_half_is_planned_from_the_south_half_through_the_woods(woods):
+    """Winston (local id 25) stands in the north half; from the south half the only way is out through the Woods and back in."""
+
+    from modules.navigation import NavigationActionType
+
+    start = (ROUTE_104, (11, 39))
+    plan, route = _plan_with_route(_with_trainer_triggers(woods.observation(ROUTE_104, (11, 39))), start, _trainer_goal(25))
+    assert route.maps == (ROUTE_104, WOODS, ROUTE_104)
+    warps = [action for action in plan.actions if action.action_type is NavigationActionType.WARP]
+    assert [action.source[0] for action in warps] == [ROUTE_104, WOODS]
+
+
+def test_a_trainer_in_the_south_half_is_planned_from_the_north_half_through_the_woods(woods):
+    """Billy (local id 28) is in the south half; from the north half the same way round."""
+
+    start = (ROUTE_104, (10, 29))
+    plan, route = _plan_with_route(_with_trainer_triggers(woods.observation(ROUTE_104, (10, 29))), start, _trainer_goal(28))
+    assert route.maps == (ROUTE_104, WOODS, ROUTE_104)
+    assert plan.actions
