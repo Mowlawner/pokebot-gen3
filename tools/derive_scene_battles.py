@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from modules.nuzlocke.scene_battles import ARTIFACT, derive_scene_battles, scene_battles_to_json  # noqa: E402
+from modules.scene_battles import ARTIFACT, derive_scene_battles, scene_battles_to_json  # noqa: E402
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.nuzlocke.scene_battles import (
+from modules.scene_battles import (
     derive_scene_battles,
     load_scene_battles,
     scene_battles_from_json,
@@ -202,7 +202,7 @@ def test_the_artifact_is_what_the_source_derives():
 
 # --- stage B: live state -------------------------------------------------------------------------------------------------------
 
-from modules.nuzlocke.scene_battles import SceneReader, condition_holds, event_startable, resolve_variants, scene_status  # noqa: E402
+from modules.scene_battles import SceneReader, condition_holds, event_startable, resolve_variants, scene_status  # noqa: E402
 
 
 class FakeReader(SceneReader):
@@ -273,3 +273,69 @@ def test_the_rival_is_cleared_by_the_flag_of_the_variant_that_ran():
     assert scene_status(
         rival, FakeReader(gender="MALE", variables={"STARTER_MON": 0}, numbers={other.defeat_flag: True, may_treecko.defeat_flag: False})
     ).cleared is False
+
+
+# --- stage C: the registry entries are generated, and keep the values the hand-written ones had ----------------------------------
+
+HAND_WRITTEN_BEFORE = {
+    # checkpoint id: (map, affordance id, display name, clearance fact, kind, mandatory, source)
+    "route103:intro_rival": ((0, 18), "trainer:(0, 18):2", "Introductory Rival", "intro_rival_battle_complete", "story", True, "rom_script"),
+    "petalburg_woods:aqua_grunt": ((24, 11), "devon_goods_researcher", "Petalburg Woods Aqua Grunt", "petalburg_woods_scene_complete", "story", True, "rom_script"),
+    "rusturf_tunnel:aqua_grunt": ((24, 4), "rusturf_tunnel_goods", "Rusturf Tunnel Aqua Grunt", "devon_goods_recovered", "story", True, "rom_script"),
+}
+
+
+def test_the_generated_story_checkpoints_keep_the_values_the_hand_written_ones_had():
+    from modules.trainer_checkpoints import KNOWN_TRAINER_CHECKPOINTS
+
+    got = {
+        c.checkpoint_id: (c.map_id, c.trainer_affordance_id, c.display_name, c.clearance_fact, c.checkpoint_kind, c.mandatory, c.source)
+        for c in KNOWN_TRAINER_CHECKPOINTS
+    }
+    assert got == HAND_WRITTEN_BEFORE
+
+
+def test_the_generated_checkpoints_name_the_scripts_the_scene_is_started_by():
+    from modules.trainer_checkpoints import PETALBURG_WOODS_AQUA_GRUNT, ROUTE103_INTRO_RIVAL, RUSTURF_TUNNEL_AQUA_GRUNT
+
+    woods = {PETALBURG_WOODS_AQUA_GRUNT.script_symbol, *PETALBURG_WOODS_AQUA_GRUNT.alternate_script_symbols}
+    assert woods == {"PetalburgWoods_EventScript_DevonResearcherLeft", "PetalburgWoods_EventScript_DevonResearcherRight"}
+    assert ROUTE103_INTRO_RIVAL.script_symbol == "Route103_EventScript_Rival" and RUSTURF_TUNNEL_AQUA_GRUNT.script_symbol == "RusturfTunnel_EventScript_Grunt"
+    for checkpoint in (ROUTE103_INTRO_RIVAL, PETALBURG_WOODS_AQUA_GRUNT, RUSTURF_TUNNEL_AQUA_GRUNT):
+        assert checkpoint.candidate_id and dict(checkpoint.provenance)["game"] == "pokeemerald" and checkpoint.confidence == "derived_from_source"
+
+
+def test_every_name_in_the_story_vocabulary_matches_a_derived_scene():
+    """The only typed-in part is the campaign's own naming; it must keep pointing at scenes the source still derives."""
+
+    from modules.trainer_checkpoints import STORY_SCENE_NAMES
+
+    scripts = {script for item in load_scene_battles() for script in item.scripts}
+    assert all(entry in scripts for entry, *_ in STORY_SCENE_NAMES)
+
+
+HAND_WRITTEN_BINDINGS_BEFORE = {
+    # trigger id: (map, script, alternate scripts, local id, alternate local ids, affordance, hazard, scriptless match, guard)
+    "introductory_rival": ((0, 18), "Route103_EventScript_Rival", (), 2, (), "trainer:(0, 18):2", "trainer", False, ("BIRCH_LAB_STATE", "eq", 3)),
+    "devon_goods_researcher": (
+        (24, 11), "PetalburgWoods_EventScript_DevonResearcherLeft",
+        ("PetalburgWoods_EventScript_DevonResearcherRight", "PetalburgWoods_EventScript_DevonResearcherIntro"), 4, (3,),
+        "devon_goods_researcher", "trainer", True, (None, "eq", None),
+    ),
+    "rusturf_tunnel_goods": ((24, 4), "RusturfTunnel_EventScript_Grunt", (), None, (), "rusturf_tunnel_goods", "trainer", False, (None, "eq", None)),
+    "roxanne": ((11, 3), "RustboroCity_Gym_EventScript_Roxanne", (), None, (), None, None, False, (None, "eq", None)),
+}
+
+
+def test_the_generated_bindings_keep_the_values_the_hand_written_ones_had():
+    from modules.trigger_bindings import TRIGGER_BINDINGS
+
+    got = {
+        b.trigger_id: (
+            b.map_id, b.script_symbol, b.alternate_script_symbols, b.local_id, b.alternate_local_ids, b.affordance_id, b.hazard_kind,
+            b.allow_scriptless_local_match, (b.guard_variable, b.guard_operator, b.guard_value),
+        )
+        for b in TRIGGER_BINDINGS
+        if b.trigger_id in HAND_WRITTEN_BINDINGS_BEFORE
+    }
+    assert got == HAND_WRITTEN_BINDINGS_BEFORE

@@ -224,81 +224,81 @@ def merge_trainer_checkpoints(*checkpoints):
         return primary
 
 
-# The introductory Route 103 rival is a mandatory story battle.  Its concrete
-# trainer ID and party are selected by the gender branch in the Emerald event
-# script, so the empty party is deliberate: trainer_checkpoint_for_source()
-# resolves the active ROM record from the branch-specific script symbols.
-ROUTE103_INTRO_RIVAL = TrainerCheckpoint(
-    checkpoint_id="route103:intro_rival",
-    map_id=MapRSE.ROUTE103.value,
-    trainer_affordance_id=f"trainer:{MapRSE.ROUTE103.value}:2",
-    display_name="Introductory Rival",
-    party=(),
-    mandatory=True,
-    checkpoint_kind="story",
-    source="rom_script",
-    clearance_fact="intro_rival_battle_complete",
-    script_symbol="Route103_EventScript_RivalMay",
-    alternate_script_symbols=("Route103_EventScript_RivalBrendan",),
-    battle_script_symbols_by_context=(
-        # The suffix identifies the player's starter branch. The rival's
-        # concrete starter is the opposing type selected by that branch.
-        ("male:Treecko", "Route103_EventScript_StartMayBattleTreecko"),
-        ("male:Torchic", "Route103_EventScript_StartMayBattleTorchic"),
-        ("male:Mudkip", "Route103_EventScript_StartMayBattleMudkip"),
-        ("female:Treecko", "Route103_EventScript_StartBrendanBattleTreecko"),
-        ("female:Torchic", "Route103_EventScript_StartBrendanBattleTorchic"),
-        ("female:Mudkip", "Route103_EventScript_StartBrendanBattleMudkip"),
-    ),
-)
-
-
-# Petalburg Woods starts with a researcher scene that hands off to the Aqua
-# grunt battle.  The field interaction is the stable affordance; the nested
-# intro script owns the concrete trainerbattle command and is resolved from
-# the active ROM catalog below.
-PETALBURG_WOODS_AQUA_GRUNT = TrainerCheckpoint(
-    checkpoint_id="petalburg_woods:aqua_grunt",
-    map_id=MapRSE.PETALBURG_WOODS.value,
-    trainer_affordance_id="devon_goods_researcher",
-    display_name="Petalburg Woods Aqua Grunt",
-    party=(),
-    mandatory=True,
-    checkpoint_kind="story",
-    source="rom_script",
-    clearance_fact="petalburg_woods_scene_complete",
-    script_symbol="PetalburgWoods_EventScript_DevonResearcherIntro",
-    alternate_script_symbols=(
+# Story battles that start from a scripted scene (the rival on Route 103, the Aqua Grunt in Petalburg Woods, the Rusturf Tunnel grunt) are
+# derived from the game's scripts (``modules/scene_battles.py``: events, tiles, flags, trainers, the starter/gender variants). What is typed
+# here is only the campaign's own vocabulary for them: the name it gives each checkpoint, the fact that says it is done, and the affordance
+# id the campaign's goals use for scenes that are not a numbered object. Every fact about the scene comes from the derivation, and
+# ``tests/test_scene_battles.py`` fails if a name here stops matching a derived scene.
+#
+# (entry script of the derived scene, checkpoint id, display name, clearance fact, affordance id; ``None`` = "trainer:<map>:<local id>")
+STORY_SCENE_NAMES: tuple[tuple[str, str, str, str, str | None], ...] = (
+    ("Route103_EventScript_Rival", "route103:intro_rival", "Introductory Rival", "intro_rival_battle_complete", None),
+    (
         "PetalburgWoods_EventScript_DevonResearcherLeft",
-        "PetalburgWoods_EventScript_DevonResearcherRight",
+        "petalburg_woods:aqua_grunt",
+        "Petalburg Woods Aqua Grunt",
+        "petalburg_woods_scene_complete",
+        "devon_goods_researcher",
+    ),
+    (
+        "RusturfTunnel_EventScript_Grunt",
+        "rusturf_tunnel:aqua_grunt",
+        "Rusturf Tunnel Aqua Grunt",
+        "devon_goods_recovered",
+        "rusturf_tunnel_goods",
     ),
 )
 
 
-# Rusturf Tunnel's Devon Goods scene is another script-owned trainer battle.
-# Keep its story affordance separate from a map/local object ID because the
-# object is moved and removed by the scene itself.
-RUSTURF_TUNNEL_AQUA_GRUNT = TrainerCheckpoint(
-    checkpoint_id="rusturf_tunnel:aqua_grunt",
-    map_id=MapRSE.RUSTURF_TUNNEL.value,
-    trainer_affordance_id="rusturf_tunnel_goods",
-    display_name="Rusturf Tunnel Aqua Grunt",
-    party=(),
-    mandatory=True,
-    checkpoint_kind="story",
-    source="rom_script",
-    clearance_fact="devon_goods_recovered",
-    script_symbol="RusturfTunnel_EventScript_Grunt",
-)
+def _story_checkpoints() -> tuple[TrainerCheckpoint, ...]:
+    """The story checkpoints, built from the derived scenes; a scene missing from the artifact is missing here (unknown, not invented)."""
+
+    from modules.scene_battles import load_scene_battles
+
+    scenes = load_scene_battles()
+    result = []
+    for entry_script, checkpoint_id, display_name, clearance_fact, affordance_id in STORY_SCENE_NAMES:
+        scene = next((candidate for candidate in scenes if entry_script in candidate.scripts), None)
+        if scene is None or scene.map_id is None:
+            continue
+        event = scene.events[0]
+        if affordance_id is None:
+            if event.local_number is None:
+                continue
+            affordance_id = f"trainer:{scene.map_id}:{event.local_number}"
+        result.append(
+            TrainerCheckpoint(
+                checkpoint_id=checkpoint_id,
+                map_id=scene.map_id,
+                trainer_affordance_id=affordance_id,
+                display_name=display_name,
+                party=(),  # the roster comes from the ROM's trainer catalog, by the derived variant's trainer id
+                mandatory=True,
+                checkpoint_kind="story",
+                source="rom_script",
+                clearance_fact=clearance_fact,
+                script_symbol=event.script,
+                alternate_script_symbols=tuple(script for script in scene.scripts if script != event.script),
+                candidate_id=scene.scene_id,
+                provenance=(("game", scene.game), ("source_revision", scene.source_revision), ("scanner", scene.scanner_version)),
+                confidence="derived_from_source",
+                verification_status="derived",
+            )
+        )
+    return tuple(result)
+
+
+def _story_checkpoint(checkpoint_id: str) -> "TrainerCheckpoint | None":
+    return next((checkpoint for checkpoint in KNOWN_TRAINER_CHECKPOINTS if checkpoint.checkpoint_id == checkpoint_id), None)
 
 
 # Script-driven story battles only. Trainers that stand in the way (Calvin, Gina and Mia, ...) are not listed: they are derived from the
 # ROM's geometry (``nuzlocke/derived_gates.py``).
-KNOWN_TRAINER_CHECKPOINTS: tuple[TrainerCheckpoint, ...] = (
-    ROUTE103_INTRO_RIVAL,
-    PETALBURG_WOODS_AQUA_GRUNT,
-    RUSTURF_TUNNEL_AQUA_GRUNT,
-)
+KNOWN_TRAINER_CHECKPOINTS: tuple[TrainerCheckpoint, ...] = _story_checkpoints()
+
+ROUTE103_INTRO_RIVAL = _story_checkpoint("route103:intro_rival")
+PETALBURG_WOODS_AQUA_GRUNT = _story_checkpoint("petalburg_woods:aqua_grunt")
+RUSTURF_TUNNEL_AQUA_GRUNT = _story_checkpoint("rusturf_tunnel:aqua_grunt")
 
 
 def completion_fact_name(completion) -> str | None:
@@ -546,6 +546,54 @@ def trainer_checkpoint_for_route_risk(
     return _static_checkpoint_for_affordance(trainer_affordance_id)
 
 
+def _derived_scene_checkpoint(exact: "TrainerCheckpoint | None") -> "TrainerCheckpoint | None":
+    """Resolve a derived story scene's roster from the trainer id its own script selects (``modules/scene_battles.py``).
+
+    The scene lists the battle each gender/starter branch reaches; the live gender and ``VAR_STARTER_MON`` pick the branch, and the
+    ROM's trainer catalog gives the party for that trainer id. Several branches left (a value cannot be read) or none: ``None``, and the
+    caller falls back to decoding the script bytes. An unknown roster is not guessed.
+    """
+
+    if exact is None or not exact.candidate_id:
+        return None
+    try:
+        from modules.scene_battles import LiveSceneReader, load_scene_battles, resolve_variants
+        from modules.trainer_catalog import active_trainer_catalog
+
+        scene = next((candidate for candidate in load_scene_battles() if candidate.scene_id == exact.candidate_id), None)
+        if scene is None:
+            return None
+        trainer_ids = {variant.trainer_id for variant in resolve_variants(scene, LiveSceneReader()) if variant.trainer_id is not None}
+        if len(trainer_ids) != 1:
+            return None
+        trainer_id = next(iter(trainer_ids))
+        catalog = active_trainer_catalog()
+        record = catalog[trainer_id] if 0 <= trainer_id < len(catalog) else None
+        if record is None:
+            return None
+        checkpoint = _checkpoint_from_catalog_record(
+            record, map_id=exact.map_id, trainer_affordance_id=exact.trainer_affordance_id
+        )
+        if checkpoint is None:
+            return None
+        return replace(
+            checkpoint,
+            checkpoint_id=exact.checkpoint_id,
+            display_name=exact.display_name,
+            mandatory=exact.mandatory,
+            clearance_fact=exact.clearance_fact,
+            script_symbol=exact.script_symbol,
+            alternate_script_symbols=exact.alternate_script_symbols,
+            checkpoint_kind=exact.checkpoint_kind,
+            candidate_id=exact.candidate_id,
+            provenance=exact.provenance,
+            confidence=exact.confidence,
+            verification_status=exact.verification_status,
+        )
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def trainer_checkpoint_for_source(
     trainer_affordance_id: str | None,
     *,
@@ -563,6 +611,9 @@ def trainer_checkpoint_for_source(
         return exact
     if not trainer_affordance_id:
         return None
+    derived = _derived_scene_checkpoint(exact)
+    if derived is not None:
+        return derived
 
     try:
         from modules.memory import read_symbol

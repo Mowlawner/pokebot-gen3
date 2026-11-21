@@ -80,25 +80,73 @@ class BindingResolution:
     guard_active: bool | None = None
 
 
-# The map, local ID, and script symbol are ROM-backed identities.  Coordinates
-# come from the map template so they remain available before runtime spawn.
-TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = (
-    TriggerBinding(
-        trigger_id="introductory_rival",
-        map_id=MapRSE.ROUTE103.value,
-        script_symbol="Route103_EventScript_Rival",
-        local_id=2,
-        affordance_id=f"trainer:{MapRSE.ROUTE103.value}:2",
-        hazard_kind="trainer",
-        # pret/pokeemerald 5eff78649e7170a877b961ef0b3da13b81a16038:
-        # Birch's lab sets this to 3 after the starter handoff, and the
-        # Route 103 rival end script sets it to 4.  Equality prevents a
-        # stale/static object template from being treated as the active rival
-        # scene before the starter handoff or after the battle boundary.
-        guard_variable="BIRCH_LAB_STATE",
-        guard_operator="eq",
-        guard_value=3,
-    ),
+def _scene_binding(entry_script: str, trigger_id: str, *, affordance_id: str | None = None, hazard_kind: str | None = None, **residue):
+    """A binding for a scripted battle scene, with its map, scripts and object number taken from the derived scene.
+
+    ``residue`` is what the scene's script cannot say: how the ROM's actor objects are numbered when their script pointer is empty, and the
+    story state in which a static template is the live scene. Those are passed by name where the binding is declared, not hidden here.
+    """
+
+    from modules.scene_battles import load_scene_battles
+
+    scene = next((candidate for candidate in load_scene_battles() if entry_script in candidate.scripts), None)
+    if scene is None or scene.map_id is None:
+        return None
+    event = scene.events[0]
+    alternates = tuple(script for script in scene.scripts if script != event.script) + tuple(residue.pop("extra_script_symbols", ()))
+    return TriggerBinding(
+        trigger_id=trigger_id,
+        map_id=scene.map_id,
+        script_symbol=event.script,
+        alternate_script_symbols=alternates,
+        local_id=residue.pop("local_id", event.local_number if event.kind == "object" and residue.pop("use_object_number", False) else None),
+        affordance_id=affordance_id,
+        hazard_kind=hazard_kind,
+        **residue,
+    )
+
+
+def _rival_affordance() -> str | None:
+    from modules.trainer_checkpoints import ROUTE103_INTRO_RIVAL
+
+    return None if ROUTE103_INTRO_RIVAL is None else ROUTE103_INTRO_RIVAL.trainer_affordance_id
+
+
+# The map, scripts and object numbers of the battle scenes are derived (``modules/scene_battles.py``); the bindings below are the
+# campaign's semantic goals for them.
+TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = tuple(
+    binding
+    for binding in (
+        _scene_binding(
+            "Route103_EventScript_Rival",
+            "introductory_rival",
+            affordance_id=_rival_affordance(),
+            hazard_kind="trainer",
+            use_object_number=True,
+            # pret/pokeemerald 5eff78649e7170a877b961ef0b3da13b81a16038: Birch's lab sets this to 3 after the starter handoff, and the
+            # Route 103 rival end script sets it to 4. The scene's own script does not say when its static template is the live scene
+            # (the source never sets or clears FLAG_HIDE_ROUTE_103_RIVAL), so the story state stays declared here.
+            guard_variable="BIRCH_LAB_STATE",
+            guard_operator="eq",
+            guard_value=3,
+        ),
+        _scene_binding(
+            "PetalburgWoods_EventScript_DevonResearcherLeft",
+            "devon_goods_researcher",
+            affordance_id="devon_goods_researcher",
+            hazard_kind="trainer",
+            # The two researcher objects (local ids 4 and 3) carry an empty script pointer in this ROM, so they are matched by number;
+            # the scene's own scripts are the coordinate events. The intro script is also used as the object identity by some revisions.
+            extra_script_symbols=("PetalburgWoods_EventScript_DevonResearcherIntro",),
+            local_id=4,
+            alternate_local_ids=(3,),
+            allow_scriptless_local_match=True,
+        ),
+        _scene_binding("RusturfTunnel_EventScript_Grunt", "rusturf_tunnel_goods", affordance_id="rusturf_tunnel_goods", hazard_kind="trainer"),
+        _scene_binding("RustboroCity_Gym_EventScript_Roxanne", "roxanne"),
+    )
+    if binding is not None
+) + (
     TriggerBinding(
         trigger_id="early_pokeballs",
         map_id=MapRSE.LITTLEROOT_TOWN_PROFESSOR_BIRCHS_LAB.value,
@@ -112,48 +160,15 @@ TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = (
         ),
     ),
     TriggerBinding(
-        trigger_id="devon_goods_researcher",
-        map_id=MapRSE.PETALBURG_WOODS.value,
-        # The decompilation has left/right script variants for the same
-        # researcher scene.  Script identity is authoritative; local ID is
-        # retained as the source-backed fallback because this ROM's live
-        # templates use an empty script pointer for the two scene objects.
-        script_symbol="PetalburgWoods_EventScript_DevonResearcherLeft",
-        alternate_script_symbols=(
-            "PetalburgWoods_EventScript_DevonResearcherRight",
-            # The initial script is also used as the object identity by some
-            # ROM object/template revisions before it dispatches to the
-            # approach-side script.
-            "PetalburgWoods_EventScript_DevonResearcherIntro",
-        ),
-        local_id=4,
-        alternate_local_ids=(3,),
-        allow_scriptless_local_match=True,
-        affordance_id="devon_goods_researcher",
-        hazard_kind="trainer",
-    ),
-    TriggerBinding(
         trigger_id="petalburg_norman",
         map_id=MapRSE.PETALBURG_CITY_GYM.value,
         script_symbol="PetalburgCity_Gym_EventScript_Norman",
         local_id=1,
     ),
     TriggerBinding(
-        trigger_id="rusturf_tunnel_goods",
-        map_id=MapRSE.RUSTURF_TUNNEL.value,
-        script_symbol="RusturfTunnel_EventScript_Grunt",
-        affordance_id="rusturf_tunnel_goods",
-        hazard_kind="trainer",
-    ),
-    TriggerBinding(
         trigger_id="rustboro_return_devon_goods",
         map_id=MapRSE.RUSTBORO_CITY.value,
         script_symbol="RustboroCity_EventScript_DevonEmployee1",
-    ),
-    TriggerBinding(
-        trigger_id="roxanne",
-        map_id=MapRSE.RUSTBORO_CITY_GYM.value,
-        script_symbol="RustboroCity_Gym_EventScript_Roxanne",
     ),
 )
 

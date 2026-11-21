@@ -46,47 +46,66 @@ def test_route102_checkpoint_can_match_a_battle_by_map_species_and_level():
     assert moves == ("Tackle", "Howl")
 
 
-def test_intro_rival_checkpoint_resolves_the_active_gender_script_roster():
-    may = CatalogTrainer(
-        trainer_id=21,
-        name="May",
-        trainer_class=1,
-        encounter_music=0,
-        gender=1,
-        party_flags=2,
-        ai_flags=0,
-        party=(CatalogPokemon(1, 5, moves=(33, 45, 0, 0)),),
-    )
-    brendan = CatalogTrainer(
-        trainer_id=22,
-        name="Brendan",
-        trainer_class=1,
-        encounter_music=0,
-        gender=0,
-        party_flags=2,
-        ai_flags=0,
-        party=(CatalogPokemon(2, 5, moves=(33, 45, 0, 0)),),
-    )
-    catalog = (None,) * 21 + (may, brendan)
+class _Reader:
+    """The live save values the rival's script branches on (see ``modules/scene_battles.py``)."""
+
+    def __init__(self, gender=None, starter=None):
+        self._gender, self._starter = gender, starter
+
+    def gender(self):
+        return self._gender
+
+    def var(self, name):
+        return self._starter if name.removeprefix("VAR_") == "STARTER_MON" else None
+
+    def flag(self, name):
+        return None
+
+    def flag_number(self, number):
+        return None
+
+
+def _rival_catalog(**by_trainer_const):
+    """A trainer catalog with one record at each derived trainer id (the ids come from the derived artifact, not from here)."""
+
+    from modules.scene_battles import load_scene_battles
+
+    rival = next(scene for scene in load_scene_battles() if "Route103_EventScript_Rival" in scene.scripts)
+    ids = {variant.trainer: variant.trainer_id for variant in rival.variants}
+    catalog = [None] * (max(ids.values()) + 1)
+    for trainer_const, (name, species_index) in by_trainer_const.items():
+        catalog[ids[trainer_const]] = CatalogTrainer(
+            trainer_id=ids[trainer_const], name=name, trainer_class=1, encounter_music=0, gender=1, party_flags=2, ai_flags=0,
+            party=(CatalogPokemon(species_index, 5, moves=(33, 45, 0, 0)),),
+        )
+    return tuple(catalog)
+
+
+def _resolve_rival(reader, catalog):
     with (
         patch("modules.trainer_catalog.active_trainer_catalog", return_value=catalog),
-        patch(
-            "modules.memory.read_symbol",
-            side_effect=lambda name, **kwargs: b"\x5c\x15\x00" if name.endswith("RivalMay") else b"\x5c\x16\x00",
-        ),
-        patch("modules.player.get_player", return_value=SimpleNamespace(gender="male")),
+        patch("modules.scene_battles.LiveSceneReader", lambda: reader),
         patch("modules.pokemon.get_species_by_index", side_effect=lambda index: SimpleNamespace(name=f"Species{index}")),
-        patch(
-            "modules.pokemon.get_move_by_index",
-            side_effect=lambda index: SimpleNamespace(name={33: "Tackle", 45: "Growl"}[index]),
-        ),
+        patch("modules.pokemon.get_move_by_index", side_effect=lambda index: SimpleNamespace(name={33: "Tackle", 45: "Growl"}[index])),
     ):
-        checkpoint = trainer_checkpoint_for_source(ROUTE103_INTRO_RIVAL.trainer_affordance_id)
+        return trainer_checkpoint_for_source(ROUTE103_INTRO_RIVAL.trainer_affordance_id)
 
-    assert checkpoint is not None
-    assert checkpoint.source == "active_rom"
-    assert checkpoint.rom_trainer_id == 21
-    assert checkpoint.party[0].species == "Species1"
+
+def test_intro_rival_checkpoint_resolves_the_roster_of_the_branch_the_save_selects():
+    catalog = _rival_catalog(TRAINER_MAY_ROUTE_103_TREECKO=("May", 1), TRAINER_BRENDAN_ROUTE_103_MUDKIP=("Brendan", 2))
+    may = _resolve_rival(_Reader("MALE", 0), catalog)
+    assert may is not None and may.source == "active_rom" and may.party[0].species == "Species1"
+    assert may.checkpoint_id == "route103:intro_rival" and may.mandatory and may.clearance_fact == "intro_rival_battle_complete"
+    brendan = _resolve_rival(_Reader("FEMALE", 2), catalog)
+    assert brendan is not None and brendan.party[0].species == "Species2"
+
+
+def test_intro_rival_roster_is_not_guessed_when_the_starter_cannot_be_read():
+    """Three branches remain for a known gender; the resolver must not pick one."""
+
+    catalog = _rival_catalog(TRAINER_MAY_ROUTE_103_TREECKO=("May", 1))
+    with patch("modules.memory.read_symbol", return_value=b""):
+        assert _resolve_rival(_Reader("MALE", None), catalog) is None
 
 
 def test_source_resolution_reads_long_ordinary_trainer_wrappers():
@@ -167,47 +186,6 @@ def test_script_owned_story_checkpoints_resolve_the_active_rom_roster():
         assert checkpoint.rom_trainer_id == 21
         assert checkpoint.party[0].species == "Poochyena"
         assert checkpoint.party[0].moves == ("Tackle", "Growl")
-
-
-def test_intro_rival_checkpoint_uses_starter_context_script_when_gender_branch_is_wrapper():
-    may_treecko = CatalogTrainer(
-        trainer_id=0x314,
-        name="May",
-        trainer_class=1,
-        encounter_music=0,
-        gender=1,
-        party_flags=2,
-        ai_flags=0,
-        party=(CatalogPokemon(1, 5, moves=(33, 45, 0, 0)),),
-    )
-    catalog = (None,) * 0x314 + (may_treecko,)
-
-    def read_script(name, **_kwargs):
-        if name == "Route103_EventScript_StartMayBattleTreecko":
-            return b"\x5c\x14\x03"
-        if name == "Route103_EventScript_RivalMay":
-            return b"\x02\x0f\x00"
-        return b"\x00\x00\x00"
-
-    with (
-        patch("modules.trainer_catalog.active_trainer_catalog", return_value=catalog),
-        patch("modules.memory.read_symbol", side_effect=read_script),
-        patch("modules.player.get_player", return_value=SimpleNamespace(gender="male")),
-        patch(
-            "modules.pokemon_party.get_party",
-            return_value=(SimpleNamespace(is_egg=False, species=SimpleNamespace(name="Treecko")),),
-        ),
-        patch("modules.pokemon.get_species_by_index", return_value=SimpleNamespace(name="Treecko")),
-        patch(
-            "modules.pokemon.get_move_by_index",
-            side_effect=lambda index: SimpleNamespace(name={33: "Tackle", 45: "Growl"}[index]),
-        ),
-    ):
-        checkpoint = trainer_checkpoint_for_source(ROUTE103_INTRO_RIVAL.trainer_affordance_id)
-
-    assert checkpoint is not None
-    assert checkpoint.rom_trainer_id == 0x314
-    assert checkpoint.party[0].species == "Treecko"
 
 
 def test_live_battle_uses_rom_trainer_catalog_before_static_registry():

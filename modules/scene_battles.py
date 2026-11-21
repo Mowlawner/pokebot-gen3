@@ -25,7 +25,7 @@ from pathlib import Path
 
 SCANNER_VERSION = "emerald-scene-1"
 GAME = "pokeemerald"
-ARTIFACT = Path(__file__).resolve().parents[1] / "data" / "emerald_scene_battles.json"
+ARTIFACT = Path(__file__).resolve().parent / "data" / "emerald_scene_battles.json"
 TRAINER_FLAGS_START = 0x500  # a trainer's defeat flag is 0x500 + its trainer id (the same rule the object trainers use)
 _MAX_DEPTH = 6
 _JUMPS = ("call", "goto")
