@@ -119,6 +119,9 @@ _REFRESH_REASONS_KEPT_WHEN_READY = frozenset(
         "encounter_stage_recovery_pending",
         "encounter_stage_blocked_retry",
         "capture_preparation_skipped",
+        # A preparation hand-off returns READY with nothing mounted; the next refresh is what mounts the objective itself.
+        "trainer_preparation_stalled",
+        "trainer_preparation_cap_reached",
     }
 )
 

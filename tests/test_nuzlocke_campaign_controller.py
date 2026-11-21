@@ -726,6 +726,78 @@ class CampaignControllerTests(unittest.TestCase):
             self.assertTrue(controller._trainer_preparation_force_handoff)
             self.assertEqual(prepare.call_count, 2)  # no third preparation round
 
+    def test_a_preparation_handoff_mounts_the_objective_instead_of_idling(self):
+        objective = self.fixture.objective("route102_trainer", self.fixture.predicate("complete", False))
+        from dataclasses import replace as _replace
+        from modules.nuzlocke.resource_policy import ResourceObjective
+
+        # Losing this battle is acceptable: one unchanged preparation round hands off (run 28 then idled 15,000 steps).
+        objective = _replace(objective, resource_policy=ResourceObjective("route102_trainer", losing_is_acceptable=True))
+        mounted_capability = []
+
+        def capability():
+            mounted_capability.append(True)
+            yield
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "known trainer route")
+        execution = CampaignExecutionResult(
+            objective,
+            CampaignExecutionStatus.READY,
+            "trainer route",
+            tactical_goal=Goal(),
+            capability=capability,
+        )
+        readiness = ProgressionReadinessDiagnostic(
+            objective_id=objective.objective_id,
+            objective_status="ready",
+            destination=(0, 17),
+            navigation_goal=Goal(),
+            current_map=(0, 17),
+            current_coordinates=(4, 4),
+            game_state="OVERWORLD",
+            campaign_mode="Campaign Progression",
+            party=(PartyReadinessMember(0, "Treecko", 5, 20, 1.0, False, True, "none"),),
+            has_usable_pokemon=True,
+            healing_available=True,
+            recovery=None,
+            trainers=(),
+            party_availability=Availability.KNOWN,
+            trainer_availability=Availability.KNOWN,
+            recovery_availability=Availability.KNOWN,
+            navigation_availability=Availability.KNOWN,
+            overworld_availability=Availability.KNOWN,
+            resource_availability=Availability.KNOWN,
+            readiness_decision=ReadinessDecision.PREPARE,
+            readiness_reason=ReadinessReason.TRAINER_BATTLE_UNREADY,
+            trainer_checkpoint=ROUTE102_FIRST_POOCHYENA,
+            trainer_engagement_required=True,
+        )
+        with patch(
+            "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
+            return_value=iter(()),
+        ) as prepare, patch.object(
+            CampaignController,
+            "_active_preparation_level_cap",
+            return_value=6,
+        ):
+            controller = CampaignController(
+                lambda: self.current,
+                selector=lambda _: selection,
+                adapter=lambda _: execution,
+                readiness_provider=lambda *_: readiness,
+            )
+
+            controller.step()  # mounts the preparation
+            controller.step()  # it ends at once: the party is unchanged
+            handed_off = controller.step()  # the same request again: hand off to the battle plan
+            self.assertTrue(controller._trainer_preparation_force_handoff)
+            self.assertTrue(
+                controller._refresh_required,
+                "the hand-off returns with nothing mounted; clearing the pending refresh strands the controller",
+            )
+            for _ in range(3):
+                controller.step()
+            self.assertTrue(mounted_capability, "after the hand-off the objective itself must be mounted")
+
     def test_scripted_trainer_capability_keeps_ownership_during_preparation(self):
         objective = next(
             item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_woods"
