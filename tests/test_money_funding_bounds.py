@@ -371,3 +371,71 @@ class TestRestockWithoutARoute:
         assert steps < 50, "the generator kept retrying instead of releasing the restock"
         defer.assert_called_once()
         assert caps.context.campaign_restock_phase == "campaign_resume"
+
+
+class TestRestockNavigationThatStopsMoving:
+    """Live run 30: the Mart walk stood still in Petalburg Woods until the supervisor's controller stall; the restock is a preference."""
+
+    def _run(self, navigation, positions, max_steps):
+        from modules.nuzlocke import resource_runtime as rr
+
+        source = SimpleNamespace(source_id="mart")
+        overworld = SimpleNamespace(map_id=(24, 11), player_coordinates=(17, 31))
+        position_iter = iter(positions)
+        current = {"position": None}
+
+        def location():
+            current["position"] = next(position_iter, current["position"])
+            return current["position"]
+
+        with (
+            patch.object(caps, "_shop_main_menu_is_active", return_value=False),
+            patch.object(caps, "_shop_task_is_active", return_value=False),
+            patch.object(caps, "_scripted_interruption_is_actionable", return_value=False),
+            patch.object(caps, "_rom_script_is_active", return_value=False),
+            patch.object(caps, "_baseline_shopping_plan", return_value=([("Antidote", 2)], True, False)),
+            patch.object(caps, "_restock_wallet", return_value=900),
+            patch.object(caps, "print_restock_request"),
+            patch.object(caps, "_emerald_observation", return_value=SimpleNamespace(overworld=overworld)),
+            patch.object(caps, "_nearest_pokeball_source", return_value=source),
+            patch.object(caps, "_pokeball_source_target", return_value=SimpleNamespace()),
+            patch.object(caps, "emerald_pokeball_source_entrances", return_value=()),
+            patch.object(caps, "_publish_navigation_intent"),
+            patch.object(caps, "_restock_location", return_value=((24, 11), (17, 31))),
+            patch.object(caps, "observation_driven_overworld_progression", return_value=navigation),
+            patch.object(caps, "_defer_restock_on_current_map") as defer,
+            patch.object(caps, "print_always") as printed,
+            patch.object(rr, "get_player_location", location),
+            patch.object(rr, "get_game_state", return_value=GameState.OVERWORLD),
+        ):
+            generator = caps.execute_pokeball_restock("restock_recovery_items")
+            steps = 0
+            released = False
+            try:
+                while steps < max_steps:
+                    next(generator)
+                    steps += 1
+            except StopIteration:
+                released = True
+        return released, steps, defer, printed
+
+    def test_a_route_that_never_moves_the_player_is_given_up(self):
+        def stuck():
+            while True:
+                yield
+
+        released, steps, defer, printed = self._run(stuck(), [((24, 11), (17, 31))] * 100_000, 5_000)
+        assert released, "the restock kept waiting on a route that does not move"
+        defer.assert_called_once()
+        assert "stopped moving" in defer.call_args.args[1]
+        assert caps.context.campaign_restock_phase == "campaign_resume"
+
+    def test_a_route_that_keeps_moving_is_not_given_up(self):
+        def walking():
+            while True:
+                yield
+
+        moving = [((24, 11), (17, 31 - index % 40)) for index in range(100_000)]
+        released, steps, defer, _ = self._run(walking(), moving, 3_000)
+        assert not released and steps == 3_000
+        defer.assert_not_called()

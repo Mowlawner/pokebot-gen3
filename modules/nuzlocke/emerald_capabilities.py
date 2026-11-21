@@ -4542,6 +4542,22 @@ def _release_restock_for_missing_route(objective_id: str, error: BaseException) 
     return True
 
 
+def _release_restock_for_stuck_navigation(objective_id: str, watch) -> None:
+    """Release the restock when its mounted route has stopped moving the player; campaign travel resumes."""
+
+    _defer_restock_on_current_map(objective_id, "the Poké Mart route stopped moving the player")
+    context.campaign_restock_phase = "campaign_resume"
+    context.campaign_restock_owner = None
+    context.message = "Restock deferred: the route to the Poké Mart stopped making progress; resuming campaign travel."
+    print_always(
+        lambda: (
+            "CAMPAIGN_RESTOCK_DEFERRED: "
+            f"objective={objective_id!r} reason='navigation stopped moving' action='release_capability' "
+            f"position={watch.position!r} still_frames={watch.still_frames}"
+        )
+    )
+
+
 def _defer_restock_on_current_map(objective_id: str, reason: str) -> None:
     """Release an unfundable restock so campaign travel can resume."""
 
@@ -4574,6 +4590,7 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
     context.campaign_restock_owner = objective_id
     execution_cache: dict = {}
     navigation = None
+    still_watch = None
     source = None
     deferred_signature = None
     restock_request_panel_key = None
@@ -4789,16 +4806,29 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
         # advance before rebuilding the higher-level Emerald observation.
         if navigation is not None:
             context.campaign_restock_phase = "traveling"
+            if still_watch is None:
+                from .resource_runtime import _StillnessWatch
+
+                still_watch = _StillnessWatch()
             try:
                 next(navigation)
             except StopIteration:
                 # Re-observe after a completed or invalidated local route so
                 # the target can be reacquired from the current affordances.
                 navigation = None
+                still_watch = None
             except Exception as error:
                 if not _release_restock_for_missing_route(objective_id, error):
                     raise
                 return
+            else:
+                # A mounted route that no longer moves the player neither finishes nor raises (live run 30: the Mart walk stood
+                # still in Petalburg Woods until the supervisor's controller stall). The restock is a preference: give it up on
+                # this map and let campaign travel resume.
+                still_watch.observe()
+                if still_watch.stuck:
+                    _release_restock_for_stuck_navigation(objective_id, still_watch)
+                    return
             yield
             continue
 
