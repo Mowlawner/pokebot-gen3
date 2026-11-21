@@ -87,8 +87,13 @@ class CampaignPreparationLoopController:
         activity_handler: Callable[[], None] | None = None,
         lead_provider: Callable[[], int | None] | None = None,
         poison_handler: Callable[[], Iterator[object]] | None = None,
+        travel_handler: Callable[[object, tuple[int, int]], Iterator[object]] | None = None,
     ):
         self.battle_strategy = DefaultBattleStrategy
+        # How to get back to the encounter spot after a Center visit. The default is the legacy ``navigate_to``, which only walks
+        # between connected maps (warps do not count): the Woods are entered by a warp, so a campaign trip back to them failed with
+        # "not on connected maps" (run 26). The campaign passes the observation-driven navigator, which uses warps.
+        self._travel_handler = travel_handler
         self._focus_on_lead_pokemon = focus_on_lead_pokemon
         self._recovery_handler = recovery_handler
         # The no-overleveling plan names the member that should lead: ``lead_provider`` returns its party slot, or ``None``.
@@ -132,6 +137,12 @@ class CampaignPreparationLoopController:
                 self._poison_pending = True
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return
+
+    def _travel_to_spot(self, map_enum, position):
+        if self._travel_handler is not None:
+            yield from self._travel_handler(map_enum, position)
+        else:
+            yield from navigate_to(map_enum, position)
 
     def _respond_to_poison(self):
         """Run the poison handler once when poison was noted; ``"center"`` means heal there (the walk is survivable)."""
@@ -320,7 +331,7 @@ class CampaignPreparationLoopController:
             self._leave_pokemon_center = False
             self._needs_healing = False
 
-            yield from navigate_to(get_map_enum(encounter_spot), encounter_spot.local_position)
+            yield from self._travel_to_spot(get_map_enum(encounter_spot), encounter_spot.local_position)
 
             def activity_stop_condition() -> bool:
                 return (

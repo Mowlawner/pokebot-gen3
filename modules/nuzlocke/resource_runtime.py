@@ -2204,6 +2204,73 @@ class _TrainerProgressGuard:
             )
 
 
+_unwalkable_preparation_trainers_reported: set = set()
+
+
+def _trainer_walking_costs(trainers, start) -> dict:
+    """``{trainer_id: WalkingCost}`` for trainers on the player's map, judged tile by tile; ``{}`` when the graph cannot judge.
+
+    A trainer's positions are the tiles its object and engagement lines occupy; the best verdict among them stands. Statuses rank
+    reachable, gated, unknown, unreachable (``WorldMapGraph.walking_cost``).
+    """
+
+    from .walking_capabilities import current_walking_capabilities
+
+    try:
+        graph = get_world_map_graph()
+        if getattr(graph, "reachability", None) is None:
+            return {}
+        capabilities = current_walking_capabilities()
+        rank = {"reachable": 0, "gated": 1, "unknown": 2, "unreachable": 3}
+        result = {}
+        for trainer_id, positions in trainers:
+            best = None
+            for position in positions:
+                if position[0] != start[0]:
+                    continue
+                walk = graph.walking_cost(start, (start[0], position[1]), capabilities)
+                key = (rank.get(walk.status, 3), walk.cost if walk.cost is not None else 10**9)
+                if best is None or key < best[0]:
+                    best = (key, walk)
+            if best is not None:
+                result[trainer_id] = best[1]
+        return result
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return {}
+
+
+def _walkable_trainers(trainers, start):
+    """Keep the trainers known to be walkable from ``start`` (nearest walk first); report what was dropped, once each.
+
+    Returns ``(trainers, costs)``. Where the graph cannot judge (no tile provider, test doubles) the list is returned unchanged.
+    ``unknown`` is dropped too: parser uncertainty is not an open route, and preparation has grass to fall back on.
+    """
+
+    costs = _trainer_walking_costs(trainers, start)
+    if not costs:
+        return trainers, {}
+    kept = []
+    for trainer_id, positions in trainers:
+        walk = costs.get(trainer_id)
+        if walk is None:
+            kept.append((trainer_id, positions))  # no position on this map to judge: leave it as it was
+            continue
+        if walk.status != "reachable":
+            key = (trainer_id, walk.status)
+            if key not in _unwalkable_preparation_trainers_reported:
+                _unwalkable_preparation_trainers_reported.add(key)
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_PREPARATION_TRAINER_NOT_WALKABLE: "
+                        f"trainer={trainer_id!r} map={start[0]!r} status={walk.status!r} requires={tuple(sorted(walk.requires))!r}"
+                    )
+                )
+            continue
+        kept.append((trainer_id, positions))
+    kept.sort(key=lambda item: (costs[item[0]].cost if item[0] in costs and costs[item[0]].cost is not None else 10**9, item[0]))
+    return kept, costs
+
+
 def _preparation_navigation_goal(
     overworld,
     training_map,
@@ -2427,6 +2494,11 @@ def _preparation_navigation_goal(
         # preparation loop then re-selected it forever (runs 15 and 16).
         trainers = [item for item in trainers if item[0] not in excluded_trainer_ids and item[0] not in cleared]
 
+    # A trainer published for this map may stand in a part of it the bot cannot walk to from here (Route 104's north half from
+    # its south half): Manhattan distance called Winston near while the way there leads through the Woods (run 26 sat 180 s on
+    # that goal). Rank by the tile-checked walking cost and drop what is not known to be walkable (``_walkable_trainers``).
+    trainers, walking_costs = _walkable_trainers(trainers, start)
+
     # The fallback below deliberately returns an EngageTrainer goal for a
     # trainer that blocks ordinary preparation.  That is valid after the
     # area's first encounter has been secured, but it violates the encounter
@@ -2463,6 +2535,9 @@ def _preparation_navigation_goal(
             (abs(position[1][0] - start[1][0]) + abs(position[1][1] - start[1][1]) for position in same_map),
             default=10_000,
         )
+        walk = walking_costs.get(trainer_id)
+        if walk is not None and walk.cost is not None:
+            distance = int(walk.cost)
         catalog_sources.append(
             TrainerSource(
                 trainer_id,
@@ -3918,6 +3993,56 @@ def execute_campaign_preparation(
         context.campaign_training_targets = {}
 
 
+def _travel_to_training_map(training_map) -> Iterator[object]:
+    """One observation-driven trip onto ``training_map``: the global map route, with the staged trainer-safe fallback.
+
+    Preparation travel is optional work, so the route keeps known trainer sight lines as a hard safety boundary
+    (``TrainerMode.AVOID``). Raises ``TrainingMapUnreachable`` when not even the staged travel can get there.
+    """
+
+    map_goal = NavigationGoal(
+        SemanticTarget.map(training_map),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+        encounter_mode=EncounterMode.AVOID,
+        preferred_map_route=_preparation_map_route(training_map),
+    )
+    try:
+        yield from AgentControlLoop(
+            lambda: observe_agent(goal=map_goal),
+            goal=map_goal,
+        ).run()
+    except NavigationError as error:
+        # The global route plans through static data for the maps ahead and can report an avoidable corridor as unreachable.
+        # Fall back to the staged travel the encounter capability uses: each stage searches the live map and still enforces
+        # the stage's trainer policy, so this never becomes a permissive route.
+        print_always(
+            lambda: (
+                "CAMPAIGN_PREPARATION_MAP_ROUTE: global route unavailable; "
+                f"using staged trainer-safe travel map={training_map!r} "
+                f"error_type={type(error).__name__!r} error={str(error)[:200]!r}"
+            )
+        )
+        arrived = yield from _travel_to_map_staged(training_map, get_world_map_graph())
+        if not arrived:
+            raise TrainingMapUnreachable(
+                f"preparation could not reach training map {training_map!r}: no trainer-safe staged route ({error})"
+            ) from error
+
+
+def _return_to_training_spot(map_id, position) -> Iterator[object]:
+    """Back to the training tile after a Center visit, with the navigator that follows warps (``navigate_to`` does not)."""
+
+    target_map = _map_id_value(map_id)
+    if _map_id_value(get_player_location()[0]) != target_map:
+        yield from _travel_to_training_map(target_map)
+    goal = NavigationGoal(
+        ReachLocation((target_map, tuple(position))),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+        encounter_mode=EncounterMode.AVOID,
+    )
+    yield from AgentControlLoop(lambda: observe_agent(goal=goal), goal=goal).run()
+
+
 def _execute_campaign_preparation(
     training_map,
     *,
@@ -4119,43 +4244,7 @@ def _execute_campaign_preparation(
         ),
         trace=True,
     )
-    map_navigation_attempts = 0
-    while True:
-        preferred_map_route = _preparation_map_route(training_map)
-        # Preparation travel is optional work, so the route into the training
-        # map must keep known trainer sight lines as a hard safety boundary.
-        map_goal = NavigationGoal(
-            SemanticTarget.map(training_map),
-            constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
-            encounter_mode=EncounterMode.AVOID,
-            preferred_map_route=preferred_map_route,
-        )
-        map_navigation_attempts += 1
-        try:
-            yield from AgentControlLoop(
-                lambda: observe_agent(goal=map_goal),
-                goal=map_goal,
-            ).run()
-        except NavigationError as error:
-            # The global route plans through static data for the maps ahead and
-            # can report an avoidable corridor as unreachable.  Fall back to the
-            # staged travel the encounter capability uses: each stage searches
-            # the live map and still enforces the stage's trainer policy, so
-            # this never becomes a permissive route.
-            print_always(
-                lambda: (
-                    "CAMPAIGN_PREPARATION_MAP_ROUTE: global route unavailable; "
-                    f"using staged trainer-safe travel map={training_map!r} "
-                    f"error_type={type(error).__name__!r} error={str(error)[:200]!r}"
-                )
-            )
-            arrived = yield from _travel_to_map_staged(training_map, get_world_map_graph())
-            if not arrived:
-                raise TrainingMapUnreachable(
-                    f"preparation could not reach training map {training_map!r}: "
-                    f"no trainer-safe staged route ({error})"
-                ) from error
-        break
+    yield from _travel_to_training_map(training_map)
 
     # The map-level route intentionally stops at the observed entry tile. Pick
     # a grass tile from the settled, live topology rather than assuming the
@@ -4261,6 +4350,7 @@ def _execute_campaign_preparation(
         activity_handler=preparation_activity,
         lead_provider=_planned_trainee_index if getattr(context, "campaign_training_targets", None) else None,
         poison_handler=_respond_to_poison_in_preparation,
+        travel_handler=_return_to_training_spot,
     )
     loop.battle_strategy = NuzlockeLevelBalancingBattleStrategy
     diagnostic_print(

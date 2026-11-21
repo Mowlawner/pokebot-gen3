@@ -1,5 +1,7 @@
 import unittest
 from dataclasses import replace
+
+import pytest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -37,6 +39,17 @@ from modules.agent_control import AgentObservation
 from modules.interaction_state import InteractionObservation
 from modules.memory import GameState
 from modules.map_data import MapRSE, PokemonCenter
+
+
+@pytest.fixture(autouse=True)
+def _no_tile_walkability_in_selection_tests():
+    """These tests use synthetic observations on real map ids: keep the tile-checked walking judgement out of them.
+
+    The judgement itself (``_walkable_trainers``) is tested in ``tests/test_preparation_walkability.py``.
+    """
+
+    with patch("modules.nuzlocke.resource_runtime._trainer_walking_costs", return_value={}):
+        yield
 from modules.map_path import Direction
 from modules.modes.util.pokecenter_loop import PokecenterLoopController
 from modules.overworld import MovementState, OverworldObservation, TileObservation, TriggerObservation

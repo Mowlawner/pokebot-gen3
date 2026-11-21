@@ -3593,14 +3593,9 @@ _unwalkable_money_trainers_reported: set = set()
 def _money_walk_capabilities(campaign_state) -> frozenset:
     """Field moves the campaign currently holds, as the port check names them (``"surf"``)."""
 
-    if campaign_state is None:
-        return frozenset()
-    try:
-        from .encounter_catalog import EncounterMethod, campaign_encounter_methods
+    from .walking_capabilities import walking_capabilities
 
-        return frozenset({"surf"}) if EncounterMethod.SURF in campaign_encounter_methods(campaign_state) else frozenset()
-    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
-        return frozenset()
+    return walking_capabilities(campaign_state)
 
 
 def _money_walking_cost(graph, source, target, capabilities):
