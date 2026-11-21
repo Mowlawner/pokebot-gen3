@@ -198,3 +198,78 @@ def test_the_artifact_is_what_the_source_derives():
         assert strip(fresh) == strip(stored)
     else:
         assert [(s.scene_id, s.variants, s.events) for s in fresh] == [(s.scene_id, s.variants, s.events) for s in stored]
+
+
+# --- stage B: live state -------------------------------------------------------------------------------------------------------
+
+from modules.nuzlocke.scene_battles import SceneReader, condition_holds, event_startable, resolve_variants, scene_status  # noqa: E402
+
+
+class FakeReader(SceneReader):
+    def __init__(self, *, gender=None, variables=None, flags=None, numbers=None):
+        self._gender, self._vars, self._flags, self._numbers = gender, variables or {}, flags or {}, numbers or {}
+
+    def gender(self):
+        return self._gender
+
+    def var(self, name):
+        return self._vars.get(name.removeprefix("VAR_"))
+
+    def flag(self, name):
+        return self._flags.get(name.removeprefix("FLAG_"))
+
+    def flag_number(self, number):
+        return self._numbers.get(number)
+
+
+def test_the_rival_variant_is_chosen_from_gender_and_starter():
+    rival = scene("Route103_EventScript_Rival")
+    chosen = resolve_variants(rival, FakeReader(gender="MALE", variables={"STARTER_MON": 0}))
+    assert [v.trainer for v in chosen] == ["TRAINER_MAY_ROUTE_103_TREECKO"]
+    chosen = resolve_variants(rival, FakeReader(gender="FEMALE", variables={"STARTER_MON": 2}))
+    assert [v.trainer for v in chosen] == ["TRAINER_BRENDAN_ROUTE_103_MUDKIP"]
+
+
+def test_an_unreadable_condition_keeps_every_variant_it_could_select():
+    rival = scene("Route103_EventScript_Rival")
+    assert len(resolve_variants(rival, FakeReader())) == 6  # nothing readable: nothing ruled out
+    assert len(resolve_variants(rival, FakeReader(gender="MALE"))) == 3  # the starter is unknown: three remain
+
+
+def test_script_scratch_conditions_are_unknown_not_false():
+    assert condition_holds(("VAR_RESULT", "==", "YES"), FakeReader(variables={"RESULT": 0})) is None
+    assert condition_holds(("VAR_0x8004", "==", "1"), FakeReader()) is None
+
+
+def test_a_coordinate_event_fires_only_while_its_variable_has_the_value():
+    woods = scene("PetalburgWoods_EventScript_DevonResearcherLeft")
+    event = woods.events[0]
+    assert event_startable(event, FakeReader(variables={"PETALBURG_WOODS_STATE": 0})) is True
+    assert event_startable(event, FakeReader(variables={"PETALBURG_WOODS_STATE": 1})) is False
+    assert event_startable(event, FakeReader()) is None
+
+
+def test_an_object_scene_can_start_only_while_its_hide_flag_is_clear():
+    rusturf = scene("RusturfTunnel_EventScript_Grunt")
+    assert event_startable(rusturf.events[0], FakeReader(flags={"HIDE_RUSTURF_TUNNEL_AQUA_GRUNT": False})) is True
+    assert event_startable(rusturf.events[0], FakeReader(flags={"HIDE_RUSTURF_TUNNEL_AQUA_GRUNT": True})) is False
+
+
+def test_a_scene_is_cleared_when_the_battles_defeat_flag_is_set():
+    rusturf = scene("RusturfTunnel_EventScript_Grunt")
+    flag = rusturf.variants[0].defeat_flag
+    assert scene_status(rusturf, FakeReader(numbers={flag: True})).cleared is True
+    assert scene_status(rusturf, FakeReader(numbers={flag: False})).cleared is False
+    assert scene_status(rusturf, FakeReader()).cleared is None  # unreadable is unknown, not open
+
+
+def test_the_rival_is_cleared_by_the_flag_of_the_variant_that_ran():
+    rival = scene("Route103_EventScript_Rival")
+    may_treecko = next(v for v in rival.variants if v.trainer == "TRAINER_MAY_ROUTE_103_TREECKO")
+    reader = FakeReader(gender="MALE", variables={"STARTER_MON": 0}, numbers={may_treecko.defeat_flag: True})
+    assert scene_status(rival, reader).cleared is True
+    # a different variant's flag (another save) must not clear this one
+    other = next(v for v in rival.variants if v.trainer == "TRAINER_BRENDAN_ROUTE_103_MUDKIP")
+    assert scene_status(
+        rival, FakeReader(gender="MALE", variables={"STARTER_MON": 0}, numbers={other.defeat_flag: True, may_treecko.defeat_flag: False})
+    ).cleared is False

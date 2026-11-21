@@ -215,6 +215,129 @@ def derive_scene_battles(source_root) -> tuple[SceneBattle, ...]:
     return tuple(sorted(scenes, key=lambda scene: (scene.map_const, scene.events[0].script)))
 
 
+# -- live state: which variant runs, whether the scene can start, whether it is behind the player --------------------------------------
+
+class SceneReader:
+    """Reads the live values a scene's conditions mention. ``None`` is "cannot read"; it is never treated as false."""
+
+    def gender(self) -> str | None:  # "MALE" or "FEMALE"
+        return None
+
+    def var(self, name: str) -> int | None:  # without the ``VAR_`` prefix, as the memory tables name them
+        return None
+
+    def flag(self, name: str) -> bool | None:  # without the ``FLAG_`` prefix
+        return None
+
+    def flag_number(self, number: int) -> bool | None:
+        return None
+
+
+class LiveSceneReader(SceneReader):
+    """The running game's save data."""
+
+    def gender(self):
+        try:
+            from modules.player import get_player
+
+            return get_player().gender.upper()
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
+    def var(self, name):
+        try:
+            from modules.memory import get_event_var
+
+            value = get_event_var(name.removeprefix("VAR_"))
+            return None if value < 0 else value
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
+    def flag(self, name):
+        try:
+            from modules.memory import get_event_flag
+
+            return get_event_flag(name.removeprefix("FLAG_"))
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
+    def flag_number(self, number):
+        try:
+            from modules.memory import get_event_flag_by_number
+
+            return get_event_flag_by_number(number)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
+
+_COMPARE = {
+    "==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
+    "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+}
+
+
+def condition_holds(condition: tuple[str, str, str], reader: SceneReader) -> bool | None:
+    """Whether one branch condition holds now; ``None`` when it cannot be read (script scratch values, unreadable save)."""
+
+    subject, operator, value = condition
+    if subject == "player_gender":
+        gender = reader.gender()
+        return None if gender is None else _COMPARE[operator](gender, value) if operator in ("==", "!=") else None
+    if subject.startswith("FLAG_") and operator in ("set", "unset"):
+        flag = reader.flag(subject)
+        return None if flag is None else (flag if operator == "set" else not flag)
+    if subject.startswith("VAR_") and not subject.startswith(_SCRATCH) and subject != "VAR_RESULT" and operator in _COMPARE:
+        try:
+            wanted = int(value, 0)
+        except ValueError:
+            return None
+        current = reader.var(subject)
+        return None if current is None else _COMPARE[operator](current, wanted)
+    return None
+
+
+def resolve_variants(scene: SceneBattle, reader: SceneReader) -> tuple[BattleVariant, ...]:
+    """The variants no readable condition rules out. Unreadable conditions rule nothing out (unknown is not "does not apply")."""
+
+    return tuple(
+        variant
+        for variant in scene.variants
+        if all(condition_holds(condition, reader) is not False for condition in variant.conditions)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SceneStatus:
+    """Where a scene stands. ``None`` is unknown, never "no"."""
+
+    startable: bool | None  # some event could fire / is visible now
+    cleared: bool | None  # a battle the scene can run has its defeat flag set
+    variants: tuple[BattleVariant, ...] = ()
+
+
+def event_startable(event: SceneEvent, reader: SceneReader) -> bool | None:
+    if event.kind == "coord" and event.guard_variable:
+        try:
+            wanted = int(str(event.guard_value), 0)
+        except (TypeError, ValueError):
+            return None
+        current = reader.var(event.guard_variable)
+        return None if current is None else current == wanted
+    if event.kind == "object" and event.hide_flag:
+        hidden = reader.flag(event.hide_flag)
+        return None if hidden is None else not hidden
+    return True
+
+
+def scene_status(scene: SceneBattle, reader: SceneReader) -> SceneStatus:
+    variants = resolve_variants(scene, reader)
+    states = [event_startable(event, reader) for event in scene.events]
+    startable = True if any(state is True for state in states) else (None if any(state is None for state in states) else False)
+    flags = [reader.flag_number(variant.defeat_flag) if variant.defeat_flag is not None else None for variant in variants]
+    cleared = True if any(flag is True for flag in flags) else (None if not flags or any(flag is None for flag in flags) else False)
+    return SceneStatus(startable, cleared, variants)
+
+
 # -- artifact ---------------------------------------------------------------------------------------------------------------------
 
 def scene_battles_to_json(scenes: tuple[SceneBattle, ...]) -> str:
@@ -248,6 +371,7 @@ def load_scene_battles() -> tuple[SceneBattle, ...]:
 
 
 __all__ = [
+    "LiveSceneReader", "SceneReader", "SceneStatus", "condition_holds", "event_startable", "resolve_variants", "scene_status",
     "ARTIFACT", "BattleVariant", "SceneBattle", "SceneEvent", "derive_scene_battles", "load_scene_battles",
     "scene_battles_from_json", "scene_battles_to_json",
 ]
