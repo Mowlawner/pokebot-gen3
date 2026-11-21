@@ -1,3 +1,4 @@
+import pytest
 from types import SimpleNamespace
 
 from modules.trainer_checkpoints import TrainerCheckpoint, TrainerPokemon
@@ -12,6 +13,15 @@ from modules.battle_expectiminimax import SearchResultCategory
 from modules.battle_readiness import BattleReadinessStatus
 from modules.modes.campaign import _known_trainer_checkpoint_on_route
 from modules.pokemon import get_move_by_name, get_species_by_name
+
+
+@pytest.fixture(autouse=True)
+def _calvin_registered(monkeypatch):
+    """These tests exercise the registry mechanisms with a hand-built Calvin; production derives him from geometry."""
+
+    from tests.checkpoint_fixtures import register_calvin
+
+    register_calvin(monkeypatch)
 
 
 class FakeType:

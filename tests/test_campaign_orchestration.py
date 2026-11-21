@@ -1,6 +1,7 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
+import pytest
 import modules.modes.campaign as campaign_module
 
 from modules.modes.campaign import (
@@ -51,6 +52,15 @@ from modules.nuzlocke.campaign_state import Fact, RunStatus
 from modules.memory import GameState
 from modules.battle_state import BattleOutcome
 from modules.nuzlocke.readiness_diagnostics import Availability
+
+
+@pytest.fixture(autouse=True)
+def _calvin_registered(monkeypatch):
+    """These tests exercise the registry mechanisms with a hand-built Calvin; production derives him from geometry."""
+
+    from tests.checkpoint_fixtures import register_calvin
+
+    register_calvin(monkeypatch)
 
 
 class CampaignOrchestrationTests(unittest.TestCase):

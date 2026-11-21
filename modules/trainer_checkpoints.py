@@ -224,26 +224,6 @@ def merge_trainer_checkpoints(*checkpoints):
         return primary
 
 
-# Youngster Calvin's first Route 102 battle in Emerald/Ruby/Sapphire.  In the
-# Route 102 object table Calvin is local ID 2 (local ID 1 is not Calvin), so
-# keep the affordance identity aligned with the ROM object that creates the
-# unavoidable encounter. The level-5 Poochyena has the moves available
-# through level 5 in the Gen III trainer data: Tackle and Howl.
-ROUTE102_FIRST_POOCHYENA = TrainerCheckpoint(
-    checkpoint_id="route102:first_poochyena",
-    map_id=MapRSE.ROUTE102.value,
-    trainer_affordance_id=f"trainer:{MapRSE.ROUTE102.value}:2",
-    display_name="Calvin",
-    party=(TrainerPokemon("Poochyena", 5, ("Tackle", "Howl")),),
-    mandatory=True,
-    checkpoint_kind="mandatory_battle",
-    # Reaching Petalburg proves the player crossed the first unavoidable
-    # Route 102 trainer.  Until that ROM-backed fact is observed, routes beyond
-    # Route 102 remain preparation routes.
-    clearance_fact="visited_petalburg",
-)
-
-
 # The introductory Route 103 rival is a mandatory story battle.  Its concrete
 # trainer ID and party are selected by the gender branch in the Emerald event
 # script, so the empty party is deliberate: trainer_checkpoint_for_source()
@@ -312,8 +292,9 @@ RUSTURF_TUNNEL_AQUA_GRUNT = TrainerCheckpoint(
 )
 
 
+# Script-driven story battles only. Trainers that stand in the way (Calvin, Gina and Mia, ...) are not listed: they are derived from the
+# ROM's geometry (``nuzlocke/derived_gates.py``).
 KNOWN_TRAINER_CHECKPOINTS: tuple[TrainerCheckpoint, ...] = (
-    ROUTE102_FIRST_POOCHYENA,
     ROUTE103_INTRO_RIVAL,
     PETALBURG_WOODS_AQUA_GRUNT,
     RUSTURF_TUNNEL_AQUA_GRUNT,

@@ -1,4 +1,5 @@
 import types
+import pytest
 import tempfile
 import unittest
 from io import StringIO
@@ -7,6 +8,15 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from rich.console import Console
+
+
+@pytest.fixture(autouse=True)
+def _calvin_registered(monkeypatch):
+    """These tests exercise the registry mechanisms with a hand-built Calvin; production derives him from geometry."""
+
+    from tests.checkpoint_fixtures import register_calvin
+
+    register_calvin(monkeypatch)
 
 
 class TestDiagnosticPrint(unittest.TestCase):

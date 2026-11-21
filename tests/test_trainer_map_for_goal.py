@@ -11,6 +11,15 @@ RUSTBORO = (0, 3)
 WOODS = (24, 11)
 
 
+@pytest.fixture(autouse=True)
+def _calvin_registered(monkeypatch):
+    """These tests exercise the registry mechanisms with a hand-built Calvin; production derives him from geometry."""
+
+    from tests.checkpoint_fixtures import register_calvin
+
+    register_calvin(monkeypatch)
+
+
 def controller_for(destination):
     controller = CampaignController.__new__(CampaignController)
     controller.last_selection = SimpleNamespace(objective=SimpleNamespace(destination=destination))

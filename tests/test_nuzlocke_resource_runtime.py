@@ -42,6 +42,15 @@ from modules.map_data import MapRSE, PokemonCenter
 
 
 @pytest.fixture(autouse=True)
+def _calvin_registered(monkeypatch):
+    """These tests exercise the registry mechanisms with a hand-built Calvin; production derives him from geometry."""
+
+    from tests.checkpoint_fixtures import register_calvin
+
+    register_calvin(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
 def _no_tile_walkability_in_selection_tests():
     """These tests use synthetic observations on real map ids: keep the tile-checked walking judgement out of them.
 

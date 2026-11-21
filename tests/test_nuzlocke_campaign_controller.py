@@ -57,7 +57,7 @@ from modules.nuzlocke.readiness_diagnostics import (
     ReadinessDecision,
     ReadinessReason,
 )
-from modules.trainer_checkpoints import ROUTE102_FIRST_POOCHYENA
+from tests.checkpoint_fixtures import ROUTE102_FIRST_POOCHYENA
 from modules.interaction_state import InteractionObservation, InteractionPhase
 from modules.memory import GameState
 

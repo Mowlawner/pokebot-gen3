@@ -5,7 +5,6 @@ from modules.map_data import MapRSE
 from modules.trainer_checkpoints import (
     PETALBURG_WOODS_AQUA_GRUNT,
     ROUTE103_INTRO_RIVAL,
-    ROUTE102_FIRST_POOCHYENA,
     RUSTURF_TUNNEL_AQUA_GRUNT,
     known_moves_for_battle,
     trainer_checkpoint_for_battle,
@@ -13,20 +12,30 @@ from modules.trainer_checkpoints import (
     trainer_checkpoint_for_source,
 )
 from modules.trainer_catalog import CatalogPokemon, CatalogTrainer
+from tests.checkpoint_fixtures import ROUTE102_FIRST_POOCHYENA
+
+
+def registry_with_calvin():
+    """The registry no longer lists Calvin (his gate is derived); these tests exercise the registry fallback with a hand-built entry."""
+
+    import modules.trainer_checkpoints as module
+
+    return patch.object(module, "KNOWN_TRAINER_CHECKPOINTS", (*module.KNOWN_TRAINER_CHECKPOINTS, ROUTE102_FIRST_POOCHYENA))
 
 
 def test_route102_first_poochyena_checkpoint_is_version_specific_and_known():
+    with registry_with_calvin():
+        assert trainer_checkpoint_for_id(ROUTE102_FIRST_POOCHYENA.trainer_affordance_id) is ROUTE102_FIRST_POOCHYENA
     assert ROUTE102_FIRST_POOCHYENA.map_id == MapRSE.ROUTE102.value
     assert ROUTE102_FIRST_POOCHYENA.trainer_affordance_id == f"trainer:{MapRSE.ROUTE102.value}:2"
     assert ROUTE102_FIRST_POOCHYENA.party[0].species == "Poochyena"
     assert ROUTE102_FIRST_POOCHYENA.party[0].level == 5
     assert ROUTE102_FIRST_POOCHYENA.party[0].moves == ("Tackle", "Howl")
-    assert trainer_checkpoint_for_id(ROUTE102_FIRST_POOCHYENA.trainer_affordance_id) is ROUTE102_FIRST_POOCHYENA
 
 
 def test_route102_checkpoint_can_match_a_battle_by_map_species_and_level():
     opponent = SimpleNamespace(species=SimpleNamespace(name="Poochyena"), level=5)
-    with patch(
+    with registry_with_calvin(), patch(
         "modules.player.get_player_avatar",
         return_value=SimpleNamespace(map_group_and_number=MapRSE.ROUTE102.value),
     ):

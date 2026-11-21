@@ -1779,6 +1779,10 @@ class CampaignObjectiveTests(unittest.TestCase):
         )
 
     def test_reachability_keeps_current_checkpoint_map_open_but_blocks_beyond_it(self):
+        from tests.checkpoint_fixtures import ROUTE102_FIRST_POOCHYENA
+
+        # The registry mechanism (a registered checkpoint with a clearance fact), exercised with a hand-built entry: Calvin's own gate is derived.
+        REGISTERED = (ROUTE102_FIRST_POOCHYENA,)
         graph = WorldMapGraph(
             (
                 WorldEdge(
@@ -1809,8 +1813,8 @@ class CampaignObjectiveTests(unittest.TestCase):
         )
         state = self.state(campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True))
 
-        current_checkpoint = assess_campaign_reachability(state, MapRSE.ROUTE102.value, graph=graph)
-        future_route = assess_campaign_reachability(state, MapRSE.ROUTE111.value, graph=graph)
+        current_checkpoint = assess_campaign_reachability(state, MapRSE.ROUTE102.value, graph=graph, checkpoints=REGISTERED)
+        future_route = assess_campaign_reachability(state, MapRSE.ROUTE111.value, graph=graph, checkpoints=REGISTERED)
 
         self.assertEqual(current_checkpoint.status, CampaignReachabilityStatus.REACHABLE_NOW)
         self.assertEqual(future_route.status, CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION)
@@ -1828,7 +1832,7 @@ class CampaignObjectiveTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            assess_campaign_reachability(cleared_state, MapRSE.ROUTE111.value, graph=graph).status,
+            assess_campaign_reachability(cleared_state, MapRSE.ROUTE111.value, graph=graph, checkpoints=REGISTERED).status,
             CampaignReachabilityStatus.REACHABLE_NOW,
         )
 
