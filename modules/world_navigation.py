@@ -102,56 +102,6 @@ class WalkingCost:
     route: "WorldRoute | None" = None
 
 
-@dataclass(frozen=True)
-class WorldEdge:
-    source_map: MapId
-    destination_map: MapId
-    kind: str
-    source_coordinates: tuple[Coordinate, ...]
-    destination_coordinates: tuple[Coordinate, ...]
-    warp_index: int | None = None
-    required_facing: object | None = None
-    connection_direction: str | None = None
-    # A conservative map-level estimate.  Callers that have better movement
-    # information (for example a test graph or a cached map planner) can
-    # supply it without changing the graph topology.
-    # One transition is deliberately more expensive than a handful of local
-    # inputs.  This keeps a direct goal advance ahead of a cheap exit, while
-    # callers can provide measured estimates when they have them.
-    estimated_cost: int = 10
-
-
-@dataclass(frozen=True)
-class WorldRoute:
-    maps: tuple[MapId, ...]
-    edges: tuple[WorldEdge, ...]
-    estimated_cost: int = 0
-    # When a portal-aware planner specializes the route, retain the exact
-    # executable transition chosen for each edge.  Static map-only callers
-    # leave this empty and continue to use the topology-only route contract.
-    selected_transitions: tuple[object, ...] = ()
-
-
-class WorldNavigationError(RuntimeError):
-    pass
-
-
-class PortReachability(Protocol):
-    """Answers whether a map's exit can be walked to from where the player arrives, inside that one map.
-
-    A map is one node of the world graph, but a map such as Emerald's Route 104 is not one walking area: its north and south parts
-    are joined only through Petalburg Woods. Implementations answer from the map's own tiles (the same walkability the local
-    planner uses). ``None`` means "cannot tell"; the graph then keeps the edge, exactly as it did before this check existed.
-    """
-
-    def exit_reachable(
-        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge"
-    ) -> bool | None:
-        """Whether ``edge``'s exit can be reached on foot from any of ``arrivals`` (``None`` arrivals: anywhere)."""
-
-    def arrival_reaches(self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, coordinate: Coordinate) -> bool | None:
-        """Whether ``coordinate`` can be reached on foot from any of ``arrivals``."""
-
 
 def route_with_edge_filter(graph: "WorldMapGraph", source_map: MapId, target_map: MapId, edge_allowed) -> WorldRoute:
     """Return a shortest map route using only edges accepted by ``edge_allowed``."""
