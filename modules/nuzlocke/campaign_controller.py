@@ -991,6 +991,11 @@ class CampaignController:
         self._trainer_preparation_party_signature = None
         self._trainer_preparation_stalled_rounds = 0
         self._trainer_preparation_force_handoff = False
+        # (objective, party signature) of a hand-off to the battle plan. The force flag above lasts one refresh; readiness is
+        # re-evaluated every tick and reads PREPARE again, so without this the objective was mounted for one tick and preparation
+        # remounted at once (run 29: 3,600 hand-offs in 236 s). It holds for the same objective and party and lapses when the
+        # party's species, levels or max HP change.
+        self._trainer_preparation_handoff_key: tuple | None = None
         # The same setup failure repeating (run 21: a training loop whose start check failed 100 times
         # in Petalburg Woods) says the mounted preparation cannot run here, so hand off like a stall.
         self._trainer_preparation_failure_signature: tuple | None = None
@@ -4467,8 +4472,9 @@ class CampaignController:
                     self._trainer_preparation_setup_failed_objective is not None
                     and self._trainer_preparation_setup_failed_objective == objective_id
                 )
+                handed_off = self._trainer_preparation_handoff_key == (objective_id, _preparation_party_signature())
                 if (
-                    ceiling_reached or self._trainer_preparation_force_handoff or setup_failed
+                    ceiling_reached or self._trainer_preparation_force_handoff or setup_failed or handed_off
                 ) and not below_trainer_floor:
                     # The party has reached the small, general overlevel
                     # allowance for this known trainer.  Do not mount another
@@ -4603,6 +4609,7 @@ class CampaignController:
                 )
                 if hand_off:
                     self._trainer_preparation_force_handoff = True
+                    self._trainer_preparation_handoff_key = (objective_id, party_signature)
                     self._refresh_required = True
                     self._refresh_required_reason = "trainer_preparation_stalled"
                     self.status = CampaignControllerStatus.READY
@@ -4625,6 +4632,7 @@ class CampaignController:
                     # best available line (the owner's rule: do its best, do not stop the run);
                     # it used to set BLOCKED ("manual review required") here.
                     self._trainer_preparation_force_handoff = True
+                    self._trainer_preparation_handoff_key = (objective_id, party_signature)
                     self._refresh_required = True
                     self._refresh_required_reason = "trainer_preparation_cap_reached"
                     self.status = CampaignControllerStatus.READY

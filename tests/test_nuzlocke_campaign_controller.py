@@ -797,6 +797,10 @@ class CampaignControllerTests(unittest.TestCase):
             for _ in range(3):
                 controller.step()
             self.assertTrue(mounted_capability, "after the hand-off the objective itself must be mounted")
+            # Readiness reads PREPARE again on every tick (it did live): the hand-off must hold, not remount preparation (run 29).
+            for _ in range(12):
+                controller.step()
+            self.assertEqual(prepare.call_count, 1, "preparation was remounted after the hand-off")
 
     def test_scripted_trainer_capability_keeps_ownership_during_preparation(self):
         objective = next(
