@@ -728,11 +728,6 @@ class CampaignControllerTests(unittest.TestCase):
 
     def test_a_preparation_handoff_mounts_the_objective_instead_of_idling(self):
         objective = self.fixture.objective("route102_trainer", self.fixture.predicate("complete", False))
-        from dataclasses import replace as _replace
-        from modules.nuzlocke.resource_policy import ResourceObjective
-
-        # Losing this battle is acceptable: one unchanged preparation round hands off (run 28 then idled 15,000 steps).
-        objective = _replace(objective, resource_policy=ResourceObjective("route102_trainer", losing_is_acceptable=True))
         mounted_capability = []
 
         def capability():
@@ -788,6 +783,8 @@ class CampaignControllerTests(unittest.TestCase):
 
             controller.step()  # mounts the preparation
             controller.step()  # it ends at once: the party is unchanged
+            controller.step()  # escalated target: a second round
+            controller.step()  # it ends at once too
             handed_off = controller.step()  # the same request again: hand off to the battle plan
             self.assertTrue(controller._trainer_preparation_force_handoff)
             self.assertTrue(
@@ -800,7 +797,7 @@ class CampaignControllerTests(unittest.TestCase):
             # Readiness reads PREPARE again on every tick (it did live): the hand-off must hold, not remount preparation (run 29).
             for _ in range(12):
                 controller.step()
-            self.assertEqual(prepare.call_count, 1, "preparation was remounted after the hand-off")
+            self.assertEqual(prepare.call_count, 2, "preparation was remounted after the hand-off")
 
     def test_scripted_trainer_capability_keeps_ownership_during_preparation(self):
         objective = next(

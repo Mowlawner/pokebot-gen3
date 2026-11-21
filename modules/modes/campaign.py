@@ -3567,6 +3567,9 @@ class CampaignProgressionMode(BotMode):
             capture_coverage=capture_coverage,
             route_difficulty=_route_difficulty_for_readiness(objective, route_analysis, trainer_engagement_required),
             restock_phase=getattr(context, "campaign_restock_phase", None),
+            losing_is_acceptable=bool(
+                getattr(getattr(objective, "resource_policy", None), "losing_is_acceptable", False)
+            ),
         )
 
     def requires_explicit_battle_policy(self) -> bool:

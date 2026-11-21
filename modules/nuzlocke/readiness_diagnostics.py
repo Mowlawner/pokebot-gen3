@@ -59,6 +59,8 @@ class ReadinessReason(Enum):
     TRAINER_BATTLE_UNKNOWN = "TRAINER_BATTLE_UNKNOWN"
     TRAINER_ROSTER_CHANGE = "TRAINER_ROSTER_CHANGE"
     TRAINER_PREPARATION_CEILING = "TRAINER_PREPARATION_CEILING"
+    # The next battle may be lost without ending anything that matters (the introductory rival): nothing to wait for.
+    BATTLE_MAY_BE_LOST = "BATTLE_MAY_BE_LOST"
     CAPTURE_PARTY_UNSAFE = "CAPTURE_PARTY_UNSAFE"
     CAPTURE_PARTY_UNPREPARED = "CAPTURE_PARTY_UNPREPARED"
 
@@ -165,6 +167,8 @@ class ProgressionReadinessDiagnostic:
     route_difficulty: float | None = None
     # The restock capability's phase (``context.campaign_restock_phase``): which part of a restock is running, if one is.
     restock_phase: str | None = None
+    # ``ResourceObjective.losing_is_acceptable`` of the selected objective: a trainer battle that is not worth delaying for.
+    losing_is_acceptable: bool = False
 
     @property
     def party_count(self) -> int | None:
@@ -737,6 +741,10 @@ class CampaignReadinessPolicy:
             status = getattr(getattr(trainer_readiness, "status", None), "value", None)
             if status == "unknown":
                 return ReadinessResult(ReadinessDecision.UNKNOWN, ReadinessReason.TRAINER_BATTLE_UNKNOWN)
+            if status == "prepare" and getattr(readiness, "losing_is_acceptable", False) and not critical:
+                # A lone starter walking to the introductory rival has nothing to prepare with, and losing that fight only ends a
+                # run that has barely begun. Go and fight it; do not hold the objective for training (runs 27-29).
+                return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.BATTLE_MAY_BE_LOST)
             if status == "prepare":
                 # Healing is useful when the party is genuinely hurt, but it
                 # cannot change a healthy party's matchup. Send healthy,
@@ -1033,6 +1041,7 @@ def build_progression_readiness_diagnostic(
     capture_coverage: Any = None,
     route_difficulty: float | None = None,
     restock_phase: str | None = None,
+    losing_is_acceptable: bool = False,
 ) -> ProgressionReadinessDiagnostic:
     """Build a point-in-time diagnostic without applying a survival policy."""
     members = _party(snapshot)
@@ -1133,6 +1142,7 @@ def build_progression_readiness_diagnostic(
         capture_party_unprepared=capture_party_unprepared,
         capture_coverage=capture_coverage,
         route_difficulty=route_difficulty,
+        losing_is_acceptable=losing_is_acceptable,
         restock_phase=restock_phase,
     )
 

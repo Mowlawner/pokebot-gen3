@@ -1942,13 +1942,6 @@ class CampaignController:
 
     _TRAINER_PREPARATION_REPEATED_FAILURES = 3
 
-    def _current_losing_is_acceptable(self) -> bool:
-        """Whether the selected objective's battle may be lost (``ResourceObjective.losing_is_acceptable``)."""
-
-        selection = getattr(self, "last_selection", None)
-        policy = getattr(getattr(selection, "objective", None), "resource_policy", None)
-        return bool(getattr(policy, "losing_is_acceptable", False))
-
     def _note_trainer_preparation_failure(self, error: BaseException) -> None:
         """Hand off to the battle plan when the same preparation setup failure keeps repeating.
 
@@ -1963,7 +1956,7 @@ class CampaignController:
             self._trainer_preparation_failure_signature = signature
             self._trainer_preparation_failure_count = 1
         # An objective whose battle may be lost (the intro rival) does not wait for the failure to repeat.
-        limit = 1 if self._current_losing_is_acceptable() else self._TRAINER_PREPARATION_REPEATED_FAILURES
+        limit = self._TRAINER_PREPARATION_REPEATED_FAILURES
         # An unknown objective is recorded under a placeholder: ``None == None`` once read as "already handed off" and silently
         # suppressed the hand-off for good.
         objective = self.current_objective_id or "<unknown objective>"
@@ -4605,7 +4598,6 @@ class CampaignController:
                 self._trainer_preparation_stalled_rounds, hand_off = _preparation_stall_decision(
                     escalating, self._trainer_preparation_party_signature, party_signature,
                     self._trainer_preparation_stalled_rounds,
-                    limit=1 if getattr(getattr(execution.objective, "resource_policy", None), "losing_is_acceptable", False) else 2,
                 )
                 if hand_off:
                     self._trainer_preparation_force_handoff = True

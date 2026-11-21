@@ -663,3 +663,36 @@ def test_healing_comes_before_preparation():
 def test_a_party_that_is_covered_or_already_prepared_continues():
     for flag in (False, None):
         assert CampaignReadinessPolicy().evaluate(prepared_diagnostic(unprepared=flag)).decision is ReadinessDecision.CONTINUE
+
+
+def _unprepared_trainer_diagnostic(hp=20, **extra):
+    """A healthy lone starter, a known trainer checkpoint whose assessment says "prepare"."""
+
+    return build_progression_readiness_diagnostic(
+        snapshot((mon(0, hp, 20),)),
+        overworld=SimpleNamespace(map_id=(1, 4), player_coordinates=(6, 5), objects=()),
+        recovery_availability=Availability.UNKNOWN,
+        overworld_availability=Availability.KNOWN,
+        trainer_checkpoint=SimpleNamespace(checkpoint_id="route103:intro_rival"),
+        trainer_readiness=SimpleNamespace(required_hp_ratio=0.5, status=SimpleNamespace(value="prepare")),
+        trainer_engagement_required=True,
+        **extra,
+    )
+
+
+def test_an_unprepared_trainer_asks_for_preparation_by_default():
+    result = CampaignReadinessPolicy().evaluate(_unprepared_trainer_diagnostic())
+    assert result.decision is ReadinessDecision.PREPARE
+
+
+def test_a_battle_that_may_be_lost_is_not_held_for_preparation():
+    """The introductory rival, fought by a lone level-5 starter: nothing to prepare with, a loss costs a new run (runs 27-29)."""
+
+    result = CampaignReadinessPolicy().evaluate(_unprepared_trainer_diagnostic(losing_is_acceptable=True))
+    assert result == type(result)(ReadinessDecision.CONTINUE, ReadinessReason.BATTLE_MAY_BE_LOST)
+
+
+def test_a_battle_that_may_be_lost_still_yields_to_critical_health():
+    result = CampaignReadinessPolicy().evaluate(_unprepared_trainer_diagnostic(hp=2, losing_is_acceptable=True))
+    assert result.reason is not ReadinessReason.BATTLE_MAY_BE_LOST
+    assert result.decision is not ReadinessDecision.CONTINUE

@@ -139,9 +139,7 @@ def test_a_failure_outside_roster_preparation_is_not_counted():
 class FakePreparationController:
     _TRAINER_PREPARATION_REPEATED_FAILURES = cc.CampaignController._TRAINER_PREPARATION_REPEATED_FAILURES
     note = cc.CampaignController._note_trainer_preparation_failure
-    _current_losing_is_acceptable = cc.CampaignController._current_losing_is_acceptable
     current_objective_id = "complete_petalburg_woods"
-    last_selection = None
 
     def __init__(self):
         self._trainer_preparation_failure_signature = None
@@ -659,18 +657,7 @@ def test_a_failure_with_no_known_objective_still_hands_off_instead_of_being_supp
     assert controller._trainer_preparation_force_handoff is True
 
 
-def test_an_objective_whose_battle_may_be_lost_hands_off_on_the_first_failure():
-    from types import SimpleNamespace
-
-    controller = FakePreparationController()
-    controller.current_objective_id = "complete_intro_rival"
-    controller.last_selection = SimpleNamespace(objective=SimpleNamespace(resource_policy=SimpleNamespace(losing_is_acceptable=True)))
-    with patch.object(cc, "print_always", lambda message: None):
-        controller.note(RuntimeError("TrainingMapUnsafe"))
-    assert controller._trainer_preparation_force_handoff is True
-
-
-def test_the_stall_limit_is_one_round_when_losing_is_acceptable():
+def test_the_stall_limit_can_be_one_round_and_defaults_to_two():
     stalled, hand_off = cc._preparation_stall_decision(True, ("sig",), ("sig",), 0, limit=1)
     assert hand_off is True and stalled == 1
     assert cc._preparation_stall_decision(True, ("sig",), ("sig",), 0)[1] is False  # default: two rounds
