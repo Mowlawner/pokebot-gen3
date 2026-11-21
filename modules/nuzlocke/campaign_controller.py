@@ -1203,6 +1203,22 @@ class CampaignController:
             )
             return None
 
+        if not plans:
+            # No candidate is reachable inside this map's own world. The trainer can stand in another walking area of the same map (Route
+            # 104's north half from its south half): the tile-checked walking cost judges the way round through the maps that join them,
+            # and the approach goal's planner follows it. Without this the exposure loop deferred forever without moving (live run 33:
+            # 180 s at (39, 63) heading for Winston).
+            around = CampaignController._staging_through_other_walking_area(start, candidates)
+            if around is not None:
+                diagnostic_print(
+                    lambda: (
+                        "CAMPAIGN_TRAINER_STAGING: "
+                        f"trainer={trainer_id!r} state='other_walking_area' start={start!r} selected={around!r}"
+                    ),
+                    trace=True,
+                    prefix="CAMPAIGN_TRAINER_STAGING",
+                )
+                return around
         ranked = tuple(
             sorted(
                 plans.items(),
@@ -1225,6 +1241,29 @@ class CampaignController:
             prefix="CAMPAIGN_TRAINER_STAGING",
         )
         return ranked[0][0] if ranked else None
+
+    @staticmethod
+    def _staging_through_other_walking_area(start, candidates):
+        """The cheapest candidate the map graph can walk to from ``start`` through the maps that join its walking areas, else ``None``."""
+
+        try:
+            from modules.world_navigation import get_world_map_graph
+
+            graph = get_world_map_graph()
+            if getattr(graph, "reachability", None) is None:
+                return None
+            best = None
+            for candidate in candidates:
+                if candidate[0] != start[0]:
+                    continue
+                walk = graph.walking_cost(start, candidate)
+                if walk.status != "reachable" or walk.cost is None:
+                    continue
+                if best is None or (walk.cost, repr(candidate)) < best[0]:
+                    best = ((walk.cost, repr(candidate)), candidate)
+            return None if best is None else best[1]
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
 
     def _trainer_exposure_tactical_loop(self, goal: Goal) -> Iterator[object]:
         """Own the final approach, lead rotation, and trainer engagement."""
