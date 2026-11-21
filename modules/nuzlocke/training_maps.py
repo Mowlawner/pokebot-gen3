@@ -44,6 +44,8 @@ class TrainingMapOption:
     # Share (by encounter rate) of the table whose species could punish or block the trainee's swap-out, judged
     # before any of them is on the field (Pursuit, Arena Trap, Shadow Tag, Magnet Pull).
     swap_hazard_fraction: float = 0.0
+    # True when the trainee survives this map but cannot finish most of its fights: viable, ranked after every efficient option.
+    finish_limited: bool = False
 
     @property
     def score(self) -> float:
@@ -145,9 +147,10 @@ def rank_training_maps(
                 reason=("partner-led: " if partner_led else "") + assessment.reason,
                 partner_led=partner_led,
                 swap_hazard_fraction=hazard,
+                finish_limited=not line.efficient,
             )
         )
-    options.sort(key=lambda option: (-option.score, -option.expected_exp, option.route_cost, option.map_id))
+    options.sort(key=lambda option: (option.finish_limited, -option.score, -option.expected_exp, option.route_cost, option.map_id))
     return tuple(options)
 
 

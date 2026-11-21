@@ -195,3 +195,57 @@ def test_preparation_code_does_not_compute_its_own_safety_floor():
         if pattern.search(path.read_text()):
             offenders.append(relative)
     assert offenders == [], f"computes a safety floor outside exposure_safety: {offenders}"
+
+
+# --- "Safe" is survivable with recovery, not "not threatened at all" (owner decision 2026-11-20, after run 27) -----------------------
+
+ROUTE_102_RUN_9 = table(
+    ("Lotad", 3, 3, 10), ("Lotad", 4, 4, 10), ("Poochyena", 3, 3, 20), ("Poochyena", 4, 4, 10), ("Ralts", 4, 4, 4),
+    ("Wurmple", 3, 3, 20), ("Wurmple", 4, 4, 10), ("Zigzagoon", 3, 3, 5), ("Zigzagoon", 4, 4, 5),
+)
+
+
+class TestSurvivableButSlow:
+    def test_a_lone_member_that_survives_but_cannot_finish_the_fights_still_trains(self):
+        """Run 27: a lone Lv5 starter was refused ('finish only 20%') and the bot spun 3,500 times instead of training it."""
+
+        wingull = mon("Wingull", 3, ("Growl", "Water Gun"))
+        line = assess_training_line(wingull, [], ROUTE_102_RUN_9)
+        assert line.mode is TrainingMode.SURVIVES_ALONE
+        assert line.viable and not line.efficient
+        assert "slowly" in line.reason and "finish only" in line.reason
+
+    def test_a_member_that_cannot_survive_the_table_even_healed_is_still_unsafe(self):
+        brittle = mon("Wurmple", 3, ("Tackle",))
+        dangerous = table(("Poochyena", 14, 14, 100))
+        assert assess_training_health(brittle, dangerous).viable_when_healed is False
+        line = assess_training_line(brittle, [], dangerous)
+        assert line.mode is TrainingMode.UNSAFE and not line.viable
+
+    def test_an_efficient_partner_is_still_preferred_to_training_slowly_alone(self):
+        wingull = mon("Wingull", 3, ("Growl", "Water Gun"))
+        carry = mon("Treecko", 9, ("Pound", "Leer", "Absorb"))
+        assert assess_training_line(wingull, [carry], ROUTE_102_RUN_9).mode is TrainingMode.ROTATION
+
+    def test_a_blocked_rotation_falls_back_to_slow_training_rather_than_nothing(self):
+        wingull = mon("Wingull", 3, ("Growl", "Water Gun"))
+        carry = mon("Treecko", 9, ("Pound", "Leer", "Absorb"))
+        line = assess_training_line(wingull, [carry], ROUTE_102_RUN_9, swap_hazard_fraction=0.9)
+        assert line.mode is TrainingMode.SURVIVES_ALONE and "rotation is blocked" in line.reason
+
+    def test_an_efficient_member_is_efficient(self):
+        carry = mon("Treecko", 9, ("Pound", "Leer", "Absorb"))
+        line = assess_training_line(carry, [], ROUTE_102_RUN_9)
+        assert line.mode is TrainingMode.ALONE and line.efficient
+
+
+def test_map_ranking_lists_an_efficient_map_before_a_survivable_slow_one_and_keeps_the_slow_one():
+    from modules.nuzlocke.training_maps import rank_training_maps
+
+    wingull = mon("Wingull", 3, ("Growl", "Water Gun"))
+    easy = table(("Wurmple", 2, 2, 100))
+    options = rank_training_maps(wingull, [((0, 1), 10, ROUTE_102_RUN_9), ((0, 2), 200, easy)])
+    flags = {option.map_id: option.finish_limited for option in options}
+    assert flags[(0, 1)] is True  # kept: survivable
+    if (0, 2) in flags:
+        assert options[0].map_id == (0, 2) and flags[(0, 2)] is False

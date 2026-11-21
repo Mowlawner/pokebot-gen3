@@ -245,7 +245,7 @@ class CampaignPreparationLoopController:
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return
         reason = line.reason
-        if reason != self._last_health_reason and (line.needs_heal or not line.viable):
+        if reason != self._last_health_reason and (line.needs_heal or not line.efficient):
             self._last_health_reason = reason
             print_always(lambda: f"CAMPAIGN_PREPARATION_HEALTH: mode={line.mode.value} {reason}")
         if not line.viable:

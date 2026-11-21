@@ -139,7 +139,9 @@ def test_a_failure_outside_roster_preparation_is_not_counted():
 class FakePreparationController:
     _TRAINER_PREPARATION_REPEATED_FAILURES = cc.CampaignController._TRAINER_PREPARATION_REPEATED_FAILURES
     note = cc.CampaignController._note_trainer_preparation_failure
+    _current_losing_is_acceptable = cc.CampaignController._current_losing_is_acceptable
     current_objective_id = "complete_petalburg_woods"
+    last_selection = None
 
     def __init__(self):
         self._trainer_preparation_failure_signature = None
@@ -643,3 +645,44 @@ def test_the_tactical_failure_record_names_the_calls_that_raised_it():
         except RuntimeError as error:
             controller._note_tactical_failure(error)
     assert printed and "where='deepest:" in printed[0] and "<- middle:" in printed[0]
+
+
+def test_a_failure_with_no_known_objective_still_hands_off_instead_of_being_suppressed_forever():
+    """``None == None`` used to read as "already handed off", so the repeat hand-off never fired (run 27 spun 3,500 times)."""
+
+    controller = FakePreparationController()
+    controller.current_objective_id = None
+    error = RuntimeError("same failure")
+    with patch.object(cc, "print_always", lambda message: None):
+        for _ in range(3):
+            controller.note(error)
+    assert controller._trainer_preparation_force_handoff is True
+
+
+def test_an_objective_whose_battle_may_be_lost_hands_off_on_the_first_failure():
+    from types import SimpleNamespace
+
+    controller = FakePreparationController()
+    controller.current_objective_id = "complete_intro_rival"
+    controller.last_selection = SimpleNamespace(objective=SimpleNamespace(resource_policy=SimpleNamespace(losing_is_acceptable=True)))
+    with patch.object(cc, "print_always", lambda message: None):
+        controller.note(RuntimeError("TrainingMapUnsafe"))
+    assert controller._trainer_preparation_force_handoff is True
+
+
+def test_the_stall_limit_is_one_round_when_losing_is_acceptable():
+    stalled, hand_off = cc._preparation_stall_decision(True, ("sig",), ("sig",), 0, limit=1)
+    assert hand_off is True and stalled == 1
+    assert cc._preparation_stall_decision(True, ("sig",), ("sig",), 0)[1] is False  # default: two rounds
+    assert cc._preparation_stall_decision(True, ("sig",), ("sig",), 1)[1] is True
+
+
+def test_only_the_introductory_rival_is_marked_losable():
+    from modules.nuzlocke.campaign_objectives import initial_emerald_campaign
+
+    flagged = {
+        objective.objective_id
+        for objective in initial_emerald_campaign()
+        if getattr(getattr(objective, "resource_policy", None), "losing_is_acceptable", False)
+    }
+    assert flagged == {"complete_intro_rival"}

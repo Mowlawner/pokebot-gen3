@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from .wild_threat import TrainingHealthAssessment, WildThreat, worst_wild_threat
+from .wild_threat import TrainingHealthAssessment, WildThreat, assess_training_health, worst_wild_threat
 
 
 class SafetyStandard(Enum):
@@ -94,6 +94,9 @@ class TrainingMode(Enum):
 
     ALONE = "alone"
     ROTATION = "rotation"
+    # The trainee survives the table (healed) but cannot finish most of its fights: the live training decision flees the rest.
+    # Slow, not dangerous. Owner decision 2026-11-20: efficiency ranks training options, it never vetoes a survivable one.
+    SURVIVES_ALONE = "survives_alone"
     UNSAFE = "unsafe"
 
 
@@ -116,12 +119,34 @@ class TrainingLine:
         return self.mode is not TrainingMode.UNSAFE
 
     @property
+    def efficient(self) -> bool:
+        """Whether the line earns experience at a useful rate (a survivable line that mostly flees is viable but not efficient)."""
+
+        return self.mode in (TrainingMode.ALONE, TrainingMode.ROTATION)
+
+    @property
     def needs_heal(self) -> bool:
         return bool(self.exposed is not None and self.exposed.needs_heal)
 
     @property
     def floor(self) -> int | None:
         return self.exposed.floor if self.exposed is not None else None
+
+
+def _survivable_or_unsafe(alone: TrainingHealthAssessment, survival: TrainingHealthAssessment, reason: str) -> TrainingLine:
+    """No efficient line exists: a trainee that survives the table (healed) still trains it, slowly; otherwise it is unsafe.
+
+    Safe means "can get through this and probably will not lose anyone", with healing available; it does not mean "not threatened
+    at all". Refusing the only survivable option strands the party at its current level.
+    """
+
+    if survival.viable_when_healed:
+        return TrainingLine(
+            TrainingMode.SURVIVES_ALONE,
+            survival,
+            f"{reason}; it survives the table when healed, so it trains here slowly and flees what it cannot finish",
+        )
+    return TrainingLine(TrainingMode.UNSAFE, alone, reason)
 
 
 def assess_training_line(
@@ -149,14 +174,13 @@ def assess_training_line(
         verdict = assess_trainee(partner, encounters)
         if verdict.viable_when_healed:
             candidates.append((verdict, partner))
+    survival = assess_training_health(trainee, encounters)
     if not candidates:
-        return TrainingLine(
-            TrainingMode.UNSAFE, alone, f"{alone.reason}; no partner could train this map for it either"
-        )
+        return _survivable_or_unsafe(alone, survival, f"{alone.reason}; no partner could train this map for it either")
     if swap_hazard_fraction > MAX_ROTATION_HAZARD_FRACTION:
-        return TrainingLine(
-            TrainingMode.UNSAFE,
+        return _survivable_or_unsafe(
             alone,
+            survival,
             f"{alone.reason}; rotation is blocked: {swap_hazard_fraction:.0%} of the table can punish or block a swap-out",
         )
     # Prefer a partner that is healthy enough now; otherwise the first viable one (it needs a heal).

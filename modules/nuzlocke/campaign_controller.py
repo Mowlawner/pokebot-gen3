@@ -95,20 +95,20 @@ def _preparation_party_signature() -> tuple:
 
 
 def _preparation_stall_decision(
-    same_checkpoint: bool, previous_signature, signature, stalled_rounds: int
+    same_checkpoint: bool, previous_signature, signature, stalled_rounds: int, limit: int = 2
 ) -> tuple[int, bool]:
     """Return ``(stalled_rounds, hand_off)`` for one more request to prepare.
 
     A round that left the party exactly as it was (training ended at once, for example because the
     preparation's own ready check disagreed with the gate) must not escalate the level target again.
-    After two such rounds the controller hands the fight to the battle plan.
+    After ``limit`` such rounds (two; one when losing the fight is acceptable) the controller hands the fight to the battle plan.
     """
 
     if same_checkpoint and signature == previous_signature:
         stalled_rounds += 1
     else:
         stalled_rounds = 0
-    return stalled_rounds, stalled_rounds >= 2
+    return stalled_rounds, stalled_rounds >= limit
 
 
 # Refresh reasons a refresh() sets itself while returning READY with nothing mounted. The caller must
@@ -1934,6 +1934,13 @@ class CampaignController:
 
     _TRAINER_PREPARATION_REPEATED_FAILURES = 3
 
+    def _current_losing_is_acceptable(self) -> bool:
+        """Whether the selected objective's battle may be lost (``ResourceObjective.losing_is_acceptable``)."""
+
+        selection = getattr(self, "last_selection", None)
+        policy = getattr(getattr(selection, "objective", None), "resource_policy", None)
+        return bool(getattr(policy, "losing_is_acceptable", False))
+
     def _note_trainer_preparation_failure(self, error: BaseException) -> None:
         """Hand off to the battle plan when the same preparation setup failure keeps repeating.
 
@@ -1947,13 +1954,18 @@ class CampaignController:
         else:
             self._trainer_preparation_failure_signature = signature
             self._trainer_preparation_failure_count = 1
+        # An objective whose battle may be lost (the intro rival) does not wait for the failure to repeat.
+        limit = 1 if self._current_losing_is_acceptable() else self._TRAINER_PREPARATION_REPEATED_FAILURES
+        # An unknown objective is recorded under a placeholder: ``None == None`` once read as "already handed off" and silently
+        # suppressed the hand-off for good.
+        objective = self.current_objective_id or "<unknown objective>"
         if (
-            self._trainer_preparation_failure_count < self._TRAINER_PREPARATION_REPEATED_FAILURES
-            or self._trainer_preparation_setup_failed_objective == self.current_objective_id
+            self._trainer_preparation_failure_count < limit
+            or self._trainer_preparation_setup_failed_objective == objective
         ):
             return
         self._trainer_preparation_force_handoff = True
-        self._trainer_preparation_setup_failed_objective = self.current_objective_id
+        self._trainer_preparation_setup_failed_objective = objective
         print_always(
             lambda: (
                 "CAMPAIGN_TRAINER_PREPARATION_SETUP_FAILING: "
@@ -4584,6 +4596,7 @@ class CampaignController:
                 self._trainer_preparation_stalled_rounds, hand_off = _preparation_stall_decision(
                     escalating, self._trainer_preparation_party_signature, party_signature,
                     self._trainer_preparation_stalled_rounds,
+                    limit=1 if getattr(getattr(execution.objective, "resource_policy", None), "losing_is_acceptable", False) else 2,
                 )
                 if hand_off:
                     self._trainer_preparation_force_handoff = True

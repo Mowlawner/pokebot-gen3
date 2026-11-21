@@ -3809,7 +3809,7 @@ def _planned_trainee_index() -> int | None:
         line = assess_training_line(
             pokemon, partners, encounters, swap_hazard_fraction=swap_hazard_fraction(pokemon, encounters)
         )
-        return line.viable
+        return line.efficient  # a member that only survives is not "assisted": it would lead and earn almost nothing
 
     return desired_trainee_index(
         party,

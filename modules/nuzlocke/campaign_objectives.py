@@ -538,6 +538,7 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
                 readiness=ReadinessImportance.IMPORTANT,
                 encounters=EncounterPolicy.PRESERVE,
                 mandatory_battle=True,
+                losing_is_acceptable=True,
             ),
             destination=MapRSE.ROUTE103.value,
         ),

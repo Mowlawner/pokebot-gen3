@@ -573,6 +573,10 @@ class ResourceObjective:
     # it never infers campaign purpose from HP alone.
     wild_battle_intent: WildBattleIntent = WildBattleIntent.AUTO
     duplicate_encounter_policy: DuplicateEncounterPolicy = DuplicateEncounterPolicy.RUN
+    # Losing this objective's battle is not worth protecting against at the cost of progress (the introductory rival fight: a loss
+    # ends a run that has barely begun, and a new run is cheap). Preparation for it is attempted once per party and never blocks
+    # the objective: any failure or no-progress round hands the fight to the battle plan (owner decision 2026-11-20).
+    losing_is_acceptable: bool = False
 
 
 @dataclass(frozen=True, slots=True)
