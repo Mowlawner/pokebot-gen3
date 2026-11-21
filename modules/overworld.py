@@ -748,6 +748,36 @@ def static_trainer_observations(
     return tuple(result)
 
 
+_MOVING_TRAINER_MOVEMENT_TOKENS = ("WANDER", "WALK", "JOG", "RUN")
+
+
+def static_trainer_blocked_coordinates(
+    map_id: MapId,
+    map_metadata,
+    runtime_objects: tuple[ObjectObservation, ...] | list[ObjectObservation] = (),
+) -> frozenset[Coordinate]:
+    """Tiles where a ROM trainer template stands and whose runtime object is not in ``runtime_objects``.
+
+    A trainer is an object: it occupies its tile, and it keeps doing so after it is defeated (it stands where the battle ended).
+    Only its sight line stops mattering. The static world used to treat the template as a hazard and nothing else, so a planner that
+    could not see runtime objects (a future map, the port graph, an offline replay) walked straight through a trainer standing in a
+    one-tile corridor: Gina and Mia on Route 104 stand on the two-tile strip between ocean and ocean, and the planned "trainer-safe"
+    route to the Rustboro Center stepped on their tiles. Live run 31 correctly found no route there.
+
+    Trainers that wander or walk (their template tile is only a starting point) are left out; the rest are blocked whether or not
+    they are defeated. Runtime objects stay authoritative: a trainer that has spawned is in ``runtime_objects`` and is excluded here.
+    A template whose hidden flag is set is skipped, and one whose flag cannot be read is kept (fail closed).
+    """
+
+    blocked: set[Coordinate] = set()
+    for trainer in static_trainer_observations(map_id, map_metadata, runtime_objects):
+        movement = str(getattr(trainer, "movement_type", "") or "").upper()
+        if any(token in movement for token in _MOVING_TRAINER_MOVEMENT_TOKENS):
+            continue
+        blocked.add(trainer.location[1])
+    return frozenset(blocked)
+
+
 def _is_pokemart_clerk_script(script: object) -> bool:
     """Return whether a ROM script identifies an ordinary Poké Mart clerk."""
 
@@ -1547,7 +1577,7 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
 
     objects = trace.call("runtime_object_scan", scan_runtime_objects) if trace is not None else scan_runtime_objects()
     # Keep runtime occupancy authoritative.  Static trainer templates below
-    # contribute hazards only; they must not block a tile or claim a live
+    # contribute hazards, and their tiles are obstacles (``static_trainer_blocked_coordinates``), but they never claim a live
     # trigger binding before Emerald has spawned the object event.
     runtime_objects = objects
     static_trainers = static_trainer_observations(map_id, map_data, runtime_objects)
@@ -1784,7 +1814,11 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
 
     # Static topology is reused. Object positions remain a per-observation
     # overlay; they must never be folded into the cached tile objects.
-    dynamic_blocked_coordinates = frozenset(object_locations)
+    dynamic_blocked_coordinates = frozenset(object_locations) | frozenset(
+        trainer.location[1]
+        for trainer in static_trainers
+        if not any(token in str(getattr(trainer, "movement_type", "") or "").upper() for token in _MOVING_TRAINER_MOVEMENT_TOKENS)
+    )
 
     running_state = getattr(avatar, "running_state", None)
     tile_transition_state = getattr(avatar, "tile_transition_state", None)

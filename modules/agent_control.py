@@ -3314,6 +3314,8 @@ class AgentControlLoop:
                         "NAVIGATION_SEARCH_FAILURE: "
                         f"error_type={type(error).__name__!r} elapsed_ms={elapsed_ms:.0f} "
                         f"{search_telemetry.summary()} "
+                        f"goal={str(getattr(planning_goal, 'target', planning_goal))[:240]!r} "
+                        f"error={str(error)[:200]!r} blocked_tiles={len(world.revision_key()[0])} "
                         f"{_navigation_world_summary(world, start, planning_goal)}"
                     ),
                 )

@@ -614,6 +614,7 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
                 return self._models[map_id]
             prewarm_navigation_tiles(map_id, static_tiles)
             self._models[map_id] = dict(_static_navigation_tiles[map_id][1])
+            self._block_static_trainer_tiles(map_id)
             self._loaded.add(map_id)
             profile_count("global_navigation_new_map_models")
             profile_count("global_navigation_materialized_tiles", len(self._models[map_id]))
@@ -623,6 +624,23 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
         if observed:
             self._models.setdefault(map_id, {}).update(observed)
         return self._models.get(map_id, {})
+
+    def _block_static_trainer_tiles(self, map_id) -> None:
+        """Make the tiles trainers stand on obstacles in a map loaded from static data (its runtime objects are not observed)."""
+
+        try:
+            from modules.map import get_map_metadata
+            from modules.overworld import static_trainer_blocked_coordinates
+
+            tiles = static_trainer_blocked_coordinates(map_id, get_map_metadata(map_id))
+        except Exception:  # no readable metadata: keep the map's own collision
+            return
+        model = self._models[map_id]
+        for coordinate in tiles:
+            location = (map_id, coordinate)
+            tile = model.get(location)
+            if tile is not None and not tile.blocked:
+                model[location] = replace(tile, blocked=True)
 
     def __getitem__(self, location: Location) -> NavigableTile:
         location = canonical_location(location)

@@ -44,10 +44,21 @@ class StaticPortReachability:
 
             from modules.map_path import Direction
             from modules.navigation import NavigationWorld
-            from modules.overworld import OverworldObservation, _static_map_observations, prewarm_static_map_observation
+            from modules.map import get_map_metadata
+            from modules.overworld import (
+                OverworldObservation,
+                _static_map_observations,
+                prewarm_static_map_observation,
+                static_trainer_blocked_coordinates,
+            )
 
             prewarm_static_map_observation(map_id)
             static = _static_map_observations[map_id]
+            try:
+                # Trainers stand on their tiles (defeated or not); only their sight lines are crossable in a fight.
+                trainer_tiles = static_trainer_blocked_coordinates(map_id, get_map_metadata(map_id))
+            except Exception:  # metadata unreadable: leave the map's own collision as it is
+                trainer_tiles = frozenset()
             world = NavigationWorld.from_overworld(
                 OverworldObservation(
                     map_id=map_id,
@@ -59,6 +70,7 @@ class StaticPortReachability:
                     objects=(),
                     triggers=static.triggers,
                     transitions=static.transitions,
+                    static_blocked_coordinates=trainer_tiles,
                 )
             )
             if surf:
