@@ -109,6 +109,7 @@ from .trainer_preparation import (
 )
 from modules.nuzlocke.source_evaluation_pool import SourceEvaluationPending
 from modules.trainer_identity import trainer_ids_match
+from .derived_gates import mandatory_checkpoints_on_map
 from .campaign_preparation_loop import (
     CampaignPreparationLoopController,
     TrainingMapUnreachable,
@@ -1123,9 +1124,7 @@ def _encounter_stage_mandatory_hazards(
 
     mandatory_ids = {
         getattr(checkpoint, "trainer_affordance_id", None)
-        for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-        if getattr(checkpoint, "mandatory", False)
-        and getattr(checkpoint, "map_id", None) == getattr(overworld, "map_id", None)
+        for checkpoint in mandatory_checkpoints_on_map(getattr(overworld, "map_id", None), KNOWN_TRAINER_CHECKPOINTS)
     }
     route_cut_known, _route_cut_unresolved = _encounter_stage_route_cut_hazards(
         overworld,
@@ -1868,10 +1867,8 @@ def _mandatory_checkpoint_trigger_ids(overworld, training_map) -> frozenset[str]
     }
     checkpoint_ids = {
         getattr(checkpoint, "trainer_affordance_id", None)
-        for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-        if getattr(checkpoint, "mandatory", False)
-        and getattr(checkpoint, "map_id", None) == training_map
-        and getattr(checkpoint, "trainer_affordance_id", None)
+        for checkpoint in mandatory_checkpoints_on_map(training_map, KNOWN_TRAINER_CHECKPOINTS)
+        if getattr(checkpoint, "trainer_affordance_id", None)
     }
     result = set()
     for trigger in _mandatory_checkpoint_triggers(overworld, training_map):
@@ -1970,12 +1967,7 @@ def _mandatory_trainer_hazard_state(overworld, training_map):
     this gate is meant to prevent.
     """
 
-    candidates = tuple(
-        checkpoint
-        for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-        if getattr(checkpoint, "mandatory", False)
-        and getattr(checkpoint, "map_id", None) == training_map
-    )
+    candidates = mandatory_checkpoints_on_map(training_map, KNOWN_TRAINER_CHECKPOINTS)
     if not candidates:
         return None
 
@@ -2582,9 +2574,7 @@ def _preparation_navigation_goal(
     if allow_wild:
         mandatory_ids = {
             getattr(checkpoint, "trainer_affordance_id", None)
-            for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-            if getattr(checkpoint, "mandatory", False)
-            and getattr(checkpoint, "map_id", None) == training_map
+            for checkpoint in mandatory_checkpoints_on_map(training_map, KNOWN_TRAINER_CHECKPOINTS)
         }
         blocking_mandatory = next((trainer_id for trainer_id, _ in trainers if trainer_id in mandatory_ids), None)
         if blocking_mandatory is not None:

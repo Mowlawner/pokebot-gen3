@@ -380,6 +380,29 @@ class WorldMapGraph:
                 heapq.heappush(queue, (next_distance, order, edge.destination_map))
         raise WorldNavigationError(f"No map route from {source_map!r} to {target_map!r}")
 
+    def map_gates(self, map_id: MapId, capabilities: frozenset = frozenset()) -> tuple[str, ...]:
+        """Trainers that gate the walk across ``map_id`` between any road that enters it and any road that leaves it (cached).
+
+        The same derivation as ``route_gates`` without a route: an encounter map or a current map is judged by its own ports.
+        ``()`` when the provider cannot tell.
+        """
+
+        cache = self.__dict__.setdefault("_map_gate_cache", {})
+        key = (map_id, frozenset(capabilities))
+        if key in cache:
+            return cache[key]
+        gate_trainers = getattr(self.reachability, "gate_trainers", None)
+        found: set[str] = set()
+        if gate_trainers is not None:
+            for edge_in in (edge for edge in self.edges if edge.destination_map == map_id):
+                for edge_out in self.outgoing(map_id):
+                    if edge_out.destination_map == edge_in.source_map:
+                        continue
+                    for trainer_id in gate_trainers(map_id, tuple(edge_in.destination_coordinates), edge_out, frozenset(capabilities)) or ():
+                        found.add(trainer_id.lstrip("~"))
+        cache[key] = tuple(sorted(found))
+        return cache[key]
+
     def route_gates(self, route: WorldRoute, capabilities: frozenset = frozenset()) -> tuple[tuple[MapId, str], ...]:
         """``(map, trainer id)`` for every trainer that gates the walk across an intermediate map of ``route``.
 

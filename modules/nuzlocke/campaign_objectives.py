@@ -1464,15 +1464,18 @@ def _next_unavoidable_trainer_checkpoint(state: CampaignState, progression):
     if not state.raw_map.is_known or progression is None:
         return None
     try:
+        from modules.nuzlocke.derived_gates import mandatory_checkpoints_on_map
         from modules.trainer_checkpoints import KNOWN_TRAINER_CHECKPOINTS
 
+        from modules.nuzlocke.campaign_reachability import _recorded_defeated_trainer_ids
+
         current_map = state.raw_map.value
+        defeated = _recorded_defeated_trainer_ids()
         return next(
             (
                 checkpoint
-                for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-                if checkpoint.map_id == current_map
-                and getattr(checkpoint, "mandatory", False)
+                for checkpoint in mandatory_checkpoints_on_map(current_map, KNOWN_TRAINER_CHECKPOINTS)
+                if getattr(checkpoint, "trainer_affordance_id", None) not in defeated
                 and not (
                     getattr(checkpoint, "clearance_fact", None)
                     and getattr(state.campaign_facts, checkpoint.clearance_fact, None) is not None

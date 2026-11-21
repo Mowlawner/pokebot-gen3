@@ -400,9 +400,36 @@ def _report_wild_battle_intent(source: str, intent, controller=None, objective=N
         pass
 
 
+def _mandatory_checkpoints_on_maps(map_ids) -> tuple:
+    """Registered mandatory checkpoints, then derived gates (ROM geometry), on the given maps; registry order is kept."""
+
+    from modules.nuzlocke.derived_gates import gates_on_map
+
+    wanted = {getattr(map_id, "value", map_id) for map_id in map_ids}
+    registered = tuple(
+        checkpoint
+        for checkpoint in KNOWN_TRAINER_CHECKPOINTS
+        if getattr(checkpoint, "mandatory", False)
+        and getattr(getattr(checkpoint, "map_id", None), "value", getattr(checkpoint, "map_id", None)) in wanted
+    )
+    named = {checkpoint.trainer_affordance_id for checkpoint in registered}
+    derived = tuple(
+        gate
+        for map_id in sorted(wanted, key=repr)
+        for gate in gates_on_map(map_id)
+        if gate.trainer_affordance_id not in named
+    )
+    return registered + derived
+
+
 def _checkpoint_is_cleared(campaign_facts, checkpoint) -> bool:
     """Return whether a checkpoint has an authoritative clearance fact."""
 
+    from modules.nuzlocke.campaign_reachability import _recorded_defeated_trainer_ids
+
+    # A derived gate has no clearance fact: it is behind the player once its defeat is recorded.
+    if getattr(checkpoint, "source", None) == "derived_map_geometry":
+        return getattr(checkpoint, "trainer_affordance_id", None) in _recorded_defeated_trainer_ids()
     clearance_fact = getattr(checkpoint, "clearance_fact", None)
     if campaign_facts is None or not isinstance(clearance_fact, str):
         return False
@@ -529,12 +556,7 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
     # mandatory checkpoint by map and stable affordance identity as a final
     # sight-line-aware fallback.
     if getattr(route, "forced_trainer_exposure", False):
-        for checkpoint in KNOWN_TRAINER_CHECKPOINTS:
-            if (
-                not getattr(checkpoint, "mandatory", False)
-                or checkpoint.map_id != map_id
-            ):
-                continue
+        for checkpoint in _mandatory_checkpoints_on_maps((map_id,)):
             if _checkpoint_is_cleared(campaign_facts, checkpoint):
                 continue
             trainer_id = checkpoint.trainer_affordance_id
@@ -823,13 +845,7 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
         trace=True,
         prefix="CAMPAIGN_TRAINER_CORRIDOR",
     )
-    for checkpoint in KNOWN_TRAINER_CHECKPOINTS:
-        if (
-            not getattr(checkpoint, "mandatory", False)
-            or getattr(getattr(checkpoint, "map_id", None), "value", getattr(checkpoint, "map_id", None))
-            not in corridor_maps
-        ):
-            continue
+    for checkpoint in _mandatory_checkpoints_on_maps(corridor_maps):
         if _checkpoint_is_cleared(campaign_facts, checkpoint):
             continue
         trainer_id = checkpoint.trainer_affordance_id

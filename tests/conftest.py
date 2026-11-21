@@ -52,3 +52,21 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip_e2e)
         if not item.get_closest_marker("emulator") and not item.get_closest_marker("e2e"):
             item.add_marker("unit")
+
+
+@pytest.fixture(autouse=True)
+def _unit_tests_see_no_derived_gates(request, monkeypatch):
+    """Derived trainer gates come from the real world graph, which any earlier test in the session may have built.
+
+    A unit test written for the registry alone must not start seeing a gate on Route 116 because of test order, so the shared adapter sees
+    an empty graph unless the test is emulator tier (which uses the real ROM data on purpose) or asks for derived gates itself.
+    """
+
+    if request.node.get_closest_marker("emulator") or request.node.get_closest_marker("e2e"):
+        return
+    try:
+        from modules.nuzlocke import derived_gates
+        from modules.world_navigation import WorldMapGraph
+    except ImportError:
+        return
+    monkeypatch.setattr(derived_gates, "_graph", lambda: WorldMapGraph())
