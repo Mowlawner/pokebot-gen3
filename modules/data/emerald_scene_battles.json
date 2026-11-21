@@ -1,0 +1,2676 @@
+[
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_AQUA_HIDEOUT_GRUNTS",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_AQUA_HIDEOUT_MATT",
+    "script": "AquaHideout_B2F_EventScript_Matt",
+    "x": 23,
+    "y": 19
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_AQUA_HIDEOUT_B2F",
+  "map_name": "AquaHideout_B2F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEAM_AQUA_ESCAPED_IN_SUBMARINE",
+   "setflag FLAG_HIDE_LILYCOVE_CITY_AQUA_GRUNTS"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_MATT",
+    "trainer_id": 30
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "DewfordTown_Gym_EventScript_Brawly",
+    "x": 4,
+    "y": 3
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_DEWFORD_TOWN_GYM",
+  "map_name": "DewfordTown_Gym",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_DEWFORD_GYM",
+   "setflag FLAG_BADGE02_GET",
+   "addvar VAR_PETALBURG_GYM_STATE",
+   "setflag FLAG_RECEIVED_TM_BULK_UP",
+   "setflag FLAG_ENABLE_BRAWLY_MATCH_CALL",
+   "setvar VAR_ROXANNE_CALL_STEP_COUNTER",
+   "setflag FLAG_ENABLE_ROXANNE_FIRST_CALL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_BRAWLY_1",
+    "trainer_id": 266
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_BRAWLY_1",
+    "trainer_id": 266
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "EverGrandeCity_DrakesRoom_EventScript_Drake",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DEFEATED_ELITE_4_DRAKE"
+  ],
+  "map_const": "MAP_EVER_GRANDE_CITY_DRAKES_ROOM",
+  "map_name": "EverGrandeCity_DrakesRoom",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_ELITE_4_DRAKE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_DRAKE",
+    "trainer_id": 264
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "EverGrandeCity_GlaciasRoom_EventScript_Glacia",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DEFEATED_ELITE_4_GLACIA"
+  ],
+  "map_const": "MAP_EVER_GRANDE_CITY_GLACIAS_ROOM",
+  "map_name": "EverGrandeCity_GlaciasRoom",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_ELITE_4_GLACIA"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GLACIA",
+    "trainer_id": 263
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "EverGrandeCity_PhoebesRoom_EventScript_Phoebe",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DEFEATED_ELITE_4_PHOEBE"
+  ],
+  "map_const": "MAP_EVER_GRANDE_CITY_PHOEBES_ROOM",
+  "map_name": "EverGrandeCity_PhoebesRoom",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_ELITE_4_PHOEBE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_PHOEBE",
+    "trainer_id": 262
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "EverGrandeCity_SidneysRoom_EventScript_Sidney",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DEFEATED_ELITE_4_SIDNEY"
+  ],
+  "map_const": "MAP_EVER_GRANDE_CITY_SIDNEYS_ROOM",
+  "map_name": "EverGrandeCity_SidneysRoom",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_ELITE_4_SIDNEY"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_SIDNEY",
+    "trainer_id": 261
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "FortreeCity_Gym_EventScript_Winona",
+    "x": 15,
+    "y": 2
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_FORTREE_CITY_GYM",
+  "map_name": "FortreeCity_Gym",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_FORTREE_GYM",
+   "setflag FLAG_BADGE06_GET",
+   "setflag FLAG_RECEIVED_TM_AERIAL_ACE",
+   "setflag FLAG_ENABLE_WINONA_MATCH_CALL",
+   "setvar VAR_SCOTT_FORTREE_CALL_STEP_COUNTER",
+   "setflag FLAG_SCOTT_CALL_FORTREE_GYM"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_WINONA_1",
+    "trainer_id": 270
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_WINONA_1",
+    "trainer_id": 270
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_JAGGED_PASS_MAGMA_GUARD",
+    "kind": "object",
+    "local_number": 5,
+    "ref": "LOCALID_MAGMA_HIDEOUT_GUARD",
+    "script": "JaggedPass_EventScript_MagmaHideoutGuard",
+    "x": 16,
+    "y": 19
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_BEAT_MAGMA_GRUNT_JAGGED_PASS"
+  ],
+  "map_const": "MAP_JAGGED_PASS",
+  "map_name": "JaggedPass",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_BEAT_MAGMA_GRUNT_JAGGED_PASS"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GRUNT_JAGGED_PASS",
+    "trainer_id": 570
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "LavaridgeTown_Gym_1F_EventScript_Flannery",
+    "x": 13,
+    "y": 9
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_LAVARIDGE_TOWN_GYM_1F",
+  "map_name": "LavaridgeTown_Gym_1F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_WHITEOUT_TO_LAVARIDGE",
+   "setflag FLAG_DEFEATED_LAVARIDGE_GYM",
+   "setflag FLAG_BADGE04_GET",
+   "addvar VAR_PETALBURG_GYM_STATE",
+   "setflag FLAG_HIDE_VERDANTURF_TOWN_WANDAS_HOUSE_WALLY",
+   "setvar VAR_LAVARIDGE_TOWN_STATE",
+   "setflag FLAG_RECEIVED_TM_OVERHEAT",
+   "setflag FLAG_ENABLE_FLANNERY_MATCH_CALL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_FLANNERY_1",
+    "trainer_id": 268
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_FLANNERY_1",
+    "trainer_id": 268
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_LILYCOVE_CITY_RIVAL",
+    "kind": "object",
+    "local_number": 17,
+    "ref": "",
+    "script": "LilycoveCity_EventScript_Rival",
+    "x": 27,
+    "y": 7
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DECLINED_RIVAL_BATTLE_LILYCOVE",
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_LILYCOVE_CITY",
+  "map_name": "LilycoveCity",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_RESULT",
+   "setflag FLAG_MET_RIVAL_LILYCOVE",
+   "setflag FLAG_DECLINED_RIVAL_BATTLE_LILYCOVE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_LILYCOVE_MUDKIP",
+    "trainer_id": 661
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_LILYCOVE_TORCHIC",
+    "trainer_id": 663
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_LILYCOVE_TREECKO",
+    "trainer_id": 662
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_LILYCOVE_MUDKIP",
+    "trainer_id": 664
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_LILYCOVE_TORCHIC",
+    "trainer_id": 666
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_LILYCOVE_TREECKO",
+    "trainer_id": 665
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_MAGMA_HIDEOUT_GRUNTS",
+    "kind": "object",
+    "local_number": 6,
+    "ref": "LOCALID_MAGMA_HIDEOUT_4F_MAXIE",
+    "script": "MagmaHideout_4F_EventScript_Maxie",
+    "x": 16,
+    "y": 21
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_MAGMA_HIDEOUT_4F",
+  "map_name": "MagmaHideout_4F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_SLATEPORT_CITY_STATE",
+   "setflag FLAG_GROUDON_AWAKENED_MAGMA_HIDEOUT",
+   "setvar VAR_SLATEPORT_HARBOR_STATE",
+   "setflag FLAG_HIDE_MAGMA_HIDEOUT_GRUNTS"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_MAXIE_MAGMA_HIDEOUT",
+    "trainer_id": 601
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_MAUVILLE_CITY_WALLY",
+    "kind": "object",
+    "local_number": 6,
+    "ref": "LOCALID_MAUVILLE_WALLY",
+    "script": "MauvilleCity_EventScript_Wally",
+    "x": 8,
+    "y": 6
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DECLINED_WALLY_BATTLE_MAUVILLE",
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_MAUVILLE_CITY",
+  "map_name": "MauvilleCity",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DECLINED_WALLY_BATTLE_MAUVILLE",
+   "setflag FLAG_DEFEATED_WALLY_MAUVILLE",
+   "setvar VAR_WALLY_CALL_STEP_COUNTER",
+   "setflag FLAG_ENABLE_FIRST_WALLY_POKENAV_CALL",
+   "addvar VAR_SCOTT_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "FLAG_DECLINED_WALLY_BATTLE_MAUVILLE",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ]
+    ],
+    "trainer": "TRAINER_WALLY_MAUVILLE",
+    "trainer_id": 656
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ]
+    ],
+    "trainer": "TRAINER_WALLY_MAUVILLE",
+    "trainer_id": 656
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_MAUVILLE_GYM_WATTSON",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "MauvilleCity_Gym_EventScript_Wattson",
+    "x": 5,
+    "y": 2
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_MAUVILLE_CITY_GYM",
+  "map_name": "MauvilleCity_Gym",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_SLATEPORT_OUTSIDE_MUSEUM_STATE",
+   "setflag FLAG_DEFEATED_MAUVILLE_GYM",
+   "setflag FLAG_BADGE03_GET",
+   "addvar VAR_PETALBURG_GYM_STATE",
+   "setflag FLAG_RECEIVED_TM_SHOCK_WAVE",
+   "setflag FLAG_ENABLE_WATTSON_MATCH_CALL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_WATTSON_1",
+    "trainer_id": 267
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_WATTSON_1",
+    "trainer_id": 267
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_METEOR_FALLS_STEVEN",
+    "script": "MeteorFalls_StevensCave_EventScript_Steven",
+    "x": 19,
+    "y": 3
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DEFEATED_METEOR_FALLS_STEVEN"
+  ],
+  "map_const": "MAP_METEOR_FALLS_STEVENS_CAVE",
+  "map_name": "MeteorFalls_StevensCave",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_METEOR_FALLS_STEVEN"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_STEVEN",
+    "trainer_id": 804
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "MossdeepCity_Gym_EventScript_TateAndLiza",
+    "x": 23,
+    "y": 7
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 9,
+    "ref": "",
+    "script": "MossdeepCity_Gym_EventScript_TateAndLiza",
+    "x": 24,
+    "y": 7
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_MOSSDEEP_CITY_GYM",
+  "map_name": "MossdeepCity_Gym",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_MOSSDEEP_GYM",
+   "setflag FLAG_BADGE07_GET",
+   "setflag FLAG_HIDE_AQUA_HIDEOUT_GRUNTS",
+   "setvar VAR_MOSSDEEP_CITY_STATE",
+   "setflag FLAG_HIDE_MOSSDEEP_CITY_SPACE_CENTER_1F_STEVEN",
+   "setvar VAR_MOSSDEEP_SPACE_CENTER_STATE",
+   "setflag FLAG_RECEIVED_TM_CALM_MIND",
+   "setflag FLAG_ENABLE_TATE_AND_LIZA_MATCH_CALL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_TATE_AND_LIZA_1",
+    "trainer_id": 271
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_TATE_AND_LIZA_1",
+    "trainer_id": 271
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_MT_CHIMNEY_TEAM_MAGMA",
+    "kind": "object",
+    "local_number": 2,
+    "ref": "LOCALID_MT_CHIMNEY_MAXIE",
+    "script": "MtChimney_EventScript_Maxie",
+    "x": 13,
+    "y": 6
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_MT_CHIMNEY",
+  "map_name": "MtChimney",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_HIDE_MT_CHIMNEY_TEAM_MAGMA",
+   "setflag FLAG_HIDE_MT_CHIMNEY_TEAM_AQUA",
+   "setflag FLAG_DEFEATED_EVIL_TEAM_MT_CHIMNEY",
+   "setflag FLAG_HIDE_METEOR_FALLS_1F_1R_COZMO"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_MAXIE_MT_CHIMNEY",
+    "trainer_id": 602
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_PETALBURG_GYM_NORMAN",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_PETALBURG_GYM_NORMAN",
+    "script": "PetalburgCity_Gym_EventScript_Norman",
+    "x": 4,
+    "y": 2
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_PETALBURG_CITY_GYM",
+  "map_name": "PetalburgCity_Gym",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_PETALBURG_GYM",
+   "setvar VAR_PETALBURG_GYM_STATE",
+   "setflag FLAG_BADGE05_GET",
+   "setflag FLAG_HIDE_MAUVILLE_GYM_WATTSON",
+   "setflag FLAG_RECEIVED_TM_FACADE",
+   "setflag FLAG_DONT_TRANSITION_MUSIC",
+   "setvar VAR_PETALBURG_CITY_STATE",
+   "setvar VAR_RESULT",
+   "setvar VAR_ENIGMA_BERRY_AVAILABLE",
+   "setflag FLAG_HIDE_PETALBURG_CITY_WALLYS_MOM",
+   "setflag FLAG_HIDE_LITTLEROOT_TOWN_BIRCHS_LAB_RIVAL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_PETALBURG_GYM_STATE",
+      "==",
+      "6"
+     ]
+    ],
+    "trainer": "TRAINER_NORMAN_1",
+    "trainer_id": 269
+   },
+   {
+    "conditions": [
+     [
+      "VAR_PETALBURG_GYM_STATE",
+      "==",
+      "8"
+     ]
+    ],
+    "trainer": "TRAINER_NORMAN_1",
+    "trainer_id": 269
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_PETALBURG_WOODS_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "PetalburgWoods_EventScript_DevonResearcherLeft",
+    "x": 26,
+    "y": 23
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_PETALBURG_WOODS_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "PetalburgWoods_EventScript_DevonResearcherRight",
+    "x": 27,
+    "y": 23
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_PETALBURG_WOODS",
+  "map_name": "PetalburgWoods",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_PETALBURG_WOODS_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GRUNT_PETALBURG_WOODS",
+    "trainer_id": 10
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_103_RIVAL",
+    "kind": "object",
+    "local_number": 2,
+    "ref": "LOCALID_ROUTE103_RIVAL",
+    "script": "Route103_EventScript_Rival",
+    "x": 10,
+    "y": 3
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE103",
+  "map_name": "Route103",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_BIRCH_LAB_STATE",
+   "setflag FLAG_DEFEATED_RIVAL_ROUTE103",
+   "setvar VAR_OLDALE_RIVAL_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_103_MUDKIP",
+    "trainer_id": 520
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_103_TORCHIC",
+    "trainer_id": 526
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_103_TREECKO",
+    "trainer_id": 523
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_103_MUDKIP",
+    "trainer_id": 529
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_103_TORCHIC",
+    "trainer_id": 535
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_103_TREECKO",
+    "trainer_id": 532
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_104_RIVAL",
+    "kind": "object",
+    "local_number": 34,
+    "ref": "LOCALID_ROUTE104_RIVAL",
+    "script": "Route104_EventScript_Rival",
+    "x": 17,
+    "y": 50
+   },
+   {
+    "guard_value": "1",
+    "guard_variable": "VAR_ROUTE104_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "Route104_EventScript_RivalTrigger",
+    "x": 17,
+    "y": 51
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_DEFEATED_RIVAL_ROUTE_104",
+   "FLAG_REGISTER_RIVAL_POKENAV",
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_ROUTE104",
+  "map_name": "Route104",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_RIVAL_ROUTE_104",
+   "setflag FLAG_REGISTER_RIVAL_POKENAV",
+   "setflag FLAG_ENABLE_RIVAL_MATCH_CALL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "FLAG_REGISTER_RIVAL_POKENAV",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_MUDKIP",
+    "trainer_id": 593
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_MUDKIP",
+    "trainer_id": 593
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "FLAG_REGISTER_RIVAL_POKENAV",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TORCHIC",
+    "trainer_id": 599
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TORCHIC",
+    "trainer_id": 599
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "FLAG_REGISTER_RIVAL_POKENAV",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TREECKO",
+    "trainer_id": 592
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TREECKO",
+    "trainer_id": 592
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "FLAG_REGISTER_RIVAL_POKENAV",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_MUDKIP",
+    "trainer_id": 600
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_MUDKIP",
+    "trainer_id": 600
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "FLAG_REGISTER_RIVAL_POKENAV",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TORCHIC",
+    "trainer_id": 769
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TORCHIC",
+    "trainer_id": 769
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "FLAG_REGISTER_RIVAL_POKENAV",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TREECKO",
+    "trainer_id": 768
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TREECKO",
+    "trainer_id": 768
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_ROUTE110_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "2",
+    "script": "Route110_EventScript_RivalTrigger1",
+    "x": 33,
+    "y": 56
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_ROUTE110_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "3",
+    "script": "Route110_EventScript_RivalTrigger2",
+    "x": 34,
+    "y": 56
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_ROUTE110_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "4",
+    "script": "Route110_EventScript_RivalTrigger3",
+    "x": 35,
+    "y": 56
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE110",
+  "map_name": "Route110",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_ROUTE110_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_110_MUDKIP",
+    "trainer_id": 521
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_110_TORCHIC",
+    "trainer_id": 527
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_110_TREECKO",
+    "trainer_id": 524
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_110_MUDKIP",
+    "trainer_id": 530
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_110_TORCHIC",
+    "trainer_id": 536
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_110_TREECKO",
+    "trainer_id": 533
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_GABBY_AND_TY_2",
+    "kind": "object",
+    "local_number": 21,
+    "ref": "LOCALID_ROUTE111_GABBY_2",
+    "script": "GabbyAndTy_EventScript_GabbyBattle4",
+    "x": 13,
+    "y": 86
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_GABBY_AND_TY_2",
+    "kind": "object",
+    "local_number": 22,
+    "ref": "LOCALID_ROUTE111_TY_2",
+    "script": "GabbyAndTy_EventScript_TyBattle4",
+    "x": 14,
+    "y": 86
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE111",
+  "map_name": "Route111",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_4",
+    "trainer_id": 54
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_GABBY_AND_TY_3",
+    "kind": "object",
+    "local_number": 23,
+    "ref": "LOCALID_ROUTE111_GABBY_3",
+    "script": "GabbyAndTy_EventScript_GabbyBattle6",
+    "x": 13,
+    "y": 86
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_GABBY_AND_TY_3",
+    "kind": "object",
+    "local_number": 24,
+    "ref": "LOCALID_ROUTE111_TY_3",
+    "script": "GabbyAndTy_EventScript_TyBattle6",
+    "x": 14,
+    "y": 86
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE111",
+  "map_name": "Route111",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_6",
+    "trainer_id": 56
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_GABBY_AND_TY_1",
+    "kind": "object",
+    "local_number": 13,
+    "ref": "LOCALID_ROUTE111_TY_1",
+    "script": "GabbyAndTy_EventScript_TyBattle1",
+    "x": 14,
+    "y": 86
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_GABBY_AND_TY_1",
+    "kind": "object",
+    "local_number": 14,
+    "ref": "LOCALID_ROUTE111_GABBY_1",
+    "script": "GabbyAndTy_EventScript_GabbyBattle1",
+    "x": 13,
+    "y": 86
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE111",
+  "map_name": "Route111",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_1",
+    "trainer_id": 51
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_111_VICTOR_WINSTRATE",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_ROUTE111_VICTOR",
+    "script": "Route111_EventScript_Victor",
+    "x": 13,
+    "y": 114
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_ROUTE111",
+  "map_name": "Route111",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ]
+    ],
+    "trainer": "TRAINER_VICKY",
+    "trainer_id": 312
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ]
+    ],
+    "trainer": "TRAINER_VICTOR",
+    "trainer_id": 292
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ]
+    ],
+    "trainer": "TRAINER_VICTORIA",
+    "trainer_id": 299
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ]
+    ],
+    "trainer": "TRAINER_VIVI",
+    "trainer_id": 606
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_118_GABBY_AND_TY_1",
+    "kind": "object",
+    "local_number": 5,
+    "ref": "LOCALID_ROUTE118_GABBY_1",
+    "script": "GabbyAndTy_EventScript_GabbyBattle2",
+    "x": 33,
+    "y": 8
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_118_GABBY_AND_TY_1",
+    "kind": "object",
+    "local_number": 6,
+    "ref": "LOCALID_ROUTE118_TY_1",
+    "script": "GabbyAndTy_EventScript_TyBattle2",
+    "x": 34,
+    "y": 8
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE118",
+  "map_name": "Route118",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_2",
+    "trainer_id": 52
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_118_GABBY_AND_TY_2",
+    "kind": "object",
+    "local_number": 8,
+    "ref": "LOCALID_ROUTE118_GABBY_2",
+    "script": "GabbyAndTy_EventScript_GabbyBattle5",
+    "x": 33,
+    "y": 8
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_118_GABBY_AND_TY_2",
+    "kind": "object",
+    "local_number": 9,
+    "ref": "LOCALID_ROUTE118_TY_2",
+    "script": "GabbyAndTy_EventScript_TyBattle5",
+    "x": 34,
+    "y": 8
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE118",
+  "map_name": "Route118",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_5",
+    "trainer_id": 55
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_118_GABBY_AND_TY_3",
+    "kind": "object",
+    "local_number": 10,
+    "ref": "LOCALID_ROUTE118_GABBY_3",
+    "script": "GabbyAndTy_EventScript_GabbyBattle6",
+    "x": 33,
+    "y": 8
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_118_GABBY_AND_TY_3",
+    "kind": "object",
+    "local_number": 11,
+    "ref": "LOCALID_ROUTE118_TY_3",
+    "script": "GabbyAndTy_EventScript_TyBattle6",
+    "x": 34,
+    "y": 8
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE118",
+  "map_name": "Route118",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_6",
+    "trainer_id": 56
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_ROUTE119_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "Route119_EventScript_RivalTrigger1",
+    "x": 25,
+    "y": 31
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_ROUTE119_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "Route119_EventScript_RivalTrigger2",
+    "x": 26,
+    "y": 31
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE119",
+  "map_name": "Route119",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_RECEIVED_HM_FLY",
+   "setvar VAR_ROUTE119_STATE",
+   "addvar VAR_SCOTT_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_119_MUDKIP",
+    "trainer_id": 522
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_119_TORCHIC",
+    "trainer_id": 528
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_ROUTE_119_TREECKO",
+    "trainer_id": 525
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_119_MUDKIP",
+    "trainer_id": 531
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_119_TORCHIC",
+    "trainer_id": 537
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_ROUTE_119_TREECKO",
+    "trainer_id": 534
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_120_GABBY_AND_TY_2",
+    "kind": "object",
+    "local_number": 19,
+    "ref": "LOCALID_ROUTE120_GABBY_2",
+    "script": "GabbyAndTy_EventScript_GabbyBattle6",
+    "x": 36,
+    "y": 5
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_120_GABBY_AND_TY_2",
+    "kind": "object",
+    "local_number": 20,
+    "ref": "LOCALID_ROUTE120_TY_2",
+    "script": "GabbyAndTy_EventScript_TyBattle6",
+    "x": 37,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE120",
+  "map_name": "Route120",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_6",
+    "trainer_id": 56
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_120_GABBY_AND_TY_1",
+    "kind": "object",
+    "local_number": 17,
+    "ref": "LOCALID_ROUTE120_TY_1",
+    "script": "GabbyAndTy_EventScript_TyBattle3",
+    "x": 37,
+    "y": 5
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_ROUTE_120_GABBY_AND_TY_1",
+    "kind": "object",
+    "local_number": 18,
+    "ref": "LOCALID_ROUTE120_GABBY_1",
+    "script": "GabbyAndTy_EventScript_GabbyBattle3",
+    "x": 36,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_ROUTE120",
+  "map_name": "Route120",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_TEMP_SKIP_GABBY_INTERVIEW"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GABBY_AND_TY_3",
+    "trainer_id": 53
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_RUSTBORO_CITY_RIVAL",
+    "kind": "object",
+    "local_number": 14,
+    "ref": "LOCALID_RUSTBORO_RIVAL",
+    "script": "RustboroCity_EventScript_Rival",
+    "x": 16,
+    "y": 50
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "13",
+    "script": "RustboroCity_EventScript_RivalTrigger0",
+    "x": 12,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "14",
+    "script": "RustboroCity_EventScript_RivalTrigger1",
+    "x": 13,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "15",
+    "script": "RustboroCity_EventScript_RivalTrigger2",
+    "x": 14,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "16",
+    "script": "RustboroCity_EventScript_RivalTrigger3",
+    "x": 15,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "17",
+    "script": "RustboroCity_EventScript_RivalTrigger4",
+    "x": 16,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "18",
+    "script": "RustboroCity_EventScript_RivalTrigger5",
+    "x": 17,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "19",
+    "script": "RustboroCity_EventScript_RivalTrigger6",
+    "x": 18,
+    "y": 53
+   },
+   {
+    "guard_value": "7",
+    "guard_variable": "VAR_RUSTBORO_CITY_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "20",
+    "script": "RustboroCity_EventScript_RivalTrigger7",
+    "x": 19,
+    "y": 53
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "FLAG_MET_RIVAL_RUSTBORO",
+   "FLAG_DEFEATED_RIVAL_RUSTBORO",
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_RUSTBORO_CITY",
+  "map_name": "RustboroCity",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_RIVAL_RUSTBORO",
+   "setflag FLAG_MET_RIVAL_RUSTBORO",
+   "setflag FLAG_ENABLE_RIVAL_MATCH_CALL",
+   "setvar VAR_RUSTBORO_CITY_STATE",
+   "setvar VAR_ROUTE104_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "FLAG_MET_RIVAL_RUSTBORO",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_MUDKIP",
+    "trainer_id": 593
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_MUDKIP",
+    "trainer_id": 593
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "FLAG_MET_RIVAL_RUSTBORO",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TORCHIC",
+    "trainer_id": 599
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TORCHIC",
+    "trainer_id": 599
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "FLAG_MET_RIVAL_RUSTBORO",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TREECKO",
+    "trainer_id": 592
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "FEMALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_BRENDAN_RUSTBORO_TREECKO",
+    "trainer_id": 592
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "FLAG_MET_RIVAL_RUSTBORO",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_MUDKIP",
+    "trainer_id": 600
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_MUDKIP",
+    "trainer_id": 600
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "FLAG_MET_RIVAL_RUSTBORO",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TORCHIC",
+    "trainer_id": 769
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TORCHIC",
+    "trainer_id": 769
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "FLAG_MET_RIVAL_RUSTBORO",
+      "set",
+      ""
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TREECKO",
+    "trainer_id": 768
+   },
+   {
+    "conditions": [
+     [
+      "player_gender",
+      "==",
+      "MALE"
+     ],
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_MAY_RUSTBORO_TREECKO",
+    "trainer_id": 768
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "RustboroCity_Gym_EventScript_Roxanne",
+    "x": 5,
+    "y": 2
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_RUSTBORO_CITY_GYM",
+  "map_name": "RustboroCity_Gym",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_RUSTBORO_GYM",
+   "setflag FLAG_BADGE01_GET",
+   "setvar VAR_RUSTBORO_CITY_STATE",
+   "addvar VAR_PETALBURG_GYM_STATE",
+   "setflag FLAG_RECEIVED_TM_ROCK_TOMB"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_ROXANNE_1",
+    "trainer_id": 265
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_ROXANNE_1",
+    "trainer_id": 265
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_RUSTURF_TUNNEL_AQUA_GRUNT",
+    "kind": "object",
+    "local_number": 6,
+    "ref": "LOCALID_RUSTURF_TUNNEL_GRUNT",
+    "script": "RusturfTunnel_EventScript_Grunt",
+    "x": 14,
+    "y": 5
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_RUSTURF_TUNNEL",
+  "map_name": "RusturfTunnel",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_RECOVERED_DEVON_GOODS",
+   "setvar VAR_RUSTBORO_CITY_STATE",
+   "setvar VAR_BRINEY_HOUSE_STATE",
+   "setflag FLAG_HIDE_ROUTE_116_MR_BRINEY"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GRUNT_RUSTURF_TUNNEL",
+    "trainer_id": 16
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_SEAFLOOR_CAVERN_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "SeafloorCavern_Room9_EventScript_ArchieAwakenKyogre",
+    "x": 17,
+    "y": 42
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_SEAFLOOR_CAVERN_ROOM9",
+  "map_name": "SeafloorCavern_Room9",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_RESULT",
+   "setvar VAR_ROUTE128_STATE",
+   "setvar VAR_SOOTOPOLIS_CITY_STATE",
+   "setflag FLAG_HIDE_SOOTOPOLIS_CITY_MAN_1",
+   "setflag FLAG_LEGENDARIES_IN_SOOTOPOLIS",
+   "setflag FLAG_SYS_WEATHER_CTRL",
+   "setflag FLAG_KYOGRE_ESCAPED_SEAFLOOR_CAVERN",
+   "setflag FLAG_HIDE_MOSSDEEP_CITY_STEVENS_HOUSE_STEVEN",
+   "setvar VAR_STEVENS_HOUSE_STATE",
+   "setvar VAR_SEAFLOOR_CAVERN_STATE",
+   "setflag FLAG_HIDE_SEAFLOOR_CAVERN_ROOM_9_ARCHIE",
+   "setflag FLAG_HIDE_SEAFLOOR_CAVERN_ROOM_9_MAXIE",
+   "setflag FLAG_HIDE_SEAFLOOR_CAVERN_ROOM_9_MAGMA_GRUNTS",
+   "setflag FLAG_HIDE_SEAFLOOR_CAVERN_ROOM_9_KYOGRE",
+   "setflag FLAG_HIDE_SEAFLOOR_CAVERN_AQUA_GRUNTS",
+   "setflag FLAG_HIDE_MAP_NAME_POPUP"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_ARCHIE",
+    "trainer_id": 34
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_SLATEPORT_CITY_OCEANIC_MUSEUM_2F_CAPTAIN_STERN",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_OCEANIC_MUSEUM_2F_CAPT_STERN",
+    "script": "SlateportCity_OceanicMuseum_2F_EventScript_CaptStern",
+    "x": 13,
+    "y": 6
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [
+   "VAR_FACING"
+  ],
+  "map_const": "MAP_SLATEPORT_CITY_OCEANIC_MUSEUM_2F",
+  "map_name": "SlateportCity_OceanicMuseum_2F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_HIDE_SLATEPORT_CITY_OCEANIC_MUSEUM_AQUA_GRUNTS",
+   "setflag FLAG_HIDE_ROUTE_110_TEAM_AQUA",
+   "setvar VAR_REGISTER_BIRCH_STATE",
+   "setflag FLAG_DELIVERED_DEVON_GOODS",
+   "setflag FLAG_HIDE_RUSTBORO_CITY_DEVON_CORP_3F_EMPLOYEE",
+   "setvar VAR_SLATEPORT_OUTSIDE_MUSEUM_STATE"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GRUNT_MUSEUM_1",
+    "trainer_id": 20
+   },
+   {
+    "conditions": [],
+    "trainer": "TRAINER_GRUNT_MUSEUM_2",
+    "trainer_id": 21
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "SootopolisCity_Gym_1F_EventScript_Juan",
+    "x": 8,
+    "y": 2
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_SOOTOPOLIS_CITY_GYM_1F",
+  "map_name": "SootopolisCity_Gym_1F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_SOOTOPOLIS_GYM",
+   "setflag FLAG_BADGE08_GET",
+   "setflag FLAG_HIDE_SOOTOPOLIS_CITY_RESIDENTS",
+   "setflag FLAG_HIDE_SOOTOPOLIS_CITY_STEVEN",
+   "setflag FLAG_HIDE_SOOTOPOLIS_CITY_WALLACE",
+   "setvar VAR_SOOTOPOLIS_CITY_STATE",
+   "setflag FLAG_RECEIVED_TM_WATER_PULSE",
+   "setflag FLAG_ENABLE_JUAN_MATCH_CALL"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_JUAN_1",
+    "trainer_id": 272
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_JUAN_1",
+    "trainer_id": 272
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_VICTORY_ROAD_EXIT_WALLY",
+    "kind": "object",
+    "local_number": 7,
+    "ref": "",
+    "script": "VictoryRoad_1F_EventScript_ExitWally",
+    "x": 31,
+    "y": 9
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_VICTORY_ROAD_1F",
+  "map_name": "VictoryRoad_1F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_WALLY_VR_2",
+    "trainer_id": 657
+   },
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "TRUE"
+     ]
+    ],
+    "trainer": "TRAINER_WALLY_VR_2",
+    "trainer_id": 657
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_VICTORY_ROAD_1F_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "VictoryRoad_1F_EventScript_WallyBattleTrigger1",
+    "x": 2,
+    "y": 23
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_VICTORY_ROAD_1F_STATE",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "VictoryRoad_1F_EventScript_WallyBattleTrigger2",
+    "x": 3,
+    "y": 23
+   }
+  ],
+  "game": "pokeemerald",
+  "guards": [],
+  "map_const": "MAP_VICTORY_ROAD_1F",
+  "map_name": "VictoryRoad_1F",
+  "scanner_version": "emerald-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_WALLY_VICTORY_ROAD"
+  ],
+  "source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_WALLY_VR_1",
+    "trainer_id": 519
+   }
+  ]
+ }
+]
