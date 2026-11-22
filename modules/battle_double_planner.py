@@ -21,8 +21,11 @@ The policy is deliberately conservative:
   we add to it this turn, so the planner prefers to leave it alone or finish it
   before it acts.
 * A slot that cannot survive the modeled response is replaced by a bench
-  member that can; if no joint action keeps every slot alive, the planner
-  reports a stop instead of gambling a Pokémon.
+  member that can; if no joint action keeps every slot alive, the plan still
+  carries the best-rated assignment and a ``stop_reason`` naming the risk. The
+  campaign plays that assignment (a fight in progress cannot be left, and a
+  stop ends an autonomous run in Manual mode) and logs the risk; it stops only
+  when no assignment exists.
 
 The module is pure: the damage calculation and the bench are injected, so the
 policy can be tested with fixtures.

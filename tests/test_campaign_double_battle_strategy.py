@@ -89,7 +89,9 @@ def test_targets_the_right_side_foe_with_the_right_side_action():
     assert context.battle_decision_source == "CAMPAIGN DOUBLE PLANNER"
 
 
-def test_stops_for_review_when_no_joint_action_is_safe():
+def test_plays_the_best_rated_assignment_and_logs_the_risk_when_no_joint_action_is_fully_safe():
+    """Live run 45 (Gina and Mia): the planner's best line still lost a slot to the worst focused response, and the bot stopped in Manual mode."""
+
     tackle = _move("Tackle")
     left = _mon("Left", 4, 50, [tackle], 0)
     right = _mon("Right", 4, 45, [tackle], 1)
@@ -100,7 +102,25 @@ def test_stops_for_review_when_no_joint_action_is_safe():
     }
     strategy = CampaignExpectiminimaxStrategy.__new__(CampaignExpectiminimaxStrategy)
     state = _state(left, right, foe_a, foe_b)
-    action, _ = _run(strategy, (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage(table)), state, 1)
+    lines = []
+    with patch("modules.battle_strategies.campaign.print_always", lambda message: lines.append(message() if callable(message) else message)):
+        action, _ = _run(strategy, (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage(table)), state, 1)
+    assert action is not TurnAction.SwitchToManual
+    assert context.battle_decision_source == "CAMPAIGN DOUBLE PLANNER"
+    assert "RISK ACCEPTED" in context.battle_decision_detail and "keeps every slot alive" in context.battle_decision_detail
+    assert len(lines) == 1 and lines[0].startswith("CAMPAIGN_DOUBLE_PLANNER_RISK:")
+
+
+def test_still_stops_for_review_when_no_assignment_can_be_built_at_all():
+    """An opponent whose moves are unknown cannot be bounded: there is nothing to play, so the turn is handed over."""
+
+    tackle = _move("Tackle")
+    left = _mon("Left", 30, 50, [tackle], 0)
+    right = _mon("Right", 30, 45, [tackle], 1)
+    foe_a = _mon("A", 40, 10, [])
+    foe_b = _mon("B", 40, 10, [tackle])
+    strategy = CampaignExpectiminimaxStrategy.__new__(CampaignExpectiminimaxStrategy)
+    state = _state(left, right, foe_a, foe_b)
+    action, _ = _run(strategy, (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage({})), state, 1)
     assert action is TurnAction.SwitchToManual
     assert context.battle_decision_source == "CAMPAIGN DOUBLE PLANNER STOP"
-    assert "keeps every slot alive" in context.battle_decision_detail

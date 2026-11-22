@@ -709,14 +709,28 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         The action-selection loop asks once per slot.  The joint plan is rebuilt
         from the same battle state for each request, so both answers describe one
         assignment (see ``modules/battle_double_planner.py``).  When no joint
-        action keeps every slot alive, the turn stops for review instead of
-        gambling a Pokémon.
+        action keeps every slot alive, the best-rated assignment is still played (the fight cannot be left) and the risk is logged; the
+        turn stops for review only when no assignment exists at all.
         """
 
         plan = self._double_battle_plan(battle_state)
         action = None if plan is None else plan.actions.get(battler_index)
         if plan is not None and plan.ok and action is not None:
             return self._double_turn_action(plan, action, battle_state)
+        if plan is not None and action is not None and plan.rating is not None:
+            # The planner found its best joint assignment but judged that a slot could still faint against the foes' strongest focused
+            # response. The fight is already under way and cannot be left, and a stop here ends an autonomous run in Manual mode (live run
+            # 45, the Gina and Mia double battle). Play the assignment the planner rated best, and say plainly that it is a risk.
+            reason = plan.stop_reason or "the best joint assignment is not fully safe"
+            print_always(
+                lambda: (
+                    f"CAMPAIGN_DOUBLE_PLANNER_RISK: slot={battler_index!r} proceeding={getattr(action, 'description', action)!r} "
+                    f"reason={reason!r}"
+                )
+            )
+            turn = self._double_turn_action(plan, action, battle_state)
+            context.battle_decision_detail = f"{context.battle_decision_detail}; RISK ACCEPTED: {reason}"
+            return turn
 
         reason = (
             "double-battle planner could not be built from the live battle state"
