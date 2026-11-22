@@ -1234,6 +1234,8 @@ def _apply_move_effect(
 
 # A completed search of another root must win this much more often than the plan's root before the plan is dropped.
 PLAN_PIVOT_WIN_MARGIN = 0.10
+# The nodes and time one plan root gets, against 1.0 for every other root.
+PLAN_ROOT_SHARE = 3.0
 
 _DRAIN_EFFECTS = frozenset({"ABSORB", "DREAM_EATER"})
 # Half of max HP back (weather changes Synthesis, Moonlight and Morning Sun; the search has no weather, so it takes the ordinary half).
@@ -1677,9 +1679,20 @@ class Expectiminimax:
         # same roots with the remaining budget. Recursive search remains
         # depth-first inside each root, but an early move line cannot starve a
         # switch or item before its immediate state has been scored.
-        root_count = len(root_actions)
         global_deadline = self._deadline
-        root_node_budget = max(1, self.config.max_nodes // root_count)
+        # The readiness plan's roots are searched first and get ``PLAN_ROOT_SHARE`` times the nodes and time of any other root: the
+        # plan is the line readiness already proved, so the in-battle budget goes to confirming it before it goes to alternatives.
+        plan_keys = self._plan_root_keys(state, root_actions)
+        if plan_keys:
+            root_actions = sorted(root_actions, key=lambda action: 0 if (action[0], action[2]) in plan_keys else 1)
+        root_weights = {
+            (action_kind, action_index): (PLAN_ROOT_SHARE if (action_kind, action_index) in plan_keys else 1.0)
+            for action_kind, _action, action_index, _name in root_actions
+        }
+        total_weight = sum(root_weights.values()) or 1.0
+        root_node_budgets = {
+            key: max(1, int(self.config.max_nodes * weight / total_weight)) for key, weight in root_weights.items()
+        }
         root_nodes_used: dict[tuple[str, int | None], int] = {}
         best_by_root: dict[tuple[str, int | None], tuple] = {}
         any_root_budget_exhausted = False
@@ -1706,6 +1719,7 @@ class Expectiminimax:
             while remaining_roots:
                 action_kind, action, action_index, action_name = remaining_roots.pop(0)
                 root_key = (action_kind, action_index)
+                root_node_budget = root_node_budgets[root_key]
                 remaining_nodes = root_node_budget - root_nodes_used.get(root_key, 0)
                 if remaining_nodes <= 0:
                     continue
@@ -1717,7 +1731,10 @@ class Expectiminimax:
                 self._turn_limit = turn_limit
                 if phase_end is not None:
                     remaining_time = max(0.0, phase_end - self._now())
-                    root_duration = remaining_time / max(1, len(remaining_roots) + 1)
+                    still_to_search = root_weights[root_key] + sum(
+                        root_weights[(kind, index)] for kind, _action, index, _name in remaining_roots
+                    )
+                    root_duration = remaining_time * root_weights[root_key] / max(1e-9, still_to_search)
                     self._deadline = min(
                         global_deadline,
                         self._now() + root_duration,
@@ -2369,6 +2386,26 @@ class Expectiminimax:
             tuple(turn_order),
         )
 
+    @staticmethod
+    def _plan_root_keys(state: SearchState, root_actions) -> frozenset:
+        """The ``(kind, index)`` roots the readiness plan names for this turn (empty without a usable hint)."""
+
+        hint = state.plan_hint
+        if (
+            not hint
+            or not state.campaign_owned
+            or state.battle_objective not in {"defeat", "training"}
+            or not state.response_facts_complete
+        ):
+            return frozenset()
+        kind, party_index = hint
+        if kind == "stay":
+            damaging = {move.index for move in state.player_moves if move.damage_max > 0}
+            return frozenset(("move", index) for action_kind, _a, index, _n in root_actions if action_kind == "move" and index in damaging)
+        return frozenset(
+            ("switch", index) for action_kind, _a, index, _n in root_actions if action_kind == "switch" and index == party_index
+        )
+
     def _prefer_the_readiness_plan(self, state: SearchState, candidates, selected):
         """Keep the root the pre-battle readiness plan named, unless something established says the plan cannot be followed.
 
@@ -2393,11 +2430,8 @@ class Expectiminimax:
         ):
             return selected
         kind, party_index = hint
-        if kind == "stay":
-            damaging = {move.index for move in state.player_moves if move.damage_max > 0}
-            planned = [c for c in candidates if c[1] == "move" and c[2] in damaging]
-        else:
-            planned = [c for c in candidates if c[1] == "switch" and c[2] == party_index]
+        keys = self._plan_root_keys(state, [(c[1], None, c[2], c[3]) for c in candidates])
+        planned = [c for c in candidates if (c[1], c[2]) in keys]
         if not planned or any(candidate is selected for candidate in planned):
             return selected
         plan = max(planned, key=lambda candidate: candidate[0].score)

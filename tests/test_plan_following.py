@@ -140,3 +140,61 @@ def test_identical_foes_answered_by_different_members_give_no_single_instruction
     foe = SimpleNamespace(species=SimpleNamespace(name="Wurmple"), level=4)
     assert hint(readiness(plan=((0, 4), (1, 1))), checkpoint, foe=foe) is None
     assert hint(readiness(plan=((0, 4), (1, 4))), checkpoint, foe=foe) == ("stay", None)
+
+
+# --- the plan's roots are searched first, with a larger share of the budget ----------------------------------------------------------------
+
+def _searched_roots(hint):
+    """Run a real search and record, per root, the order it was searched in and the node limit it was given."""
+
+    from dataclasses import replace
+
+    from modules.battle_expectiminimax import SearchSwitch
+
+    scratch = SearchMove(0, "Scratch", 5, 7, 1.0)
+    bite = SearchMove(1, "Bite", 6, 8, 0.9)
+    swap = SearchSwitch(2, "Henry", 20, 31, (SearchMove(0, "Tackle", 4, 5, 1.0),), speed=10)
+    absorb = SearchMove(0, "Absorb", 3, 6, 1.0, critical_damage_max=6)
+    base = SearchState(
+        22, 31, 21, 29, (scratch, bite), (absorb,), player_switches=(swap,), campaign_owned=True, response_facts_complete=True, plan_hint=hint
+    )
+    seen = []
+    search = Expectiminimax(SearchConfig(max_turns=3, max_nodes=3000, max_duration_seconds=None))
+    real_move, real_switch = search._player_move_value, search._player_switch_value
+
+    def record(kind, real):
+        def wrapper(state, action, depth):
+            if depth == 0:
+                seen.append((kind, getattr(action, "index", getattr(action, "party_index", None)), search._root_node_limit))
+            return real(state, action, depth)
+
+        return wrapper
+
+    search._player_move_value = record("move", real_move)
+    search._player_switch_value = record("switch", real_switch)
+    search.evaluate(replace(base))
+    return seen
+
+
+def test_a_stay_plan_searches_the_damaging_moves_first_with_a_triple_share_of_the_nodes():
+    seen = _searched_roots(("stay", None))
+    first_round = seen[:3]
+    assert [kind for kind, _index, _limit in first_round] == ["move", "move", "switch"]
+    limits = {(kind, index): limit for kind, index, limit in first_round}
+    assert limits[("move", 0)] == limits[("move", 1)]
+    assert abs(limits[("move", 0)] - 3 * limits[("switch", 2)]) <= 3  # whole-node rounding
+    assert sum(limits.values()) <= 3000
+
+
+def test_a_hand_over_plan_searches_the_planned_switch_first():
+    seen = _searched_roots(("switch", 2))
+    assert seen[0][:2] == ("switch", 2)
+    limits = {(kind, index): limit for kind, index, limit in seen[:3]}
+    assert abs(limits[("switch", 2)] - 3 * limits[("move", 0)]) <= 3
+
+
+def test_without_a_plan_every_root_gets_the_same_share_in_the_original_order():
+    seen = _searched_roots(None)
+    limits = [limit for _kind, _index, limit in seen[:3]]
+    assert [kind for kind, _i, _l in seen[:3]] == ["move", "move", "switch"]
+    assert len(set(limits)) == 1
