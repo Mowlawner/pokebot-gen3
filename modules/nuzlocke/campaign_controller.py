@@ -960,6 +960,49 @@ class _ExposureDeferralLog:
         self.frames = 0
 
 
+class _HandoffLog:
+    """Reports each change of who owns the controller: objective, phase, mounted loop, promoted trainer, readiness decision.
+
+    Live run 34 spent 23 minutes alternating between a training loop and a trainer approach, and the normal log named neither: the
+    hand-offs were trace-only. One line per change, at most one per ``MIN_FRAMES``; flips inside that window are counted on the next
+    line (``suppressed``) so a flapping decision is visible without flooding the log.
+    """
+
+    MIN_FRAMES = 30
+
+    def __init__(self) -> None:
+        self.signature = None
+        self.suppressed = 0
+        self._last_report_frame = None
+
+    def changed(self, signature, frame) -> tuple[bool, int, object]:
+        """``(report?, flips suppressed since the last report, previous signature)``."""
+
+        if signature == self.signature:
+            return False, 0, self.signature
+        previous = self.signature
+        self.signature = signature
+        if (
+            self._last_report_frame is not None
+            and isinstance(frame, int)
+            and frame - self._last_report_frame < self.MIN_FRAMES
+        ):
+            self.suppressed += 1
+            return False, 0, previous
+        suppressed, self.suppressed = self.suppressed, 0
+        self._last_report_frame = frame if isinstance(frame, int) else self._last_report_frame
+        return True, suppressed, previous
+
+
+def _goal_description(goal) -> str:
+    target = getattr(goal, "target", goal)
+    if target is None:
+        return "none"
+    trainer = getattr(target, "trainer_id", None)
+    name = type(target).__name__
+    return f"{name}({trainer})" if trainer else name
+
+
 class CampaignController:
     """Select and mount one tactical goal, reevaluating at event boundaries."""
 
@@ -5506,6 +5549,7 @@ class CampaignController:
                 )
             )
         self._observe_no_progress()
+        self._report_handoff(result)
         watchdog = getattr(self, "_idle_watchdog", None)
         if watchdog is None:
             watchdog = self._idle_watchdog = _ControllerIdleWatchdog()
@@ -5539,6 +5583,47 @@ class CampaignController:
             trace=True,
         )
         return result
+
+    def _report_handoff(self, result) -> None:
+        """Print ``CAMPAIGN_HANDOFF`` when the controller's owner changes (see ``_HandoffLog``). Never raises."""
+
+        try:
+            readiness = getattr(context, "campaign_readiness_diagnostic", None)
+            decision = getattr(getattr(readiness, "readiness_decision", None), "value", None)
+            reason = getattr(getattr(readiness, "readiness_reason", None), "value", None)
+            goal = _goal_description(self.current_tactical_goal)
+            signature = (
+                self.current_objective_id,
+                self._execution_phase,
+                self._tactical_loop is not None,
+                goal,
+                decision,
+                reason,
+            )
+            log = getattr(self, "_handoff_log", None)
+            if log is None:
+                log = self._handoff_log = _HandoffLog()
+            frame = getattr(context, "frame", None)
+            report, suppressed, previous = log.changed(signature, frame)
+            if not report:
+                return
+            try:
+                from modules.player import get_player_location
+
+                where = get_player_location()
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                where = None
+            print_always(
+                lambda: (
+                    "CAMPAIGN_HANDOFF: "
+                    f"frame={frame!r} at={where!r} objective={signature[0]!r} phase={signature[1]!r} "
+                    f"loop={'mounted' if signature[2] else 'none'} goal={signature[3]} "
+                    f"readiness={signature[4]}/{signature[5]} status={result.status.value!r} "
+                    f"previous={previous!r} suppressed={suppressed}"
+                )
+            )
+        except Exception:  # a log line must never stop the controller
+            return
 
     def _step_impl(self) -> CampaignControllerState:
         """Perform one controller step across campaign or recovery phases."""

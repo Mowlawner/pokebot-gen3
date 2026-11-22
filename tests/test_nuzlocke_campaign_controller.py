@@ -917,6 +917,57 @@ class CampaignControllerTests(unittest.TestCase):
                 controller.step()
             self.assertGreater(len(calls), settled_calls, "a deferred readiness was never retried: the controller idles forever")
 
+    def test_a_change_of_owner_is_reported_once_in_the_normal_log(self):
+        objective = self.fixture.objective("route102_trainer", self.fixture.predicate("complete", False))
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "known trainer route")
+        execution = CampaignExecutionResult(
+            objective,
+            CampaignExecutionStatus.READY,
+            "trainer route",
+            tactical_goal=EngageTrainer("trainer:(0, 19):25"),
+        )
+        readiness = ProgressionReadinessDiagnostic(
+            objective_id=objective.objective_id,
+            objective_status="ready",
+            destination=(0, 17),
+            navigation_goal=Goal(),
+            current_map=(0, 17),
+            current_coordinates=(4, 4),
+            game_state="OVERWORLD",
+            campaign_mode="Campaign Progression",
+            party=(PartyReadinessMember(0, "Treecko", 5, 20, 1.0, False, True, "none"),),
+            has_usable_pokemon=True,
+            healing_available=True,
+            recovery=None,
+            trainers=(),
+            party_availability=Availability.KNOWN,
+            trainer_availability=Availability.KNOWN,
+            recovery_availability=Availability.KNOWN,
+            navigation_availability=Availability.KNOWN,
+            overworld_availability=Availability.KNOWN,
+            resource_availability=Availability.KNOWN,
+            readiness_decision=ReadinessDecision.UNKNOWN,
+            readiness_reason=ReadinessReason.TRAINER_BATTLE_UNKNOWN,
+            trainer_checkpoint=ROUTE102_FIRST_POOCHYENA,
+            trainer_engagement_required=True,
+        )
+        printed = []
+        with patch("modules.nuzlocke.campaign_controller.print_always", lambda message: printed.append(message() if callable(message) else message)):
+            controller = CampaignController(
+                lambda: self.current,
+                selector=lambda _: selection,
+                adapter=lambda _: execution,
+                readiness_provider=lambda *_: readiness,
+            )
+            for _ in range(4):
+                controller.step()
+        handoffs = [line for line in printed if line.startswith("CAMPAIGN_HANDOFF:")]
+        self.assertTrue(handoffs, "no CAMPAIGN_HANDOFF line was printed")
+        self.assertIn("objective='route102_trainer'", handoffs[0])
+        self.assertIn("EngageTrainer(trainer:(0, 19):25)", handoffs[0])
+        self.assertIn("readiness=UNKNOWN/TRAINER_BATTLE_UNKNOWN", " ".join(handoffs))
+        self.assertEqual(len(handoffs), len(set(handoffs)), "an unchanged state must not be reported again")
+
     def test_scripted_trainer_capability_keeps_ownership_during_preparation(self):
         objective = next(
             item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_woods"
