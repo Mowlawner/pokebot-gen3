@@ -3451,6 +3451,16 @@ class AgentControlLoop:
             reason="navigation owner disposed",
             owner_label=self._navigation_owner_label,
         )
+        # A loop dropped in the middle of a movement batch (readiness turned to "recover" a frame after the batch started) still holds
+        # the batch's direction: the avatar kept running into a wall while the recovery that replaced it waited for it to stand still
+        # (live run 40: five minutes at Oldale Town (19, 10) with the Center route never started).
+        if self._movement_batch is not None or self._in_flight_move is not None:
+            try:
+                self._cancel_movement_batch("controller_disposed")
+            except Exception:  # a finalizer must not raise; the held input still has to be released
+                reset_held_buttons = getattr(getattr(context, "emulator", None), "reset_held_buttons", None)
+                if callable(reset_held_buttons):
+                    reset_held_buttons()
         pending = self._pending_transition
         if pending is None:
             return

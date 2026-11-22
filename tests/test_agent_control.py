@@ -2247,6 +2247,44 @@ class AgentExecutionTests(TestCase):
         emulator.hold_button.assert_not_called()
         self.assertEqual(emulator.reset_held_buttons.call_count, 2)
 
+    def test_a_loop_dropped_in_the_middle_of_a_movement_batch_releases_the_held_direction(self):
+        """Live run 40: readiness turned to "recover" one frame after the encounter stage started a two-step batch east.
+
+        The controller dropped the loop, nothing released East, and the avatar ran along Oldale Town's row 10 into the east wall while the
+        recovery that replaced the loop waited for it to stand still.
+        """
+
+        from modules.agent_control import _MovementBatch
+
+        goal = ReachLocation((MAP, (2, 0)))
+        action = NavigationAction(
+            NavigationActionType.MOVE,
+            Direction.East,
+            (MAP, (0, 0)),
+            (MAP, (1, 0)),
+        )
+        world = overworld({(0, 0), (1, 0), (2, 0)}, start=(0, 0), facing=Direction.East)
+        loop = AgentControlLoop(lambda: observation(GameState.OVERWORLD, world=world, goal=goal), goal=goal)
+        loop._movement_batch = _MovementBatch((action,))
+        emulator = Mock()
+
+        with patch("modules.agent_control.context.emulator", emulator):
+            loop.dispose()
+
+        self.assertIsNone(loop._movement_batch)
+        emulator.reset_held_buttons.assert_called_once_with()
+
+    def test_disposing_an_idle_loop_does_not_touch_the_held_input(self):
+        goal = ReachLocation((MAP, (2, 0)))
+        world = overworld({(0, 0), (1, 0), (2, 0)}, start=(0, 0), facing=Direction.East)
+        loop = AgentControlLoop(lambda: observation(GameState.OVERWORLD, world=world, goal=goal), goal=goal)
+        emulator = Mock()
+
+        with patch("modules.agent_control.context.emulator", emulator):
+            loop.dispose()
+
+        emulator.reset_held_buttons.assert_not_called()
+
     def test_battle_end_releases_input_before_a_new_recovery_loop_is_mounted(self):
         emulator = Mock()
 

@@ -2706,6 +2706,14 @@ class CampaignController:
                     trace=True,
                     prefix="CAMPAIGN_TACTICAL_LOOP_CLOSE_FAILURE",
                 )
+        # Closing a tactical owner is an input ownership boundary: whatever it was holding (a movement batch's direction, the run button)
+        # must not carry into the next owner. The loop's own teardown releases a batch; this covers an owner that has no such teardown.
+        reset_held_buttons = getattr(getattr(context, "emulator", None), "reset_held_buttons", None)
+        if callable(reset_held_buttons):
+            try:
+                reset_held_buttons()
+            except Exception:
+                pass
         diagnostic_print(
             lambda: (
                 "CAMPAIGN_TACTICAL_LOOP_CLOSED: "

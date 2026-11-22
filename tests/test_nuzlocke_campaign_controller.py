@@ -561,6 +561,23 @@ class CampaignControllerTests(unittest.TestCase):
         assert goals[0].target == ReachLocation(staging)
         assert goals[1].target == ReachLocation(staging)  # a fresh loop in the Woods does not re-target the map
 
+    def test_closing_a_tactical_loop_releases_whatever_input_it_was_holding(self):
+        """Live run 40: the encounter stage's movement batch kept East held after the controller handed over to recovery."""
+
+        from unittest.mock import Mock
+
+        controller = self.controller()
+        controller._tactical_loop = iter(())
+        emulator = Mock()
+        with (
+            patch.object(context, "emulator", emulator, create=True),
+            patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
+        ):
+            controller._close_tactical_loop("test")
+
+        self.assertIsNone(controller._tactical_loop)
+        emulator.reset_held_buttons.assert_called_once_with()
+
     def test_trainer_exposure_asks_for_fresh_readiness_when_no_lead_is_selected_yet(self):
         """Supervised run 6: readiness flipped to pending (lead none) after the party healed, the assessment finished
         ready, and nothing re-read it, so the exposure loop spun on the stale lead for 180 s."""
