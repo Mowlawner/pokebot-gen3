@@ -69,6 +69,42 @@ class FacingDirection(Enum):
     Right = 0x44
 
 
+# The game cannot hold more than this, and no single battle pays anywhere near it (the owner's figure: under about $30,000 even with every
+# special condition). A read outside these bounds is a bad decode, not money: live run 44 read $1,997,871,846 at a map change and counted
+# it as a trainer's payout.
+MAX_WALLET = 999_999
+MAX_PLAUSIBLE_PAYOUT = 30_000
+
+
+def plausible_wallet(value) -> int | None:
+    """``value`` as a wallet amount, or ``None`` when it is not one (not an integer, negative, or above the game's maximum)."""
+
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > MAX_WALLET:
+        return None
+    return value
+
+
+def observed_payout(starting_wallet: int | None, current_wallet) -> tuple[int | None, bool]:
+    """``(payout, rejected)`` for one wallet read taken after a funding fight.
+
+    ``payout`` is the gain when the read is a possible amount and the gain is a possible payout, else ``None``. ``rejected`` is True when
+    the read looked like money going up but cannot be one (an impossible wallet, or a gain above ``MAX_PLAUSIBLE_PAYOUT``), so the caller
+    can say it threw the read out rather than quietly ignoring it. A read that is simply not higher is neither.
+    """
+
+    current = plausible_wallet(current_wallet)
+    if starting_wallet is None:
+        return None, False
+    if current is None:
+        return None, not isinstance(current_wallet, int) or current_wallet != starting_wallet
+    gain = current - starting_wallet
+    if gain <= 0:
+        return None, False
+    if gain > MAX_PLAUSIBLE_PAYOUT:
+        return None, True
+    return gain, False
+
+
 class PlayerAvatar:
     def __init__(
         self,
@@ -245,6 +281,15 @@ class Player:
     @property
     def money(self) -> int:
         return decrypt32(unpack_uint32(self._save_block_1[:4]), self._encryption_key)
+
+    @property
+    def valid_money(self) -> int | None:
+        """The wallet, or ``None`` when the read is not a possible amount (a save-block word decoded with the wrong key)."""
+
+        try:
+            return plausible_wallet(self.money)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
 
     @property
     def coins(self) -> int:

@@ -75,7 +75,7 @@ from modules.overworld import (
 )
 from modules.interaction_state import InteractionPhase, InteractionType, classify_interaction, observe_interaction
 from modules.player import player_avatar_is_controllable, player_avatar_is_rom_owned_movement
-from modules.player import get_player
+from modules.player import get_player, observed_payout
 from modules.pokemon_party import get_party
 from modules.trainer_checkpoints import trainer_checkpoint_for_source
 from modules.trainer_readiness import assess_live_trainer_checkpoint
@@ -3801,6 +3801,27 @@ def _catalogued_money_trainer_candidates(observation) -> tuple[_MoneyTrainerTarg
 _MONEY_READINESS_BUDGET_SECONDS = 20.0
 _MONEY_ASSESSMENTS_PER_PASS = 4
 _MONEY_NOT_ASSESSED = "not_assessed"
+# Frames an unaffordable restock waits for the wallet to change before it is deferred on this map (about 10 s at normal speed).
+_RESTOCK_PAYOUT_WAIT_FRAMES = 600
+# Frames to wait for a possible wallet reading before a funding pass gives up (a bad decode lasts a few frames at a map change).
+_MONEY_WALLET_READ_RETRY_FRAMES = 120
+_money_reads_rejected: set = set()
+
+
+def _report_money_read_rejected(starting_wallet, raw_wallet) -> None:
+    """One always-on record per distinct bad wallet read: the read was thrown out, not counted as a payout."""
+
+    key = (starting_wallet, raw_wallet)
+    if key in _money_reads_rejected:
+        return
+    _money_reads_rejected.add(key)
+    print_always(
+        lambda: (
+            "CAMPAIGN_MONEY_READ_REJECTED: "
+            f"wallet_before={starting_wallet!r} read={raw_wallet!r} "
+            "reason='not a possible wallet or payout (maximum wallet $999,999, a payout above $30,000 is not credible)'"
+        )
+    )
 
 # Readiness depends on the party's composition and on exact HP (win and faint
 # probabilities move with it), so the key records each living member's species,
@@ -4266,7 +4287,15 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
 
     observation = _emerald_observation(False, "earn_money")
     overworld = observation.overworld
-    starting_money = getattr(get_player(), "money", 0)
+    # A wallet read that is not a possible amount (a bad decode at a map change) is no starting point: wait a few frames for a real one.
+    starting_money = _restock_wallet()
+    for _ in range(_MONEY_WALLET_READ_RETRY_FRAMES):
+        if starting_money is not None:
+            break
+        yield None
+        starting_money = _restock_wallet()
+    if starting_money is None:
+        raise RuntimeError("The wallet cannot be read; funding is not attempted")
     current_location = (
         (overworld.map_id, overworld.player_coordinates)
         if getattr(overworld, "map_id", None) is not None
@@ -4394,8 +4423,12 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
             trainer, attempt_origin_map, getattr(overworld, "player_coordinates", None)
         )
         for _ in range(_money_attempt_budget_frames(trainer)):
-            current_money = getattr(get_player(), "money", 0)
-            if current_money > starting_money:
+            raw_money = getattr(get_player(), "money", 0)
+            gained, rejected = observed_payout(starting_money, raw_money)
+            if rejected:
+                _report_money_read_rejected(starting_money, raw_money)
+            current_money = raw_money
+            if gained is not None:
                 attempt.report("payout", f"wallet {starting_money}->{current_money}")
                 print_money_trainer_success(
                     trainer=trainer.trainer_id,
@@ -4509,10 +4542,10 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
 def _restock_wallet() -> int | None:
     """Return the live wallet when it can be read during restock planning."""
 
-    from modules.player import get_player
+    from modules.player import get_player, plausible_wallet
 
     try:
-        return getattr(get_player(), "money", None)
+        return plausible_wallet(getattr(get_player(), "money", None))
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return None
 
@@ -4593,6 +4626,7 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
     still_watch = None
     source = None
     deferred_signature = None
+    waiting_for_payout_frames = 0
     restock_request_panel_key = None
 
     def publish_restock_request(plan, *, reason: str) -> None:
@@ -4752,6 +4786,7 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
                 wallet = _restock_wallet()
                 signature = (objective_id, wallet, plan[1], plan[2])
                 if signature != deferred_signature:
+                    waiting_for_payout_frames = 0
                     deferred_signature = signature
                     # Reuse the transaction diagnostic so the GUI and rich
                     # trace explain the exact unaffordable requirement.
@@ -4799,6 +4834,17 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
                     # route while the wallet and required categories are
                     # unchanged. The generator remains the objective owner,
                     # so an external payout is observed on the next frame.
+                    waiting_for_payout_frames += 1
+                    if waiting_for_payout_frames > _RESTOCK_PAYOUT_WAIT_FRAMES:
+                        # Nothing is coming: a funding attempt that "succeeded" without moving the wallet (run 44 counted a garbage
+                        # wallet read as a payout, then waited here until the controller's 180 s stall watchdog stopped the run).
+                        # The restock is a preference: give it up on this map and let campaign travel resume.
+                        _defer_restock_on_current_map(objective_id, "no payout arrived while the restock waited for funds")
+                        context.campaign_restock_phase = "campaign_resume"
+                        context.campaign_restock_owner = None
+                        context.message = "Restock deferred: no payout arrived; resuming campaign travel."
+                        context.campaign_status = CampaignStatus(None, None, "Restock deferred; resuming campaign travel")
+                        return
                     yield
                 continue
 
