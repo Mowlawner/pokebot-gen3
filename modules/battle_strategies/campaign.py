@@ -175,12 +175,9 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         return any(self._move_is_usable(move) for move in pokemon.moves)
 
     def which_move_should_be_replaced(self, pokemon: Pokemon, new_move: Move) -> int:
-        if context.config.battle.new_move == "stop":
-            context.message = f"{pokemon.name} is attempting to learn {new_move.name}. Switching to manual mode."
-            context.set_manual_mode()
-            return 4
-        if context.config.battle.new_move == "cancel":
-            return 4
+        # The campaign is autonomous: it owns move learning, as it owns evolution (``owns_evolution_policy``). The profile's ``new_move``
+        # (``stop`` hands the prompt to a person, ``cancel`` never learns) belongs to the modes that wait for one; honoring it here stopped
+        # live run 41 in Manual mode inside an evolution scene. The block list stays the owner's: it names moves, not a way of working.
         if new_move.name in context.config.battle.banned_moves:
             context.message = f"{new_move.name} is on the block list, so {pokemon.name} will skip learning it."
             return 4
