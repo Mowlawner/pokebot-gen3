@@ -22,7 +22,7 @@ from modules.goals import (
     introductory_rival_goal,
 )
 from modules.map_data import MapRSE
-from modules.console import diagnostic_print
+from modules.console import diagnostic_print, print_always
 from modules.context import context
 
 from .campaign_state import CampaignState, Fact, FactStatus, RunStatus
@@ -786,6 +786,13 @@ def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str)
             context.campaign_restock_deferral = None
         except AttributeError:
             pass
+        print_always(
+            lambda: (
+                "CAMPAIGN_RESTOCK_DEFERRED: "
+                f"objective={deferred_objective!r} deferred_map={deferred_map!r} current_map={state.raw_map.value!r} "
+                "marker_cleared=True reason='the player left the deferred map'"
+            )
+        )
         return False
     return True
 

@@ -976,6 +976,14 @@ def static_blocked_object_coordinates(map_id: MapId, map_metadata) -> frozenset[
     retrying an input against a tree indefinitely.
     """
     blocked: set[Coordinate] = set()
+    # Doors the ROM refuses while a game variable holds (Petalburg Gym's trainer rooms until four badges): the tile and its warp look
+    # walkable in the static map. Derived from the source and read from the live game; an unreadable variable keeps the door closed.
+    try:
+        from modules.locked_doors import locked_tile_coordinates
+
+        blocked.update(locked_tile_coordinates(map_id))
+    except Exception:  # the artifact or the live reader is unavailable: the map's own collision stands
+        pass
     for template in getattr(map_metadata, "objects", ()):
         try:
             if getattr(template, "kind", "normal") != "normal":
