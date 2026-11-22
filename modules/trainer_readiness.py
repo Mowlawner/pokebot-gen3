@@ -1473,6 +1473,162 @@ def _live_trainee_slots(members) -> frozenset[int]:
         return frozenset()
 
 
+# -- double battles: the opening pair is judged by the same joint planner the battle will use ---------------------------------------------
+
+_double_check_cache: dict = {}
+DOUBLE_BATTLE_MIN_HP_RATIO = 0.9
+_DOUBLE_CHECK_CACHE_LIMIT = 256
+
+
+def _double_battler(member: "TrainerReadinessMember"):
+    """A party member in the shape the joint double-battle planner and the damage formula read."""
+
+    species = get_species_by_name(member.species)
+    return SimpleNamespace(
+        name=member.name,
+        species=species,
+        level=member.level,
+        stats=member.stats or _neutral_stats(species, member.level),
+        types=species.types,
+        ability=species.abilities[0] if species.abilities else None,
+        party_index=member.party_index,
+        current_hp=member.current_hp,
+        total_hp=member.max_hp,
+        moves=tuple(SimpleNamespace(move=learned.move, pp=getattr(learned, "pp", 1)) for learned in member.moves),
+        disabled_move=None,
+        disabled_turns_remaining=0,
+        bide_turns_remaining=0,
+        bide_damage=0,
+        bide_damage_known=True,
+    )
+
+
+def _double_foe(trainer_member):
+    """A roster Pokémon as the joint planner sees a live opponent: full HP, its known moves, level-and-species stats."""
+
+    battler = _trainer_battler(trainer_member.species, trainer_member.level)
+    battler.name = trainer_member.species
+    battler.party_index = None
+    battler.moves = tuple(
+        SimpleNamespace(move=get_move_by_name(name), pp=10) for name in (getattr(trainer_member, "moves", ()) or ())
+    )
+    battler.disabled_move = None
+    battler.disabled_turns_remaining = 0
+    battler.bide_turns_remaining = 0
+    battler.bide_damage = 0
+    battler.bide_damage_known = True
+    return battler
+
+
+def _double_damage(move, attacker, defender, is_critical_hit=False):
+    low, high, critical = _damage_range(move, attacker, defender)
+    return SimpleNamespace(min=critical, max=critical) if is_critical_hit else SimpleNamespace(min=low, max=high)
+
+
+def best_opening_pair(checkpoint, members, required_hp_ratio: float):
+    """``(lead_index, partner_index, plan)`` for the pair of healthy members the joint planner likes best against the opening foes.
+
+    ``plan`` is the planner's own ``DoublePlan`` (``plan.ok`` means no slot is lost to the foes' strongest focused response, bench
+    switches included). Returns ``None`` when no pair can be evaluated at all (unknown moves, fewer than two healthy members).
+    """
+
+    from itertools import combinations
+
+    from modules.battle_double_planner import plan_double_battle
+
+    foes = tuple(getattr(checkpoint, "party", ()) or ())[:2]
+    healthy = [m for m in members if m.current_hp / max(1, m.max_hp) >= required_hp_ratio and m.moves]
+    if not foes or len(healthy) < 2:
+        return None
+    labels = ("left", "right")
+    opponents = {labels[index]: _double_foe(foe) for index, foe in enumerate(foes)}
+    best = None
+    for first, second in combinations(healthy, 2):
+        bench = [(m.party_index, _double_battler(m)) for m in healthy if m is not first and m is not second]
+        plan = plan_double_battle(
+            {0: _double_battler(first), 1: _double_battler(second)},
+            opponents,
+            bench=bench,
+            damage=_double_damage,
+        )
+        if plan.rating is None:
+            continue
+        key = (plan.ok, plan.rating.key())
+        if best is None or key > best[0]:
+            best = (key, first.party_index, second.party_index, plan)
+    return None if best is None else (best[1], best[2], best[3])
+
+
+def with_double_battle_check(
+    readiness: BattleReadiness, checkpoint, members, *, required_hp_ratio: float | None = None
+) -> BattleReadiness:
+    """A double battle is ready only when the opening pair survives the joint planner's worst case (owner, 2026-11-22: do not enter a
+    battle the bot expects to lose).
+
+    Live run 45 entered the Gina and Mia double battle with solo-line readiness, and the joint planner then found a slot it could not keep
+    alive; the run ended in Manual mode. The same planner now judges every pair of healthy members before the fight: the best pair
+    becomes the lead and partner, and when none keeps every slot alive the result is PREPARE, so the bot trains (or heals) instead of
+    engaging. A pair that cannot be evaluated is UNKNOWN, never READY.
+    """
+
+    if readiness.status is not BattleReadinessStatus.READY or not readiness.double_battle:
+        return readiness
+    ratio = readiness.required_hp_ratio if required_hp_ratio is None else required_hp_ratio
+    # The joint planner assumes both foes focus one slot with their strongest hits, so a double battle needs a party near full HP whatever
+    # a single battle asks (run 45 entered with Torchic at 16/27 and lost the margin to Seedot's Bide).
+    ratio = max(DOUBLE_BATTLE_MIN_HP_RATIO, 0.5 if ratio is None else ratio)
+    if sum(1 for m in members if m.current_hp / max(1, m.max_hp) >= ratio and m.moves) < 2:
+        # Healing fixes this: it is a preparation need, not an unknown.
+        return replace(
+            readiness,
+            status=BattleReadinessStatus.PREPARE,
+            reason=f"{readiness.reason}; fewer than two members are healthy enough to field a double-battle pair",
+        )
+    key = (
+        getattr(checkpoint, "checkpoint_id", None),
+        round(ratio, 3),
+        tuple((m.party_index, m.species, m.level, m.current_hp, m.max_hp, tuple(str(getattr(l.move, "name", "")) for l in m.moves)) for m in members),
+    )
+    try:
+        if key in _double_check_cache:
+            found = _double_check_cache[key]
+        else:
+            found = best_opening_pair(checkpoint, members, ratio)
+            if len(_double_check_cache) >= _DOUBLE_CHECK_CACHE_LIMIT:
+                _double_check_cache.clear()
+            _double_check_cache[key] = found
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        found = None
+    if found is None:
+        return replace(
+            readiness,
+            status=BattleReadinessStatus.UNKNOWN,
+            reason=f"{readiness.reason}; the double battle's opening pair could not be evaluated by the joint planner",
+        )
+    lead, partner, plan = found
+    foes = ", ".join(f"{m.species} L{m.level}" for m in tuple(getattr(checkpoint, "party", ()) or ())[:2])
+    if plan.ok:
+        names = {m.party_index: m.name for m in members}
+        return replace(
+            readiness,
+            lead_party_index=lead,
+            lead_name=names.get(lead, readiness.lead_name),
+            partner_party_index=partner,
+            reason=(
+                f"{readiness.reason}; the joint double-battle planner keeps both slots alive against {foes} with "
+                f"{names.get(lead)} and {names.get(partner)}"
+            ),
+        )
+    return replace(
+        readiness,
+        status=BattleReadinessStatus.PREPARE,
+        reason=(
+            f"{readiness.reason}; but no opening pair keeps every slot alive against {foes} in the joint planner's worst case "
+            f"({plan.stop_reason})"
+        ),
+    )
+
+
 def assess_live_trainer_checkpoint(
     checkpoint,
     party,
@@ -1495,6 +1651,8 @@ def assess_live_trainer_checkpoint(
     if result.status is not BattleReadinessStatus.READY:
         return result
     members = live_party_readiness_members(party)
+    if result.double_battle:
+        return with_double_battle_check(result, checkpoint, members)
     return with_trainee_opening(result, checkpoint, members, _live_trainee_slots(members))
 
 
