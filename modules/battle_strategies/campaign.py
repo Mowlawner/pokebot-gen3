@@ -181,11 +181,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         if new_move.name in context.config.battle.banned_moves:
             context.message = f"{new_move.name} is on the block list, so {pokemon.name} will skip learning it."
             return 4
-        decision = choose_move_replacement(
-            pokemon,
-            new_move,
-            banned_moves=context.config.battle.banned_moves,
-        )
+        decision = self._campaign_move_decision(pokemon, new_move)
         context.message = decision.reason
         diagnostic_print(
             lambda: (
@@ -198,6 +194,38 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             trace=True,
         )
         return decision.replacement_index
+
+    @staticmethod
+    def _campaign_move_decision(pokemon: Pokemon, new_move: Move):
+        """Judge the new move against the trainers ahead (``battle_move_learning``); the generic policy answers when that cannot run.
+
+        The decision is always logged, with every set that was compared, so a forgotten move can be traced to the numbers that
+        justified it.
+        """
+
+        banned = context.config.battle.banned_moves
+        try:
+            from modules.battle_move_learning import (
+                choose_campaign_move_replacement,
+                describe_decision,
+                upcoming_opponents,
+            )
+            from modules.nuzlocke.campaign_controller import runtime_campaign_state
+
+            opponents = upcoming_opponents(runtime_campaign_state().campaign_facts)
+            decision, evaluations = choose_campaign_move_replacement(
+                pokemon, new_move, opponents=opponents, banned_moves=banned
+            )
+            print_always(lambda: describe_decision(pokemon, new_move, decision, evaluations, opponents))
+            return decision
+        except Exception as error:  # the prompt must always get an answer; the owner sees which path answered
+            print_always(
+                lambda: (
+                    f"CAMPAIGN_MOVE_LEARNING: pokemon={getattr(pokemon, 'name', None)!r} new_move={new_move.name!r} "
+                    f"model_unavailable={type(error).__name__!r} error={str(error)[:160]!r} fallback='generic policy'"
+                )
+            )
+            return choose_move_replacement(pokemon, new_move, banned_moves=banned)
 
     def should_allow_evolution(self, pokemon: Pokemon, party_index: int) -> bool:
         if context.bot_mode_instance is None:
