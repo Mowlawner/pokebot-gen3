@@ -554,6 +554,8 @@ class PlannerContext:
     # blocking immediate switch reversals and prioritizing a ready legal ball
     # over a setup switch.  Legacy planner callers keep their prior behavior.
     campaign_owned: bool = False
+    # The readiness plan's wish for this turn (see ``SearchState.plan_hint``); ``None`` without a ready plan for this trainer.
+    plan_hint: tuple[str, int | None] | None = None
     # Observed player switch sequence for the active battle.  Campaign search
     # uses this to prevent a fresh planner invocation from immediately
     # reversing the switch selected on the preceding turn.
@@ -3339,6 +3341,7 @@ def plan_battle_state(
         escape_attempts=escape_attempts,
         escape_guaranteed=escape == 1.0,
         campaign_owned=getattr(context, "bot_mode", None) == "Campaign Progression",
+        plan_hint=_readiness_plan_hint(battle_state, opponent, active.party_index, tuple(switches)),
         switch_history=(
             tuple(
                 index
@@ -3475,6 +3478,47 @@ def format_battle_roots(decision: PlannerDecision, planner_context: "PlannerCont
         f"nodes={getattr(result, 'expanded_nodes', None)} budget={getattr(result, 'budget_exhaustion', None)} "
         f"roots=[{' | '.join(parts)}]"
     )
+
+
+def _readiness_plan_hint(battle_state, opponent, active_party_index, switches) -> tuple[str, int | None] | None:
+    """What the pre-battle readiness plan wants this turn, or ``None`` when there is no ready plan for THIS trainer's current foe.
+
+    The plan maps each opposing slot to the member who answers it. ``("stay", None)`` when that member is the active one, else
+    ``("switch", party_index)`` when it is a legal switch now. Unknown or mismatched facts give no hint (never a guess).
+    """
+
+    if not getattr(battle_state, "is_trainer_battle", False) or getattr(battle_state, "is_double_battle", False):
+        return None
+    readiness = getattr(context, "campaign_trainer_readiness", None)
+    plan = tuple(getattr(readiness, "roster_plan", ()) or ())
+    status = getattr(getattr(readiness, "status", None), "value", None)
+    if readiness is None or status != "ready" or not plan:
+        return None
+    try:
+        from modules.trainer_checkpoints import trainer_checkpoint_for_battle
+
+        checkpoint = trainer_checkpoint_for_battle(battle_state, opponent)
+        if checkpoint is None or getattr(checkpoint, "checkpoint_id", None) != getattr(readiness, "checkpoint_id", None):
+            return None
+        species = getattr(getattr(opponent, "species", None), "name", None)
+        level = getattr(opponent, "level", None)
+        slots = [
+            index
+            for index, member in enumerate(getattr(checkpoint, "party", ()) or ())
+            if getattr(member, "species", None) == species and getattr(member, "level", None) == level
+        ]
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+    planned = {opponent_slot: member for opponent_slot, member in plan}
+    members = {planned[slot] for slot in slots if slot in planned}
+    if len(members) != 1:
+        return None  # no slot matches, or identical foes the plan answers with different members: not a single instruction
+    member = next(iter(members))
+    if member == active_party_index:
+        return ("stay", None)
+    if any(getattr(switch, "party_index", None) == member for switch in switches):
+        return ("switch", member)
+    return None
 
 
 def _mechanics_supported(move: Any) -> bool:

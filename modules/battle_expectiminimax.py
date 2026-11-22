@@ -182,6 +182,9 @@ class SearchState:
     # previous search semantics unless they identify themselves as campaign
     # planning.
     campaign_owned: bool = False
+    # What the pre-battle readiness plan wants this turn: ``("stay", None)`` (the planned member attacks) or ``("switch", party_index)``
+    # (hand the fight to the planned member). The search keeps the plan unless something proven says to pivot (``_prefer_the_readiness_plan``).
+    plan_hint: tuple[str, int | None] | None = None
     # Trainer replacement prompts are zero-cost boundaries. They may consider
     # every living reserve, including the member just switched out.
     free_switch: bool = False
@@ -914,9 +917,22 @@ def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tup
     if move.damage_max <= 0:
         # Growl, String Shot, and similar moves are actions with a state
         # transition. They must not collapse into a free no-op in the tree.
-        return (_MoveOutcome(1.0, 0, move.secondary_effect or "__STAT_EFFECT__", label="EFFECT"),) if stat_effect else (
-            _MoveOutcome(1.0, 0, label="NO_DAMAGE"),
-        )
+        if stat_effect:
+            return (_MoveOutcome(1.0, 0, move.secondary_effect or "__STAT_EFFECT__", label="EFFECT"),)
+        effect = str(move.secondary_effect or "").upper().replace(" ", "_")
+        if effect in _SELF_HEAL_EFFECTS:
+            # Recover, Softboiled, Synthesis, Moonlight, Morning Sun restore half the user's HP; Rest restores all of it and puts it to sleep.
+            return (_MoveOutcome(1.0, 0, effect, label="HEAL"),)
+        if _secondary_status(effect) is not None:
+            # Stun Spore, Sleep Powder, Thunder Wave, Toxic, Confuse Ray...: a pure status move lands with its accuracy. These were no-ops
+            # here, so the paralysis in live run 44's Shroomish fight (and every sleep/poison move) never reached a prediction.
+            outcomes = []
+            if accuracy < 1:
+                outcomes.append(_MoveOutcome(1 - accuracy, 0, label="MISS", hit=False))
+            if accuracy > 0:
+                outcomes.append(_MoveOutcome(accuracy, 0, effect, label="STATUS"))
+            return tuple(outcomes)
+        return (_MoveOutcome(1.0, 0, label="NO_DAMAGE"),)
     low = max(0, int(move.damage_min))
     high = max(low, int(move.damage_max))
     critical = max(low, int(move.critical_damage_max if move.critical_damage_max is not None else high))
@@ -1160,6 +1176,8 @@ def _apply_move_effect(
     attacker_is_player: bool,
     target_is_player: bool,
 ) -> SearchState:
+    if outcome.label == "HEAL":
+        return _apply_self_heal(state, str(outcome.secondary_effect or ""), attacker_is_player=attacker_is_player)
     state = _apply_secondary(state, outcome.secondary_effect, target_is_player=target_is_player)
     if _is_bide_move(move):
         if attacker_is_player:
@@ -1214,7 +1232,23 @@ def _apply_move_effect(
     )
 
 
+# A completed search of another root must win this much more often than the plan's root before the plan is dropped.
+PLAN_PIVOT_WIN_MARGIN = 0.10
+
 _DRAIN_EFFECTS = frozenset({"ABSORB", "DREAM_EATER"})
+# Half of max HP back (weather changes Synthesis, Moonlight and Morning Sun; the search has no weather, so it takes the ordinary half).
+_SELF_HEAL_EFFECTS = frozenset({"RESTORE_HP", "SOFTBOILED", "SYNTHESIS", "MOONLIGHT", "MORNING_SUN", "REST"})
+
+
+def _apply_self_heal(state: SearchState, effect: str, *, attacker_is_player: bool) -> SearchState:
+    """Restore the user's HP: half of its maximum (at least 1), or all of it and a sleep status for Rest."""
+
+    rest = effect.upper() == "REST"
+    if attacker_is_player:
+        healed = state.player_max_hp if rest else min(state.player_max_hp, state.player_hp + max(1, state.player_max_hp // 2))
+        return replace(state, player_hp=healed, player_status="SLEEP" if rest else state.player_status)
+    healed = state.opponent_max_hp if rest else min(state.opponent_max_hp, state.opponent_hp + max(1, state.opponent_max_hp // 2))
+    return replace(state, opponent_hp=healed, opponent_status="SLEEP" if rest else state.opponent_status)
 
 
 def _drain_heal(move: SearchMove, damage_dealt: int) -> int:
@@ -1313,9 +1347,13 @@ def _consume_player_move_pp(state: SearchState, move: SearchMove) -> SearchState
 
 def _secondary_status(effect: str | None) -> str | None:
     normalized = str(effect or "").upper()
+    if normalized in _SELF_HEAL_EFFECTS:
+        return "SLEEP" if normalized == "REST" else None  # Rest puts its user to sleep; the other heals have no status
     for status in ("PARALYZE", "SLEEP", "BURN", "POISON", "FREEZE", "CONFUSE"):
         if status in normalized:
             return status
+    if normalized == "TOXIC":
+        return "POISON"
     return None
 
 
@@ -1931,6 +1969,7 @@ class Expectiminimax:
             key=root_selection_key,
         )
         selected_candidate = self._prefer_clearly_better_attack(state, candidates, selected_candidate)
+        selected_candidate = self._prefer_the_readiness_plan(state, candidates, selected_candidate)
         value, action_kind, action_index, action_name, selected_category, selected_budget_exhaustion = selected_candidate
         selected_move = next(
             (move for move in state.player_moves if move.index == action_index),
@@ -2329,6 +2368,60 @@ class Expectiminimax:
             tuple(opponent_responses),
             tuple(turn_order),
         )
+
+    def _prefer_the_readiness_plan(self, state: SearchState, candidates, selected):
+        """Keep the root the pre-battle readiness plan named, unless something established says the plan cannot be followed.
+
+        Readiness searched the planned member against this foe to a conclusion; the in-battle search often runs out of time on
+        the same fight, and an unfinished root that happens to be labeled safe (a switch into a worse matchup) was displacing
+        the proven line (live run 44: Slakoth staying in beat a switch to Marill 91.2 to 17.1 and lost, because only the switch was
+        ``projection_safe``). The plan is followed; it is dropped only for:
+
+        * a plan root that is itself proven failed or outside the safety bounds;
+        * staying in when the foe's worst response could knock the active out (a switch or item may then be right);
+        * a completed search of another root that wins clearly more often than the plan root.
+
+        An unfinished comparison never pivots.
+        """
+
+        hint = state.plan_hint
+        if (
+            not hint
+            or not state.campaign_owned
+            or state.battle_objective not in {"defeat", "training"}
+            or not state.response_facts_complete
+        ):
+            return selected
+        kind, party_index = hint
+        if kind == "stay":
+            damaging = {move.index for move in state.player_moves if move.damage_max > 0}
+            planned = [c for c in candidates if c[1] == "move" and c[2] in damaging]
+        else:
+            planned = [c for c in candidates if c[1] == "switch" and c[2] == party_index]
+        if not planned or any(candidate is selected for candidate in planned):
+            return selected
+        plan = max(planned, key=lambda candidate: candidate[0].score)
+        config = self.config
+        value = plan[0]
+        if (
+            value.objective_failed
+            or value.active_faint > config.maximum_safe_catastrophic_probability
+            or value.party_wipe > config.maximum_safe_catastrophic_probability
+            or value.run_loss > config.maximum_safe_loss_probability
+            or value.loss > config.maximum_safe_loss_probability
+            or value.encounter_loss > config.maximum_safe_encounter_loss_probability
+        ):
+            return selected
+        if kind == "stay" and state.player_hp <= self._response_ceiling(state):
+            return selected
+        chosen_value, _kind, _index, _name, chosen_category, chosen_budget = selected
+        if (
+            chosen_category is SearchResultCategory.TERMINAL_COMPLETE
+            and chosen_budget is None
+            and chosen_value.win >= value.win + PLAN_PIVOT_WIN_MARGIN
+        ):
+            return selected
+        return plan
 
     def _prefer_clearly_better_attack(self, state: SearchState, candidates, selected):
         """Replace a selected switch or item by a damaging move that leads clearly in score and stays inside every safety bound."""
@@ -4252,6 +4345,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
             and not unsupported_opponent_moves
         ),
         campaign_owned=bool(getattr(planner_context, "campaign_owned", False)),
+        plan_hint=getattr(planner_context, "plan_hint", None),
         switch_history=tuple(getattr(planner_context, "switch_history", ()) or ()),
         free_switch=bool(getattr(planner_context, "free_switch", False)),
         switch_streak=max(0, int(getattr(planner_context, "switch_streak", 0) or 0)),

@@ -213,10 +213,11 @@ def get_source_pool():
 
 # Moves whose effect the battle model does not follow AND that change how a fight goes: they heal, shield, lock the opponent or turn damage
 # back. Plain self-buffs and debuffs the model ignores (Defense Curl, Harden, Focus Energy, Sand-attack, Splash) shift the odds a little and
-# are allowed; these make a predicted win meaningless. Drain moves (Absorb, Mega Drain) are modelled and are not in this list.
+# are allowed; these make a predicted win meaningless. Drain moves (Absorb, Mega Drain), self-heals (Recover, Softboiled, Synthesis,
+# Moonlight, Morning Sun, Rest) and pure status moves (Stun Spore, Sleep Powder, Toxic...) are modelled and are not in this list.
 PREDICTION_BREAKING_EFFECTS = frozenset(
     {
-        "RESTORE_HP", "SOFTBOILED", "SYNTHESIS", "MOONLIGHT", "MORNING_SUN", "REST", "WISH", "INGRAIN", "LEECH_SEED",
+        "WISH", "INGRAIN", "LEECH_SEED",
         "PROTECT", "SUBSTITUTE", "ENCORE", "DISABLE", "TORMENT", "TAUNT", "ATTRACT", "MEAN_LOOK", "SPITE", "GRUDGE",
         "PERISH_SONG", "DESTINY_BOND", "ROAR", "BATON_PASS", "LIGHT_SCREEN", "REFLECT", "SAFEGUARD", "MIST", "HAZE", "PAIN_SPLIT",
         "BELLY_DRUM", "CURSE", "SWAGGER", "FLATTER", "TRICK", "SLEEP_TALK", "COUNTER", "MIRROR_COAT", "ENDEAVOR",
