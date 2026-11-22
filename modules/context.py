@@ -226,14 +226,37 @@ class BotContext:
         if self.bot_mode == "Manual":
             return
 
+        previous_mode = self.bot_mode
         self.bot_mode = "Manual"
         self.emulator.reset_held_buttons()
+        self._report_manual_mode(previous_mode)
         if enable_video_and_slow_down:
             from modules.gui.desktop_notification import desktop_notification
 
             self.emulation_speed = 1
             self.video = True
             desktop_notification(title="Manual Mode", message="The bot has switched to manual mode.")
+
+    def _report_manual_mode(self, previous_mode: str) -> None:
+        """Say why the bot stopped (always on): the reason lives in ``message`` and was never logged, so a run that went Manual overnight left
+        nothing but a frame rate of 60 (live run 41: ``new_move: stop`` met a move-learning prompt in an evolution scene)."""
+
+        try:
+            import traceback
+
+            from modules.console import print_always
+
+            callers = " <- ".join(
+                f"{frame.name}:{frame.lineno}" for frame in reversed(traceback.extract_stack(limit=7)[:-2])
+            )
+            print_always(
+                lambda: (
+                    f"MANUAL_MODE_ENTERED: previous_mode={previous_mode!r} message={getattr(self, 'message', None)!r} "
+                    f"callers={callers}"
+                )
+            )
+        except Exception:  # a diagnostic must never stop the stop it reports
+            pass
 
     def debug_stepping_mode(self) -> None:
         if self.debug and self.gui and self.gui._emulator_screen:
