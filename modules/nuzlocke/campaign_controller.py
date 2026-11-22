@@ -1065,6 +1065,9 @@ class CampaignController:
         # remounted at once (run 29: 3,600 hand-offs in 236 s). It holds for the same objective and party and lapses when the
         # party's species, levels or max HP change.
         self._trainer_preparation_handoff_key: tuple | None = None
+        # The staging tile chosen for a trainer survives the exposure loop that chose it: a warp or a wild flee makes readiness briefly
+        # unknown, the controller drops the loop, and the next one starts in another map with nothing to walk toward (live run 38: Gina).
+        self._trainer_staging_memory: dict[str, object] = {}
         # The same setup failure repeating (run 21: a training loop whose start check failed 100 times
         # in Petalburg Woods) says the mounted preparation cannot run here, so hand off like a stall.
         self._trainer_preparation_failure_signature: tuple | None = None
@@ -1370,7 +1373,7 @@ class CampaignController:
         # is deliberately withheld until the local exposure geometry and the
         # readiness-selected lead have both been established.
         staging_search_signature = None
-        staging_location = None
+        staging_location = self._trainer_staging_memory.get(trainer_id)
         deferral_log = _ExposureDeferralLog()
         lead_waiting_frames = 0
         battle_hold_frames = 0
@@ -1448,6 +1451,8 @@ class CampaignController:
                     start=current,
                     constraints=staging_constraints,
                 )
+                if staging_location is not None:
+                    self._trainer_staging_memory[trainer_id] = staging_location
             if staging_location is None:
                 diagnostic_print(
                     lambda: (
