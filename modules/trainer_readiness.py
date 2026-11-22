@@ -11,7 +11,7 @@ expectiminimax search.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from typing import Iterable
 
@@ -1371,7 +1371,134 @@ def assess_plain_job(checkpoint, plain_members, expected_exp, required_hp_ratio,
     )
 
 
+def trainee_opening_indices(members, area_top_level, level_cap) -> frozenset[int]:
+    """Party slots that sit under the reserve floor, i.e. members the bench should be raising (see ``training_reserve``)."""
+
+    from modules.nuzlocke.training_reserve import reserve_floor
+
+    levels = [int(member.level) for member in members]
+    if not levels:
+        return frozenset()
+    floor = reserve_floor(max(levels), area_top_level, level_cap)
+    if floor is None:
+        return frozenset()
+    return frozenset(member.party_index for member in members if int(member.level) < floor)
+
+
+def with_trainee_opening(readiness: BattleReadiness, checkpoint, members, trainee_slots) -> BattleReadiness:
+    """Let a trainee open a mandatory fight when a stronger member is the plan's finisher (owner, 2026-11-22).
+
+    Any mandatory fight may lead with a member that needs levels, whether Calvin or a gym leader, as long as the roster plan already has a
+    finisher for the first opposing slot. The trainee takes part (its share of the experience) and the live battle hands the fight to the
+    finisher before the foe acts. The plan's win and faint figures stay the finisher's, since those are the lines that were searched. Nothing
+    changes for a double battle, for a result that is not a ready roster plan, or when no member below the floor qualifies.
+    """
+
+    if (
+        readiness.status is not BattleReadinessStatus.READY
+        or readiness.roster_action != "use_party_roster_plan"
+        or readiness.double_battle
+        or readiness.lead_party_index is None
+        or readiness.lead_party_index < 0
+    ):
+        return readiness
+    by_index = {member.party_index: member for member in members}
+    finisher = by_index.get(readiness.lead_party_index)
+    if finisher is None:
+        return readiness
+    required = readiness.required_hp_ratio or 0.0
+    candidates = [
+        member
+        for member in members
+        if member.party_index in trainee_slots
+        and member.party_index != finisher.party_index
+        and int(member.level) < int(finisher.level)
+        and member.current_hp / max(1, member.max_hp) >= required
+    ]
+    if not candidates:
+        return readiness
+    trainee = min(candidates, key=lambda member: (int(member.level), member.party_index))
+    if not _trainee_may_open(readiness, checkpoint, trainee):
+        return readiness
+    return replace(
+        readiness,
+        lead_party_index=trainee.party_index,
+        lead_name=trainee.name,
+        reason=(
+            f"{readiness.reason}; trainee {trainee.name} (level {trainee.level}) opens and hands the fight to "
+            f"{finisher.name} (level {finisher.level}), the plan's finisher"
+        ),
+    )
+
+
+def _trainee_may_open(readiness: BattleReadiness, checkpoint, trainee: TrainerReadinessMember) -> bool:
+    """The finisher's searched line must be a clean one and the first foe must not punish the trainee's swap-out.
+
+    The same two gates the in-battle trainee lead applies (``NuzlockeLevelBalancing._trainee_first_lead``): the finisher's established
+    faint risk is within its bar, and no Pursuit or trapping ability keeps the trainee in front. Anything unknown keeps the old lead.
+    """
+
+    try:
+        from modules.battle_rotation_hazards import species_swap_out_hazards
+        from modules.battle_strategies.nuzlocke_level_balancing import _EXP_TAG_FINISHER_MAX_FAINT
+        from modules.pokemon import get_species_by_name
+
+        faint = readiness.active_faint_probability
+        if faint is None or faint > _EXP_TAG_FINISHER_MAX_FAINT:
+            return False
+        first = tuple(getattr(checkpoint, "party", ()) or ())[0]
+        trainee_species = get_species_by_name(trainee.species)
+        hazards = species_swap_out_hazards(
+            get_species_by_name(first.species),
+            int(first.level),
+            leaving_types=trainee_species.types,
+            leaving_ability=None,
+        )
+        return not hazards.blocks_swap_out
+    except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def _live_trainee_slots(members) -> frozenset[int]:
+    """The live party's under-floor slots, or none when the area or the level cap cannot be established (the old lead stands)."""
+
+    try:
+        from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap, _field_encounter_level_ceiling
+
+        area_top = _field_encounter_level_ceiling()
+        if area_top is None:
+            return frozenset()
+        return trainee_opening_indices(members, area_top, _active_level_cap())
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return frozenset()
+
+
 def assess_live_trainer_checkpoint(
+    checkpoint,
+    party,
+    *,
+    expected_exp: int | None = None,
+    pc_candidates: Iterable[TrainerReadinessMember] = (),
+    required_hp_ratio: float = 0.5,
+    time_budget_seconds: float | None = None,
+) -> BattleReadiness:
+    """The live assessment, with a trainee opening applied on top (the cached search itself is unchanged)."""
+
+    result = _assess_live_trainer_checkpoint(
+        checkpoint,
+        party,
+        expected_exp=expected_exp,
+        pc_candidates=pc_candidates,
+        required_hp_ratio=required_hp_ratio,
+        time_budget_seconds=time_budget_seconds,
+    )
+    if result.status is not BattleReadinessStatus.READY:
+        return result
+    members = live_party_readiness_members(party)
+    return with_trainee_opening(result, checkpoint, members, _live_trainee_slots(members))
+
+
+def _assess_live_trainer_checkpoint(
     checkpoint,
     party,
     *,
