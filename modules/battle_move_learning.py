@@ -40,6 +40,8 @@ UNMODELLED_WIN_TOLERANCE = 0.05
 MAX_OPPONENTS = 4
 DEFAULT_TIME_BUDGET_SECONDS = 40.0
 LINE_SECONDS = 4.0
+# One deep search per unresolved line on the pool: long enough to settle a Nosepass line (3.3 s offline), short enough to bound the prompt.
+DEEP_LINE_SECONDS = 4.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +130,79 @@ def pp_shortfall(moves: Iterable[object], attacker, defenders: Iterable[object],
     return total
 
 
-def _model_evaluator(member, opponents, *, deadline: float | None) -> Evaluator:
+def _prefetch_sets_parallel(executor, member, move_sets, opponents, deadline: float | None, memo: dict) -> None:
+    """Search every (set, opponent) line on worker processes and put the answers in ``memo``, so the evaluator finds them there.
+
+    Same two stages and the same acceptance rules as ``trainer_readiness._prefetch_lines_parallel`` (a short search for every line at
+    once, then a deeper one for each line left unresolved), but the deep allowance covers every line: a move decision compares up to
+    five sets, so the readiness allowance of two deep searches would leave the weak sets as short, unresolved results. Wall time is the
+    longest chain, a short plus a deep search, spread over the pool; anything that does not report in time is left to the evaluator's
+    own sequential path, which keeps its own budget handling.
+    """
+
+    from modules import trainer_readiness as readiness
+
+    def remaining() -> float | None:
+        return None if deadline is None else deadline - time.monotonic()
+
+    entries: list = []  # (key, state, future)
+    for moves in move_sets:
+        candidate = readiness.to_plain_member(
+            readiness.replace(member, moves=tuple(_learned(move) for move in moves if move is not None))
+        )
+        for trainer_member in opponents:
+            try:
+                defender = readiness._trainer_battler(trainer_member.species, trainer_member.level)
+                key = readiness._line_key(candidate, trainer_member, 0)
+                if key is None or key in memo or key in readiness._line_cache or any(entry[0] == key for entry in entries):
+                    continue
+                state = readiness._line_state(candidate, trainer_member, defender, 0)
+                seconds = remaining()
+                if state is None or (seconds is not None and seconds <= 0):
+                    continue
+                future = executor.submit(
+                    readiness._run_search, state, readiness._PRE_BATTLE_SEARCH_TURNS, readiness._PRE_BATTLE_SEARCH_NODES, seconds
+                )
+            except Exception:  # a broken pool must not fail the decision: the sequential path searches the rest
+                return
+            entries.append((key, state, future))
+
+    def wait_for(future):
+        left = remaining()
+        return future.result(timeout=None if left is None else max(0.0, left))
+
+    staged: list = []  # (key, short result, deep future or None)
+    for key, state, future in entries:
+        try:
+            short = wait_for(future)
+        except Exception:
+            future.cancel()
+            continue
+        deep_future = None
+        left = remaining()
+        if readiness._needs_deepening(short) and (left is None or left > 0):
+            deep_seconds = DEEP_LINE_SECONDS if left is None else min(left, DEEP_LINE_SECONDS)
+            try:
+                deep_future = executor.submit(
+                    readiness._run_search, state, readiness._PRE_BATTLE_DEEP_TURNS, readiness._PRE_BATTLE_DEEP_NODES, deep_seconds
+                )
+            except Exception:
+                deep_future = None
+        staged.append((key, short, deep_future))
+    for key, short, deep_future in staged:
+        result = short
+        if deep_future is not None:
+            try:
+                deeper = wait_for(deep_future)
+            except Exception:
+                deep_future.cancel()
+            else:
+                if readiness._deeper_is_accepted(deeper):
+                    result = deeper
+        memo[key] = result
+
+
+def _model_evaluator(member, opponents, *, deadline: float | None, memo: dict | None = None) -> Evaluator:
     """An evaluator that runs ``trainer_readiness``'s bounded search for one member against ``opponents``.
 
     Returns ``(mean win, mean faint risk, PP shortfall, resolved)``. A line that stayed a horizon projection or incomplete makes the set
@@ -138,7 +212,7 @@ def _model_evaluator(member, opponents, *, deadline: float | None) -> Evaluator:
     from modules.battle_readiness import established_search_probability
     from modules import trainer_readiness as readiness
 
-    memo: dict = {}
+    memo = {} if memo is None else memo
     deep_budget = [MAX_OPPONENTS * 5]
 
     def evaluate(moves: tuple[object, ...], _label) -> tuple[float | None, float | None, float | None, bool | None]:
@@ -248,12 +322,19 @@ def choose_campaign_move_replacement(
     protected = protected_indices(pokemon, existing)
     deadline = time.monotonic() + time_budget_seconds
 
+    candidate_sets = [existing[:4]] + [existing[:i] + (new_move,) + existing[i + 1 : 4] for i in range(4) if i not in protected]
     if evaluator is None and opponents:
         try:
-            from modules.trainer_readiness import _party_member_from_live
+            from modules import trainer_readiness as readiness
 
-            member = _party_member_from_live(pokemon, getattr(pokemon, "index", 0))
-            evaluator = _model_evaluator(member, opponents, deadline=deadline)
+            member = readiness._party_member_from_live(pokemon, getattr(pokemon, "index", 0))
+            memo: dict = {}
+            evaluator = _model_evaluator(member, opponents, deadline=deadline, memo=memo)
+            # The searches are the whole cost of a decision (seconds each, one after another). With the readiness pool available every
+            # line of every set runs at once and the evaluator below only reads the answers.
+            executor = readiness._line_executor()
+            if executor is not None:
+                _prefetch_sets_parallel(executor, member, candidate_sets, opponents, deadline, memo)
         except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
             evaluator = None
 

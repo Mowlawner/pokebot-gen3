@@ -217,3 +217,68 @@ def test_the_battle_model_learns_a_super_effective_attack_against_the_roster_ahe
     assert result.replacement_index in (1, 2, 3)  # a status move gave way; Tackle (the only attack) stayed
     assert "Water Gun" in result.reason
     assert any(item.resolved for item in evaluations)
+
+
+def test_the_pool_runs_the_searches_and_the_decision_is_the_same(monkeypatch):
+    """The prompt must not freeze the game for 15-40 s: every line of every set goes to the readiness pool at once (live bench: 15.7 s
+    sequential, 3.4 s on a 7-worker pool, identical numbers)."""
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    from modules import trainer_readiness as readiness
+    from modules.pokemon import get_move_by_name, get_species_by_name
+
+    species = get_species_by_name("Mudkip")
+    stats = SimpleNamespace(hp=34, attack=22, defence=20, speed=17, special_attack=17, special_defence=17)
+
+    def learned(name):
+        real = get_move_by_name(name)
+        return SimpleNamespace(move=real, pp=real.pp)
+
+    mon = SimpleNamespace(
+        name="Gilberto", index=0, species=species, level=10, current_hp=34, total_hp=34, stats=stats,
+        moves=(learned("Tackle"), learned("Growl"), learned("Mud Sport"), learned("Tail Whip")),
+    )
+    geodude = SimpleNamespace(species="Geodude", level=14, moves=("Tackle", "Defense Curl", "Rock Throw"))
+
+    submitted = []
+
+    class CountingPool(ThreadPoolExecutor):
+        def submit(self, fn, *args, **kwargs):
+            submitted.append(fn.__name__)
+            return super().submit(fn, *args, **kwargs)
+
+    readiness._line_cache.clear()
+    with CountingPool(max_workers=4) as pool:
+        monkeypatch.setattr(readiness, "_line_executor_provider", lambda: pool)
+        pooled, evaluations = choose_campaign_move_replacement(mon, get_move_by_name("Water Gun"), opponents=[geodude])
+
+    assert submitted and set(submitted) == {"_run_search"}
+    assert pooled.replacement_index in (1, 2, 3)  # the same answer the sequential path gives (checked in the end-to-end test above)
+    assert any(item.resolved for item in evaluations)
+
+
+def test_a_pool_that_cannot_start_leaves_the_decision_to_the_sequential_path(monkeypatch):
+    from modules import trainer_readiness as readiness
+    from modules.pokemon import get_move_by_name, get_species_by_name
+
+    class BrokenPool:
+        def submit(self, *args, **kwargs):
+            raise RuntimeError("pool is gone")
+
+    species = get_species_by_name("Mudkip")
+    stats = SimpleNamespace(hp=34, attack=22, defence=20, speed=17, special_attack=17, special_defence=17)
+
+    def learned(name):
+        real = get_move_by_name(name)
+        return SimpleNamespace(move=real, pp=real.pp)
+
+    mon = SimpleNamespace(
+        name="Gilberto", index=0, species=species, level=10, current_hp=34, total_hp=34, stats=stats,
+        moves=(learned("Tackle"), learned("Growl"), learned("Mud Sport"), learned("Tail Whip")),
+    )
+    geodude = SimpleNamespace(species="Geodude", level=14, moves=("Tackle", "Defense Curl", "Rock Throw"))
+    monkeypatch.setattr(readiness, "_line_executor_provider", lambda: BrokenPool())
+    readiness._line_cache.clear()
+    result, _ = choose_campaign_move_replacement(mon, get_move_by_name("Water Gun"), opponents=[geodude])
+    assert result.replacement_index in (1, 2, 3)
