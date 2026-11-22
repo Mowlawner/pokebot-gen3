@@ -132,3 +132,41 @@ def test_a_trainer_goal_resolves_its_tiles_from_the_published_triggers():
     assert _goal_target_coordinates(world([trigger]), goal, ROAD) == ((5, 0), (6, 0))
     other = NavigationGoal(EngageTrainer("trainer:(900, 0):8"))
     assert _goal_target_coordinates(world([trigger]), other, ROAD) == ()
+
+
+# --- a target on ANOTHER map: the door must lead to the target's own walking area (live runs 37 to 39, Petalburg Woods -> Route 104 north) ---
+
+START_MAP = (900, 2)
+START_TILES = ((0, 0), (1, 0), (2, 0))
+
+
+def two_door_graph():
+    """``START_MAP`` has two doors into ``ROAD``: the nearer one arrives in the west area, the farther one in the east area."""
+
+    near_west = WorldEdge(START_MAP, ROAD, "warp", ((0, 0),), ((0, 0),), estimated_cost=5)
+    far_east = WorldEdge(START_MAP, ROAD, "warp", ((2, 0),), ((4, 0),), estimated_cost=20)
+    return WorldMapGraph((near_west, far_east), reachability=AreaReachability())
+
+
+def two_door_world(transitions):
+    tiles = {
+        (map_id, xy): NavigableTile((map_id, xy), False, frozenset(Direction))
+        for map_id, coordinates in ((START_MAP, START_TILES), (ROAD, WEST + EAST))
+        for xy in coordinates
+    }
+    return NavigationWorld(tiles=tiles, transitions=transitions, facing=Direction.East, static_metadata_frozen=True)
+
+
+def test_a_tile_on_another_map_is_reached_through_the_door_that_leads_to_its_walking_area(monkeypatch):
+    transitions = (
+        WorldTransition((START_MAP, (0, 0)), (ROAD, (0, 0))),
+        WorldTransition((START_MAP, (2, 0)), (ROAD, (4, 0))),
+    )
+    full = two_door_world(transitions)
+    monkeypatch.setattr("modules.navigation._global_navigation_world", lambda *args, **kwargs: full)
+    plan, route = plan_with_world_navigation(
+        two_door_world(transitions), (START_MAP, (1, 0)), NavigationGoal(ReachLocation((ROAD, (6, 0)))), two_door_graph()
+    )
+    assert plan.destination == (ROAD, (6, 0))
+    arrivals = [action.destination for action in plan.actions if action.destination[0] == ROAD]
+    assert arrivals[0] == (ROAD, (4, 0))  # the east door, not the nearer west one

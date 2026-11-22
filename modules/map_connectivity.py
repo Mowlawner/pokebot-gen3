@@ -49,6 +49,7 @@ class StaticPortReachability:
                 OverworldObservation,
                 _static_map_observations,
                 prewarm_static_map_observation,
+                static_blocked_object_coordinates,
                 static_trainer_blocked_coordinates,
             )
 
@@ -56,7 +57,10 @@ class StaticPortReachability:
             static = _static_map_observations[map_id]
             try:
                 # Trainers stand on their tiles (defeated or not); only their sight lines are crossable in a fight.
-                trainer_tiles = static_trainer_blocked_coordinates(map_id, get_map_metadata(map_id))
+                metadata = get_map_metadata(map_id)
+                # A Cut tree is an object the map's own collision does not show; live perception blocks it, so the derivation must too
+                # (Petalburg Woods: with the trees at (19, 10) and (19, 11) invisible no trainer gated the north exit, live runs 37-39).
+                trainer_tiles = static_trainer_blocked_coordinates(map_id, metadata) | static_blocked_object_coordinates(map_id, metadata)
             except Exception:  # metadata unreadable: leave the map's own collision as it is
                 trainer_tiles = frozenset()
             world = NavigationWorld.from_overworld(

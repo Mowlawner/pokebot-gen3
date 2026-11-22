@@ -630,9 +630,11 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
 
         try:
             from modules.map import get_map_metadata
-            from modules.overworld import static_trainer_blocked_coordinates
+            from modules.overworld import static_blocked_object_coordinates, static_trainer_blocked_coordinates
 
-            tiles = static_trainer_blocked_coordinates(map_id, get_map_metadata(map_id))
+            metadata = get_map_metadata(map_id)
+            # Trainers and Cut trees are objects the map's own collision does not show (see ``static_blocked_object_coordinates``).
+            tiles = static_trainer_blocked_coordinates(map_id, metadata) | static_blocked_object_coordinates(map_id, metadata)
         except Exception:  # no readable metadata: keep the map's own collision
             return
         model = self._models[map_id]
@@ -2936,8 +2938,13 @@ def _plan_through_other_walking_area(
     max_route_cost: int | None,
     cost_ceiling,
     cancel_check,
+    target_map: MapId | None = None,
 ) -> tuple[NavigationPlan, WorldRoute] | None:
     """Plan to a target on the player's own map that can only be walked to by leaving the map and coming back.
+
+    ``target_map`` (default: the player's own map) names the map the target tile is on, so the same exact search serves a tile on ANOTHER
+    map: a map-level route enters the target map by its nearest door, which for Route 104's north half from Petalburg Woods is the south
+    door (live runs 37 to 39 turned back at the west corridor of the Woods, over and over).
 
     Route 104 is two walking areas joined only through Petalburg Woods, so a trainer in the other half is on the same map and
     still has no local route. The graph's tile-checked walking cost says whether such a way round exists and through which maps;
@@ -2945,7 +2952,8 @@ def _plan_through_other_walking_area(
     judged): the caller keeps the local failure, so an unjudged target is never treated as reachable.
     """
 
-    coordinates = _goal_target_coordinates(world, navigation_goal, start[0])
+    destination_map = start[0] if target_map is None else target_map
+    coordinates = _goal_target_coordinates(world, navigation_goal, destination_map)
     if not coordinates:
         return None
     try:
@@ -2954,7 +2962,7 @@ def _plan_through_other_walking_area(
             return None
         best = None
         for coordinate in coordinates:
-            walk = graph.walking_cost(start, (start[0], coordinate))
+            walk = graph.walking_cost(start, (destination_map, coordinate))
             if walk.status != "reachable" or walk.route is None or not walk.route.edges or walk.cost is None:
                 continue
             if best is None or walk.cost < best.cost:
@@ -3109,6 +3117,25 @@ def plan_with_world_navigation(
             if around is None:
                 raise
             return around
+
+    if isinstance(navigation_goal.target, ReachLocation) and target_map is not None:
+        # A concrete tile on another map: the map-level route below only reaches that map, through its nearest door. When the tile-checked
+        # walking cost can judge the tile, plan to the tile itself so the door is the one that leads to its walking area.
+        exact = _plan_through_other_walking_area(
+            world,
+            start,
+            navigation_goal,
+            graph,
+            algorithm=algorithm,
+            caller=caller,
+            max_expansions=max_expansions,
+            max_route_cost=max_route_cost,
+            cost_ceiling=cost_ceiling,
+            cancel_check=cancel_check,
+            target_map=target_map,
+        )
+        if exact is not None:
+            return exact
 
     trace = getattr(context, "stutter_trace", None)
     trace_graph_start = trace.now() if trace is not None else 0
