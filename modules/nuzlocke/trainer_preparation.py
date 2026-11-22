@@ -16,6 +16,15 @@ from modules.trainer_readiness import assess_live_trainer_checkpoint
 from modules.pokemon import get_species_by_name
 
 
+# An optional trainer is a choice, so the party goes in healthy: below this HP ratio the readiness check says PREPARE and the bot heals at a
+# Center first, instead of spending Potions mid-fight (owner, 2026-11-22: prefer Center healing). A mandatory trainer keeps the old 0.5.
+OPTIONAL_SOURCE_HP_RATIO = 0.9
+MANDATORY_SOURCE_HP_RATIO = 0.5
+# A fight that needs no healing item: the pre-battle lines carry no items, so a READY line that wins this reliably never asks for one.
+ITEM_FREE_MIN_WIN = 0.97
+ITEM_FREE_MAX_FAINT = 0.02
+
+
 @dataclass(frozen=True, slots=True)
 class TrainerSource:
     trainer_id: str
@@ -77,11 +86,22 @@ class TrainerSourceEvaluation:
         )
 
     @property
+    def item_free(self) -> bool:
+        """The line is proven safe and wins reliably without a healing item (so the fight costs the party no Potion)."""
+
+        return (
+            self.safe
+            and self.win_probability >= ITEM_FREE_MIN_WIN
+            and float(getattr(self.readiness, "active_faint_probability", None) or 0.0) <= ITEM_FREE_MAX_FAINT
+        )
+
+    @property
     def rank(self) -> tuple:
-        """Rank survivability before utility, then utility before travel cost."""
+        """Rank survivability, then a fight that costs no healing item, then utility before travel cost."""
 
         return (
             self.safe,
+            self.item_free,
             self.win_probability,
             -self.catastrophic_probability,
             self.source.mandatory,
@@ -191,6 +211,41 @@ def get_source_pool():
     return _source_pool
 
 
+# Moves whose effect the battle model does not follow AND that change how a fight goes: they heal, shield, lock the opponent or turn damage
+# back. Plain self-buffs and debuffs the model ignores (Defense Curl, Harden, Focus Energy, Sand-attack, Splash) shift the odds a little and
+# are allowed; these make a predicted win meaningless. Drain moves (Absorb, Mega Drain) are modelled and are not in this list.
+PREDICTION_BREAKING_EFFECTS = frozenset(
+    {
+        "RESTORE_HP", "SOFTBOILED", "SYNTHESIS", "MOONLIGHT", "MORNING_SUN", "REST", "WISH", "INGRAIN", "LEECH_SEED",
+        "PROTECT", "SUBSTITUTE", "ENCORE", "DISABLE", "TORMENT", "TAUNT", "ATTRACT", "MEAN_LOOK", "SPITE", "GRUDGE",
+        "PERISH_SONG", "DESTINY_BOND", "ROAR", "BATON_PASS", "LIGHT_SCREEN", "REFLECT", "SAFEGUARD", "MIST", "HAZE", "PAIN_SPLIT",
+        "BELLY_DRUM", "CURSE", "SWAGGER", "FLATTER", "TRICK", "SLEEP_TALK", "COUNTER", "MIRROR_COAT", "ENDEAVOR",
+    }
+)
+
+
+def unmodelled_roster_moves(checkpoint) -> tuple[str, ...]:
+    """Roster moves that make a pre-battle prediction meaningless (sorted, without repeats); a move whose data cannot be read counts too.
+
+    Pre-battle readiness is only as good as the model behind it. A trainer the bot chooses to fight (an optional one) must be one the
+    model can follow; a mandatory trainer is fought either way and is prepared for instead.
+    """
+
+    from modules.pokemon import get_move_by_name
+
+    names: set[str] = set()
+    for member in getattr(checkpoint, "party", ()) or ():
+        for name in getattr(member, "moves", ()) or ():
+            try:
+                effect = str(getattr(get_move_by_name(name), "effect", "") or "").upper().replace(" ", "_")
+                breaking = effect in PREDICTION_BREAKING_EFFECTS
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+                breaking = True
+            if breaking:
+                names.add(str(name))
+    return tuple(sorted(names))
+
+
 def evaluate_trainer_source(
     source: TrainerSource,
     party,
@@ -205,10 +260,22 @@ def evaluate_trainer_source(
     projected_exp = projected_trainer_experience(source.checkpoint)
     if projected_exp is None:
         return TrainerSourceEvaluation(source, None, None, None, None, False, 0, rejection_reason="trainer EXP is unknown")
+    if not source.mandatory:
+        unmodelled = unmodelled_roster_moves(source.checkpoint)
+        if unmodelled:
+            # A trainer the bot chooses to fight must be one it can predict. A mandatory one is fought either way (and prepared for).
+            return TrainerSourceEvaluation(
+                source, None, projected_exp, None, None, False, 0,
+                rejection_reason=f"roster moves that defeat the battle model (heal, shield, lock or reflect): {', '.join(unmodelled)}",
+            )
     if readiness is _COMPUTE:
         try:
             readiness = assess_live_trainer_checkpoint(
-                source.checkpoint, party, expected_exp=projected_exp, time_budget_seconds=time_budget_seconds
+                source.checkpoint,
+                party,
+                expected_exp=projected_exp,
+                required_hp_ratio=source_hp_ratio(source),
+                time_budget_seconds=time_budget_seconds,
             )
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
             readiness = None
@@ -248,6 +315,12 @@ def evaluate_trainer_source(
         useful_exp,
         rejection_reason=rejection,
     )
+
+
+def source_hp_ratio(source: TrainerSource) -> float:
+    """The party HP ratio a source's readiness line demands: higher for a trainer the bot chooses to fight."""
+
+    return MANDATORY_SOURCE_HP_RATIO if source.mandatory else OPTIONAL_SOURCE_HP_RATIO
 
 
 def select_trainer_source(
@@ -309,15 +382,25 @@ def _select_with_pool(pool, sources, party, target_level, level_cap, per_source_
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         return None
     expected = [projected_trainer_experience(source.checkpoint) for source in sources]
-    wanted = [index for index, exp in enumerate(expected) if exp is not None]
-    answers = pool.evaluate_many(
-        [(sources[index].checkpoint, members, expected[index]) for index in wanted],
-        per_source_seconds=per_source_seconds,
-        total_seconds=total_seconds,
-    )
-    if answers is None:
-        return None
-    by_index = dict(zip(wanted, answers))
+    # A source the model cannot predict is rejected without a search; the rest go to the workers, one batch per HP ratio.
+    wanted = [
+        index
+        for index, exp in enumerate(expected)
+        if exp is not None and (sources[index].mandatory or not unmodelled_roster_moves(sources[index].checkpoint))
+    ]
+    answers_by_index: dict = {}
+    for ratio in sorted({source_hp_ratio(sources[index]) for index in wanted}):
+        batch = [index for index in wanted if source_hp_ratio(sources[index]) == ratio]
+        batch_answers = pool.evaluate_many(
+            [(sources[index].checkpoint, members, expected[index]) for index in batch],
+            required_hp_ratio=ratio,
+            per_source_seconds=per_source_seconds,
+            total_seconds=total_seconds,
+        )
+        if batch_answers is None:
+            return None
+        answers_by_index.update(zip(batch, batch_answers))
+    by_index = answers_by_index
     evaluations = tuple(
         evaluate_trainer_source(
             source, party, target_level=target_level, level_cap=level_cap, readiness=by_index.get(index)

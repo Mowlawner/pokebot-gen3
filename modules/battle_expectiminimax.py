@@ -1214,6 +1214,23 @@ def _apply_move_effect(
     )
 
 
+_DRAIN_EFFECTS = frozenset({"ABSORB", "DREAM_EATER"})
+
+
+def _drain_heal(move: SearchMove, damage_dealt: int) -> int:
+    """HP a draining move (Absorb, Mega Drain, Giga Drain, Leech Life, Dream Eater) gives its user: half the damage it dealt, at least 1.
+
+    The search used to treat these as plain damage, so a Shroomish that heals what it drains looked like an easy win to the pre-battle
+    readiness check (live run 44: 99.2% predicted, a four-minute stalemate and five healing items in fact).
+    """
+
+    if damage_dealt <= 0:
+        return 0
+    if str(move.secondary_effect or "").upper().replace(" ", "_") not in _DRAIN_EFFECTS:
+        return 0
+    return max(1, damage_dealt // 2)
+
+
 def _apply_move_damage(
     state: SearchState,
     move: SearchMove,
@@ -1240,12 +1257,18 @@ def _apply_move_damage(
                 opponent_bide_damage=state.opponent_bide_damage + actual_damage,
                 opponent_bide_target="player",
             )
+        healed = _drain_heal(move, actual_damage)
+        if healed:
+            state = replace(state, player_hp=min(state.player_max_hp, state.player_hp + healed))
         return state
 
     before_hp = state.player_hp
     target_hp = max(0, before_hp - damage)
     state = replace(state, player_hp=target_hp)
     actual_damage = max(0, before_hp - target_hp)
+    healed = _drain_heal(move, actual_damage)
+    if healed:
+        state = replace(state, opponent_hp=min(state.opponent_max_hp, state.opponent_hp + healed))
     if actual_damage and state.player_bide_turns > 0:
         state = replace(
             state,
