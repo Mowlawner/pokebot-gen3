@@ -108,6 +108,57 @@ class BattleListenerLifecycleTests(unittest.TestCase):
         self.assertIs(stopped.exception.value, True)
         self.assertIsNone(fake_context.campaign_trainer_lead_rotation)
 
+    def test_trainer_lead_rotation_is_verified_by_identity_not_by_the_old_slot(self):
+        """A rotation swaps the trainee into slot 0, so its old slot number is not where it ends up.
+
+        The check used to compare the new lead's slot with the trainee's old slot, which reported a rotation that worked as
+        ``verified=False`` (and the exposure loop, which retries on False, would swap it back).
+        """
+
+        members = [
+            SimpleNamespace(is_egg=False, current_hp=20, personality_value=111, index=0),  # Treecko, leads
+            SimpleNamespace(is_egg=False, current_hp=15, personality_value=222, index=1),  # Zigzagoon, the planned trainee
+        ]
+
+        class Party:
+            first_non_fainted = property(lambda self: members[0])
+
+            def __getitem__(self, index):
+                return members[index]
+
+        class Rotation:
+            completed = True
+            failure = None
+
+        def swap_and_finish():
+            members[0], members[1] = members[1], members[0]  # the party menu swaps the two slots
+            for slot, member in enumerate(members):
+                member.index = slot
+            yield
+
+        fake_context = SimpleNamespace(bot_mode="Campaign Progression", campaign_trainer_lead_rotation=None)
+        with (
+            patch("modules.modes.util.lead_rotation.context", fake_context),
+            patch("modules.modes.util.lead_rotation.get_game_state", return_value=GameState.OVERWORLD),
+            patch("modules.modes.util.lead_rotation.battle_is_active", return_value=False),
+            patch("modules.modes.util.lead_rotation.get_last_battle_outcome", return_value=BattleOutcome.Won),
+            patch("modules.modes.util.lead_rotation.get_global_script_context", return_value=SimpleNamespace(is_active=False)),
+            patch("modules.modes.util.lead_rotation.player_avatar_is_standing_still", return_value=True),
+            patch("modules.modes.util.lead_rotation.get_party", return_value=Party()),
+            patch("modules.modes.util.lead_rotation.RotatePokemon", return_value=Rotation()),
+            patch("modules.modes.util.lead_rotation.MenuWrapper", return_value=SimpleNamespace(step=swap_and_finish)),
+            patch("modules.modes.util.lead_rotation.diagnostic_print"),
+            patch("modules.modes.util.lead_rotation.print_always") as always,
+        ):
+            rotation = ensure_campaign_trainer_lead(1, trainer_id="preparation", reason="the planned trainee leads")
+            with self.assertRaises(StopIteration) as stopped:
+                for _ in range(20):
+                    next(rotation)
+
+        self.assertIs(stopped.exception.value, True)
+        self.assertEqual(members[0].personality_value, 222)
+        always.assert_not_called()  # no "verified=False" for a rotation that worked
+
     def test_post_battle_rotation_waits_for_standing_field(self):
         listener = BattleListener()
         fake_context = SimpleNamespace(bot_mode="Campaign Progression", controller_stack=[])

@@ -1382,15 +1382,27 @@ class CampaignController:
                 continue
             current = (getattr(world.map_id, "value", world.map_id), world.player_coordinates)
             if current[0] != target_map:
-                map_goal = NavigationGoal(
-                    SemanticTarget.map(target_map),
-                    constraints=staging_constraints,
-                    encounter_mode=encounter_mode,
-                )
+                if staging_location is not None:
+                    # A staging tile was already chosen on the trainer's own side of the map, and the way there leaves the map (Route
+                    # 104's north half is reached through Petalburg Woods). Keep walking to that tile. Re-targeting "any tile of the map"
+                    # from the Woods picked the nearest arrival, the south half, so the avatar turned around half way to the north exit
+                    # and looped (live run 37: Gina, Route 104).
+                    map_goal = NavigationGoal(
+                        ReachLocation(staging_location),
+                        constraints=staging_constraints,
+                        encounter_mode=encounter_mode,
+                    )
+                else:
+                    map_goal = NavigationGoal(
+                        SemanticTarget.map(target_map),
+                        constraints=staging_constraints,
+                        encounter_mode=encounter_mode,
+                    )
                 diagnostic_print(
                     lambda: (
                         "CAMPAIGN_TRAINER_EXPOSURE: "
-                        f"trainer={trainer_id!r} state='approach_map' current={current!r} target_map={target_map!r}"
+                        f"trainer={trainer_id!r} state='approach_map' current={current!r} target_map={target_map!r} "
+                        f"staging={staging_location!r}"
                     ),
                     trace=True,
                     prefix="CAMPAIGN_TRAINER_EXPOSURE",

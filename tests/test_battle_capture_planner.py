@@ -780,6 +780,39 @@ class TrainingFightTests(unittest.TestCase):
         tough = self.training_context(opponent_hp=60, opponent_max_hp=60)
         self.assertIsNone(choose_training_fight(tough))
 
+    def test_a_trainee_attacks_first_while_the_next_foe_action_cannot_knock_it_out(self):
+        """Owner, 2026-11-22: a reasonably leveled member should try to finish the fight on its own until safety becomes an issue."""
+
+        from modules.battle_capture_planner import choose_training_fight
+
+        slow_kill = self.training_context(opponent_hp=40, opponent_max_hp=40)  # cannot be shown to finish: too many turns
+        self.assertIsNone(choose_training_fight(slow_kill))
+        attempt = choose_training_fight(slow_kill, until_unsafe=True)
+        self.assertIsNotNone(attempt)
+        self.assertEqual(attempt.move_name, "Tackle")
+        decision = BattlePlanner().plan(slow_kill)
+        self.assertEqual(decision.evaluation_method, "training_planner")
+        self.assertIs(decision.action, PlannerAction.UseMove)
+        self.assertIn("trainee first", decision.rationale)
+
+    def test_the_attempt_ends_as_soon_as_the_next_foe_action_could_knock_the_trainee_out(self):
+        from modules.battle_capture_planner import choose_training_fight
+
+        worn = self.training_context(
+            opponent_hp=40, opponent_max_hp=40, active_hp=4,
+            opponent_moves=(PlannerOpponentMove("Tackle", 3, 4, accuracy=1.0, critical_damage_max=8),),
+        )
+        self.assertIsNone(choose_training_fight(worn, until_unsafe=True))
+
+    def test_a_lead_at_its_planned_target_does_not_take_training_fights(self):
+        from modules.battle_capture_planner import choose_training_fight
+
+        blocked = self.training_context(active_party_index=0, ceiling_blocked_indices=(0,))
+        self.assertIsNone(choose_training_fight(blocked))
+        self.assertIsNone(choose_training_fight(blocked, until_unsafe=True))
+        other = self.training_context(active_party_index=0, ceiling_blocked_indices=(2,))
+        self.assertIsNotNone(choose_training_fight(other))
+
     def test_capture_targets_and_trainers_are_never_treated_as_training(self):
         from modules.battle_capture_planner import choose_training_fight
 

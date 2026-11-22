@@ -417,6 +417,77 @@ class CampaignControllerTests(unittest.TestCase):
         agent_loop.assert_called_once()
         assert agent_loop.call_args.kwargs["goal"].target == EngageTrainer(trainer_id)
 
+    def test_trainer_exposure_keeps_walking_to_its_staging_tile_after_the_route_leaves_the_map(self):
+        """Live run 37: Gina stands in Route 104's north half, reached from the south half through Petalburg Woods.
+
+        Once the staging tile is chosen the walk crosses into the Woods. From there the loop re-targeted "any tile of Route 104",
+        whose nearest arrival is the south half, so the avatar turned around half way to the north exit and looped.
+        """
+
+        trainer_id = "trainer:(0, 19):23"
+        route, woods = (0, 19), (24, 11)
+        target = (route, (27, 16))
+        staging = (route, (27, 17))
+        start = (route, (10, 45))
+        world = SimpleNamespace(
+            triggers=(SimpleNamespace(affordance_id=trainer_id, hazard_locations=frozenset({target})),),
+            tiles={staging: SimpleNamespace(blocked=False), target: SimpleNamespace(blocked=False)},
+            neighbors=lambda location: (("Up", target, False),) if location == staging else (),
+        )
+        engagement_plan = SimpleNamespace(
+            mode=TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset({target}), reason="fixture sight line"
+        )
+        position = {"map": route, "tile": start[1]}
+
+        def observe(goal=None):
+            return SimpleNamespace(
+                overworld=SimpleNamespace(map_id=position["map"], player_coordinates=position["tile"], controllable=True)
+            )
+
+        goals = []
+
+        class WalkLoop:
+            def __init__(self, goal):
+                self.goal = goal
+                goals.append(goal)
+
+            def run(self):
+                if len(goals) == 1:
+                    position["map"], position["tile"] = woods, (9, 30)  # the staging walk crosses into the Woods
+                elif len(goals) == 2:
+                    position["map"], position["tile"] = route, staging[1]  # and arrives on the trainer's side
+                return iter(("walked",))
+
+        def rotate_lead(index, **kwargs):
+            yield "lead-rotation"
+            return True
+
+        controller = self.controller()
+        previous = getattr(context, "campaign_trainer_readiness", None)
+        context.campaign_trainer_readiness = SimpleNamespace(lead_party_index=1)
+        try:
+            with (
+                patch.object(controller, "_trainer_map_for_goal", return_value=route),
+                patch.object(controller, "_trainer_staging_location", return_value=staging),
+                patch("modules.nuzlocke.campaign_controller.observe_agent", side_effect=observe),
+                patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
+                patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+                patch("modules.nuzlocke.campaign_controller.ensure_campaign_trainer_lead", new=rotate_lead),
+                patch(
+                    "modules.nuzlocke.campaign_controller.AgentControlLoop",
+                    side_effect=lambda _observe, goal, **_kw: WalkLoop(goal),
+                ),
+                patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
+                patch("modules.nuzlocke.campaign_controller.print_always"),
+            ):
+                list(controller._trainer_exposure_tactical_loop(NavigationGoal(EngageTrainer(trainer_id))))
+        finally:
+            context.campaign_trainer_readiness = previous
+
+        assert goals[0].target == ReachLocation(staging)  # on the target map: stage
+        assert goals[1].target == ReachLocation(staging)  # in the Woods: keep going, do not re-target the map
+        assert goals[2].target == EngageTrainer(trainer_id)
+
     def test_trainer_exposure_asks_for_fresh_readiness_when_no_lead_is_selected_yet(self):
         """Supervised run 6: readiness flipped to pending (lead none) after the party healed, the assessment finished
         ready, and nothing re-read it, so the exposure loop spun on the stale lead for 180 s."""

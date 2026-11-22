@@ -66,6 +66,10 @@ class CaptureConfig:
     # Training fights (optional, repeatable, healed between) accept more risk than a capture, whose burned first encounter is permanent
     # (owner, 2026-11-19: 5-10%; 5% chosen). Captures keep ``max_active_faint_probability``.
     training_max_active_faint_probability: float = 0.05
+    # A lead that cannot be shown to finish the fight may still attack for as long as the NEXT foe action cannot realistically knock it
+    # out; it is re-judged every turn and leaves for a partner as soon as that stops holding (owner, 2026-11-22: "let them try on their own
+    # without actually risking their death"). The budget is per turn and the turns add up, so it is much tighter than the whole-fight bound.
+    training_attempt_max_faint_probability: float = 0.01
     tie_epsilon: float = 0.005
     damage_points: int = 3
 
@@ -598,7 +602,9 @@ class TrainingFight:
 _MAX_TRAINING_TURNS = 10
 
 
-def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig()) -> TrainingFight | None:
+def choose_training_fight(
+    context: Any, config: CaptureConfig = CaptureConfig(), *, until_unsafe: bool = False
+) -> TrainingFight | None:
     """Pick the attack for a wild training battle when the lead can win it safely, else ``None``.
 
     The generic search only calls a Run Away line "terminal complete", and with a bench it usually cannot finish
@@ -607,6 +613,10 @@ def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig())
     when the exact faint probability of finishing it with the best attack is within the bound the fight is taken.
     ``None`` defers to the generic search: unknown or unsupported opponent behavior, no attack, or a fight the
     lead cannot win safely (which may rightly flee or switch).
+
+    ``until_unsafe`` asks the weaker question "may the lead attack THIS turn": it judges only the next foe action against the tighter
+    ``training_attempt_max_faint_probability``, so a trainee that cannot be shown to finish still takes its own experience and hands the fight
+    to a partner only once the next hit could realistically knock it out.
     """
 
     if getattr(context, "is_trainer", False) or not getattr(context, "is_wild", False):
@@ -621,6 +631,8 @@ def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig())
     opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
     if active_hp <= 0 or opponent_hp <= 0:
         return None
+    if getattr(context, "active_party_index", None) in set(getattr(context, "ceiling_blocked_indices", ()) or ()):
+        return None  # at its planned target: this fight's experience would level it past the plan
     damage = _opponent_turn_outcomes(context, config)
     if damage is None:
         return None
@@ -639,12 +651,18 @@ def choose_training_fight(context: Any, config: CaptureConfig = CaptureConfig())
         accuracy = max(0.05, float(getattr(move, "accuracy", 1.0) or 1.0))
         hits = -(-opponent_hp // max(1, int(move.damage_min)))
         turns = hits if accuracy >= 0.999 else math.ceil(hits / accuracy)
-        if turns > _MAX_TRAINING_TURNS:
+        # An attempt is re-judged every turn and ends by itself, so it may be longer than a fight that must be shown safe to the end.
+        if turns > (2 * _MAX_TRAINING_TURNS if until_unsafe else _MAX_TRAINING_TURNS):
             continue
         # The opponent acts after each of our turns before the knockout (conservatively, including the last).
-        faint = table[min(turns, len(table) - 1)]
-        if faint > config.training_max_active_faint_probability:
-            continue
+        if until_unsafe:
+            faint = table[1]
+            if faint > config.training_attempt_max_faint_probability:
+                continue
+        else:
+            faint = table[min(turns, len(table) - 1)]
+            if faint > config.training_max_active_faint_probability:
+                continue
         fight = TrainingFight(int(move.index), str(move.name), turns, faint)
         if best is None or (fight.turns_to_ko, fight.active_faint_probability) < (best.turns_to_ko, best.active_faint_probability):
             best = fight

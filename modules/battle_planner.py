@@ -1176,12 +1176,25 @@ class BattlePlanner:
             fight = choose_training_fight(context)
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
             return None
+        attempt = False
+        if fight is None:
+            try:
+                fight = choose_training_fight(context, until_unsafe=True)
+            except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
+                fight = None
+            attempt = fight is not None
         if fight is None:
             return self._training_rotation_decision(context)
-        rationale = (
-            f"training planner (exact faint bound): the lead can finish this wild battle with {fight.summary()}, "
-            "so the fight is taken for experience instead of escaping"
-        )
+        if attempt:
+            rationale = (
+                f"training planner (trainee first): the lead cannot be shown to finish this wild battle, but the next foe action cannot "
+                f"realistically knock it out, so it attacks with {fight.summary()} and a partner takes over once that stops holding"
+            )
+        else:
+            rationale = (
+                f"training planner (exact faint bound): the lead can finish this wild battle with {fight.summary()}, "
+                "so the fight is taken for experience instead of escaping"
+            )
         return PlannerDecision(
             PlannerAction.UseMove,
             fight.move_index,

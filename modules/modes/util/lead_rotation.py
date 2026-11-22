@@ -229,10 +229,12 @@ def ensure_campaign_trainer_lead(target_index: int, *, trainer_id: str, reason: 
             old_lead_index = party.first_non_fainted.index
             target = party[target_index]
             target_alive = not target.is_egg and target.current_hp > 0
+            target_personality = getattr(target, "personality_value", None)
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
             ready = False
             old_lead_index = None
             target_alive = False
+            target_personality = None
 
         if not ready or not target_alive:
             yield
@@ -297,7 +299,7 @@ def ensure_campaign_trainer_lead(target_index: int, *, trainer_id: str, reason: 
             for _ in range(3):
                 yield
                 try:
-                    if get_party().first_non_fainted.index == target_index:
+                    if _is_the_lead(get_party().first_non_fainted, target_index, target_personality):
                         diagnostic_print(
                             lambda: (
                                 "CAMPAIGN_TRAINER_LEAD: "
@@ -330,6 +332,19 @@ def ensure_campaign_trainer_lead(target_index: int, *, trainer_id: str, reason: 
         prefix="CAMPAIGN_TRAINER_LEAD",
     )
     return False
+
+
+def _is_the_lead(lead: object, target_index: int, target_personality: object) -> bool:
+    """Whether ``lead`` (the first living member after a rotation) is the member that was meant to lead.
+
+    A rotation swaps the target into slot 0, so its old slot number says nothing about where it is now: comparing slots reported every
+    successful rotation as ``verified=False`` (and the exposure loop, which retries on False, would swap it straight back). The member
+    is identified by its personality value; the slot comparison remains only for a reader that exposes no identity.
+    """
+
+    if isinstance(target_personality, int) and not isinstance(target_personality, bool):
+        return getattr(lead, "personality_value", None) == target_personality
+    return getattr(lead, "index", None) == target_index
 
 
 def _party_slots(party: object) -> tuple[object, ...]:
