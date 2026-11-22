@@ -30,6 +30,21 @@ class CapturePreparationPlan:
     route_cost: int
 
 
+_CAPTURE_PREPARATION_MARGIN = 2
+
+
+def _strongest_wild_level(map_id, encounters_fn: Callable | None) -> int | None:
+    """The highest level among the map's land encounters, or ``None`` when the table is unknown or empty."""
+
+    try:
+        if encounters_fn is None:
+            from modules.nuzlocke.wild_threat import land_encounters_for_map as encounters_fn
+        levels = [int(entry.max_level) for entry in encounters_fn(map_id) or ()]
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    return max(levels) if levels else None
+
+
 def objective_map_id(objective_id: str | None) -> tuple[int, int] | None:
     """Parse ``obtain_encounter:<group>:<number>``; ``None`` for anything else."""
 
@@ -49,6 +64,7 @@ def plan_capture_preparation(
     *,
     options_fn: Callable = choose_training_map_options,
     ceiling_fn: Callable = next_mandatory_trainer_ceiling,
+    encounters_fn: Callable | None = None,
     reachable_check: Callable | None = None,
     level_cap_fn: Callable | None = None,
     current_map: tuple[int, int] | None = None,
@@ -64,6 +80,11 @@ def plan_capture_preparation(
     ceiling = ceiling_fn(campaign_facts)
     if ceiling is None:
         return None, "no known mandatory trainer level to prepare toward"
+    # A capture needs the carry to survive THIS area, not the next trainer: preparation stops two levels above the strongest wild Pokémon
+    # of the capture map (owner, 2026-11-22: Route 101 needs nothing beyond level 5). An unknown table leaves the trainer's level in force.
+    area_top = _strongest_wild_level(target_map, encounters_fn)
+    if area_top is not None and area_top + _CAPTURE_PREPARATION_MARGIN < int(ceiling):
+        ceiling = area_top + _CAPTURE_PREPARATION_MARGIN
     # The carry (the strongest living member) decides, not the weakest: weaker members cannot be trained by one lead
     # fighting alone, and capture coverage is what the preparation is for. Nothing is left to train only when the carry
     # is already at the level cap.
@@ -73,6 +94,8 @@ def plan_capture_preparation(
     carry = max(int(m.level) for m in living)
     if level_cap is not None and carry >= level_cap:
         return None, f"the strongest member is already at the level cap ({level_cap})"
+    if area_top is not None and carry >= int(ceiling) and int(ceiling) == area_top + _CAPTURE_PREPARATION_MARGIN:
+        return None, f"the strongest member (level {carry}) already meets the area's preparation level ({ceiling})"
     trainee = min(living, key=lambda m: (int(m.level), int(getattr(m, "total_exp", 0))))
     partners = [m for m in living if m is not trainee]
     if reachable_check is None:

@@ -11,7 +11,7 @@ def member(level, hp=20, egg=False):
 OPTION = TrainingMapOption((0, 17), 30, 25.0, 8, "ok")
 
 
-def plan(party, *, ceiling=9, options=(OPTION,), objective="obtain_encounter:0:19", level_cap=15):
+def plan(party, *, ceiling=9, options=(OPTION,), objective="obtain_encounter:0:19", level_cap=15, wild_levels=None):
     return plan_capture_preparation(
         objective,
         party,
@@ -19,6 +19,7 @@ def plan(party, *, ceiling=9, options=(OPTION,), objective="obtain_encounter:0:1
         options_fn=lambda trainee, origin, *, exclude=(), partners=(), reachable_check=None: tuple(options),
         ceiling_fn=lambda facts: ceiling,
         level_cap_fn=lambda: level_cap,
+        encounters_fn=lambda map_id: tuple(SimpleNamespace(max_level=level) for level in (wild_levels or ())),
     )
 
 
@@ -79,3 +80,28 @@ def test_the_capture_plan_only_offers_maps_the_campaign_can_reach_now():
         options_fn=options, ceiling_fn=lambda facts: 9, reachable_check=reachable,
     )
     assert seen["check"] is reachable
+
+
+def test_preparation_stops_two_levels_above_the_strongest_wild_pokemon_of_the_capture_map():
+    """Owner, 2026-11-22: Route 101 (levels 2-3) needs nothing beyond level 5, whatever the next trainer's level."""
+
+    result, reason = plan([member(3)], ceiling=9, wild_levels=(2, 3))
+    assert result is not None and reason == "ok"
+    assert result.target_level == 5
+    woods, _ = plan([member(3)], ceiling=9, wild_levels=(5, 6))
+    assert woods.target_level == 8
+
+
+def test_the_area_cap_never_raises_a_lower_trainer_level():
+    result, _reason = plan([member(3)], ceiling=4, wild_levels=(5, 6))
+    assert result.target_level == 4
+
+
+def test_an_unknown_encounter_table_leaves_the_trainer_level_in_force():
+    result, _reason = plan([member(3)], ceiling=9, wild_levels=())
+    assert result.target_level == 9
+
+
+def test_a_carry_that_already_meets_the_area_level_needs_no_preparation():
+    result, reason = plan([member(3), member(8)], ceiling=9, wild_levels=(5, 6))
+    assert result is None and "already meets" in reason
