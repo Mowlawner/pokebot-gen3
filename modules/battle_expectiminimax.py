@@ -769,12 +769,34 @@ class _MoveOutcome:
     label: str = "HIT"
 
 
+_PLAIN_DAMAGE_EFFECTS = frozenset({"HIT", "ALWAYS_HIT", "MULTI_HIT", "DOUBLE_HIT"})
+
+
+def _secondary_effect_is_modelled(move: SearchMove) -> bool:
+    """Whether the search changes any state for this move's secondary effect (a status, a stat stage, a drain, a heal or Bide).
+
+    An effect it does not simulate (Mud-slap's accuracy drop, a flinch) does nothing in the tree, so it must not split the move's damage
+    into twin branches or keep it from being recognised as a strictly weaker copy of a plain attack.
+    """
+
+    effect = str(move.secondary_effect or "").upper().replace(" ", "_")
+    if not effect or effect in _PLAIN_DAMAGE_EFFECTS:
+        return False
+    return (
+        _stat_effect_info(move, attacker_is_player=True) is not None
+        or _secondary_status(effect) is not None
+        or effect in _DRAIN_EFFECTS
+        or effect in _SELF_HEAL_EFFECTS
+        or _is_bide_move(move)
+    )
+
+
 def _move_effect_key(move: SearchMove) -> tuple:
     """Return the state-changing portion of a normalized move."""
 
     return (
-        move.secondary_chance,
-        move.secondary_effect,
+        move.secondary_chance if _secondary_effect_is_modelled(move) else 0.0,
+        move.secondary_effect if _secondary_effect_is_modelled(move) else None,
         move.stat_target,
         move.stat_delta,
         move.damage_stat,
@@ -805,12 +827,73 @@ def _deduplicate_moves(moves: tuple[SearchMove, ...]) -> tuple[SearchMove, ...]:
     return tuple(result)
 
 
-def _prune_dominated_player_moves(moves: tuple[SearchMove, ...]) -> tuple[SearchMove, ...]:
+def _expected_damage(move: SearchMove) -> float:
+    """What one use of the move is worth in damage: accuracy times the damage range's middle, critical hits included."""
+
+    low, high = float(move.damage_min), float(move.damage_max)
+    if high <= 0:
+        return 0.0
+    middle = (low + high) / 2.0
+    critical = float(move.critical_damage_max) if move.critical_damage_max is not None else high
+    chance = _clamp_probability(move.critical_hit_chance)
+    return _clamp_probability(move.accuracy) * ((1.0 - chance) * middle + chance * max(middle, critical))
+
+
+def _by_expected_damage(moves: tuple[SearchMove, ...]) -> tuple[SearchMove, ...]:
+    """Most expected damage first (owner, 2026-11-22), ties in their given order.
+
+    A 70%-accurate 110-power move can out-earn an accurate Tackle, and under a node or time budget the lines searched first are the only
+    ones that finish. Ordering never changes a completed search's value, only which lines a cut-short one has covered.
+    """
+
+    return tuple(sorted(moves, key=lambda move: -_expected_damage(move)))
+
+
+def _dominance_key(move: SearchMove) -> tuple:
+    """The state-changing portion of a move without what is derived from, or compared by, its damage (critical range, damage stat)."""
+
+    return tuple(
+        part
+        for index, part in enumerate(_move_effect_key(move))
+        if index not in (_CRITICAL_DAMAGE_KEY_INDEX, _DAMAGE_STAT_KEY_INDEX)
+    )
+
+
+# Positions inside ``_move_effect_key``'s tuple (kept next to the key so a change to one fails a test, not a search).
+_DAMAGE_STAT_KEY_INDEX = 4
+_CRITICAL_DAMAGE_KEY_INDEX = 5
+
+
+def _cross_stat_dominance_is_safe(state: SearchState | None, dominator: SearchMove) -> bool:
+    """Whether a move that reads another stat than the weaker one can still be trusted to stay stronger.
+
+    A special attack out-damaging a physical one stays ahead only while no stage change can touch the stats it reads (its attack stat
+    and the foe's matching defense) and none already has. Roxanne's Nosepass Hardens, which hurts only physical moves, so a Water Gun
+    keeps beating a Mud-slap through any number of Hardens.
+    """
+
+    if state is None:
+        return False
+    attack = dominator.damage_stat or "attack"
+    stats = {attack, _DEFENSE_FOR_DAMAGE_STAT.get(attack, "defense")}
+    if any(name in stats for name, _stage in state.player_stat_stages + state.opponent_stat_stages):
+        return False
+    for move in state.player_moves + state.opponent_moves:
+        info = _stat_effect_info(move, attacker_is_player=True)
+        if info is not None and info[1] in stats:
+            return False
+    return True
+
+
+def _prune_dominated_player_moves(moves: tuple[SearchMove, ...], state: SearchState | None = None) -> tuple[SearchMove, ...]:
     """Remove strictly weaker copies of the same state-changing action.
 
     Distinct setup/status effects remain candidates. A move is dominated only
     when another move has the same effect envelope and is at least as good on
-    every direct outcome dimension, including priority and accuracy.
+    every direct outcome dimension, including priority, accuracy and the
+    critical-hit range. With ``state``, a move that reads a different damage
+    stat may dominate too, when no stage change can alter the comparison
+    (``_cross_stat_dominance_is_safe``).
     """
 
     unique = _deduplicate_moves(moves)
@@ -818,15 +901,22 @@ def _prune_dominated_player_moves(moves: tuple[SearchMove, ...]) -> tuple[Search
     for candidate in unique:
         dominated = any(
             other is not candidate
-            and _move_effect_key(other) == _move_effect_key(candidate)
+            and _dominance_key(other) == _dominance_key(candidate)
             and other.priority >= candidate.priority
             and other.accuracy >= candidate.accuracy
             and other.damage_min >= candidate.damage_min
             and other.damage_max >= candidate.damage_max
+            and _critical_range(other) >= _critical_range(candidate)
+            and other.critical_hit_chance == candidate.critical_hit_chance
+            and (
+                (other.damage_stat or "attack") == (candidate.damage_stat or "attack")
+                or _cross_stat_dominance_is_safe(state, other)
+            )
             and (
                 other.accuracy > candidate.accuracy
                 or other.damage_min > candidate.damage_min
                 or other.damage_max > candidate.damage_max
+                or _critical_range(other) > _critical_range(candidate)
                 or other.priority > candidate.priority
             )
             for other in unique
@@ -834,6 +924,10 @@ def _prune_dominated_player_moves(moves: tuple[SearchMove, ...]) -> tuple[Search
         if not dominated:
             result.append(candidate)
     return tuple(result)
+
+
+def _critical_range(move: SearchMove) -> int:
+    return move.critical_damage_max if move.critical_damage_max is not None else move.damage_max
 
 
 def _objective_move_candidates(state: SearchState) -> tuple[SearchMove, ...]:
@@ -965,7 +1059,7 @@ def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tup
     # historically converted a ROM zero secondary byte to 100%. Neither fact
     # describes a real status branch. Keep actual *_HIT and stat effects, but
     # suppress generic effect labels defensively at the normalized boundary.
-    if secondary_effect in {"HIT", "ALWAYS_HIT", "MULTI_HIT", "DOUBLE_HIT"}:
+    if secondary_effect in _PLAIN_DAMAGE_EFFECTS or (secondary_effect and not _secondary_effect_is_modelled(move)):
         secondary_chance = 0.0
         secondary_effect = None
     outcomes = []
@@ -1168,6 +1262,31 @@ def _relative_damage(state: SearchState, move: SearchMove, damage: int, *, attac
     return max(0, int(round(max(0, damage) * multiplier)))
 
 
+_DEFENSE_FOR_DAMAGE_STAT = {"attack": "defense", "special_attack": "special_defense"}
+
+
+def _stage_is_read(state: SearchState, target_is_player: bool, stat: str) -> bool:
+    """Whether any remaining damage or turn-order calculation can read this stage of the target (anything unclear counts as read).
+
+    A stage nobody reads changes nothing but the state's identity, and distinct identities defeat the transposition table: Roxanne's
+    Nosepass can Harden to +6, six times over, against a Water Gun that reads Special Defense (offline, that search needed 129k nodes at
+    Mudkip L14 and did not finish in the live budget). Dropping the unread stage collapses those copies into one state without changing
+    any damage, speed order or outcome the search can still reach. A bench could change who reads the stat, so any switch keeps it.
+    """
+
+    if stat not in _DEFENSE_FOR_DAMAGE_STAT and stat not in _DEFENSE_FOR_DAMAGE_STAT.values():
+        return True  # speed, accuracy, evasion and anything unrecognised
+    if state.player_switches:
+        return True
+    own_moves = state.player_moves if target_is_player else state.opponent_moves
+    aimed_moves = state.opponent_moves if target_is_player else state.player_moves
+    if stat in _DEFENSE_FOR_DAMAGE_STAT:
+        return any(move.damage_max > 0 and (move.damage_stat or "attack") == stat for move in own_moves)
+    return any(
+        move.damage_max > 0 and _DEFENSE_FOR_DAMAGE_STAT.get(move.damage_stat or "attack", "defense") == stat for move in aimed_moves
+    )
+
+
 def _apply_move_effect(
     state: SearchState,
     move: SearchMove,
@@ -1222,6 +1341,8 @@ def _apply_move_effect(
         return state
     effect_target_is_player, stat, delta = effect
     if effect_target_is_player != target_is_player:
+        return state
+    if not _stage_is_read(state, target_is_player, stat):
         return state
     stages = _stage_map(state.player_stat_stages if target_is_player else state.opponent_stat_stages)
     stages[stat] = max(-6, min(6, stages.get(stat, 0) + delta))
@@ -1482,6 +1603,37 @@ def _faint_value(state: SearchState, line: tuple[str, ...]) -> _Value:
     )
 
 
+class _ScopedMemo(dict):
+    """The per-(state, turn) memo, remembering what each entry's search touched.
+
+    A hit must tell the subtree being searched whether the stored value reached the horizon and how deep it went, or the depth-free memo
+    (``Expectiminimax._free_memo``) would treat an entry that hid a horizon leaf as exact. The recorded scope is the enclosing turn's, a
+    superset of the entry's own subtree, so it errs toward "touched" and "deeper", never the other way.
+    """
+
+    def __init__(self, owner) -> None:
+        super().__init__()
+        self._owner = owner
+        self._scope: dict = {}
+
+    def __setitem__(self, key, value) -> None:
+        super().__setitem__(key, value)
+        self._scope[key] = (self._owner._horizon_touched, self._owner._deepest)
+
+    def get(self, key, default=None):
+        value = super().get(key, default)
+        if value is not default:
+            touched, deepest = self._scope.get(key, (True, 1 << 30))
+            owner = self._owner
+            owner._horizon_touched = owner._horizon_touched or touched
+            owner._deepest = max(owner._deepest, deepest)
+        return value
+
+    def clear(self) -> None:
+        super().clear()
+        self._scope.clear()
+
+
 class Expectiminimax:
     """Evaluate a small single battle with bounded stochastic search."""
 
@@ -1503,7 +1655,14 @@ class Expectiminimax:
         # Lines are stored relative to the cached node, so a transposition does
         # not make the principal variation depend on the first path that found
         # it.
-        self._memo: dict[tuple[str, SearchState, int, SearchMove | None], _Value] = {}
+        self._deepest = 0
+        self._horizon_touched = False
+        self._memo: dict[tuple[str, SearchState, int, SearchMove | None], _Value] = _ScopedMemo(self)
+        # A position's value depends on the turn depth only through the horizon. A subtree that never reached the horizon is exact however
+        # many turns remain, as long as they still cover its depth: remember it per state with how many turns it needed, so the same
+        # position reached on turn 3 and on turn 6 is searched once (offline, Roxanne's Nosepass held 2.8k distinct states but 20k
+        # (state, turn) entries). ``_deepest`` and ``_horizon_touched`` are scoped to the subtree being searched.
+        self._free_memo: dict[SearchState, tuple[_Value, int]] = {}
 
     @staticmethod
     def _switch_candidates(state: SearchState) -> tuple[SearchSwitch, ...]:
@@ -1566,6 +1725,9 @@ class Expectiminimax:
         )
         self._turn_limit = self.config.max_turns
         self._memo.clear()
+        self._free_memo.clear()
+        self._deepest = 0
+        self._horizon_touched = False
         if state.player_hp <= 0:
             party_wipe = 0.0 if any(
                 switch.hp > 0 and switch.max_hp > 0 and switch.moves
@@ -1611,10 +1773,10 @@ class Expectiminimax:
         # capture policy before odds, remaining balls, crit risk, and the
         # resulting state have been compared.
         capture_eligible_moves = _objective_move_candidates(state)
-        move_candidates = (
+        move_candidates = _by_expected_damage(
             _deduplicate_moves(capture_eligible_moves)
             if state.capture_target and state.battle_objective == "capture"
-            else _prune_dominated_player_moves(capture_eligible_moves)
+            else _prune_dominated_player_moves(capture_eligible_moves, state)
         )
         root_actions = [
             ("move", move, move.index, move.name)
@@ -1724,6 +1886,7 @@ class Expectiminimax:
                 if remaining_nodes <= 0:
                     continue
                 self._memo.clear()
+                self._free_memo.clear()
                 self._budget_exhausted = False
                 self._budget_exhaustion = None
                 self._root_nodes_start = self.expanded_nodes
@@ -3907,6 +4070,25 @@ class Expectiminimax:
         cached = self._memo.get(key)
         if cached is not None:
             return cached
+        settled = self._free_memo.get(state)
+        if settled is not None and depth + settled[1] < self._turn_limit:
+            self._deepest = max(self._deepest, depth + settled[1])
+            return settled[0]
+        outer_deepest, outer_touched = self._deepest, self._horizon_touched
+        self._deepest, self._horizon_touched = depth, False
+        value = self._next_turn_search(state, depth, key)
+        deepest, touched = self._deepest, self._horizon_touched
+        self._deepest = max(outer_deepest, deepest)
+        self._horizon_touched = outer_touched or touched
+        # A subtree cut short by the node or time budget is not exact; neither is one that reached the horizon.
+        if not touched and not self._budget_exhausted:
+            needed = deepest - depth
+            known = self._free_memo.get(state)
+            if known is None or needed < known[1]:
+                self._free_memo[state] = (value, needed)
+        return value
+
+    def _next_turn_search(self, state: SearchState, depth: int, key) -> _Value:
         if state.opponent_hp <= 0:
             value = self._opponent_defeated_value(state, ("KO",))
             self._memo[key] = value
@@ -3920,10 +4102,10 @@ class Expectiminimax:
             self._memo[key] = value
             return value
         capture_eligible_moves = _objective_move_candidates(state)
-        move_candidates = (
+        move_candidates = _by_expected_damage(
             _deduplicate_moves(capture_eligible_moves)
             if state.capture_target and state.battle_objective == "capture"
-            else _prune_dominated_player_moves(capture_eligible_moves)
+            else _prune_dominated_player_moves(capture_eligible_moves, state)
         )
         choices = [self._player_move_value(state, move, depth) for move in move_candidates]
         if state.player_bide_turns <= 0:
@@ -3989,7 +4171,7 @@ class Expectiminimax:
             # response policy from treating the lock as a fresh free choice.
             return tuple(move for move in opponent_moves if _is_bide_move(move))
         if self.config.opponent_policy is OpponentPolicy.CONSERVATIVE:
-            return opponent_moves
+            return _by_expected_damage(opponent_moves)  # the hardest-hitting response is searched first
         if self.opponent_selector is not None:
             selected = self.opponent_selector(state, opponent_moves, player_move)
             if selected is not None:
@@ -4070,6 +4252,7 @@ class Expectiminimax:
         )
 
     def _horizon_value(self, state: SearchState, *, line: tuple[str, ...]) -> _Value:
+        self._horizon_touched = True
         player_ratio = state.player_hp / max(1, state.player_max_hp)
         opponent_ratio = state.opponent_hp / max(1, state.opponent_max_hp)
         progress_baseline = state.root_opponent_hp
