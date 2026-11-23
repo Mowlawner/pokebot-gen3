@@ -25,6 +25,9 @@ _paused_frames = 0.0
 _paused_wall = 0.0
 _open_since_frame: float | None = None
 _open_since_wall: float | None = None
+# Why the clock is paused right now. Time is excluded from the moment the first reason opens until the last one closes, so a
+# battle and a worker wait that overlap are counted once.
+_open_reasons: set = set()
 
 
 def _frame() -> float:
@@ -42,25 +45,54 @@ def game_seconds() -> float:
     return _frame() / FRAMES_PER_SECOND
 
 
-def battle_started() -> None:
-    """A battle began. Time in it is excluded from ``active_game_seconds`` until ``battle_ended``."""
-
+def _open_pause(reason: str) -> None:
     global _open_since_frame, _open_since_wall
-    if _open_since_frame is None:
+    if not _open_reasons:
         _open_since_frame = _frame()
         _open_since_wall = time.monotonic()
+    _open_reasons.add(reason)
 
 
-def battle_ended() -> None:
-    """The battle that ``battle_started`` opened ended (a no-op if none is open)."""
-
+def _close_pause(reason: str) -> None:
     global _paused_frames, _paused_wall, _open_since_frame, _open_since_wall
-    if _open_since_frame is None:
+    if reason not in _open_reasons:
+        return
+    _open_reasons.discard(reason)
+    if _open_reasons or _open_since_frame is None:
         return
     _paused_frames += min(MAX_BATTLE_PAUSE_FRAMES, max(0.0, _frame() - _open_since_frame))
     _paused_wall += max(0.0, time.monotonic() - (_open_since_wall or time.monotonic()))
     _open_since_frame = None
     _open_since_wall = None
+
+
+def battle_started() -> None:
+    """A battle began. Time in it is excluded from ``active_game_seconds`` until ``battle_ended``."""
+
+    _open_pause("battle")
+
+
+def battle_ended() -> None:
+    """The battle that ``battle_started`` opened ended (a no-op if none is open)."""
+
+    _close_pause("battle")
+
+
+def worker_wait_started() -> None:
+    """A capability began waiting on a background worker (a trainer assessment, a source evaluation).
+
+    The emulator keeps running frames while it waits, and unthrottled that is minutes of game time per wall second the worker needs: live run 51's
+    funding search waited 7-8 s per trainer assessment and the stall watchdog (180 game seconds) fired after 21 s of wall time on a search that
+    was working. Time spent waiting is excluded from ``active_game_seconds`` like battle time, until ``worker_wait_ended``.
+    """
+
+    _open_pause("worker")
+
+
+def worker_wait_ended() -> None:
+    """The wait that ``worker_wait_started`` opened ended (a no-op if none is open)."""
+
+    _close_pause("worker")
 
 
 def _paused_frame_total() -> float:
@@ -91,6 +123,7 @@ def reset() -> None:
     global _paused_frames, _paused_wall, _open_since_frame, _open_since_wall
     _paused_frames = _paused_wall = 0.0
     _open_since_frame = _open_since_wall = None
+    _open_reasons.clear()
 
 
 __all__ = [
@@ -102,4 +135,6 @@ __all__ = [
     "battle_wall_seconds",
     "game_seconds",
     "reset",
+    "worker_wait_ended",
+    "worker_wait_started",
 ]

@@ -4067,23 +4067,31 @@ def _assess_money_trainer_in_background(candidate: _MoneyTrainerTarget) -> Itera
     one frame at a time, and gives up (status ``unknown``) after ``_MONEY_BACKGROUND_WAIT_SECONDS``.
     """
 
+    from modules import game_clock
+
     started = time.monotonic()
     waited = False
-    while True:
-        result, fresh = _assess_money_trainer(candidate, background=True)
-        if result.readiness_status != _MONEY_PENDING:
-            return result, fresh or waited
-        waited = True
-        if time.monotonic() - started > _MONEY_BACKGROUND_WAIT_SECONDS:
-            return (
-                replace(
-                    candidate,
-                    readiness_status="unknown",
-                    readiness_reason="background readiness assessment did not finish in time",
-                ),
-                True,
-            )
-        yield None
+    try:
+        while True:
+            result, fresh = _assess_money_trainer(candidate, background=True)
+            if result.readiness_status != _MONEY_PENDING:
+                return result, fresh or waited
+            if not waited:
+                # Waiting on the worker is not stalled game time (see ``game_clock.worker_wait_started``); closed again whatever ends the wait.
+                game_clock.worker_wait_started()
+            waited = True
+            if time.monotonic() - started > _MONEY_BACKGROUND_WAIT_SECONDS:
+                return (
+                    replace(
+                        candidate,
+                        readiness_status="unknown",
+                        readiness_reason="background readiness assessment did not finish in time",
+                    ),
+                    True,
+                )
+            yield None
+    finally:
+        game_clock.worker_wait_ended()
 
 
 def _annotate_money_trainer_readiness(candidate: _MoneyTrainerTarget) -> _MoneyTrainerTarget:

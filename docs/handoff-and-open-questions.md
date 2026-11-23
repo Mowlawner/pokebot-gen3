@@ -1813,3 +1813,13 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   unreachable under the tile model (water or a gap in it), and a gap there must not close the road to the campaign goal. Revisit before the later badges.
 - Side effect worth knowing: from Route 104's south half the tile-aware route to Rustboro and beyond goes through Petalburg Woods, so the Aqua grunt checkpoint now blocks those optional
   encounters, which is the real geography (the plain route said "reachable now").
+
+### Run 51 (2026-11-23): a stall that was only waiting
+
+- Stopped by `CAMPAIGN_CONTROLLER_STALLED` after 393 s of a 120-minute run, in the Oldale Mart with `restock_recovery_items` in phase `earning_money`. The window was 21 s of wall time but 12,977 frames
+  (216 game seconds): the funding search listed 284 maps in 4 s, then assessed candidate trainers one at a time, 7-8 s of wall time each, while the unthrottled emulator ran frames.
+  It was progressing, not looping (each assessment completed, the search is bounded by `_MONEY_ASSESSMENTS_PER_PASS`, `_MONEY_PASS_WALL_SECONDS` and ends in "no readiness-approved trainer").
+- The stall and no-progress watchdogs count game time; one assessment wait may last `_MONEY_BACKGROUND_WAIT_SECONDS` (90 s), which at 800+ frames per second is far past 180 game seconds.
+- Fixed: `game_clock.worker_wait_started/ended` pause `active_game_seconds` like battle time (overlaps counted once, capped at `MAX_BATTLE_PAUSE_FRAMES`, closed in a `finally` so a dropped loop
+  never leaves the clock paused). Used by `_assess_money_trainer_in_background` and `_poll_until_evaluated`. Other worker waits (readiness assessment polling) may need it too.
+- Not addressed: the early-game funding search still assesses trainers for a restock the bot cannot afford, and logs one always-on `CAMPAIGN_MONEY_MAP_GATED` line per map (284 in 4 s).

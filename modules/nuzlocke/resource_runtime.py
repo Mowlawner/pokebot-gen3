@@ -3598,13 +3598,20 @@ def _poll_until_evaluated(call):
     ``SourceEvaluationPending`` until the sources are done, so the game keeps running while the bot waits.
     """
 
-    while True:
-        try:
-            return call()
-        except SourceEvaluationPending:
-            retry_at = monotonic() + _SOURCE_EVALUATION_POLL_SECONDS
-            while monotonic() < retry_at:
-                yield
+    from modules import game_clock
+
+    try:
+        while True:
+            try:
+                return call()
+            except SourceEvaluationPending:
+                # The pool is working; the emulator keeps running frames meanwhile. That wait is not stalled game time.
+                game_clock.worker_wait_started()
+                retry_at = monotonic() + _SOURCE_EVALUATION_POLL_SECONDS
+                while monotonic() < retry_at:
+                    yield
+    finally:
+        game_clock.worker_wait_ended()
 
 
 def _publish_preparation_target(navigation_goal, overworld):
