@@ -758,6 +758,42 @@ def campaign_restock_item_summary(state: CampaignState, objective_id: str | None
     )
 
 
+def campaign_progress_signature(state: CampaignState) -> tuple:
+    """What counts as progress for unblocking an objective: a badge or a story objective completing (not movement, items or HP)."""
+
+    completed = []
+    for objective in initial_emerald_campaign():
+        if objective.task_kind == "optional":
+            continue
+        try:
+            completion = objective.completion.evaluate(state)
+        except (AttributeError, RuntimeError, TypeError, ValueError):
+            continue
+        if completion.status is FactStatus.KNOWN and completion.value:
+            completed.append(objective.objective_id)
+    return (repr(getattr(getattr(state, "badges", None), "value", None)), tuple(completed))
+
+
+def _objective_is_blocked(state: CampaignState, objective_id: str) -> bool:
+    """Whether the controller gave this optional objective up until the campaign next makes progress.
+
+    An optional objective whose capability keeps failing the same way (live run 50: Route 115's first encounter, which no legal route
+    reaches yet) must hand the frontier back to the required path instead of retrying for the rest of the run. The block lifts when a
+    badge or a story objective completes: that is when a new route or ability can make it reachable.
+    """
+
+    blocked = getattr(context, "campaign_blocked_objectives", None)
+    if not isinstance(blocked, dict) or objective_id not in blocked:
+        return False
+    if blocked[objective_id] == campaign_progress_signature(state):
+        return True
+    blocked.pop(objective_id, None)
+    print_always(
+        lambda: f"CAMPAIGN_OBJECTIVE_UNBLOCKED: objective={objective_id!r} reason='the campaign made progress since it was blocked'"
+    )
+    return False
+
+
 def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str) -> bool:
     """Return whether a failed funding attempt should yield this map to travel.
 
@@ -1598,6 +1634,8 @@ def available_campaign_tasks(
 
         completion = task.completion.evaluate(state)
         if completion.status is not FactStatus.KNOWN or completion.value:
+            return False
+        if task.task_kind == "optional" and _objective_is_blocked(state, task.objective_id):
             return False
         if task.failure is not None:
             failure = task.failure.evaluate(state)

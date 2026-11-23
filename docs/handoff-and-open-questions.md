@@ -1761,3 +1761,16 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   in the overworld with no script and no restock transaction, at most three tries per (Pokémon, item), and logs `CAMPAIGN_HELD_ITEMS_TAKEN`. Not yet seen live;
   the menu navigation itself (`take_held_items_from_multiple_party_pokemon`) is the pre-existing one and `PartyMenuExit` still falls to Manual mode if the
   menu cannot be closed. The first evidence will be that log line, and a party panel with no stray item.
+
+### Run 50 (2026-11-23): preparation finished, then NO_PROGRESS on Route 115
+
+- The party reached the L15 cap, `prepare_roxanne` completed, and the frontier offered `defeat_roxanne` plus the first encounters of Routes 114 and 115 (they became
+  executable once Rustboro was visited). The planner chose Route 114 and then Route 115 ("selected deferred encounter from the legal encounter portfolio").
+- On Route 115 the encounter capability raised `TypeError: argument of type 'RuntimeError' is not iterable` on every retry (`execute_campaign_encounter` tested a
+  message string against an exception object), and nothing gave an optional objective up after repeated identical failures, so the controller backed off to 16 s
+  retries until the no-progress watchdog ended the run after 53 of 120 minutes.
+- Fixed: the message is normalised; after `_OPTIONAL_OBJECTIVE_ABANDON_AFTER` (4) identical failures an OPTIONAL objective is blocked
+  (`CAMPAIGN_OBJECTIVE_BLOCKED`, `context.campaign_blocked_objectives`) until a badge or a story objective completes (`campaign_progress_signature`;
+  `CAMPAIGN_OBJECTIVE_UNBLOCKED`). Required and safety objectives are never blocked.
+- Still open: why Route 115 has no reachable encounter tile (its trainers log as gated on Surf), and whether Roxanne should outrank these optional first encounters.
+- Gym pass (run 50): it entered the gym and fought; later passes ended on "no proven safe, cap-compatible preparation line" for what was left.

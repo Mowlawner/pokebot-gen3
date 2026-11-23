@@ -70,6 +70,32 @@ class CampaignObjectiveTests(unittest.TestCase):
         campaign_objectives_module.context = self._previous_objectives_context
         encounter_catalog_module.context = self._previous_catalog_context
 
+    def test_a_blocked_optional_encounter_drops_out_of_the_frontier_and_a_required_task_never_does(self):
+        """Live run 50: an optional encounter its capability kept failing on was handed back to the frontier forever."""
+
+        required = CampaignObjective(
+            "required",
+            "required",
+            (CampaignPredicate("ready", "ready", lambda _: Fact.known(True)),),
+            CampaignPredicate("done", "done", lambda _: Fact.known(False)),
+            task_kind="required",
+        )
+        optional = encounter_task(MapRSE.ROUTE102.value)
+        state = replace(
+            self.state(campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True)),
+            encounters=Fact.known((LocationEncounter(MapRSE.ROUTE102.value, "none"),)),
+        )
+        signature = campaign_objectives_module.campaign_progress_signature(state)
+        campaign_objectives_module.context = SimpleNamespace(
+            rom=None, campaign_blocked_objectives={optional.objective_id: signature, "required": signature}
+        )
+        tasks = available_campaign_tasks(state, (required, optional))
+        self.assertEqual(tuple(task.objective_id for task in tasks), ("required",))
+        # a story objective completing (the signature changes) lifts the block
+        campaign_objectives_module.context.campaign_blocked_objectives = {optional.objective_id: ("older", ())}
+        tasks = available_campaign_tasks(state, (required, optional))
+        self.assertEqual(tuple(task.objective_id for task in tasks), ("required", optional.objective_id))
+
     def test_available_task_discovery_filters_prerequisites_and_keeps_optional_tasks(self):
         first = CampaignObjective(
             "required",

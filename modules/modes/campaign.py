@@ -1909,11 +1909,15 @@ class CampaignProgressionMode(BotMode):
         # lives outside CampaignState, but it must still invalidate a cached
         # restock selection or the controller will remount the same objective
         # on the next frame.
+        blocked = getattr(context, "campaign_blocked_objectives", None)
         key = (
             planning_key
             if restock_deferral is None
             else (planning_key, ("campaign_restock_deferral", restock_deferral))
         )
+        if isinstance(blocked, dict) and blocked:
+            # An optional objective the controller gave up on must invalidate a cached selection that still names it.
+            key = (key, ("campaign_blocked_objectives", tuple(sorted(blocked))))
         if key == self._campaign_selection_key and self._campaign_selection is not None:
             cached_objective = getattr(self._campaign_selection, "objective", None)
             if cached_objective is None:

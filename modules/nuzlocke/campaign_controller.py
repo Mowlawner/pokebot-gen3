@@ -50,6 +50,7 @@ from .campaign_execution import CampaignExecutionResult, CampaignExecutionStatus
 from .campaign_objectives import (
     ObjectiveSelection,
     ObjectiveStatus,
+    campaign_progress_signature,
     campaign_restock_item_summary,
     campaign_frontier_summary,
     campaign_task_diagnostics,
@@ -124,6 +125,42 @@ _REFRESH_REASONS_KEPT_WHEN_READY = frozenset(
         "trainer_preparation_cap_reached",
     }
 )
+
+
+
+def _block_failing_optional_objective(controller, error: BaseException, count: int) -> bool:
+    """Give up an optional objective whose capability keeps failing the same way, until the campaign makes progress.
+
+    Required and safety objectives are never blocked here: the path to the goal has to be fixed, not skipped. Returns whether it blocked.
+    """
+
+    objective = getattr(getattr(controller, "last_selection", None), "objective", None)
+    objective_id = getattr(objective, "objective_id", None)
+    if objective is None or objective_id is None or getattr(objective, "task_kind", None) != "optional":
+        return False
+    signature = getattr(controller, "_progress_signature", None)
+    if signature is None:
+        return False
+    blocked = getattr(context, "campaign_blocked_objectives", None)
+    if not isinstance(blocked, dict):
+        blocked = context.campaign_blocked_objectives = {}
+    blocked[objective_id] = signature
+    controller._tactical_loop = None
+    controller._refresh_required = True
+    controller._refresh_required_reason = "optional_objective_blocked"
+    controller._deferred_refresh_at = None
+    controller.transition_reason = (
+        f"optional objective {objective_id} blocked after {count} identical failures "
+        f"({type(error).__name__}: {str(error)[:100]}); returning to the frontier"
+    )
+    print_always(
+        lambda: (
+            "CAMPAIGN_OBJECTIVE_BLOCKED: "
+            f"objective={objective_id!r} failures={count} error={type(error).__name__}: {str(error)[:200]} "
+            "action='return to the frontier until a badge or story objective completes'"
+        )
+    )
+    return True
 
 
 class CampaignControllerStatus(Enum):
@@ -893,6 +930,9 @@ _STALL_REPEAT_EVERY_SECONDS = 120.0
 _RECOVERY_STALL_HANDOFF_SECONDS = 180.0
 # The same tactical error this many times in a row backs the retry off, up to this many seconds.
 _TACTICAL_FAILURE_BACKOFF_AFTER = 3
+# An OPTIONAL objective (a new route's first encounter) that fails the same way this many times in a row is given up until the campaign
+# makes progress, so the frontier returns to the required path (live run 50 retried Route 115 until the no-progress watchdog ended the run).
+_OPTIONAL_OBJECTIVE_ABANDON_AFTER = 4
 _TACTICAL_FAILURE_BACKOFF_MAX_SECONDS = 30.0
 # No physical progress (avatar, party EXP, objective, game state) for this long is reported whatever the controller says.
 _NO_PROGRESS_REPORT_SECONDS = 240.0
@@ -2853,6 +2893,10 @@ class CampaignController:
             )
             return self.state
         observed_state = self._stabilize_campaign_facts(self._state_provider())
+        try:
+            self._progress_signature = campaign_progress_signature(observed_state)
+        except Exception:  # a signature is only for unblocking; a partial or fake state must not stop planning
+            self._progress_signature = None
         pending_completed_objective = self._completed_capability_objective
         if pending_completed_objective is not None:
             completion = pending_completed_objective.completion.evaluate(observed_state)
@@ -5534,6 +5578,8 @@ class CampaignController:
                     f"{_stall_context(self)}"
                 )
             )
+        if count >= _OPTIONAL_OBJECTIVE_ABANDON_AFTER and _block_failing_optional_objective(self, error, count):
+            return
         if count >= _TACTICAL_FAILURE_BACKOFF_AFTER:
             delay = min(_TACTICAL_FAILURE_BACKOFF_MAX_SECONDS, 2.0 ** (count - _TACTICAL_FAILURE_BACKOFF_AFTER + 1))
             self._refresh_required = False

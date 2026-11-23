@@ -3547,6 +3547,9 @@ def execute_campaign_encounter(
             )
         )
         if navigation_goal is None:
+            # ``error`` is a message on some paths and an exception on others (a failed trainer-source search returns a RuntimeError);
+            # live run 50 raised "argument of type 'RuntimeError' is not iterable" here on every retry and never reached the frontier again.
+            error = str(error) if error else ""
             if error and "mandatory trainer" in error:
                 trainer_gate_waits += 1
                 exhausted = trainer_gate_waits > _ENCOUNTER_TRAINER_GATE_WAIT_LIMIT
