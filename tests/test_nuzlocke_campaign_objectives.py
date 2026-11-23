@@ -297,6 +297,90 @@ class CampaignObjectiveTests(unittest.TestCase):
         self.assertEqual(detour.recommendation, EncounterRecommendation.DEFER)
         self.assertEqual(state, before)
 
+    def test_an_encounter_map_whose_grass_is_unreachable_on_foot_is_unreachable_not_ready(self):
+        """Live run 50: the bot walked to Route 115, whose only grass is behind ledges and sea from its south entry, and failed on every retry."""
+
+        from unittest.mock import patch
+
+        current, progression = MapRSE.LITTLEROOT_TOWN.value, MapRSE.PETALBURG_CITY.value
+        edges = (
+            WorldEdge(current, progression, "connection", (), (), estimated_cost=10),
+            WorldEdge(current, MapRSE.ROUTE102.value, "connection", (), (), estimated_cost=4),
+            WorldEdge(MapRSE.ROUTE102.value, progression, "connection", (), (), estimated_cost=6),
+        )
+
+        class TileGraph(WorldMapGraph):
+            reachability = object()  # a tile provider is present
+
+            def __init__(self, status, requires=()):
+                super().__init__(edges)
+                self.reachability = object()
+                self._status, self._requires = status, frozenset(requires)
+                self.asked = []
+
+            def walking_cost(self, source, target, capabilities=frozenset()):
+                from modules.world_navigation import WalkingCost
+
+                self.asked.append((source, target))
+                return WalkingCost(self._status, 5, self._requires)
+
+        state = replace(
+            self.state(),
+            raw_map=Fact.known(current),
+            coordinates=Fact.known((3, 4)),
+            campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True),
+        )
+        opportunity = encounter_opportunities(state, (MapRSE.ROUTE102.value,))[0]
+        tiles = ((10, 10), (11, 10))
+        with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=tiles):
+            campaign_objectives_module._walkability_cache.clear()
+            blocked = evaluate_encounter_opportunity(state, opportunity, progression, graph=TileGraph("gated", ("surf",)))
+            campaign_objectives_module._walkability_cache.clear()
+            walkable = evaluate_encounter_opportunity(state, opportunity, progression, graph=TileGraph("reachable"))
+            campaign_objectives_module._walkability_cache.clear()
+            unknown = evaluate_encounter_opportunity(state, opportunity, progression, graph=TileGraph("unknown"))
+        self.assertEqual(blocked.classification, EncounterClassification.UNREACHABLE)
+        self.assertEqual(blocked.recommendation, EncounterRecommendation.UNAVAILABLE)
+        self.assertEqual(blocked.reachability_status, CampaignReachabilityStatus.UNREACHABLE)
+        self.assertIn("surf", blocked.reachability_blockers[0])
+        self.assertNotEqual(walkable.classification, EncounterClassification.UNREACHABLE)
+        # unknown is not an open route, but it is not a closed one: the map-level answer stands (the capability's failure handling covers it)
+        self.assertNotEqual(unknown.classification, EncounterClassification.UNREACHABLE)
+
+    def test_the_walkability_check_stops_at_the_first_reachable_tile_and_needs_a_position_and_a_tile_provider(self):
+        from unittest.mock import patch
+        from modules.world_navigation import WalkingCost
+
+        class Graph:
+            def __init__(self, statuses):
+                self.reachability = object()
+                self.statuses = list(statuses)
+                self.calls = 0
+
+            def walking_cost(self, source, target, capabilities=frozenset()):
+                self.calls += 1
+                return WalkingCost(self.statuses.pop(0), 1)
+
+        located = replace(self.state(), raw_map=Fact.known(MapRSE.ROUTE116.value), coordinates=Fact.known((1, 1)))
+        tiles = ((1, 1), (2, 2), (3, 3))
+        with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=tiles):
+            campaign_objectives_module._walkability_cache.clear()
+            graph = Graph(["unreachable", "reachable", "reachable"])
+            self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, graph, MapRSE.ROUTE115.value), (True, ()))
+            self.assertEqual(graph.calls, 2)
+            campaign_objectives_module._walkability_cache.clear()
+            outcome = campaign_objectives_module.encounter_tiles_are_walkable(
+                located, Graph(["unreachable"] * 3), MapRSE.ROUTE115.value
+            )
+            self.assertEqual(outcome, (False, ("no encounter tile is reachable on foot",)))
+        # no tile provider, no position and no tiles each say "cannot tell"
+        no_provider = type("G", (), {"reachability": None})()
+        self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, no_provider, MapRSE.ROUTE115.value), (None, ()))
+        unlocated = replace(located, coordinates=Fact.unavailable())
+        self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(unlocated, Graph([]), MapRSE.ROUTE115.value), (None, ()))
+        with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=()):
+            self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, Graph([]), MapRSE.ROUTE115.value), (None, ()))
+
     def test_route101_is_zero_detour_from_littleroot_when_it_is_on_the_direct_corridor(self):
         current = MapRSE.LITTLEROOT_TOWN.value
         route101 = MapRSE.ROUTE101.value

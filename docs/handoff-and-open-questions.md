@@ -1791,3 +1791,17 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - NOT yet validated live: crit detection reads `gCritMultiplier`, `gBattlerAttacker`, `gBattlerTarget` and `gCurrentMove` on the frame a battler's HP drops. The readers run
   against the real ROM data without error, but no real battle has gone through them. Check the first run's `chronicle.pending.jsonl` against the screen.
 - Not recorded: why the bot chose an item or a switch (that lives only in the diagnostic logs), and prose of any kind.
+
+### Route 115 has no reachable grass from its south entry (2026-11-23)
+
+- All 20 of Route 115's encounter tiles are one patch in the north-west corner (x 4-8, y 5-9 of a 40x80 map). The south entry (from Rustboro, around (23,79)) opens a
+  pocket of 261 walkable tiles whose northern edge is y=60: one-way "Jump South" ledges and sea close it off, none of the map's three warps (Meteor Falls and two
+  Terra Cave entrances) is inside it, and `walking_cost` from there says every grass tile is `gated` on Surf. The east connection (Route 114) is on the far side.
+- The planner called Route 115 executable because campaign reachability is map-level (story gates and a ROM map route): `route115:rustboro` only asks for `visited_rustboro`.
+  `encounter_tiles_are_walkable` now asks the tile-level walking model whether ANY encounter tile of the map is walkable from the player's position with the
+  capabilities held, and an encounter map whose grass is not is `UNREACHABLE` with the blocker "no encounter tile is walkable without surf". Unknown stays unknown (the
+  map-level answer stands), and an optional objective that fails four times is blocked anyway (run 50 fix).
+- Route 114 still reads "unknown": the tile-level route to its grass goes the long way round (Rustboro, Route 117, Mauville...) while the map-level route goes through the
+  Route 115 pocket, so the two disagree. It will be tried and given up on after four failures; resolving the disagreement (applying the long route's gates, e.g. Route 117's badge)
+  is the clean fix and is not done.
+- With these two encounters out of the frontier the planner's remaining available task is `defeat_roxanne`.

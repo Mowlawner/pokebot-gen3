@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import Enum
+from functools import lru_cache
 from typing import Callable
 
 from modules.goals import (
@@ -1291,6 +1292,73 @@ def measure_route_context(
     return RouteContext(current, progression_destination, task.destination, direct, via, detour, relation)
 
 
+@lru_cache(maxsize=64)
+def _encounter_tile_positions(map_id: tuple[int, int]) -> tuple[tuple[int, int], ...]:
+    """The ROM's wild-encounter tiles of a map (static), or ``()`` when they cannot be read."""
+
+    try:
+        from modules.map import get_map_all_tiles, get_map_data
+
+        return tuple(sorted(tile.local_position for tile in get_map_all_tiles(get_map_data(map_id, (0, 0))) if tile.has_encounters))
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return ()
+
+
+_walkability_cache: dict = {}
+
+
+def encounter_tiles_are_walkable(
+    state: CampaignState, graph, map_id: tuple[int, int]
+) -> tuple[bool | None, tuple[str, ...]]:
+    """Whether the player can WALK to any wild-encounter tile of ``map_id``, judged tile by tile (owner, 2026-11-23).
+
+    Map-level reachability says a map can be entered; it cannot say that the grass inside it can be reached. Route 115's south entry, the one the
+    bot arrives at from Rustboro, is a pocket cut off from every grass tile by one-way ledges and sea, so its first encounter is behind Surf
+    however open the map looks (live run 50 walked there and failed on every retry). ``(None, ())`` when the tiles cannot say (no tile provider,
+    no position, an unreadable map, or an unknown verdict): unknown is never an open route, but it is not a closed one either, so the caller
+    keeps its map-level answer. ``(False, blockers)`` when no encounter tile is reachable with the capabilities held.
+    """
+
+    if graph is None or getattr(graph, "reachability", None) is None:
+        return None, ()
+    if not state.raw_map.is_known or not state.coordinates.is_known:
+        return None, ()
+    positions = _encounter_tile_positions(tuple(map_id))
+    if not positions:
+        return None, ()
+    from .walking_capabilities import walking_capabilities
+
+    capabilities = walking_capabilities(state)
+    start = (state.raw_map.value, tuple(state.coordinates.value))
+    key = (id(graph), start, tuple(map_id), capabilities)
+    cached = _walkability_cache.get(key)
+    if cached is not None:
+        return cached
+    statuses: set = set()
+    result: tuple[bool | None, tuple[str, ...]] | None = None
+    try:
+        for position in positions:
+            walk = graph.walking_cost(start, (tuple(map_id), position), capabilities)
+            if walk.status == "reachable":
+                result = (True, ())
+                break
+            statuses.add((walk.status, tuple(sorted(walk.requires))))
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None, ()
+    if result is None:
+        if any(status == "unknown" for status, _ in statuses):
+            result = (None, ())
+        elif any(status == "gated" for status, _ in statuses):
+            needed = sorted({name for status, requires in statuses if status == "gated" for name in requires})
+            result = (False, (f"no encounter tile is walkable without {', '.join(needed) or 'a field move'}",))
+        else:
+            result = (False, ("no encounter tile is reachable on foot",))
+    if len(_walkability_cache) > 256:
+        _walkability_cache.clear()
+    _walkability_cache[key] = result
+    return result
+
+
 def evaluate_encounter_opportunity(
     state: CampaignState,
     opportunity: EncounterOpportunity,
@@ -1372,7 +1440,11 @@ def evaluate_encounter_opportunity(
     on_direct_corridor = opportunity.location in getattr(direct_route, "maps", ())
     detour = 0 if on_direct_corridor else max(0, via - direct)
     ratio = detour / direct if direct else (0.0 if detour == 0 else float("inf"))
-    if not reachability.executable_now:
+    # A map the campaign may enter can still hide its grass behind ledges or water: ask the tiles, not only the map graph.
+    walkable, tile_blockers = (None, ()) if not reachability.executable_now else encounter_tiles_are_walkable(
+        state, route_graph, opportunity.location
+    )
+    if not reachability.executable_now or walkable is False:
         return EncounterEvaluation(
             **base,
             direct_progression_cost=direct,
@@ -1383,8 +1455,8 @@ def evaluate_encounter_opportunity(
             detour_ratio=ratio,
             classification=EncounterClassification.UNREACHABLE,
             recommendation=EncounterRecommendation.UNAVAILABLE,
-            reachability_status=reachability.status,
-            reachability_blockers=reachability.blockers,
+            reachability_status=reachability.status if not reachability.executable_now else CampaignReachabilityStatus.UNREACHABLE,
+            reachability_blockers=reachability.blockers if not reachability.executable_now else tile_blockers,
         )
     if detour == 0:
         classification = EncounterClassification.ON_ROUTE
