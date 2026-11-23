@@ -1385,6 +1385,78 @@ def trainee_opening_indices(members, area_top_level, level_cap) -> frozenset[int
     return frozenset(member.party_index for member in members if int(member.level) < floor)
 
 
+GUARANTEE_EPSILON = 1e-9
+
+
+def _line_is_guaranteed(result) -> bool:
+    """A completed search whose every branch (misses, critical hits, damage rolls) ends in a win and no run loss."""
+
+    category = getattr(getattr(result, "category", None), "value", getattr(result, "category", None))
+    if category != "terminal_complete" or not getattr(result, "complete", False):
+        return False
+    win = getattr(result, "win_probability", None)
+    if win is None or win < 1.0 - GUARANTEE_EPSILON:
+        return False
+    for attribute in ("catastrophic_probability", "party_wipe_probability", "run_loss_probability"):
+        value = getattr(result, attribute, None)
+        if value is None or value > GUARANTEE_EPSILON:
+            return False
+    return True
+
+
+# Block and Mean Look only stop the player's Pokémon from leaving. Each line is one member against one foe with no bench, so no line
+# ever switches and the trap cannot change its outcome (Roxanne's Nosepass knows Block).
+_SWITCH_ONLY_EFFECTS = frozenset({"MEAN_LOOK"})
+
+
+def _only_restricts_switching(move_name: str) -> bool:
+    try:
+        effect = str(getattr(get_move_by_name(move_name), "effect", "") or "").upper().replace(" ", "_")
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+    return effect in _SWITCH_ONLY_EFFECTS
+
+
+def guaranteed_win(readiness: BattleReadiness, checkpoint) -> tuple[bool, str]:
+    """Whether the whole known roster is beaten on every searched branch, and why or why not (owner, 2026-11-22).
+
+    A ready status is a tolerance, not a guarantee, and the headline win figure is one opening line, not the roster. This asks for more, and
+    treats anything not established as "no": the plan gives every opposing slot its own party member (so no member's HP is spent twice),
+    each of those lines is a complete search that wins on every branch with no party wipe or run loss, the fight is a single battle, and
+    every move the roster knows is one the search simulates. A party that is only ready, not guaranteed, still needs the level floor.
+    """
+
+    if readiness.status is not BattleReadinessStatus.READY:
+        return False, f"readiness is {readiness.status.value}"
+    roster = tuple(getattr(checkpoint, "party", ()) or ())
+    if not roster:
+        return False, "no known opposing roster"
+    if readiness.double_battle:
+        return False, "a double battle is not covered by single-battle lines"
+    from modules.nuzlocke.trainer_preparation import unmodelled_roster_moves
+
+    unmodelled = tuple(name for name in unmodelled_roster_moves(checkpoint) if not _only_restricts_switching(name))
+    if unmodelled:
+        return False, f"the roster uses moves the search does not simulate: {', '.join(unmodelled)}"
+    plan = tuple(readiness.roster_plan or ())
+    opponents = [opponent for opponent, _member in plan]
+    members = [member for _opponent, member in plan]
+    if sorted(opponents) != list(range(len(roster))) or len(set(members)) != len(members):
+        return False, "the roster plan does not give every opposing slot its own party member"
+    by_member = {assessment.party_index: assessment for assessment in readiness.lead_assessments if assessment.source == "party"}
+    for opponent_index, party_index in plan:
+        foe = roster[opponent_index]
+        assessment = by_member.get(party_index)
+        lines = [
+            line
+            for line in (assessment.lines if assessment is not None else ())
+            if line.opponent_species == getattr(foe, "species", None) and line.opponent_level == getattr(foe, "level", None)
+        ]
+        if not lines or not all(_line_is_guaranteed(line.result) for line in lines):
+            return False, f"the line for {getattr(foe, 'species', '?')} L{getattr(foe, 'level', '?')} is not a completed win on every branch"
+    return True, f"every one of {len(roster)} opposing slots has its own member with a completed, win-on-every-branch line"
+
+
 def with_trainee_opening(readiness: BattleReadiness, checkpoint, members, trainee_slots) -> BattleReadiness:
     """Let a trainee open a mandatory fight when a stronger member is the plan's finisher (owner, 2026-11-22).
 

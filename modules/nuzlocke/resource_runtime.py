@@ -3699,6 +3699,35 @@ def trainer_checkpoint_ready_check(checkpoint):
     return check
 
 
+def trainer_checkpoint_guaranteed_check(checkpoint):
+    """Return a zero-argument check: is the live party GUARANTEED to beat this trainer's whole roster?
+
+    Same assessment (and cache) as ``trainer_checkpoint_ready_check``; ``guaranteed_win`` asks for more than ready. It logs the verdict
+    once per distinct answer so a floor bypass is never silent.
+    """
+
+    from modules.trainer_readiness import guaranteed_win
+
+    last = {"answer": None}
+
+    def check() -> bool:
+        readiness = assess_live_trainer_checkpoint(checkpoint, get_party())
+        guaranteed, why = guaranteed_win(readiness, checkpoint)
+        answer = (guaranteed, why)
+        if answer != last["answer"]:
+            last["answer"] = answer
+            print_always(
+                lambda: (
+                    "CAMPAIGN_GUARANTEED_WIN_CHECK: "
+                    f"checkpoint={getattr(checkpoint, 'checkpoint_id', None)!r} guaranteed={guaranteed} reason={why!r} "
+                    f"status={getattr(getattr(readiness, 'status', None), 'value', None)!r}"
+                )
+            )
+        return guaranteed
+
+    return check
+
+
 _TRAINING_VERIFY_WAIT_FRAMES = 120
 
 
@@ -3874,6 +3903,29 @@ def boss_ready_check(objective_id):
     return check
 
 
+def boss_guaranteed_check(objective_id):
+    """Like ``boss_ready_check`` but for a guaranteed win; ``False`` whenever the roster or the guarantee cannot be established."""
+
+    cache = {"resolved": False, "check": None}
+
+    def check() -> bool:
+        if not cache["resolved"]:
+            cache["resolved"] = True
+            try:
+                checkpoint = _boss_checkpoint(objective_id)
+                cache["check"] = trainer_checkpoint_guaranteed_check(checkpoint) if checkpoint is not None else None
+            except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                cache["check"] = None
+        if cache["check"] is None:
+            return False
+        try:
+            return bool(cache["check"]())
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return False
+
+    return check
+
+
 def _live_party_view(party):
     """The party as the planner's facts see it (identity and level), so an acceptance recorded here matches the planner's."""
 
@@ -3887,8 +3939,20 @@ def _live_party_view(party):
     ]
 
 
-def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, ready_check) -> bool:
-    """End a preparation by readiness: a ready line against the boss and nobody below the boss's lowest level.
+def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_check) -> str | None:
+    """Why a preparation may end now, or ``None``: ``ready_line`` (ready, nobody under the floor) or ``guaranteed_win`` (owner, 2026-11-22).
+
+    The floor is a contingency against bad luck (crits, misses). A party under it may still go in, but only when the whole roster is a
+    guaranteed win (``trainer_readiness.guaranteed_win``): then there is no bad luck to insure against. Ready alone never lowers it.
+    """
+
+    if any(int(getattr(p, "level", 0)) < minimum_level for p in living):
+        return "guaranteed_win" if guaranteed_check is not None and guaranteed_check() else None
+    return "ready_line" if ready_check is not None and ready_check() else None
+
+
+def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, ready_check, guaranteed_check=None) -> bool:
+    """End a preparation by readiness: a ready line with nobody under the boss's lowest level, or a guaranteed win with someone under it.
 
     Reaching ``target_level`` needs no acceptance (the level predicate is true by itself). Returns whether it accepted.
     """
@@ -3897,26 +3961,29 @@ def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, r
 
     try:
         living = [p for p in get_party() if not p.is_egg and p.current_hp > 0]
-        if not living or any(int(p.level) < minimum_level for p in living):
+        if not living:
             return False
         if all(int(p.level) >= target_level for p in living):
             return False
-        if ready_check is None or not ready_check():
+        reason = _preparation_readiness(
+            living, minimum_level=minimum_level, ready_check=ready_check, guaranteed_check=guaranteed_check
+        )
+        if reason is None:
             return False
-        preparation_acceptance.accept(objective_id, _live_party_view(get_party()), "ready_line")
+        preparation_acceptance.accept(objective_id, _live_party_view(get_party()), reason)
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return False
     print_always(
         lambda: (
             "CAMPAIGN_PREPARATION_ACCEPTED: "
-            f"objective={objective_id!r} reason='ready line against the boss' "
+            f"objective={objective_id!r} reason={'guaranteed win against the boss, below the level floor' if reason == 'guaranteed_win' else 'ready line against the boss'!r} "
             f"levels={[int(p.level) for p in living]!r} minimum={minimum_level} target={target_level}"
         )
     )
     return True
 
 
-def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_check, error) -> bool:
+def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_check, error, guaranteed_check=None) -> bool:
     """Every nearby map was tried and rejected: end the preparation if it is ready or has stalled long enough; else ``False``.
 
     Run 25 re-raised here forever (the controller retried the same failing plan until the supervisor stopped the run). Order
@@ -3930,7 +3997,11 @@ def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_c
     from . import preparation_acceptance
 
     if _accept_preparation_if_ready(
-        objective_id, target_level=target_level, minimum_level=minimum_level, ready_check=ready_check
+        objective_id,
+        target_level=target_level,
+        minimum_level=minimum_level,
+        ready_check=ready_check,
+        guaranteed_check=guaranteed_check,
     ):
         return True
     try:
@@ -3963,8 +4034,11 @@ def execute_campaign_preparation(
     carry_rule: bool = False,
     objective_id: str | None = None,
     minimum_level: int = 0,
+    guaranteed_check=None,
 ) -> Iterator[object]:
     """Run preparation, and drop its lead-selection ceiling however it ends.
+
+    ``guaranteed_check`` lets a party under ``minimum_level`` finish anyway when the boss is a guaranteed win (``boss_guaranteed_check``).
 
     ``objective_id`` and ``minimum_level`` (the boss's lowest level) let a boss preparation end by readiness or, after a bounded
     stall, by hand-off (``preparation_acceptance``); without them behavior is unchanged.
@@ -3987,12 +4061,18 @@ def execute_campaign_preparation(
         while True:
             try:
                 extra = {"carry_rule": True} if carry_rule else {}
+                if guaranteed_check is not None:
+                    extra["guaranteed_check"] = guaranteed_check
                 yield from _execute_campaign_preparation(
                     current, target_level=target_level, ready_check=ready_check, minimum_level=minimum_level, **extra
                 )
                 if objective_id is not None:
                     _accept_preparation_if_ready(
-                        objective_id, target_level=target_level, minimum_level=minimum_level, ready_check=ready_check
+                        objective_id,
+                        target_level=target_level,
+                        minimum_level=minimum_level,
+                        ready_check=ready_check,
+                        guaranteed_check=guaranteed_check,
                     )
                 return
             except (TrainingMapUnsafe, NavigationError, BotModeError, RuntimeError) as error:
@@ -4006,6 +4086,7 @@ def execute_campaign_preparation(
                         minimum_level=minimum_level,
                         ready_check=ready_check,
                         error=error,
+                        guaranteed_check=guaranteed_check,
                     ):
                         return
                     raise
@@ -4037,6 +4118,7 @@ def execute_campaign_preparation(
                         minimum_level=minimum_level,
                         ready_check=ready_check,
                         error=error,
+                        guaranteed_check=guaranteed_check,
                     ):
                         return
                     raise
@@ -4114,6 +4196,7 @@ def _execute_campaign_preparation(
     ready_check=None,
     carry_rule: bool = False,
     minimum_level: int = 0,
+    guaranteed_check=None,
 ) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
 
@@ -4268,21 +4351,28 @@ def _execute_campaign_preparation(
 
         if ready_check is None or not living:
             return False
-        if any(int(getattr(pokemon, "level", 0)) < minimum_level for pokemon in living):
-            return False  # a ready line is not enough while someone is below the boss's lowest level
-        signature = tuple(
-            (
-                getattr(getattr(pokemon, "species", None), "name", None),
-                getattr(pokemon, "level", None),
-                getattr(pokemon, "total_hp", None),
-                getattr(pokemon, "current_hp", 0) * 2 >= (getattr(pokemon, "total_hp", 0) or 0),
-            )
-            for pokemon in living
+        # A ready line is not enough while someone is below the boss's lowest level (the contingency against bad luck); only a
+        # guaranteed win (owner, 2026-11-22) waives that floor.
+        below_floor = any(int(getattr(pokemon, "level", 0)) < minimum_level for pokemon in living)
+        check = guaranteed_check if below_floor else ready_check
+        if check is None:
+            return False
+        signature = (
+            below_floor,
+            tuple(
+                (
+                    getattr(getattr(pokemon, "species", None), "name", None),
+                    getattr(pokemon, "level", None),
+                    getattr(pokemon, "total_hp", None),
+                    getattr(pokemon, "current_hp", 0) * 2 >= (getattr(pokemon, "total_hp", 0) or 0),
+                )
+                for pokemon in living
+            ),
         )
         if signature != ready_state["signature"]:
             ready_state["signature"] = signature
             try:
-                ready_state["ready"] = bool(ready_check())
+                ready_state["ready"] = bool(check())
             except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
                 ready_state["ready"] = False
             if ready_state["ready"]:

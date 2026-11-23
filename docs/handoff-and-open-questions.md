@@ -1718,3 +1718,20 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - **Prevention added (owner: the bot must not enter a battle it expects to lose).** `trainer_readiness.with_double_battle_check`, applied in `assess_live_trainer_checkpoint` to every double-battle result that is `ready`: every pair of healthy members (the rest as the bench) is judged against the trainer's opening pair with the real joint planner (`plan_double_battle`, damage from `_damage_range`); the best pair becomes the lead and partner; if none gets a plan with no lethal slot the result is PREPARE (so the bot trains or heals instead of engaging); a pair that cannot be evaluated (unknown moves) is UNKNOWN, never READY. A double battle needs members at 0.9 of their HP (`DOUBLE_BATTLE_MIN_HP_RATIO`) whatever the single-battle bar, and fewer than two such members is PREPARE ("healing fixes it").
 - **What run 45 actually was.** The pair on the field was Torchic at 16/27 HP with a level-5 Wurmple; Lotad (20 HP) was knocked out, and the stop came with Torchic at 14/27 against Seedot, which was Biding (`Move envelope Seedot Lv6: Bide, Harden`). Readiness had passed the pair on solo lines at a 0.5 HP ratio. The new check would have chosen a different, healthier pair (or refused).
 - **Still not foreseen.** The gate judges the opening only. Seedot's Bide stores the damage we deal and releases double: a multi-turn threat that only a rollout of the whole double battle could price in; the in-battle planner finds it turn by turn (and plays on with a logged risk). A rollout, or a Bide-aware opening check (can the pair remove a Biding foe before it releases?), is the next step if doubles still go wrong.
+
+
+## Run 47/48: the Mart stall safeguard, gym trainers, and the guaranteed-win floor (2026-11-22)
+
+- **Run 47** stalled 180 game seconds in the Petalburg Mart with the clerk script open (`SCRIPT_NATIVE_WAIT`) and no restock owner. After 600 uncontrollable
+  frames the exposure loop now presses B (`CAMPAIGN_MART_SCRIPT_RELEASE`), and the stall record names the restock phase/owner and the interaction. Root cause
+  (why the restock dropped ownership) is not established.
+- **Run 48** ran 60 minutes with no stall and never left `prepare_roxanne`. Two reasons: preparation draws trainers only from its target map (Route 116), so the
+  Rustboro Gym trainers (Josh, Tommy, Marc) are never a source (a gap, not a deliberate avoidance); and `_accept_preparation_if_ready` required everyone at
+  `minimum_level` 12 before it even asked readiness, so Roxanne was never assessed.
+- **Guaranteed-win floor (owner, 2026-11-22):** a party under the floor may go in only on a *guaranteed* win. `trainer_readiness.guaranteed_win` requires READY, a
+  single battle, every opposing slot with its own member, every such line a completed search that wins on every branch with no wipe or run loss, and no
+  roster move the search does not simulate (Block/Mean Look excepted: no line switches). Ready alone never lowers the floor. `CAMPAIGN_GUARANTEED_WIN_CHECK` logs each verdict.
+- **Offline finding (IV15 neutral stats, level-up movesets):** the Geodude lines are certain for Mudkip L14+, but the Nosepass L15 line is `incomplete` for Mudkip
+  L14-17 (the search does not finish) and only completes, as a certain win, at L18. By hand Mudkip L14 kills Nosepass in three Water Guns, so the incomplete
+  search is a model-coverage problem (Harden/Block turns), not evidence of danger. Next: make that search finish.
+- Still open: gym trainers as an EXP source; the Mart restock ownership drop.
