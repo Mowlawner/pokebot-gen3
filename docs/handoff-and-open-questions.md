@@ -1823,3 +1823,14 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - Fixed: `game_clock.worker_wait_started/ended` pause `active_game_seconds` like battle time (overlaps counted once, capped at `MAX_BATTLE_PAUSE_FRAMES`, closed in a `finally` so a dropped loop
   never leaves the clock paused). Used by `_assess_money_trainer_in_background` and `_poll_until_evaluated`. Other worker waits (readiness assessment polling) may need it too.
 - Not addressed: the early-game funding search still assesses trainers for a restock the bot cannot afford, and logs one always-on `CAMPAIGN_MONEY_MAP_GATED` line per map (284 in 4 s).
+
+### Run 52 (2026-11-23): the Petalburg Mart heal deadlock (the "Mart restock loop", explained)
+
+- Stopped by `CAMPAIGN_NO_PROGRESS` after 972 s. It got through the intro, Route 102/103, the Wally scene and Petalburg Woods (26 trainer battles, 5 captures, 11 flees), then sat in the
+  Petalburg Mart at (3,3) from 19:45 to 19:50:41 emitting `CAMPAIGN_MONEY_TRAINER_HEALTH` 68 times.
+- Mechanism: the restock cannot afford its plan, enters the `earning_money` phase inside the Mart, and `_await_healing_before_funding` asks the controller for a Center and waits 240 frames. The
+  controller's `_restock_owns_mart_transaction` held the Mart for any restock objective on a Mart map, cancelling every opportunistic recovery ("complete the Mart transaction before
+  opportunistic recovery"), although the readiness policy deliberately lets `earning_money` heal. The wait expired (RuntimeError), the capability failed, the restock remounted and asked again.
+  This is the unexplained run 42 Mart loop.
+- Fixed: `_restock_owns_mart_transaction` is false in the `earning_money` phase. Buying (traveling, shop_interaction, purchase_complete, mart_exit_complete) still owns the Mart.
+- Unvalidated live. Next evidence: after the fix the funding wait should end with a recovery route out of the Mart and a Center visit, not repeated requests.

@@ -373,8 +373,15 @@ def _restock_owns_mart_transaction(
     execution: CampaignExecutionResult,
     readiness: ProgressionReadinessDiagnostic,
 ) -> bool:
-    """Return whether the mounted restock capability has reached a Mart."""
+    """Return whether the mounted restock capability has reached a Mart and is in the middle of buying.
 
+    Earning money is not buying: the readiness policy lets that phase heal (``earning_money`` is the one restock phase it releases), and the
+    funding code asks for a Center before a funding fight. Holding the Mart for it cancelled that heal, so the funding wait expired, the
+    capability failed and remounted, and asked again, 68 times in live run 52 (Petalburg Mart, five minutes, then NO_PROGRESS).
+    """
+
+    if getattr(context, "campaign_restock_phase", None) == "earning_money":
+        return False
     return (
         execution.objective is not None
         and execution.objective.objective_id in _RESTOCK_OBJECTIVE_IDS
