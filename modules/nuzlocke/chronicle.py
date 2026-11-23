@@ -1,0 +1,683 @@
+"""Chronicle: a durable, story-shaped journal of the campaign (owner, 2026-11-23).
+
+The event store is the factual spine (frames, maps, battles, captures, faints) but it cannot tell a story: it does not say who a trainer was, how a
+Pokémon died, what a level-up or a new move was, or which encounter was burned and how. The chronicle records those facts, and only facts. It does not
+write prose (the owner does), and it never changes a decision: every hook is wrapped so a failure here cannot reach the run.
+
+Storage follows the event store's save boundary. Entries wait in memory (mirrored to ``chronicle.pending.jsonl`` so a supervised run, which never
+saves, is still readable) and are appended to ``chronicle.jsonl`` when the game saves; an emulator reload discards what was not saved. The file
+therefore describes the timeline the save describes, and no other.
+
+Each line is one JSON object: ``schema_version``, ``seq``, ``kind``, ``frame``, ``game_seconds``, ``session_id``, ``location`` and ``details``.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+SCHEMA_VERSION = 1
+FRAMES_PER_SECOND = 60.0
+
+# Trainer classes (``TRAINER_CLASS_*``) whose battles are the campaign's set pieces. The Emerald ROM numbers them.
+BOSS_TRAINER_CLASSES: dict[int, str] = {
+    0x0D: "Aqua Leader",
+    0x1F: "Elite Four",
+    0x20: "Gym Leader",
+    0x26: "Champion",
+    0x32: "Rival",
+    0x35: "Magma Leader",
+}
+
+# Campaign facts that are bookkeeping, not story.
+_BOOKKEEPING_FACT_PREFIXES = ("pokeballs", "recovery", "text_speed", "wall_clock", "new_game")
+
+# Encounter statuses (``rules.py``) that mean the area's one encounter is spent without a capture.
+BURNED_STATUSES = frozenset({"fainted", "lost_without_capture"})
+
+
+# -- the stakes of a critical hit ---------------------------------------------------------------------------------------
+
+# Our critical hit knocked out the wild Pokémon that was the area's one encounter (it burns the encounter).
+STAKES_KILLED_ENCOUNTER = "killed_encounter"
+# Our critical hit was the knockout of a boss's last Pokémon: it won the fight.
+STAKES_BEAT_BOSS = "beat_boss"
+# Our critical hit knocked out one of a boss's Pokémon, but not the last.
+STAKES_BOSS_MEMBER_KO = "boss_member_ko"
+# A critical hit against us knocked out one of our Pokémon.
+STAKES_UNLUCKY_DEATH = "unlucky_death"
+# A critical hit against us in a boss fight took at least this fraction of the target's max HP, or left it at or under the low-HP mark.
+STAKES_BOSS_CRIT_AGAINST_US = "boss_crit_against_us"
+BOSS_CRIT_DAMAGE_FRACTION = 0.40
+BOSS_CRIT_LOW_HP_FRACTION = 0.25
+
+
+@dataclass(frozen=True, slots=True)
+class Hit:
+    """One observed drop in a battler's HP, with what the ROM said caused it."""
+
+    frame: int
+    target_side: str  # "own" or "opponent"
+    target_slot: int
+    target_species: str
+    target_level: int | None
+    hp_before: int
+    hp_after: int
+    max_hp: int
+    attacker_species: str | None = None
+    attacker_level: int | None = None
+    move: str | None = None
+    critical: bool = False
+
+    @property
+    def fainted(self) -> bool:
+        return self.hp_after <= 0 < self.hp_before
+
+    @property
+    def damage(self) -> int:
+        return max(0, self.hp_before - self.hp_after)
+
+
+@dataclass(frozen=True, slots=True)
+class BattleFacts:
+    """What the stakes rules need to know about the battle a hit happened in."""
+
+    is_trainer: bool
+    is_boss: bool
+    encounter_eligible: bool
+    outcome: str
+
+
+def critical_hit_stakes(hit: Hit, battle: BattleFacts, *, final_opponent_knockout: bool) -> tuple[str, ...]:
+    """Why a critical hit mattered, as tags; empty when it decided nothing worth telling (such hits are not recorded).
+
+    ``final_opponent_knockout`` is true for the last knockout of an opponent Pokémon in a battle the player won.
+    Kept in one place so the owner can change what counts as high stakes.
+    """
+
+    if not hit.critical:
+        return ()
+    tags: list[str] = []
+    ours = hit.target_side == "opponent"  # we hit them
+    if ours and hit.fainted:
+        if not battle.is_trainer and battle.encounter_eligible:
+            tags.append(STAKES_KILLED_ENCOUNTER)
+        if battle.is_boss:
+            tags.append(STAKES_BEAT_BOSS if final_opponent_knockout else STAKES_BOSS_MEMBER_KO)
+    if not ours:
+        if hit.fainted:
+            tags.append(STAKES_UNLUCKY_DEATH)
+        elif battle.is_boss and hit.max_hp > 0:
+            if hit.damage / hit.max_hp >= BOSS_CRIT_DAMAGE_FRACTION or hit.hp_after / hit.max_hp <= BOSS_CRIT_LOW_HP_FRACTION:
+                tags.append(STAKES_BOSS_CRIT_AGAINST_US)
+    return tuple(tags)
+
+
+# -- storage -----------------------------------------------------------------------------------------------------------
+
+
+class ChronicleStore:
+    """Append-only JSONL with the event store's save boundary (see the module docstring)."""
+
+    def __init__(self, path: Path | str, pending_path: Path | str | None = None) -> None:
+        self.path = Path(path)
+        self.pending_path = Path(pending_path) if pending_path is not None else self.path.with_name(self.path.stem + ".pending.jsonl")
+        self._pending: list[dict[str, Any]] = []
+        self._committed_seq = self._last_committed_seq()
+        self._clear_pending_file()
+
+    def _last_committed_seq(self) -> int:
+        try:
+            last = 0
+            with self.path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if line:
+                        last = max(last, int(json.loads(line).get("seq", 0)))
+            return last
+        except (OSError, ValueError):
+            return 0
+
+    def _clear_pending_file(self) -> None:
+        try:
+            if self.pending_path.exists():
+                self.pending_path.unlink()
+        except OSError:
+            pass
+
+    @property
+    def pending(self) -> tuple[dict[str, Any], ...]:
+        return tuple(self._pending)
+
+    def append(self, entry: dict[str, Any]) -> dict[str, Any]:
+        entry = dict(entry)
+        entry["seq"] = self._committed_seq + len(self._pending) + 1
+        self._pending.append(entry)
+        try:
+            with self.pending_path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
+        except OSError:
+            pass
+        return entry
+
+    def commit(self) -> int:
+        """Append the pending entries to the durable file; returns how many."""
+
+        if not self._pending:
+            return 0
+        try:
+            with self.path.open("a", encoding="utf-8") as handle:
+                for entry in self._pending:
+                    handle.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
+        except OSError:
+            return 0  # kept pending; the next boundary tries again
+        committed = len(self._pending)
+        self._committed_seq += committed
+        self._pending.clear()
+        self._clear_pending_file()
+        return committed
+
+    def discard(self) -> int:
+        """Forget what was not saved (the emulator went back to an earlier timeline)."""
+
+        dropped = len(self._pending)
+        self._pending.clear()
+        self._clear_pending_file()
+        return dropped
+
+    def read_committed(self) -> list[dict[str, Any]]:
+        try:
+            with self.path.open("r", encoding="utf-8") as handle:
+                return [json.loads(line) for line in handle if line.strip()]
+        except (OSError, ValueError):
+            return []
+
+
+# -- recording ---------------------------------------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class _Member:
+    nickname: str
+    species: str
+    level: int
+    moves: frozenset
+    held_item: str | None
+
+
+@dataclass(slots=True)
+class _Battle:
+    started_frame: int
+    is_trainer: bool
+    is_wild: bool
+    is_double: bool
+    encounter_eligible: bool
+    location: tuple | None
+    trainer: dict | None = None
+    opponent_species: tuple = ()
+    hits: list = field(default_factory=list)
+    items_used: list = field(default_factory=list)
+    knockouts: dict = field(default_factory=dict)  # side -> count
+
+
+class ChronicleRecorder:
+    """Turns one frame of the runtime's observations into chronicle entries.
+
+    Everything it needs arrives as arguments (``observe``), so the whole recorder is testable without an emulator. The optional ``trainer_lookup``
+    returns the active trainer's facts at the start of a trainer battle, and ``battle_probe`` the ROM's view of the last attack
+    (``{"critical": bool, "attacker": int, "target": int, "move": str | None, "levels": {slot: level}}``).
+    """
+
+    def __init__(
+        self,
+        store: ChronicleStore,
+        *,
+        trainer_lookup: Callable[[], dict | None] | None = None,
+        battle_probe: Callable[[], dict | None] | None = None,
+    ) -> None:
+        self.store = store
+        self._trainer_lookup = trainer_lookup
+        self._battle_probe = battle_probe
+        self._session_id: str | None = None
+        self.reset_baseline()
+
+    # -- lifecycle ------------------------------------------------------------------------------------------------------
+
+    def reset_baseline(self) -> None:
+        """Forget what was last seen: the next frame is a fresh baseline and produces no entries."""
+
+        self._party: dict | None = None
+        self._badges: set | None = None
+        self._facts: set | None = None
+        self._encounters: dict | None = None
+        self._inventory: dict | None = None
+        self._last_frame: int | None = None
+        self._battle: _Battle | None = None
+        self._previous_hp: dict = {}
+        self._recent_captures: dict = {}
+        self._last_battle_summary: dict | None = None
+
+    def discard(self) -> None:
+        self.store.discard()
+        self.reset_baseline()
+
+    def commit(self, boundary: str = "save") -> int:
+        return self.store.commit()
+
+    # -- entry helpers --------------------------------------------------------------------------------------------------
+
+    def _entry(self, kind: str, snapshot, details: dict, *, frame: int | None = None) -> None:
+        frame = snapshot.frame if frame is None else frame
+        player = getattr(snapshot, "player", None)
+        location = {
+            "map_group": getattr(player, "map_group", None),
+            "map_number": getattr(player, "map_number", None),
+            "map_name": getattr(player, "map_name", None),
+            "coordinates": list(getattr(player, "coordinates", None) or ()) or None,
+        }
+        self.store.append(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "kind": kind,
+                "frame": frame,
+                "game_seconds": round(frame / FRAMES_PER_SECOND, 2),
+                "session_id": self._session_id,
+                "location": location,
+                "details": details,
+            }
+        )
+
+    # -- the frame ------------------------------------------------------------------------------------------------------
+
+    def observe(self, snapshot, events: Iterable = (), rules_state=None, campaign_facts=None, session_id: str | None = None) -> None:
+        """Record what changed this frame. Never raises: a failure here must not touch the run."""
+
+        try:
+            self._observe(snapshot, tuple(events), rules_state, campaign_facts, session_id)
+        except Exception:  # the chronicle is a recording layer; it must never reach the run
+            self._failures = getattr(self, "_failures", 0) + 1
+
+    def _observe(self, snapshot, events: tuple, rules_state, campaign_facts, session_id) -> None:
+        if session_id is not None:
+            self._session_id = session_id
+        if self._last_frame is not None and snapshot.frame < self._last_frame:
+            self.reset_baseline()
+        self._last_frame = snapshot.frame
+
+        # A battle's start opens its context; the HP drops of this frame are sampled next, so a faint or a battle's end arriving in the same frame
+        # already finds the hit that caused it; everything else (captures, faints, ends) is processed after.
+        for event in events:
+            if type(event).__name__ == "BattleStarted":
+                self._on_event(snapshot, event, rules_state)
+        self._sample_battle(snapshot)
+        for event in events:
+            if type(event).__name__ != "BattleStarted":
+                self._on_event(snapshot, event, rules_state)
+        self._diff_party(snapshot)
+        self._diff_inventory(snapshot)
+        self._diff_badges(snapshot)
+        self._diff_facts(snapshot, campaign_facts)
+        self._diff_encounters(snapshot, rules_state)
+
+    # -- events ---------------------------------------------------------------------------------------------------------
+
+    def _on_event(self, snapshot, event, rules_state) -> None:
+        name = type(event).__name__
+        if name == "NuzlockeStarted":
+            self._entry("run_started", snapshot, {"party": self._party_brief(snapshot)}, frame=event.frame)
+        elif name == "PokemonCaptured":
+            self._recent_captures[event.identity] = event.frame
+        elif name == "BattleStarted":
+            trainer = None
+            if event.is_trainer and self._trainer_lookup is not None:
+                try:
+                    trainer = self._trainer_lookup()
+                except Exception:
+                    trainer = None
+            self._battle = _Battle(
+                started_frame=event.frame,
+                is_trainer=bool(event.is_trainer),
+                is_wild=bool(event.is_wild),
+                is_double=bool(event.is_double),
+                encounter_eligible=bool(event.encounter_eligible),
+                location=event.location,
+                trainer=trainer,
+                opponent_species=tuple(event.opponent_species),
+            )
+            self._previous_hp = {}
+        elif name == "BattleEnded":
+            self._on_battle_ended(snapshot, event)
+        elif name == "PokemonFainted":
+            self._on_faint(snapshot, event)
+        elif name == "WhiteoutOccurred":
+            self._entry("whiteout", snapshot, {"run_ending": event.run_ending}, frame=event.frame)
+        elif name == "RunFailed":
+            self._entry("run_failed", snapshot, {"reason": event.reason}, frame=event.frame)
+
+    def _is_boss(self, trainer: dict | None) -> bool:
+        return bool(trainer and (trainer.get("is_boss") or trainer.get("class_id") in BOSS_TRAINER_CLASSES))
+
+    def _on_battle_ended(self, snapshot, event) -> None:
+        battle = self._battle
+        self._battle = None
+        self._previous_hp = {}
+        if battle is None:
+            return
+        outcome = str(event.outcome)
+        trainer = battle.trainer
+        is_boss = self._is_boss(trainer)
+        facts = BattleFacts(battle.is_trainer, is_boss, battle.encounter_eligible, outcome)
+        opponent_knockouts = [hit for hit in battle.hits if hit.target_side == "opponent" and hit.fainted]
+        final_ko = opponent_knockouts[-1] if opponent_knockouts and outcome.casefold() == "won" else None
+        for hit in battle.hits:
+            tags = critical_hit_stakes(hit, facts, final_opponent_knockout=hit is final_ko)
+            if tags:
+                self._entry("critical_hit", snapshot, self._hit_details(hit, tags, battle, trainer), frame=hit.frame)
+        if event.is_trainer and outcome.casefold() == "won":
+            self._entry(
+                "trainer_defeated",
+                snapshot,
+                {
+                    "trainer": (trainer or {}).get("name"),
+                    "trainer_class": (trainer or {}).get("class_name") or BOSS_TRAINER_CLASSES.get((trainer or {}).get("class_id")),
+                    "boss": is_boss,
+                    "roster": (trainer or {}).get("roster"),
+                    "double_battle": battle.is_double,
+                    "our_knockouts": len(opponent_knockouts),
+                    "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
+                    "items_used": list(battle.items_used),
+                },
+                frame=event.frame,
+            )
+        elif event.is_trainer:
+            self._entry(
+                "trainer_battle_ended",
+                snapshot,
+                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss},
+                frame=event.frame,
+            )
+        self._last_battle_summary = {
+            "frame": event.frame,
+            "outcome": outcome,
+            "is_trainer": bool(event.is_trainer),
+            "trainer": (trainer or {}).get("name"),
+            "opponent_species": list(battle.opponent_species),
+            "items_used": list(battle.items_used),
+            "last_hit": self._hit_brief(battle.hits[-1]) if battle.hits else None,
+        }
+
+    @staticmethod
+    def _hit_brief(hit: Hit) -> dict:
+        return {
+            "target": hit.target_species,
+            "target_side": hit.target_side,
+            "attacker": hit.attacker_species,
+            "attacker_level": hit.attacker_level,
+            "move": hit.move,
+            "critical": hit.critical,
+            "damage": hit.damage,
+            "fainted": hit.fainted,
+        }
+
+    def _hit_details(self, hit: Hit, tags, battle: _Battle, trainer: dict | None) -> dict:
+        return {
+            "stakes": list(tags),
+            "by": "us" if hit.target_side == "opponent" else "them",
+            "attacker": hit.attacker_species,
+            "attacker_level": hit.attacker_level,
+            "move": hit.move,
+            "target": hit.target_species,
+            "target_level": hit.target_level,
+            "hp_before": hit.hp_before,
+            "hp_after": hit.hp_after,
+            "max_hp": hit.max_hp,
+            "fainted": hit.fainted,
+            "trainer": (trainer or {}).get("name"),
+            "trainer_class": (trainer or {}).get("class_name") or BOSS_TRAINER_CLASSES.get((trainer or {}).get("class_id")),
+            "wild": battle.is_wild,
+            "encounter_eligible": battle.encounter_eligible,
+        }
+
+    def _on_faint(self, snapshot, event) -> None:
+        battle = self._battle
+        killer = None
+        if battle is not None:
+            for hit in reversed(battle.hits):
+                if hit.target_side == "own" and hit.target_species == event.species and hit.fainted:
+                    killer = hit
+                    break
+        details = {
+            "nickname": event.nickname,
+            "species": event.species,
+            "level": self._level_of(snapshot, event.identity, event.species),
+            "cause": event.cause,
+            "killed_by": killer.attacker_species if killer else None,
+            "killer_level": killer.attacker_level if killer else None,
+            "move": killer.move if killer else None,
+            "critical": bool(killer.critical) if killer else None,
+            "trainer": ((battle.trainer or {}).get("name") if battle else None),
+            "wild": battle.is_wild if battle else None,
+        }
+        self._entry("pokemon_fainted", snapshot, details, frame=event.frame)
+
+    @staticmethod
+    def _level_of(snapshot, identity, species) -> int | None:
+        for member in getattr(snapshot, "party", ()):
+            if (identity is not None and member.identity == identity) or (identity is None and member.species == species):
+                return member.level
+        return None
+
+    # -- battle sampling ------------------------------------------------------------------------------------------------
+
+    def _sample_battle(self, snapshot) -> None:
+        """Per frame in battle: note each drop in a battler's HP and what the ROM says caused it."""
+
+        battle = self._battle
+        view = getattr(snapshot, "battle", None)
+        if battle is None or view is None or not getattr(view, "ready", True):
+            return
+        probe = None
+        if self._battle_probe is not None:
+            try:
+                probe = self._battle_probe()
+            except Exception:
+                probe = None
+        levels = (probe or {}).get("levels") or {}
+        slots = []
+        for position, mon in enumerate(getattr(view, "own_active", ())):
+            slots.append((position * 2, "own", mon))
+        for position, mon in enumerate(getattr(view, "opponent_active", ())):
+            slots.append((position * 2 + 1, "opponent", mon))
+        by_slot = {slot: (side, mon) for slot, side, mon in slots}
+        for slot, side, mon in slots:
+            key = (slot, mon.species)
+            now = int(mon.current_hp)
+            before = self._previous_hp.get(key)
+            self._previous_hp[key] = now
+            if before is None or now >= before:
+                continue
+            attacker_slot = (probe or {}).get("attacker")
+            attacker = by_slot.get(attacker_slot)
+            critical = bool(probe and probe.get("critical") and probe.get("target") == slot)
+            hit = Hit(
+                frame=snapshot.frame,
+                target_side=side,
+                target_slot=slot,
+                target_species=mon.species,
+                target_level=levels.get(slot),
+                hp_before=before,
+                hp_after=now,
+                max_hp=int(mon.max_hp),
+                attacker_species=attacker[1].species if attacker else None,
+                attacker_level=levels.get(attacker_slot) if attacker else None,
+                move=(probe or {}).get("move") if probe and probe.get("target") == slot else None,
+                critical=critical,
+            )
+            battle.hits.append(hit)
+
+    # -- party, inventory, badges, facts, encounters -------------------------------------------------------------------
+
+    @staticmethod
+    def _party_brief(snapshot) -> list[dict]:
+        return [
+            {"nickname": m.nickname, "species": m.species, "level": m.level, "moves": [mv.name for mv in m.moves]}
+            for m in getattr(snapshot, "party", ())
+            if not m.egg
+        ]
+
+    def _diff_party(self, snapshot) -> None:
+        if not getattr(snapshot, "party_available", True):
+            return
+        current: dict = {}
+        for member in getattr(snapshot, "party", ()):
+            if member.egg or member.identity is None:
+                continue
+            current[member.identity] = _Member(
+                member.nickname,
+                member.species,
+                int(member.level),
+                frozenset(move.name for move in member.moves),
+                member.held_item,
+            )
+        previous = self._party
+        self._party = current
+        if previous is None:
+            return
+        battle_context = self._after_battle_context(snapshot)
+        for identity, member in current.items():
+            before = previous.get(identity)
+            if before is None:
+                captured = identity in self._recent_captures
+                source = next((m for m in snapshot.party if m.identity == identity), None)
+                self._entry(
+                    "pokemon_joined",
+                    snapshot,
+                    {
+                        "how": "captured" if captured else "joined_party",
+                        "nickname": member.nickname,
+                        "species": member.species,
+                        "level": member.level,
+                        "met_location": getattr(source, "met_location", None),
+                        "moves": sorted(member.moves),
+                        "held_item": member.held_item,
+                    },
+                )
+                continue
+            if member.species != before.species:
+                self._entry(
+                    "evolution",
+                    snapshot,
+                    {"nickname": member.nickname, "from_species": before.species, "to_species": member.species, "level": member.level},
+                )
+            if member.level > before.level:
+                self._entry(
+                    "level_up",
+                    snapshot,
+                    {
+                        "nickname": member.nickname,
+                        "species": member.species,
+                        "from_level": before.level,
+                        "to_level": member.level,
+                        **battle_context,
+                    },
+                )
+            learned = sorted(member.moves - before.moves)
+            forgotten = sorted(before.moves - member.moves)
+            if learned or forgotten:
+                self._entry(
+                    "moves_changed",
+                    snapshot,
+                    {"nickname": member.nickname, "species": member.species, "learned": learned, "forgotten": forgotten, **battle_context},
+                )
+
+    def _after_battle_context(self, snapshot) -> dict:
+        summary = self._last_battle_summary
+        if summary and 0 <= snapshot.frame - summary["frame"] <= 60 * 30:
+            return {"after_battle": {"trainer": summary["trainer"], "opponent_species": summary["opponent_species"], "outcome": summary["outcome"]}}
+        return {}
+
+    def _diff_inventory(self, snapshot) -> None:
+        if not getattr(snapshot, "inventory_available", True):
+            return
+        inventory = getattr(snapshot, "inventory", None)
+        if inventory is None:
+            return
+        current = {item.name: int(item.quantity) for item in (*inventory.items, *inventory.poke_balls)}
+        previous = self._inventory
+        self._inventory = current
+        if previous is None:
+            return
+        player = getattr(snapshot, "player", None)
+        in_shop = "MART" in str(getattr(player, "map_name", "") or "").upper()
+        if in_shop:
+            return  # a purchase or a sale, not a use
+        for name, before in previous.items():
+            used = before - current.get(name, 0)
+            if used <= 0:
+                continue
+            where = "battle" if self._battle is not None else "overworld"
+            record = {"item": name, "quantity": used, "where": where, "ball": name.endswith("Ball")}
+            if self._battle is not None:
+                self._battle.items_used.append({"item": name, "quantity": used})
+            self._entry("item_used", snapshot, record)
+
+    def _diff_badges(self, snapshot) -> None:
+        progression = getattr(snapshot, "progression", None)
+        if progression is None:
+            return
+        current = {flag.name for flag in progression.badges if flag.value}
+        previous = self._badges
+        self._badges = current
+        if previous is None:
+            return
+        for name in sorted(current - previous):
+            self._entry("badge_earned", snapshot, {"badge": name, "total": len(current)})
+
+    def _diff_facts(self, snapshot, campaign_facts) -> None:
+        if campaign_facts is None:
+            return
+        try:
+            names = {
+                name
+                for name in campaign_facts.__dataclass_fields__
+                if getattr(campaign_facts, name).value is True and not name.startswith(_BOOKKEEPING_FACT_PREFIXES)
+            }
+        except (AttributeError, TypeError):
+            return
+        previous = self._facts
+        self._facts = names
+        if previous is None:
+            return
+        for name in sorted(names - previous):
+            self._entry("story_milestone", snapshot, {"fact": name})
+
+    def _diff_encounters(self, snapshot, rules_state) -> None:
+        if rules_state is None:
+            return
+        try:
+            current = {item.location: item for item in rules_state.encounters if getattr(item, "eligible", True)}
+        except (AttributeError, TypeError):
+            return
+        previous = self._encounters
+        self._encounters = {location: item.status for location, item in current.items()}
+        if previous is None:
+            return
+        for location, item in current.items():
+            before = previous.get(location)
+            if before == item.status or item.status not in BURNED_STATUSES:
+                continue
+            summary = self._last_battle_summary or {}
+            self._entry(
+                "encounter_burned",
+                snapshot,
+                {
+                    "species": item.species,
+                    "area": list(location),
+                    "status": item.status,
+                    "battle_outcome": summary.get("outcome"),
+                    "last_hit": summary.get("last_hit"),
+                    "items_used": summary.get("items_used"),
+                },
+            )

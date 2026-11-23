@@ -96,6 +96,21 @@ class NuzlockeRuntime:
         self._campaign_history_hydrated = event_store is None
         self._latest_snapshot: NuzlockeSnapshot | None = None
         self._latest_campaign_facts = None
+        # Passive consumers of each frame (the chronicle). They see what the projections see, commit at the same save boundary as the
+        # durable events, and are told to discard on an emulator reload. A failing observer never reaches the run.
+        self._frame_observers: list = []
+
+    def add_frame_observer(self, observer) -> None:
+        """Register an object with ``observe(snapshot, events, rules_state, campaign_facts, session_id)``, ``commit(boundary)`` and ``discard()``."""
+
+        self._frame_observers.append(observer)
+
+    def _notify_observers(self, method: str, *args, **kwargs) -> None:
+        for observer in tuple(self._frame_observers):
+            try:
+                getattr(observer, method)(*args, **kwargs)
+            except Exception:  # a recording layer must never break the run
+                pass
 
     def _hydrate(self, event_store: JsonEventStore | None) -> None:
         """Replay durable history into the projections before live updates."""
@@ -522,6 +537,7 @@ class NuzlockeRuntime:
             # discarded emulator timeline and must not be committed after a
             # save-state load/reset.
             self._pending_durable_events.clear()
+            self._notify_observers("discard")
             self._latest_snapshot = None
             self._latest_campaign_facts = None
             self._run_failure_emitted = False
@@ -701,6 +717,15 @@ class NuzlockeRuntime:
             )
             events.append(failure)
         self._events.extend(events)
+        if self._frame_observers:
+            self._notify_observers(
+                "observe",
+                current,
+                tuple(events),
+                self._rules_projection.state,
+                campaign_facts,
+                session_id=self._session_id,
+            )
         return tuple(events)
 
     def event_statistics(self) -> dict[str, dict[str, int]]:
@@ -768,6 +793,7 @@ class NuzlockeRuntime:
         suffix available for a later explicit save boundary.
         """
 
+        self._notify_observers("commit", boundary)
         if not self._defer_event_persistence or self._event_sink is None:
             return 0
         committed = 0

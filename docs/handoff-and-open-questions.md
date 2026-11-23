@@ -1774,3 +1774,20 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   `CAMPAIGN_OBJECTIVE_UNBLOCKED`). Required and safety objectives are never blocked.
 - Still open: why Route 115 has no reachable encounter tile (its trainers log as gated on Surf), and whether Roxanne should outrank these optional first encounters.
 - Gym pass (run 50): it entered the gym and fought; later passes ended on "no proven safe, cap-compatible preparation line" for what was left.
+
+### Chronicle journal (owner, 2026-11-23)
+
+- `modules/nuzlocke/chronicle.py` (pure recorder and store) and `chronicle_live.py` (ROM readers, attached in `main.py`). Output: `<profile>/chronicle.jsonl`, one JSON
+  object per line (`schema_version`, `seq`, `kind`, `frame`, `game_seconds`, `session_id`, `location`, `details`). Entries wait in memory, mirrored to
+  `chronicle.pending.jsonl` (so a supervised run, which never saves, is still readable), and are appended at the same save boundary as the durable events
+  (`NuzlockeRuntime.commit_pending_events`); an emulator reload discards what was not saved. The recorder never raises into the run.
+- Kinds: `run_started`, `pokemon_joined` (captured or not, nickname, level, met location), `level_up`, `evolution`, `moves_changed` (each says which battle it followed),
+  `pokemon_fainted` (killer, its level, the move, whether it was a crit), `trainer_defeated` (name, class, boss, roster, our knockouts and losses, items used),
+  `trainer_battle_ended` (a loss), `encounter_burned` (species, area, status, battle outcome, last hit, items), `critical_hit`, `item_used`, `badge_earned`,
+  `story_milestone` (a campaign fact turning true), `whiteout`, `run_failed`.
+- `critical_hit` is recorded only when it mattered, by `critical_hit_stakes` (one function, so the stakes can be changed): `killed_encounter`, `beat_boss`, `boss_member_ko`,
+  `unlucky_death`, `boss_crit_against_us` (a boss's crit that took at least 40% of the target's max HP or left it at 25% or less). Boss means trainer class Gym Leader,
+  Elite Four, Champion, Rival or an Aqua or Magma leader.
+- NOT yet validated live: crit detection reads `gCritMultiplier`, `gBattlerAttacker`, `gBattlerTarget` and `gCurrentMove` on the frame a battler's HP drops. The readers run
+  against the real ROM data without error, but no real battle has gone through them. Check the first run's `chronicle.pending.jsonl` against the screen.
+- Not recorded: why the bot chose an item or a switch (that lives only in the diagnostic logs), and prose of any kind.
