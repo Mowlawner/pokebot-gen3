@@ -138,3 +138,26 @@ class TestRomTemplates:
     def test_an_unreadable_map_attempts_nothing(self):
         with patch("modules.map.get_map_metadata", side_effect=KeyError("no map")):
             assert runtime._undefeated_trainers_on_map(GYM) == 0
+
+
+class TestTrainersOnlyLocation:
+    """Live run 49: the gym pass ended 23 times, instantly, on "no land encounter tile is available on training map (11, 3)"."""
+
+    def _patched(self, tiles):
+        return (
+            patch.object(runtime, "get_map_data", return_value=object()),
+            patch.object(runtime, "get_map_all_tiles", return_value=tiles),
+        )
+
+    def test_a_map_without_encounter_tiles_is_fine_for_trainers_only_and_an_error_otherwise(self):
+        first, second = self._patched([SimpleNamespace(has_encounters=False, local_position=(1, 1))])
+        with first, second:
+            assert runtime._preparation_training_location(GYM, trainers_only=True) == (GYM, ())
+            with pytest.raises(runtime.BotModeError):
+                runtime._preparation_training_location(GYM)
+
+    def test_encounter_tiles_are_still_listed_in_order(self):
+        tiles = [SimpleNamespace(has_encounters=True, local_position=(5, 2)), SimpleNamespace(has_encounters=True, local_position=(1, 9))]
+        first, second = self._patched(tiles)
+        with first, second:
+            assert runtime._preparation_training_location(GYM, trainers_only=True) == (GYM, ((1, 9), (5, 2)))

@@ -713,8 +713,10 @@ def _approach_training_map_for(training_map):
     return option.map_id
 
 
-def _preparation_training_location(training_map) -> tuple[tuple, tuple[tuple[int, int], ...]]:
+def _preparation_training_location(training_map, *, trainers_only: bool = False) -> tuple[tuple, tuple[tuple[int, int], ...]]:
     """Find ROM-authoritative encounter tiles on the selected training map.
+
+    ``trainers_only`` (a gym) trains on trainers alone, so a map without encounter tiles is expected and returns no candidates.
 
     Encounter availability alone does not imply that a tile is reachable from
     the map's current entry.  Return the complete candidate set so the live
@@ -723,7 +725,7 @@ def _preparation_training_location(training_map) -> tuple[tuple, tuple[tuple[int
     map_id = _map_id_value(training_map)
     map_data = get_map_data(map_id, (0, 0))
     candidates = tuple(sorted(tile.local_position for tile in get_map_all_tiles(map_data) if tile.has_encounters))
-    if not candidates:
+    if not candidates and not trainers_only:
         raise BotModeError(f"no land encounter tile is available on training map {map_id!r}")
     return map_id, candidates
 
@@ -4487,7 +4489,7 @@ def _execute_campaign_preparation(
 
     if not trainers_only:
         training_map = _approach_training_map_for(training_map)
-    training_map, training_candidates = _preparation_training_location(training_map)
+    training_map, training_candidates = _preparation_training_location(training_map, trainers_only=trainers_only)
     diagnostic_print(
         lambda: (
             "CAMPAIGN_PREPARATION_CANDIDATES: "
