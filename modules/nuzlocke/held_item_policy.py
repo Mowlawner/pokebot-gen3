@@ -1,4 +1,10 @@
-"""Policy for deciding which held items are worth keeping on the party."""
+"""Policy for held items: take what the bot did not put there (owner, 2026-11-22).
+
+A party member can end up holding an item it was never given: a wild Pokémon caught holding one, or an item from the Pickup ability, which rolls for
+every party member after every battle (live runs: Zigzagoons carrying a Pickup result for hours). The campaign never gives items on purpose today, so
+every held item is incidental and goes back to the bag. A future action that deliberately gives an item records it here
+(``record_deliberate_hold``), and only that item, on that Pokémon, is kept.
+"""
 
 from dataclasses import dataclass
 from typing import Any
@@ -10,14 +16,57 @@ class HeldItemDecision:
     reason: str
 
 
+# Pokémon identity -> names of the items the bot gave it on purpose.
+_deliberate_holds: dict = {}
+
+
+def _identity_of(pokemon: Any):
+    try:
+        from .identity import PokemonIdentity
+
+        identity = PokemonIdentity.from_pokemon(pokemon)
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        identity = None
+    return identity or getattr(pokemon, "personality_value", None) or getattr(pokemon, "identity", None)
+
+
+def record_deliberate_hold(pokemon: Any, item_name: str) -> None:
+    """Remember that the bot gave ``item_name`` to ``pokemon`` on purpose, so the maintenance never takes it back."""
+
+    identity = _identity_of(pokemon)
+    if identity is not None:
+        _deliberate_holds.setdefault(identity, set()).add(str(item_name))
+
+
+def clear_deliberate_hold(pokemon: Any, item_name: str | None = None) -> None:
+    """Forget a deliberate hold (the item was used, or the plan changed). With no name, forget them all for that Pokémon."""
+
+    identity = _identity_of(pokemon)
+    if identity is None or identity not in _deliberate_holds:
+        return
+    if item_name is None:
+        del _deliberate_holds[identity]
+        return
+    _deliberate_holds[identity].discard(str(item_name))
+    if not _deliberate_holds[identity]:
+        del _deliberate_holds[identity]
+
+
+def deliberate_item_names(pokemon: Any) -> tuple[str, ...]:
+    identity = _identity_of(pokemon)
+    return tuple(sorted(_deliberate_holds.get(identity, ()))) if identity is not None else ()
+
+
+def reset_deliberate_holds() -> None:
+    _deliberate_holds.clear()
+
+
 def evaluate_held_item(pokemon: Any, *, planned_item_names: tuple[str, ...] = ()) -> HeldItemDecision:
     """Classify one held item without opening a menu or mutating the party.
 
-    Items with a real Gen III hold effect are useful by default: this includes
-    healing/status berries and training or battle items.  Incidental held items
-    with no effect, including items found on caught wild Pokémon, are returned
-    to the bag.  A caller may name an otherwise inert item explicitly when a
-    later campaign action has a reason to preserve it.
+    Keep only an item the bot put there deliberately (recorded with ``record_deliberate_hold``) or that the caller names in ``planned_item_names``.
+    Anything else, whether it came from the Pickup ability, from the Pokémon being caught holding it, or from a hold effect that happens to be
+    useful, is incidental and goes back to the bag.
     """
 
     item = getattr(pokemon, "held_item", None)
@@ -25,18 +74,13 @@ def evaluate_held_item(pokemon: Any, *, planned_item_names: tuple[str, ...] = ()
         return HeldItemDecision(True, "no held item")
 
     item_name = getattr(item, "name", str(item))
-    if item_name in planned_item_names:
-        return HeldItemDecision(True, f"{item_name} is reserved for a planned campaign use")
+    if item_name in planned_item_names or item_name in deliberate_item_names(pokemon):
+        return HeldItemDecision(True, f"{item_name} was given deliberately and is reserved for a planned campaign use")
 
     ability = getattr(getattr(pokemon, "ability", None), "name", None)
     if ability == "Pickup":
         return HeldItemDecision(False, f"{item_name} is a Pickup result and should be collected")
-
-    hold_effect = getattr(item, "hold_effect", None)
-    hold_effect_name = getattr(hold_effect, "name", None) or getattr(hold_effect, "value", None)
-    if hold_effect_name and str(hold_effect_name).casefold() not in {"noeffect", "no_effect"}:
-        return HeldItemDecision(True, f"{item_name} has strategic hold effect {hold_effect_name}")
-    return HeldItemDecision(False, f"{item_name} has no strategic hold effect")
+    return HeldItemDecision(False, f"{item_name} was not given deliberately and should be collected")
 
 
 def held_item_needs_removal(pokemon: Any, *, planned_item_names: tuple[str, ...] = ()) -> bool:

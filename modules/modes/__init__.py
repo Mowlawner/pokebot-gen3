@@ -104,6 +104,7 @@ def get_bot_listeners(rom: "ROM") -> list[BotListener]:
         RepelListener,
         PoisonListener,
         PoisonBridgeListener,
+        HeldItemListener,
         SafariZoneListener,
         WhiteoutListener,
     )
@@ -116,6 +117,7 @@ def get_bot_listeners(rom: "ROM") -> list[BotListener]:
         RepelListener(),
         PoisonListener(),
         PoisonBridgeListener(),
+        HeldItemListener(),
         SafariZoneListener(),
         WhiteoutListener(),
     ]

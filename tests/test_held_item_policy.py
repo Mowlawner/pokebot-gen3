@@ -14,12 +14,15 @@ def _pokemon(item, ability="None"):
     )
 
 
-def test_keep_items_with_a_real_hold_effect_for_any_ability():
+def test_an_item_with_a_real_hold_effect_is_taken_too_unless_it_was_given_deliberately():
+    """Owner, 2026-11-22: take the item unless the bot put it there on purpose, whatever the item does."""
+
     item = SimpleNamespace(name="Oran Berry", hold_effect=SimpleNamespace(name="RestoreHP"))
 
     decision = evaluate_held_item(_pokemon(item))
 
-    assert decision.retain is True
+    assert decision.retain is False
+    assert "not given deliberately" in decision.reason
 
 
 def test_remove_inert_wild_item_even_when_the_pokemon_has_no_pickup():
@@ -28,7 +31,7 @@ def test_remove_inert_wild_item_even_when_the_pokemon_has_no_pickup():
     decision = evaluate_held_item(_pokemon(item, ability="Overgrow"))
 
     assert decision.retain is False
-    assert "no strategic hold effect" in decision.reason
+    assert "not given deliberately" in decision.reason
 
 
 def test_remove_inert_pickup_result_and_keep_explicitly_reserved_item():
@@ -74,3 +77,28 @@ def test_retrieve_held_items_matches_pickup_name_punctuation_variants():
         list(listener.retrieve_held_items(result))
 
     take.assert_called_once_with([0, 0], force_checking=True)
+
+
+def _identified(item, personality_value, ability="None"):
+    pokemon = _pokemon(item, ability=ability)
+    pokemon.personality_value = personality_value
+    return pokemon
+
+
+def test_a_deliberate_hold_is_kept_only_for_that_pokemon_and_that_item():
+    from modules.nuzlocke import held_item_policy as policy
+
+    policy.reset_deliberate_holds()
+    berry = SimpleNamespace(name="Sitrus Berry", hold_effect=SimpleNamespace(name="RestoreHP"))
+    potion = SimpleNamespace(name="Potion", hold_effect=SimpleNamespace(name="NoEffect"))
+    ours, theirs = _identified(berry, 111), _identified(berry, 222)
+    policy.record_deliberate_hold(ours, "Sitrus Berry")
+    try:
+        assert evaluate_held_item(ours).retain is True
+        assert evaluate_held_item(theirs).retain is False  # same item on a Pokémon the bot did not give it to
+        picked_up = _identified(potion, 111, ability="Pickup")
+        assert evaluate_held_item(picked_up).retain is False  # a different item on the same Pokémon is a Pickup result
+        policy.clear_deliberate_hold(ours, "Sitrus Berry")
+        assert evaluate_held_item(ours).retain is False
+    finally:
+        policy.reset_deliberate_holds()

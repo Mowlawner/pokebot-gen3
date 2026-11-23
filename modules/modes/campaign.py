@@ -1705,6 +1705,8 @@ class CampaignProgressionMode(BotMode):
 
     # Opt in to the last-resort Potion bridge for poisoned members (``PoisonBridgeListener``).
     poison_bridge_enabled = True
+    # Take back any item the bot did not give on purpose (``HeldItemListener``): Pickup results and items a caught Pokémon held.
+    held_item_maintenance_enabled = True
 
     @staticmethod
     def name() -> str:

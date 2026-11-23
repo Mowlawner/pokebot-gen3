@@ -2,7 +2,7 @@ from types import GeneratorType
 from typing import Iterable
 
 from modules.context import context
-from modules.console import diagnostic_print
+from modules.console import diagnostic_print, print_always
 
 
 def clear_transient_battle_message() -> None:
@@ -1215,6 +1215,71 @@ class PoisonBridgeListener(BotListener):
     @isolate_inputs
     def bridge(self, step):
         yield from step()
+
+
+class HeldItemListener(BotListener):
+    """Take back an item nobody put on a party member on purpose (owner, 2026-11-22).
+
+    The after-battle collector runs once, behind several gates (no script, standing still, no bot-mode veto), and misses when any of them
+    fails at that instant: a trainer's closing dialogue, a map fade. Pickup then leaves a Zigzagoon holding its result for hours. This asks
+    again whenever the avatar is idle in the overworld, for modes that opt in (``held_item_maintenance_enabled``). Each (Pokémon, item) is
+    tried a bounded number of times, and an item the bot gave deliberately (``held_item_policy.record_deliberate_hold``) is never taken.
+    """
+
+    _CHECK_INTERVAL_FRAMES = 60
+    _MAX_ATTEMPTS = 3
+
+    def __init__(self):
+        self._attempts: dict = {}
+
+    def _collectable_indices(self) -> list[int]:
+        from modules.items import get_item_bag
+
+        party = get_party()
+        indices = []
+        for index in party_held_items_needing_removal(party):
+            pokemon = party[index]
+            item = pokemon.held_item
+            if item is None or not pokemon.is_valid or not get_item_bag().has_space_for(item):
+                continue
+            if self._attempts.get((pokemon.personality_value, item.name), 0) >= self._MAX_ATTEMPTS:
+                continue
+            indices.append(index)
+        return indices
+
+    def handle_frame(self, bot_mode: BotMode, frame: FrameInfo):
+        if (
+            not getattr(bot_mode, "held_item_maintenance_enabled", False)
+            or frame.game_state != GameState.OVERWORLD
+            or frame.frame_count % self._CHECK_INTERVAL_FRAMES != 0
+            or frame.script_stack
+            or self.collect.__qualname__ in frame.controller_stack
+            or getattr(context, "campaign_restock_phase", None) is not None
+            or not player_avatar_is_standing_still()
+        ):
+            return
+        try:
+            indices = self._collectable_indices()
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return
+        if indices:
+            context.controller_stack.append(self.collect(indices))
+
+    @isolate_inputs
+    @debug.track
+    def collect(self, indices: list[int]):
+        party = get_party()
+        taking = [(party[index].personality_value, party[index].held_item.name) for index in indices]
+        for key in taking:
+            self._attempts[key] = self._attempts.get(key, 0) + 1
+        retrieved = yield from take_held_items_from_multiple_party_pokemon(indices)
+        if retrieved:
+            for key in taking:
+                self._attempts.pop(key, None)
+            print_always(
+                lambda: "CAMPAIGN_HELD_ITEMS_TAKEN: " + ", ".join(str(getattr(item, "name", item)) for item in retrieved)
+            )
+        yield from plugin_picked_up_items(retrieved)
 
 
 class WhiteoutListener(BotListener):

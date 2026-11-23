@@ -1750,3 +1750,14 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   falls back to grass), skipped when the ROM templates show none undefeated, attempted once per party (levels change the odds), ended quietly when none is
   acceptable. Roxanne is a talk-to script (trainer type none) and never a candidate. Offline the three (Josh Geodude L10, Tommy and Marc two Geodude L8) assess ready
   at win 1.0 for a Mudkip-led party. Not yet validated live.
+
+### Held items the bot did not give (owner, 2026-11-22)
+
+- Pickup rolls for every party member after every battle; the after-battle collector (`BattleListener._maintain_held_items_after_battle`) ran once behind
+  several gates (no script, standing still), so one failed instant (a trainer's closing dialogue, a fade) left a Zigzagoon holding its result for hours.
+  The policy also kept any item with a hold effect.
+- Now: `held_item_policy` keeps only a deliberate hold (`record_deliberate_hold`; nothing in the campaign gives items yet, so every held item is
+  incidental). `HeldItemListener` (opt-in `held_item_maintenance_enabled`, on for Campaign Progression) asks again every 60 frames while the avatar is idle
+  in the overworld with no script and no restock transaction, at most three tries per (Pokémon, item), and logs `CAMPAIGN_HELD_ITEMS_TAKEN`. Not yet seen live;
+  the menu navigation itself (`take_held_items_from_multiple_party_pokemon`) is the pre-existing one and `PartyMenuExit` still falls to Manual mode if the
+  menu cannot be closed. The first evidence will be that log line, and a party panel with no stray item.
