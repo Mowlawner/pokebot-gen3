@@ -2814,8 +2814,11 @@ def _preparation_goal_for_area(
     encounter_resolved: bool,
     target_level: int | None,
     excluded_trainer_ids: frozenset = frozenset(),
+    trainers_only: bool = False,
 ):
     """Choose what to train on when preparation starts on the training map.
+
+    ``trainers_only`` (a map with no wild encounters, such as a gym) never falls back to grass: no acceptable trainer is an error.
 
     While the area's first encounter is still open, grass comes first: the
     encounter is the objective, and the picker already falls back to trainers
@@ -2829,6 +2832,15 @@ def _preparation_goal_for_area(
     """
 
     global _last_grass_fallback_signature
+    if trainers_only:
+        return _preparation_navigation_goal(
+            overworld,
+            training_map,
+            training_candidates,
+            allow_wild=False,
+            target_level=target_level,
+            excluded_trainer_ids=excluded_trainer_ids,
+        )
     if not encounter_resolved:
         return _preparation_navigation_goal(
             overworld,
@@ -4026,6 +4038,75 @@ def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_c
     return True
 
 
+def _undefeated_trainers_on_map(map_id) -> int:
+    """How many trainers the ROM's object templates say are still undefeated on a map (an unreadable defeat state counts as undefeated).
+
+    ``0`` when the map's templates cannot be read: nothing is attempted on a guess.
+    """
+
+    try:
+        from modules.map import get_map_metadata
+        from modules.overworld import static_trainer_observations
+
+        observations = static_trainer_observations(map_id, get_map_metadata(map_id), ())
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return 0
+    return sum(1 for observation in observations if getattr(observation, "trainer_defeated", None) is not True)
+
+
+# (objective, map) -> the party that last had a pass there: a pass is worth repeating only once the party has changed.
+_extra_trainer_pass_party: dict = {}
+
+
+def _extra_trainer_map_pass(
+    extra_map, *, objective_id, target_level, ready_check, minimum_level, guaranteed_check
+) -> Iterator[object]:
+    """Train on another map's trainers before grass (owner, 2026-11-22: prefer trainers; a gym holds cheap, safe ones).
+
+    The boss's gym holds ordinary trainers (Rustboro: Josh, Tommy, Marc) beside the leader, who is a talk-to script and not a candidate.
+    Skipped when the ROM says none is undefeated, and attempted once per party (a level gain changes the odds). It ends, quietly, when no
+    trainer there is acceptable, and preparation carries on with the training map.
+    """
+
+    from . import preparation_acceptance
+
+    map_id = _map_id_value(extra_map)
+    try:
+        signature = preparation_acceptance.party_signature(_live_party_view(get_party()))
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+    key = (objective_id, map_id)
+    if _extra_trainer_pass_party.get(key) == signature:
+        return
+    remaining = _undefeated_trainers_on_map(map_id)
+    if remaining <= 0:
+        return
+    _extra_trainer_pass_party[key] = signature
+    print_always(
+        lambda: (
+            "CAMPAIGN_EXTRA_TRAINER_PASS: "
+            f"objective={objective_id!r} map={map_id!r} undefeated_trainers={remaining} reason='train on its trainers before grass'"
+        )
+    )
+    extra = {"guaranteed_check": guaranteed_check} if guaranteed_check is not None else {}
+    try:
+        yield from _execute_campaign_preparation(
+            extra_map,
+            target_level=target_level,
+            ready_check=ready_check,
+            minimum_level=minimum_level,
+            trainers_only=True,
+            **extra,
+        )
+    except (BotModeError, NavigationError, RuntimeError) as error:
+        print_always(
+            lambda: (
+                "CAMPAIGN_EXTRA_TRAINER_PASS_ENDED: "
+                f"objective={objective_id!r} map={map_id!r} reason={str(error)[:240]!r} action='continue on the training map'"
+            )
+        )
+
+
 def execute_campaign_preparation(
     training_map,
     *,
@@ -4035,10 +4116,13 @@ def execute_campaign_preparation(
     objective_id: str | None = None,
     minimum_level: int = 0,
     guaranteed_check=None,
+    extra_trainer_maps: tuple = (),
 ) -> Iterator[object]:
     """Run preparation, and drop its lead-selection ceiling however it ends.
 
     ``guaranteed_check`` lets a party under ``minimum_level`` finish anyway when the boss is a guaranteed win (``boss_guaranteed_check``).
+
+    ``extra_trainer_maps`` (a boss preparation: the boss's gym) are visited first for their trainers; see ``_extra_trainer_map_pass``.
 
     ``objective_id`` and ``minimum_level`` (the boss's lowest level) let a boss preparation end by readiness or, after a bounded
     stall, by hand-off (``preparation_acceptance``); without them behavior is unchanged.
@@ -4058,6 +4142,16 @@ def execute_campaign_preparation(
     current = training_map
     tried = {original}
     try:
+        if objective_id is not None:
+            for extra_map in extra_trainer_maps:
+                yield from _extra_trainer_map_pass(
+                    extra_map,
+                    objective_id=objective_id,
+                    target_level=target_level,
+                    ready_check=ready_check,
+                    minimum_level=minimum_level,
+                    guaranteed_check=guaranteed_check,
+                )
         while True:
             try:
                 extra = {"carry_rule": True} if carry_rule else {}
@@ -4197,8 +4291,11 @@ def _execute_campaign_preparation(
     carry_rule: bool = False,
     minimum_level: int = 0,
     guaranteed_check=None,
+    trainers_only: bool = False,
 ) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
+
+    ``trainers_only`` trains on the map's trainers alone and raises ``BotModeError`` when none is acceptable (it never uses grass).
 
     The target is checked from the live party on every loop boundary. The
     Center loop owns healing and encounter-area movement, while the campaign
@@ -4388,7 +4485,8 @@ def _execute_campaign_preparation(
     if target_reached():
         return
 
-    training_map = _approach_training_map_for(training_map)
+    if not trainers_only:
+        training_map = _approach_training_map_for(training_map)
     training_map, training_candidates = _preparation_training_location(training_map)
     diagnostic_print(
         lambda: (
@@ -4426,6 +4524,7 @@ def _execute_campaign_preparation(
                 encounter_resolved=encounter_resolved,
                 target_level=target_level,
                 excluded_trainer_ids=frozenset(trainer_guard.excluded),
+                trainers_only=trainers_only,
             )
         )
         if navigation_goal is None:

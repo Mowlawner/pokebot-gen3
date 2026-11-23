@@ -1735,3 +1735,18 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   L14-17 (the search does not finish) and only completes, as a certain win, at L18. By hand Mudkip L14 kills Nosepass in three Water Guns, so the incomplete
   search is a model-coverage problem (Harden/Block turns), not evidence of danger. Next: make that search finish.
 - Still open: gym trainers as an EXP source; the Mart restock ownership drop.
+
+### Update (same day): faster search, gym trainers as a first EXP source
+
+- **Search.** Candidate moves (ours and the foe's) are tried by expected damage, accuracy times the damage range's middle with critical hits (owner). A
+  secondary effect the search does not apply (Mud-slap's accuracy drop, a flinch) no longer splits a move's damage or blocks dominance; dominance now compares the
+  critical range and can cross damage stats when no stage change can touch the stats involved; a defense or attack stage nobody reads is not recorded
+  (Harden against a special attacker); a settled subtree is remembered across turn depths. Roxanne's Nosepass line at Mudkip L14: 129,399 nodes / 82 s before,
+  218 nodes / 0.1 s after, same answer (87.3% win, 12.7% faint).
+- **What the model now says about Roxanne** (IV15 neutral stats, level-up movesets, a lone Mudkip): Geodudes certain from L14; Nosepass 87% at L14, 94% at L15-16,
+  95% (ready) at L17, certain at L18. Five-member parties assess in 25-40 s instead of timing out. A *guaranteed* win therefore needs about Mudkip L18 plus a distinct
+  member that beats each Geodude with certainty; at L10-11 the floor stays.
+- **Gym trainers.** `execute_campaign_preparation(extra_trainer_maps=...)` first runs `_extra_trainer_map_pass` on the boss's gym: trainers only (`trainers_only` never
+  falls back to grass), skipped when the ROM templates show none undefeated, attempted once per party (levels change the odds), ended quietly when none is
+  acceptable. Roxanne is a talk-to script (trainer type none) and never a candidate. Offline the three (Josh Geodude L10, Tommy and Marc two Geodude L8) assess ready
+  at win 1.0 for a Mudkip-led party. Not yet validated live.

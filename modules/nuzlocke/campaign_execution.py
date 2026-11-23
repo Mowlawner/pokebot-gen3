@@ -184,6 +184,13 @@ class CampaignExecutionAdapter:
             def emerald_bosses_minimum_level(boss_objective_id: str) -> int:
                 return next((boss.minimum_level for boss in EMERALD_BOSSES if boss.objective_id == boss_objective_id), 0)
 
+            def _boss_gym_maps(boss_objective_id: str) -> tuple:
+                """The map holding the boss (her gym): its other trainers are preparation's first choice for EXP."""
+
+                boss = emerald_capability_definition(boss_objective_id)
+                target = getattr(getattr(boss, "semantic_target", None), "target_map", None)
+                return (target,) if target is not None else ()
+
             return CampaignExecutionResult(
                 objective,
                 CampaignExecutionStatus.READY,
@@ -194,6 +201,7 @@ class CampaignExecutionAdapter:
                     target_level=capability_definition.preparation_level,
                     ready_check=boss_ready_check("defeat_roxanne"),
                     guaranteed_check=boss_guaranteed_check("defeat_roxanne"),
+                    extra_trainer_maps=_boss_gym_maps("defeat_roxanne"),
                     objective_id=objective.objective_id,
                     minimum_level=emerald_bosses_minimum_level("defeat_roxanne"),
                 ),
