@@ -352,6 +352,44 @@ def _restock_transaction_is_active() -> bool:
     return getattr(context, "campaign_restock_phase", None) in _RESTOCK_TRANSACTION_PHASES
 
 
+# Live run 47: the restock reached the Petalburg Mart clerk, the controller moved on to ``prepare_roxanne``, and the clerk's
+# script stayed open (``SCRIPT_NATIVE_WAIT``) for 180 game seconds with nothing driving it, so the avatar never became
+# controllable. With no restock owner left, B closes a shop menu or message and is harmless otherwise.
+_ORPHANED_MART_SCRIPT_AFTER_FRAMES = 600
+_ORPHANED_MART_SCRIPT_PRESS_EVERY_FRAMES = 30
+
+
+def _release_orphaned_mart_script(map_id: Any, frames_blocked: int) -> bool:
+    """Press B when a Mart script holds the frame and no restock capability owns it. Returns whether B was pressed."""
+
+    if frames_blocked < _ORPHANED_MART_SCRIPT_AFTER_FRAMES or frames_blocked % _ORPHANED_MART_SCRIPT_PRESS_EVERY_FRAMES:
+        return False
+    if getattr(context, "campaign_restock_owner", None) is not None or not _is_restock_interior_map(map_id):
+        return False
+    try:
+        interaction = observe_interaction()
+        script_held = bool(
+            getattr(interaction, "script_active", False)
+            or getattr(interaction, "interaction_phase", None) is InteractionPhase.SCRIPT_NATIVE_WAIT
+        )
+        if not script_held:
+            return False
+        press = getattr(context.emulator, "press_button_fresh", None) or context.emulator.press_button
+        press("B")
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+    if frames_blocked == _ORPHANED_MART_SCRIPT_AFTER_FRAMES:
+        print_always(
+            lambda: (
+                "CAMPAIGN_MART_SCRIPT_RELEASE: a Mart script has held the frame "
+                f"{frames_blocked} frames with no restock owner; pressing B "
+                f"map={map_id!r} phase={getattr(context, 'campaign_restock_phase', None)!r} "
+                f"native_function={getattr(interaction, 'native_function', None)!r}"
+            )
+        )
+    return True
+
+
 @lru_cache(maxsize=1)
 def _canonical_campaign_objective_ranks() -> dict[str, int]:
     """Return the declarative order used to arbitrate transient ownership.
@@ -829,7 +867,19 @@ def _stall_context(controller) -> str:
         if diagnostic is not None
         else "none"
     )
+    try:
+        interaction = observe_interaction()
+        interaction_facts = (
+            f"interaction_phase={getattr(getattr(interaction, 'interaction_phase', None), 'name', None)!r} "
+            f"script_active={getattr(interaction, 'script_active', None)!r} "
+            f"native_function={getattr(interaction, 'native_function', None)!r}"
+        )
+    except Exception as error:  # diagnostics must never break the controller
+        interaction_facts = f"interaction=unavailable:{type(error).__name__}"
     return (
+        f"restock_phase={getattr(context, 'campaign_restock_phase', None)!r} "
+        f"restock_owner={getattr(context, 'campaign_restock_owner', None)!r} "
+        f"restock_deferral={getattr(context, 'campaign_restock_deferral', None)!r} {interaction_facts} "
         f"game_state={_live_game_state()!r} last_overworld={overworld} "
         f"readiness={getattr(getattr(diagnostic, 'readiness_decision', None), 'value', None)!r} "
         f"suspended_at=[{_suspended_generator_chain(controller._tactical_loop)}]"
@@ -910,6 +960,17 @@ def _sample_player_location():
 
         location = get_player_location()
         return (str(location[0]), tuple(location[1]))
+    except Exception:  # an unreadable avatar is "unknown", never a controller failure
+        return None
+
+
+def _sample_player_map():
+    """The current ``(group, number)`` map id, or ``None`` when unreadable."""
+
+    try:
+        from modules.player import get_player
+
+        return tuple(get_player().map_group_and_number)
     except Exception:  # an unreadable avatar is "unknown", never a controller failure
         return None
 
@@ -1377,12 +1438,16 @@ class CampaignController:
         deferral_log = _ExposureDeferralLog()
         lead_waiting_frames = 0
         battle_hold_frames = 0
+        uncontrollable_frames = 0
         while True:
             observation = observe_agent()
             world = getattr(observation, "overworld", None)
             if world is None or not getattr(world, "controllable", False):
+                uncontrollable_frames += 1
+                _release_orphaned_mart_script(_sample_player_map(), uncontrollable_frames)
                 yield
                 continue
+            uncontrollable_frames = 0
             current = (getattr(world.map_id, "value", world.map_id), world.player_coordinates)
             if current[0] != target_map:
                 if staging_location is not None:
