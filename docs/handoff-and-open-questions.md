@@ -1845,3 +1845,18 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   Seedot fights there.
 - Candidate fix if it ever matters: read the ROM defeat flag in the planning layer and key the hazard cache by flag state. Impact so far is wasted detours and extra "preparation required" blockers, not
   a stall.
+
+### Run 53 (2026-11-23): first time at Roxanne's door; stalled with "No legal route" (cause not yet known)
+
+- 4255 s. Preparation ran 54 minutes (21:17 to 22:11), ended because every living member reached L15 (the target, no `PREPARATION_ACCEPTED`/`READY`), the gym pass fought Tommy and Josh (not Marc),
+  then `defeat_roxanne` walked into the Rustboro Gym and failed `No legal route from (5,19) to ActivateTrigger('roxanne')` every retry (backoff to 30 s) until `CAMPAIGN_NO_PROGRESS`. `defeat_roxanne`
+  is a required objective, so the optional-objective block does not apply to it.
+- Facts from the failure record: AVOID, forced exposure off, 220 tiles, `hazard_tiles=0`, 4 blocked tiles (Josh, Tommy, Marc, the Gym Guide), 313 states expanded. Offline with the real tile data the gym
+  is passable: the static world with the trainer tiles blocked reaches Roxanne's front tile (24 actions), `ActivateTrigger('roxanne')` resolves to interaction tiles (4,2), (5,3), (6,2), and an AVOID plan
+  around Josh (5,14)-(5,15), Tommy (1,9)-(2,9) and Marc (1,7)-(1,9) exists (38 actions). So the live world differed from the static one in a way the record could not show.
+- Added `_trigger_target_summary` to `NAVIGATION_SEARCH_FAILURE`: whether the trigger is in the world, its activation tiles, and whether plain walking reaches them. The next occurrence will say which.
+- The first three minutes were two intro-rival losses and automatic restarts (Torchic L5 against May's Mudkip); the third attempt won.
+- Chronicle, first live output (3,795 entries): `trainer_defeated` (Rival, Calvin, Allen, Lyle, the Aqua grunt, Rick, Tiana, Billy, Cindy, James, Winston, Gina & Mia, Tommy, Josh, Joey, Jose),
+  `encounter_burned` (Shroomish ran, Abra teleported), `evolution` (Wurmple, Cascoon, Dustox), `moves_changed`, `level_up`, all accurate. Noise bug fixed: 3,021 `story_milestone`, 648 `item_used` and 30
+  `badge_earned` (none earned) came from reads that flickered; a change now has to hold `STABLE_FRAMES` (30) frames, is recorded once, and is ignored before the save-backed observation is active. A trainer's
+  `our_knockouts` is capped by its roster (Tommy's two Geodudes read as four). No `critical_hit` entries appeared, so crit detection is still unvalidated.

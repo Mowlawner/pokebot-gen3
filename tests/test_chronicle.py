@@ -213,12 +213,74 @@ class TestPartyAndProgress:
             **{k: SimpleNamespace(value=v) for k, v in kw.items()},
         )
         rec.observe(snapshot(1, items={"Potion": 3}, badges=[("Stone", False)]), campaign_facts=facts(rival_met=False, pokeballs_ready=False))
-        rec.observe(
-            snapshot(2, items={"Potion": 2}, badges=[("Stone", True)]), campaign_facts=facts(rival_met=True, pokeballs_ready=True)
-        )
+        for frame in range(2, 2 + ch.STABLE_FRAMES):  # the change has to hold
+            rec.observe(
+                snapshot(frame, items={"Potion": 2}, badges=[("Stone", True)]), campaign_facts=facts(rival_met=True, pokeballs_ready=True)
+            )
         assert of(store, "badge_earned")[0]["details"] == {"badge": "Stone", "total": 1}
         assert [e["details"]["fact"] for e in of(store, "story_milestone")] == ["rival_met"]  # bookkeeping facts are not story
         assert of(store, "item_used")[0]["details"] == {"item": "Potion", "quantity": 1, "where": "overworld", "ball": False}
+
+    def test_a_flickering_read_is_not_a_milestone_a_badge_or_an_item_use(self, store):
+        """Live run 53: 3,021 story milestones, 30 badges (none earned) and 648 item uses, all from reads that flickered."""
+
+        rec = recorder(store)
+        facts = lambda value: SimpleNamespace(  # noqa: E731
+            __dataclass_fields__={"rival_met": None}, rival_met=SimpleNamespace(value=value)
+        )
+        rec.observe(snapshot(1, items={"Potion": 3, "Antidote": 2}, badges=[("Stone", False)]), campaign_facts=facts(False))
+        for frame in range(2, 400):  # true for a few frames, false again, over and over
+            on = frame % 7 < 3
+            rec.observe(
+                snapshot(frame, items={"Potion": 0, "Antidote": 2} if on else {"Potion": 3, "Antidote": 2}, badges=[("Stone", on)]),
+                campaign_facts=facts(on),
+            )
+        assert store.pending == ()
+
+    def test_a_milestone_is_recorded_once_even_if_the_fact_flips_off_and_on_again(self, store):
+        rec = recorder(store)
+        facts = lambda value: SimpleNamespace(  # noqa: E731
+            __dataclass_fields__={"rival_met": None}, rival_met=SimpleNamespace(value=value)
+        )
+        rec.observe(snapshot(1), campaign_facts=facts(False))
+        frame = 2
+        for value in (True, False, True):
+            for _ in range(ch.STABLE_FRAMES + 2):
+                rec.observe(snapshot(frame), campaign_facts=facts(value))
+                frame += 1
+        assert [e["details"]["fact"] for e in of(store, "story_milestone")] == ["rival_met"]
+
+    def test_a_title_screen_placeholder_is_not_a_baseline(self, store):
+        """Before a save is loaded every flag reads set. That must neither be recorded nor become the baseline."""
+
+        rec = recorder(store)
+        inactive = SimpleNamespace(available=False, lifecycle=SimpleNamespace(value="fresh_start"))
+        active = SimpleNamespace(available=True, lifecycle=SimpleNamespace(value="active"))
+        facts = lambda value: SimpleNamespace(  # noqa: E731
+            __dataclass_fields__={"rival_met": None}, rival_met=SimpleNamespace(value=value)
+        )
+
+        def snap(frame, observation, badge):
+            shot = snapshot(frame, badges=[("Stone", badge)])
+            shot.campaign_observation = observation
+            return shot
+
+        for frame in range(1, 60):
+            rec.observe(snap(frame, inactive, True), campaign_facts=facts(True))  # all flags set at the title screen
+        assert store.pending == () and rec._badges is None and rec._facts is None
+        rec.observe(snap(100, active, False), campaign_facts=facts(False))  # the real baseline
+        for frame in range(101, 101 + ch.STABLE_FRAMES):
+            rec.observe(snap(frame, active, True), campaign_facts=facts(True))
+        assert [e["kind"] for e in store.pending] == ["badge_earned", "story_milestone"]
+
+    def test_a_garbled_inventory_read_that_empties_many_items_is_ignored(self, store):
+        rec = recorder(store)
+        full = {"Potion": 3, "Antidote": 2, "Super Potion": 1, "Escape Rope": 2, "Repel": 1}
+        rec.observe(snapshot(1, items=full))
+        for frame in range(2, 2 + ch.STABLE_FRAMES):
+            rec.observe(snapshot(frame, items={}))
+        assert of(store, "item_used") == []
+
 
     def test_shopping_is_not_using(self, store):
         rec = recorder(store)
@@ -346,7 +408,8 @@ class TestBattles:
             snapshot(100, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 2}),
             events=[started(100, trainer=True)],
         )
-        rec.observe(snapshot(200, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 1}))
+        for frame in range(200, 200 + ch.STABLE_FRAMES):
+            rec.observe(snapshot(frame, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 1}))
         rec.observe(snapshot(400, [mine], items={"Potion": 1}), events=[ended(400, "Won", trainer=True)])
         assert of(store, "item_used")[0]["details"]["where"] == "battle"
         assert of(store, "trainer_defeated")[0]["details"]["items_used"] == [{"item": "Potion", "quantity": 1}]
@@ -360,6 +423,17 @@ class TestBattles:
 
 
 # -- the runtime hooks ------------------------------------------------------------------------------------------------
+
+
+class TestKnockoutCount:
+    def test_a_trainer_cannot_lose_more_pokemon_than_it_has(self, store):
+        """Live run 53 recorded four knockouts for Tommy's two Geodudes (a flickering HP read repeats a knockout)."""
+
+        tommy = {"name": "TOMMY", "class_id": 1, "class_name": None, "is_boss": False, "roster": [{"species": "Geodude", "level": 8}] * 2}
+        rec = recorder(store, trainer=tommy, probe=Probe())
+        hits = [(200, 40, 0, PLAIN_BY_US), (210, 40, 30, PLAIN_BY_US), (220, 40, 0, PLAIN_BY_US), (230, 40, 30, PLAIN_BY_US), (240, 40, 0, PLAIN_BY_US)]
+        fight(rec, tommy, eligible=False, our_hits=hits)
+        assert of(store, "trainer_defeated")[0]["details"]["our_knockouts"] == 2
 
 
 class TestRuntimeHooks:

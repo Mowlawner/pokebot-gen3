@@ -37,6 +37,12 @@ _BOOKKEEPING_FACT_PREFIXES = ("pokeballs", "recovery", "text_speed", "wall_clock
 # Encounter statuses (``rules.py``) that mean the area's one encounter is spent without a capture.
 BURNED_STATUSES = frozenset({"fainted", "lost_without_capture"})
 
+# A fact, badge or inventory change counts only once it has held this many consecutive observed frames. Live run 53 recorded 3,021 story milestones,
+# 30 badges (one of them 12 times, none earned) and 648 item uses from reads that flickered at resets, map changes and menus.
+STABLE_FRAMES = 30
+# An inventory change that empties this many different items at once is a garbled read, not a use.
+GARBLED_INVENTORY_ITEMS = 4
+
 
 # -- the stakes of a critical hit ---------------------------------------------------------------------------------------
 
@@ -258,6 +264,12 @@ class ChronicleRecorder:
         self._previous_hp: dict = {}
         self._recent_captures: dict = {}
         self._last_battle_summary: dict | None = None
+        # Debounce state: what already produced an entry, and what is newly true but not yet held long enough.
+        self._emitted_badges: set = set()
+        self._emitted_facts: set = set()
+        self._pending_badges: dict = {}
+        self._pending_facts: dict = {}
+        self._inventory_candidate: tuple | None = None
 
     def discard(self) -> None:
         self.store.discard()
@@ -370,6 +382,7 @@ class ChronicleRecorder:
         is_boss = self._is_boss(trainer)
         facts = BattleFacts(battle.is_trainer, is_boss, battle.encounter_eligible, outcome)
         opponent_knockouts = [hit for hit in battle.hits if hit.target_side == "opponent" and hit.fainted]
+        roster_size = len((trainer or {}).get("roster") or ())
         final_ko = opponent_knockouts[-1] if opponent_knockouts and outcome.casefold() == "won" else None
         for hit in battle.hits:
             tags = critical_hit_stakes(hit, facts, final_opponent_knockout=hit is final_ko)
@@ -385,7 +398,8 @@ class ChronicleRecorder:
                     "boss": is_boss,
                     "roster": (trainer or {}).get("roster"),
                     "double_battle": battle.is_double,
-                    "our_knockouts": len(opponent_knockouts),
+                    # A trainer cannot lose more Pokémon than it has: a flickering HP read can repeat a knockout (Tommy's two Geodudes read as four).
+                    "our_knockouts": min(len(opponent_knockouts), roster_size) if roster_size else len(opponent_knockouts),
                     "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
                     "items_used": list(battle.items_used),
                 },
@@ -598,45 +612,46 @@ class ChronicleRecorder:
             return {"after_battle": {"trainer": summary["trainer"], "opponent_species": summary["opponent_species"], "outcome": summary["outcome"]}}
         return {}
 
-    def _diff_inventory(self, snapshot) -> None:
-        if not getattr(snapshot, "inventory_available", True):
-            return
-        inventory = getattr(snapshot, "inventory", None)
-        if inventory is None:
-            return
-        current = {item.name: int(item.quantity) for item in (*inventory.items, *inventory.poke_balls)}
-        previous = self._inventory
-        self._inventory = current
-        if previous is None:
-            return
-        player = getattr(snapshot, "player", None)
-        in_shop = "MART" in str(getattr(player, "map_name", "") or "").upper()
-        if in_shop:
-            return  # a purchase or a sale, not a use
-        for name, before in previous.items():
-            used = before - current.get(name, 0)
-            if used <= 0:
-                continue
-            where = "battle" if self._battle is not None else "overworld"
-            record = {"item": name, "quantity": used, "where": where, "ball": name.endswith("Ball")}
-            if self._battle is not None:
-                self._battle.items_used.append({"item": name, "quantity": used})
-            self._entry("item_used", snapshot, record)
+    @staticmethod
+    def _campaign_active(snapshot) -> bool:
+        """Whether the save-backed campaign observation is real (not a title-screen placeholder with every flag set)."""
+
+        observation = getattr(snapshot, "campaign_observation", None)
+        if observation is None:
+            return True  # a lightweight snapshot without the field: nothing to gate on
+        lifecycle = getattr(getattr(observation, "lifecycle", None), "value", getattr(observation, "lifecycle", None))
+        return bool(getattr(observation, "available", False)) and lifecycle == "active"
+
+    @staticmethod
+    def _held(current: set, emitted: set, pending: dict) -> list:
+        """Names newly present in ``current`` that have now held ``STABLE_FRAMES`` frames (each is returned once, ever)."""
+
+        for name in [name for name in pending if name not in current]:
+            pending.pop(name)  # flickered away before it held
+        ready = []
+        for name in sorted(current - emitted):
+            pending[name] = pending.get(name, 0) + 1
+            if pending[name] >= STABLE_FRAMES:
+                ready.append(name)
+                emitted.add(name)
+                pending.pop(name)
+        return ready
 
     def _diff_badges(self, snapshot) -> None:
         progression = getattr(snapshot, "progression", None)
-        if progression is None:
+        if progression is None or not self._campaign_active(snapshot):
             return
         current = {flag.name for flag in progression.badges if flag.value}
-        previous = self._badges
-        self._badges = current
-        if previous is None:
+        if self._badges is None:
+            self._badges = current
+            self._emitted_badges |= current  # already earned when recording began
             return
-        for name in sorted(current - previous):
-            self._entry("badge_earned", snapshot, {"badge": name, "total": len(current)})
+        self._badges = current
+        for name in self._held(current, self._emitted_badges, self._pending_badges):
+            self._entry("badge_earned", snapshot, {"badge": name, "total": len(self._emitted_badges)})
 
     def _diff_facts(self, snapshot, campaign_facts) -> None:
-        if campaign_facts is None:
+        if campaign_facts is None or not self._campaign_active(snapshot):
             return
         try:
             names = {
@@ -646,12 +661,51 @@ class ChronicleRecorder:
             }
         except (AttributeError, TypeError):
             return
-        previous = self._facts
-        self._facts = names
-        if previous is None:
+        if self._facts is None:
+            self._facts = names
+            self._emitted_facts |= names
             return
-        for name in sorted(names - previous):
+        self._facts = names
+        for name in self._held(names, self._emitted_facts, self._pending_facts):
             self._entry("story_milestone", snapshot, {"fact": name})
+
+    def _diff_inventory(self, snapshot) -> None:
+        if not getattr(snapshot, "inventory_available", True):
+            return
+        inventory = getattr(snapshot, "inventory", None)
+        if inventory is None:
+            return
+        current = {item.name: int(item.quantity) for item in (*inventory.items, *inventory.poke_balls)}
+        stable = self._inventory
+        if stable is None:
+            self._inventory = current
+            return
+        if current == stable:
+            self._inventory_candidate = None
+            return
+        # A different inventory counts only once it has held: reads flicker at resets, map changes and menus.
+        candidate, count = self._inventory_candidate or (None, 0)
+        count = count + 1 if candidate == current else 1
+        self._inventory_candidate = (current, count)
+        if count < STABLE_FRAMES:
+            return
+        self._inventory_candidate = None
+        self._inventory = current
+        emptied = [name for name, before in stable.items() if before > 0 and current.get(name, 0) == 0]
+        if len(emptied) >= GARBLED_INVENTORY_ITEMS:
+            return
+        player = getattr(snapshot, "player", None)
+        if "MART" in str(getattr(player, "map_name", "") or "").upper():
+            return  # a purchase or a sale, not a use
+        for name, before in stable.items():
+            used = before - current.get(name, 0)
+            if used <= 0:
+                continue
+            where = "battle" if self._battle is not None else "overworld"
+            record = {"item": name, "quantity": used, "where": where, "ball": name.endswith("Ball")}
+            if self._battle is not None:
+                self._battle.items_used.append({"item": name, "quantity": used})
+            self._entry("item_used", snapshot, record)
 
     def _diff_encounters(self, snapshot, rules_state) -> None:
         if rules_state is None:

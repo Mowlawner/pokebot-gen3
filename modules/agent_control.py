@@ -148,6 +148,57 @@ def _gate_observer_call(method_name: str, *args, **kwargs) -> None:
         return
 
 
+def _trigger_target_summary(world, start, goal) -> str:
+    """For an ``ActivateTrigger`` goal: does the world hold the trigger, where must the avatar stand, and does plain walking get there?
+
+    Live run 53 stood at the Rustboro Gym door with ``No legal route ... to ActivateTrigger('roxanne')``, no hazards and nothing blocked that
+    mattered, and the record could not say whether the trigger was missing from the world, had no activation tile, or had tiles nothing reaches.
+    Plain walking is a four-neighbour flood over unblocked tiles: it ignores ledges, elevation and facing, so it only says "no" for certain.
+    """
+
+    try:
+        trigger_id = getattr(getattr(goal, "target", None), "trigger_id", None)
+        if trigger_id is None:
+            return "trigger_target=none"
+        matches = [
+            trigger
+            for trigger in getattr(world, "triggers", ()) or ()
+            if trigger_id in (getattr(trigger, "trigger_id", None), getattr(trigger, "affordance_id", None))
+        ]
+        if not matches:
+            return f"trigger_target={trigger_id!r} in_world=False"
+        positions = sorted(
+            {
+                location
+                for trigger in matches
+                for location in (
+                    tuple(getattr(trigger, "activation_locations", ()) or ())
+                    + tuple(location for location, _facing in (getattr(trigger, "activation_requirements", ()) or ()))
+                )
+            }
+        )
+        tiles = getattr(world, "tiles", {}) or {}
+        seen = {start}
+        frontier = [start]
+        while frontier:
+            current = frontier.pop()
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                neighbour = (current[0], (current[1][0] + dx, current[1][1] + dy))
+                tile = tiles.get(neighbour)
+                if tile is None or neighbour in seen or getattr(tile, "blocked", False):
+                    continue
+                seen.add(neighbour)
+                frontier.append(neighbour)
+        described = [
+            f"{location[1]}:{'blocked' if getattr(tiles.get(location), 'blocked', False) else 'open' if location in tiles else 'off_map'}"
+            f"/{'walk_reaches' if location in seen else 'walk_cannot_reach'}"
+            for location in positions[:8]
+        ]
+        return f"trigger_target={trigger_id!r} in_world=True triggers={len(matches)} activation_tiles={described!r} walked_tiles={len(seen)}"
+    except Exception as error:  # diagnostics must never break navigation
+        return f"trigger_target_unavailable error={type(error).__name__}"
+
+
 def _navigation_world_summary(world, start, goal) -> str:
     """Summarize the facts that decide whether a trainer-safe search can succeed.
 
@@ -177,7 +228,7 @@ def _navigation_world_summary(world, start, goal) -> str:
             f"trainer_mode={mode} forced_exposure_allowed="
             f"{getattr(constraints, 'allow_forced_trainer_exposure', None)} tiles={tiles} "
             f"hazard_tiles={total} hazards={sorted(hazards)!r} start={start!r} "
-            f"start_inside_hazard_of={sorted(start_in)!r}"
+            f"start_inside_hazard_of={sorted(start_in)!r} {_trigger_target_summary(world, start, goal)}"
         )
     except Exception as error:  # diagnostics must never break navigation
         return f"world_summary_unavailable error={type(error).__name__}: {error}"
