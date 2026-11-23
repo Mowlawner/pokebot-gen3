@@ -185,6 +185,44 @@ def _recorded_defeated_trainer_ids() -> frozenset:
     return frozenset(ids)
 
 
+def _walkable_route(route_graph, state: CampaignState, current_map, destination):
+    """``(route, None)`` for the route the player can walk, ``(None, blocker)`` when none exists with the field moves held, and ``(None, None)``
+    when the tiles cannot say (no tile provider or no position): the caller keeps the plain map route, as before."""
+
+    if getattr(route_graph, "reachability", None) is None or not state.coordinates.is_known:
+        return None, None
+    try:
+        from .walking_capabilities import walking_capabilities
+
+        capabilities = walking_capabilities(state)
+        coordinate = tuple(state.coordinates.value)
+        try:
+            return (
+                route_graph.route(
+                    current_map, destination, check_ports=True, from_coordinate=coordinate, capabilities=capabilities
+                ),
+                None,
+            )
+        except WorldNavigationError:
+            gated = False
+            if "surf" not in capabilities:
+                try:
+                    route_graph.route(
+                        current_map,
+                        destination,
+                        check_ports=True,
+                        from_coordinate=coordinate,
+                        capabilities=capabilities | {"surf"},
+                    )
+                    gated = True
+                except WorldNavigationError:
+                    pass
+            needed = "without surf" if gated else "on foot"
+            return None, f"no walkable route from {current_map!r} to {destination!r} {needed}"
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return None, None
+
+
 def assess_campaign_reachability(
     state: CampaignState,
     destination: tuple[int, int],
@@ -193,6 +231,7 @@ def assess_campaign_reachability(
     checkpoints: tuple[TrainerCheckpoint, ...] = KNOWN_TRAINER_CHECKPOINTS,
     access_requirements: tuple[CampaignAccessRequirement, ...] | None = None,
     defeated_trainer_ids: frozenset | None = None,
+    tile_aware: bool = False,
 ) -> CampaignReachability:
     """Assess whether ``destination`` is executable from the current state.
 
@@ -201,6 +240,9 @@ def assess_campaign_reachability(
     state, so callers can cache the result using their normal campaign
     planning signature.  Unknown checkpoint facts are handled conservatively
     as preparation blockers rather than being treated as an open route.
+
+    ``tile_aware`` (optional objectives, which can wait) judges the gates on the route the player can actually walk from the current tile, and
+    reports no walkable route as unreachable. It is off for the required path: a gap in the tile model must not close the road to the campaign goal.
     """
 
     if not state.raw_map.is_known:
@@ -219,6 +261,17 @@ def assess_campaign_reachability(
             CampaignReachabilityStatus.UNREACHABLE,
             blockers=(f"no ROM map route from {current_map!r} to {destination!r}",),
         )
+
+    # The plain shortest route ignores what the tiles say: Route 114 is one map east of Route 115 on paper, but Rustboro's side of Route 115 is a
+    # pocket walled off by ledges and sea, so the real way round is through Route 117 and Mauville. Gates must be judged on the route the player
+    # can actually walk, so with the player's position and a tile provider, ask for the port-checked route (owner, 2026-11-23).
+    walkable_route, no_walkable_blocker = (
+        _walkable_route(route_graph, state, current_map, destination) if tile_aware else (None, None)
+    )
+    if no_walkable_blocker is not None:
+        return CampaignReachability(destination, CampaignReachabilityStatus.UNREACHABLE, route, (no_walkable_blocker,))
+    if walkable_route is not None:
+        route = walkable_route
 
     blockers: list[str] = []
     checkpoint_ids: list[str] = []

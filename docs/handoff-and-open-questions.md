@@ -1805,3 +1805,11 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   Route 115 pocket, so the two disagree. It will be tried and given up on after four failures; resolving the disagreement (applying the long route's gates, e.g. Route 117's badge)
   is the clean fix and is not done.
 - With these two encounters out of the frontier the planner's remaining available task is `defeat_roxanne`.
+
+- Update (same day): the Route 114 disagreement is resolved for optional encounters. `assess_campaign_reachability(..., tile_aware=True)` (used by `evaluate_encounter_opportunity` only)
+  asks the graph for the port-checked route from the player's tile (`check_ports`, capabilities held) and applies the gates of THAT route. From Route 116 or Rustboro, Route 114 is
+  now 8-9 maps long (Rustboro, Route 117, Mauville, ...) and carries that road's trainer gates and badge requirements, so it is not executable; with no walkable route at all the
+  destination is `UNREACHABLE` ("no walkable route ... without surf" / "on foot"). The required path keeps the plain route on purpose: far routes such as 119-133 flip to
+  unreachable under the tile model (water or a gap in it), and a gap there must not close the road to the campaign goal. Revisit before the later badges.
+- Side effect worth knowing: from Route 104's south half the tile-aware route to Rustboro and beyond goes through Petalburg Woods, so the Aqua grunt checkpoint now blocks those optional
+  encounters, which is the real geography (the plain route said "reachable now").

@@ -1402,7 +1402,7 @@ def evaluate_encounter_opportunity(
         )
     try:
         route_graph = graph or get_world_map_graph()
-        reachability = assess_campaign_reachability(state, opportunity.location, graph=route_graph)
+        reachability = assess_campaign_reachability(state, opportunity.location, graph=route_graph, tile_aware=True)
         direct_route = None
         if callable(getattr(route_graph, "outgoing", None)):
             direct_route = _rom_backed_campaign_route(
