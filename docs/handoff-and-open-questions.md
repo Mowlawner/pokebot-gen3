@@ -1834,3 +1834,14 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   This is the unexplained run 42 Mart loop.
 - Fixed: `_restock_owns_mart_transaction` is false in the `earning_money` phase. Buying (traveling, shop_interaction, purchase_complete, mart_exit_complete) still owns the Mart.
 - Unvalidated live. Next evidence: after the fix the funding wait should end with a recovery route out of the Mart and a Center visit, not repeated requests.
+
+### Defeated trainers: tactical layer sound, planning layer stale (read-only audit, 2026-11-23; not fixed)
+
+- Tactical: perception re-reads each trainer's defeat flag every frame (`0x500 + the trainerbattle id` at the script's first command; correct for 551 of 552 ROM templates, the exception a Mossdeep Space
+  Center grunt), and `trainer_hazard_locations` returns nothing for a defeated trainer. The owner has watched the bot walk past defeated trainers.
+- Planning: `PortReachability._trainer_hazards` (`map_connectivity.py`) caches per map for the whole process, so `WorldMapGraph.route_gates` keeps reporting a trainer as a gate after its defeat (demonstrated on
+  Route 102: hazards 3, 2, 6, 3 cached, 0 on a fresh read). `assess_campaign_reachability` clears gates through `campaign_defeated_trainer_ids`, whose aliases (`rom_trainer:N`) do not match gate ids
+  (`trainer:(map):local`) unless the planned checkpoint was recorded too (inferred from the code, not demonstrated). Run 52 listed Route 104's trainers as unavoidable about 8 game minutes after the
+  Seedot fights there.
+- Candidate fix if it ever matters: read the ROM defeat flag in the planning layer and key the hazard cache by flag state. Impact so far is wasted detours and extra "preparation required" blockers, not
+  a stall.
