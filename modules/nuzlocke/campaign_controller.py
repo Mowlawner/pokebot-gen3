@@ -933,6 +933,8 @@ def _stall_context(controller) -> str:
 # The stall, recovery-stall and no-progress thresholds below are GAME seconds (frames / 60, modules/game_clock.py): the
 # same amount of game at 1x, unthrottled or under load. Slow-step and step-gap records stay on the wall clock.
 _STALL_FIRST_REPORT_AFTER_SECONDS = 180.0
+# Real seconds a game-time watchdog also needs before it reports (see ``_ProgressWatchdog``). At 1x the game-time threshold is already longer.
+_WATCHDOG_MIN_WALL_SECONDS = 60.0
 _STALL_REPEAT_EVERY_SECONDS = 120.0
 _RECOVERY_STALL_HANDOFF_SECONDS = 180.0
 # The same tactical error this many times in a row backs the retry off, up to this many seconds.
@@ -957,12 +959,20 @@ _PLAYER_SAMPLE_EVERY = 60
 class _ProgressWatchdog:
     """Report when a signature has not changed for a long stretch of real time."""
 
-    def __init__(self, *, first_report_after: float, repeat_every: float, clock=monotonic) -> None:
+    def __init__(
+        self, *, first_report_after: float, repeat_every: float, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic
+    ) -> None:
         self._first = first_report_after
         self._repeat = repeat_every
         self._clock = clock
+        # A report also needs this much REAL time without a change. The thresholds are game seconds so they mean the same at 1x and unthrottled,
+        # but a controller waiting on a worker (a 15 s trainer assessment, a route calculation) burns game time at hundreds of frames per second:
+        # live runs 51 and 54 were stopped after 21 and 45 seconds of wall time by a 180/240-game-second watchdog while a worker computed.
+        self._min_wall = min_wall_seconds
+        self._wall_clock = wall_clock
         self._signature: object = None
         self._since: float | None = None
+        self._since_wall: float | None = None
         self._next_report = 0.0
 
     def observe(self, signature: object, *, active: bool) -> float | None:
@@ -976,10 +986,13 @@ class _ProgressWatchdog:
         if self._since is None or signature != self._signature:
             self._signature = signature
             self._since = now
+            self._since_wall = self._wall_clock()
             self._next_report = now + self._first
             return None
         if now < self._next_report:
             return None
+        if self._since_wall is not None and self._wall_clock() - self._since_wall < self._min_wall:
+            return None  # the game-time threshold passed but too little real time has: keep watching, do not report yet
         self._next_report = now + self._repeat
         return now - self._since
 
@@ -5442,6 +5455,7 @@ class CampaignController:
                 first_report_after=_STALL_FIRST_REPORT_AFTER_SECONDS,
                 repeat_every=_STALL_REPEAT_EVERY_SECONDS,
                 clock=active_game_seconds,
+                min_wall_seconds=_WATCHDOG_MIN_WALL_SECONDS,
             )
             self._player_sample = None
             self._exp_sample = None
@@ -5609,6 +5623,7 @@ class CampaignController:
                 first_report_after=_NO_PROGRESS_REPORT_SECONDS,
                 repeat_every=_NO_PROGRESS_REPORT_SECONDS,
                 clock=active_game_seconds,
+                min_wall_seconds=_WATCHDOG_MIN_WALL_SECONDS,
             )
             self._progress_sample_age = _PLAYER_SAMPLE_EVERY
             self._progress_sample = None

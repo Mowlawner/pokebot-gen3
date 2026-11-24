@@ -1860,3 +1860,14 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   `encounter_burned` (Shroomish ran, Abra teleported), `evolution` (Wurmple, Cascoon, Dustox), `moves_changed`, `level_up`, all accurate. Noise bug fixed: 3,021 `story_milestone`, 648 `item_used` and 30
   `badge_earned` (none earned) came from reads that flickered; a change now has to hold `STABLE_FRAMES` (30) frames, is recorded once, and is ignored before the save-backed observation is active. A trainer's
   `our_knockouts` is capped by its roster (Tommy's two Geodudes read as four). No `critical_hit` entries appeared, so crit detection is still unvalidated.
+
+### Run 54 (2026-11-24): stopped by NO_PROGRESS 45 s after a worker-bound wait began (not a real stall)
+
+- 1268 s: intro, Route 102/103, Wally, Petalburg Woods, `prepare_roxanne` from 00:07:28 (party L5-L10), the Petalburg Mart without a stall (the earning-money heal fix held), Gina & Mia and other Route 104 trainers.
+  Stopped on Route 104 at (4,9) with `readiness deferred: RECOVERY_CAPABILITY_UNKNOWN`, nothing mounted.
+- The stack sample at the stop shows the assessment worker busy (113 of 160 samples inside `_prefetch_lines_parallel`): three consecutive assessments of Karen's roster (`rom:BPEE0:280`) at 13-16 s of wall time each.
+  At 400+ frames per second that is more than the 240 game seconds `CAMPAIGN_NO_PROGRESS` waits, after about 45 s of real time. Same class as run 51.
+- Fixed generally instead of wait by wait: `_ProgressWatchdog` takes `min_wall_seconds` (60) and the controller's stall and no-progress watchdogs report only when both the game-time threshold AND 60 real seconds
+  have passed without a change. At 1x the game-time threshold is already longer, so nothing changes there. A real hang at unthrottled speed is now reported after about 60 s instead of about 25-35 s.
+  The worker-wait pause from run 51 stays (it also keeps battle-free game time honest).
+- Open: the same checkpoint was assessed three times in 45 s (party HP changes appear to invalidate the line cache); not looked into.
