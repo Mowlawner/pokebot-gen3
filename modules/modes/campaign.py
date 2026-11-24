@@ -21,7 +21,7 @@ from modules.console import (
     print_recovery_handoff,
     print_recovery_request,
 )
-from modules.nuzlocke.campaign_controller import CampaignController, runtime_campaign_state
+from modules.nuzlocke.campaign_controller import CampaignController, runtime_campaign_state, trainer_engagement_declined
 from modules.nuzlocke.campaign_objectives import campaign_planning_signature, plan_campaign
 from modules.nuzlocke.campaign_state import FactStatus
 from modules.nuzlocke.campaign_status import CampaignStatus
@@ -3421,6 +3421,13 @@ class CampaignProgressionMode(BotMode):
             selected_route_trainer_id = promoted_risk_trainer_id or route_trainer_id
         else:
             selected_route_trainer_id = route_trainer_id or promoted_risk_trainer_id
+        if (
+            selected_route_trainer_id is not None
+            and str(getattr(objective, "objective_id", "")).startswith("prepare_")
+            and trainer_engagement_declined(selected_route_trainer_id)
+        ):
+            # Declined with this party (preparation found no good line): the trainer stays an avoided hazard.
+            selected_route_trainer_id = None
         promote_bystander = scripted_objective and promoted_risk_trainer_id is not None
         if (
             selected_route_trainer_id is not None

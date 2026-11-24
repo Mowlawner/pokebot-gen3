@@ -95,6 +95,34 @@ def _preparation_party_signature() -> tuple:
         return ()
 
 
+# Trainers the campaign chose not to engage, keyed to the party they were declined with (owner, 2026-11-24: "if there isn't a
+# better line then don't engage"). A hazard that is not a story or mandatory battle is fought only on a line preparation
+# actually established; when preparation stalls or runs out of room the trainer stays an avoided hazard until the party changes.
+_declined_trainer_engagements: dict[str, tuple] = {}
+
+
+def checkpoint_may_be_declined(checkpoint) -> bool:
+    """Whether the campaign may refuse this trainer: it is neither a verified mandatory battle nor a story checkpoint."""
+
+    if checkpoint is None or getattr(checkpoint, "mandatory", False):
+        return False
+    return str(getattr(checkpoint, "checkpoint_kind", "hazard")) not in {"story", "mandatory_battle"}
+
+
+def decline_trainer_engagement(trainer_id, party_signature) -> None:
+    if trainer_id is not None:
+        _declined_trainer_engagements[str(trainer_id)] = tuple(party_signature)
+
+
+def trainer_engagement_declined(trainer_id) -> bool:
+    """Whether ``trainer_id`` was declined with the party as it is now (a level gained since lifts the refusal)."""
+
+    if trainer_id is None:
+        return False
+    declined = _declined_trainer_engagements.get(str(trainer_id))
+    return declined is not None and declined == tuple(_preparation_party_signature())
+
+
 def _preparation_stall_decision(
     same_checkpoint: bool, previous_signature, signature, stalled_rounds: int, limit: int = 2
 ) -> tuple[int, bool]:
@@ -4745,6 +4773,38 @@ class CampaignController:
                     and self._trainer_preparation_setup_failed_objective == objective_id
                 )
                 handed_off = self._trainer_preparation_handoff_key == (objective_id, _preparation_party_signature())
+                forced_handoff = self._trainer_preparation_force_handoff or setup_failed or handed_off
+                declined_checkpoint = getattr(evaluated, "trainer_checkpoint", None)
+                if (
+                    forced_handoff
+                    and not ceiling_reached
+                    and str(objective_id).startswith("prepare_")
+                    and checkpoint_may_be_declined(declined_checkpoint)
+                ):
+                    # Preparation could not make this fight a good one (stalled, out of cap room, or setup failing). A hazard is
+                    # not a story battle: do not expose it on "the best available line"; avoid it until the party changes.
+                    decline_trainer_engagement(
+                        getattr(declined_checkpoint, "trainer_affordance_id", None), _preparation_party_signature()
+                    )
+                    self._trainer_preparation_force_handoff = False
+                    self._trainer_preparation_handoff_key = None
+                    self._trainer_preparation_checkpoint_key = None
+                    self._trainer_preparation_last_target = None
+                    self._trainer_preparation_stalled_rounds = 0
+                    self._refresh_required = True
+                    self._refresh_required_reason = "trainer_engagement_declined"
+                    self.status = CampaignControllerStatus.READY
+                    self._execution_phase = "CAMPAIGN"
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_TRAINER_ENGAGEMENT_DECLINED: "
+                            f"objective={objective_id!r} checkpoint={getattr(declined_checkpoint, 'checkpoint_id', None)!r} "
+                            f"trainer={getattr(declined_checkpoint, 'trainer_affordance_id', None)!r} "
+                            "action='avoid the trainer until the party changes' "
+                            "reason='preparation did not establish a good line and this trainer is not a mandatory battle'"
+                        )
+                    )
+                    return self.state
                 if (
                     ceiling_reached or self._trainer_preparation_force_handoff or setup_failed or handed_off
                 ) and not below_trainer_floor:

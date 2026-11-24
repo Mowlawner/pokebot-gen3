@@ -1908,3 +1908,14 @@ Tackle/Absorb/Stun Spore/Leech Seed; the foe's moves are ASSUMED, not read from 
 `horizon_projection` with win=0 loss=0, but a 9-turn/200k-node/45 s search settles `terminal_complete` with win=0.039, loss=0.96
 under the CONSERVATIVE (adversarial) opponent. So the gate's PREPARE was right under that model; the pre-battle searches just could
 not show it. Open: whether the adversarial opponent model is the right one for a wild-AI trainer, and whether Karen is truly unavoidable.
+
+## Declined trainer engagements (owner, 2026-11-24)
+
+Owner rule: if preparation finds no better line against a non-mandatory trainer, do not engage; level the other members so the
+bot never depends on a bad matchup (Karen's Shroomish vs a Tackle-only Mudkip). Karen is a `hazard` checkpoint on the Route 116
+training map, not on the road to Rustboro (the gym is reached through Route 104 north).
+Change: when a `prepare_*` objective's trainer preparation would hand off to the fight (stall, setup failing, cap reached, watchdog)
+without every member having reached the ceiling, and the checkpoint is neither `mandatory` nor `story`/`mandatory_battle`, the
+controller declines it (`CAMPAIGN_TRAINER_ENGAGEMENT_DECLINED`) keyed to the current party signature; route promotion then skips it, so
+it stays an avoided hazard until a level changes the signature. Reaching the ceiling (all members levelled) still exposes the trainer.
+The decline branch inside the controller's large readiness method has no unit test; only the helpers do. Not validated live.
