@@ -2380,6 +2380,63 @@ def _walkable_trainers(trainers, start):
     return kept, costs
 
 
+_center_cost_cache: dict = {}
+_BEYOND_ANY_CENTER = 10**9
+
+
+def _walking_cost_to_nearest_center(world, start, training_map, candidates) -> dict | None:
+    """Walking cost from each grass tile to the nearest Center a trainer-safe route can reach, or ``None`` when it cannot be judged.
+
+    Owner, 2026-11-24: a grass spot should be as close to a Center as the safety rules allow, because every heal is a round trip.
+    Run 56 trained in a pocket of Route 104 about 320 steps from the only Center it could use. A Center the recovery planner could not
+    reach under the trainer-avoiding policy is not counted: Rustboro is nearer than Petalburg from that pocket but unreachable
+    from it, and a spot chosen for it would only look close.
+    """
+
+    try:
+        from modules.map_data import get_map_enum
+
+        map_id = _map_id_value(training_map)
+        graph = get_world_map_graph()
+        doors = []
+        for center in pokemon_center_candidates(get_map_enum(map_id)):
+            source = emerald_healing_source_for_destination(center.value)
+            if source is None:
+                continue
+            goal = NavigationGoal(
+                ReachWarp(destination_map=source.interior_map),
+                constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+            )
+            try:
+                plan_with_world_navigation(world, start, goal)
+            except (AttributeError, IndexError, KeyError, NavigationError, PathFindingError, RuntimeError, TypeError, ValueError):
+                continue
+            doors.append((source.interior_map, (7, 8)))
+        if not doors:
+            return None
+        costs = {}
+        for tile in candidates:
+            best = None
+            for door in doors:
+                key = (map_id, tile, door)
+                if key not in _center_cost_cache:
+                    walking = graph.walking_cost((map_id, tile), door)
+                    usable = walking.status in {"reachable", "unknown"} and walking.cost is not None
+                    _center_cost_cache[key] = int(walking.cost) if usable else None
+                value = _center_cost_cache[key]
+                if value is not None and (best is None or value < best):
+                    best = value
+            costs[tile] = _BEYOND_ANY_CENTER if best is None else best
+        return costs
+    except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError) as error:
+        diagnostic_print(
+            lambda: f"CAMPAIGN_PREPARATION_CENTER_COST_UNAVAILABLE: {type(error).__name__}: {error}",
+            trace=True,
+            prefix="CAMPAIGN_PREPARATION_CENTER_COST_UNAVAILABLE",
+        )
+        return None
+
+
 def _preparation_navigation_goal(
     overworld,
     training_map,
@@ -2425,9 +2482,13 @@ def _preparation_navigation_goal(
             prefix="CAMPAIGN_ENCOUNTER_TRAINER_GATE",
         )
         return None, f"{trainer_id}: {reason}"
+    center_costs = (
+        _walking_cost_to_nearest_center(world, start, training_map, training_candidates) if allow_wild else None
+    )
     candidates = sorted(
         training_candidates,
         key=lambda position: (
+            center_costs.get(position, _BEYOND_ANY_CENTER) if center_costs is not None else 0,
             abs(position[0] - start[1][0]) + abs(position[1] - start[1][1]),
             position[0],
             position[1],

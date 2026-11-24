@@ -75,6 +75,14 @@ from modules.navigation import NavigationAction, NavigationActionType, Navigatio
 from modules.world_navigation import WorldEdge, WorldMapGraph
 
 
+@pytest.fixture(autouse=True)
+def no_center_distance_judgement():
+    """These tests fix the grass order by the entry tile; the Center-distance ranking has its own tests (it reads the live world graph)."""
+
+    with patch("modules.nuzlocke.resource_runtime._walking_cost_to_nearest_center", return_value=None):
+        yield
+
+
 class CampaignCapabilityTests(unittest.TestCase):
     @staticmethod
     def _stage_candidate(*trainer_ids, status="found"):
