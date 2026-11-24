@@ -1871,3 +1871,9 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   have passed without a change. At 1x the game-time threshold is already longer, so nothing changes there. A real hang at unthrottled speed is now reported after about 60 s instead of about 25-35 s.
   The worker-wait pause from run 51 stays (it also keeps battle-free game time honest).
 - Open: the same checkpoint was assessed three times in 45 s (party HP changes appear to invalidate the line cache); not looked into.
+
+- Run 54's three assessments of one trainer: the live assessment key is `(checkpoint roster, ordered party with each member's exact HP/level/moves/stats, expected_exp, required_hp_ratio, PC candidates)`. Exact HP is
+  deliberate (live run 19: a half-HP band served a stale "prepare" after the party healed). Between the first two assessments Grady's HP went 13/23 to 9/23, a different key. The second and third had an
+  identical party in the console snapshots, so the difference was in `expected_exp`, `required_hp_ratio` (preparation's optional-trainer evaluation uses 0.9, the controller 0.5) or PC candidates, which the log
+  could not show. `CAMPAIGN_ASSESSMENT_RECOMPUTE` now names what changed whenever a checkpoint is assessed again. Not changed: the cache itself, and the idea of keying the expensive line searches on the
+  member's full-health state (the policy heals before engaging) stays open.

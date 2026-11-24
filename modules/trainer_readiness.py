@@ -1157,6 +1157,60 @@ def _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio, p
         return None
 
 
+_last_assessment_key: dict = {}
+
+
+def describe_key_change(previous, current) -> list[str]:
+    """What differs between two live assessment keys (``_live_assessment_key``), in words; ``[]`` when they are equal.
+
+    Live run 54 assessed one trainer three times in 45 s at 13-16 s each and the log could not say why the cache missed. The key is
+    ``(checkpoint, party, expected_exp, required_hp_ratio, pc)``; the party is an ordered tuple of
+    ``(species, level, max_hp, speed, moves, current_hp, stats)`` per member.
+    """
+
+    if previous is None or current is None or previous == current:
+        return []
+    changes: list[str] = []
+    prev_checkpoint, prev_party, prev_exp, prev_ratio, prev_pc = previous
+    checkpoint, party, expected_exp, ratio, pc = current
+    if prev_checkpoint != checkpoint:
+        changes.append("checkpoint roster")
+    if len(prev_party) != len(party):
+        changes.append(f"party size {len(prev_party)}->{len(party)}")
+    else:
+        names = ("species", "level", "max_hp", "speed", "moves", "current_hp", "stats")
+        for index, (before, after) in enumerate(zip(prev_party, party)):
+            if before == after:
+                continue
+            for name, old, new in zip(names, before, after):
+                if old != new:
+                    changes.append(f"slot{index} {after[0]} {name} {old}->{new}")
+    if prev_exp != expected_exp:
+        changes.append(f"expected_exp {prev_exp}->{expected_exp}")
+    if prev_ratio != ratio:
+        changes.append(f"required_hp_ratio {prev_ratio}->{ratio}")
+    if prev_pc != pc:
+        changes.append("pc candidates")
+    return changes
+
+
+def _report_recompute(checkpoint, key) -> None:
+    """Say, always, why a live assessment is about to be recomputed for a checkpoint that was assessed before."""
+
+    checkpoint_id = getattr(checkpoint, "checkpoint_id", None)
+    previous = _last_assessment_key.get(checkpoint_id)
+    _last_assessment_key[checkpoint_id] = key
+    changes = describe_key_change(previous, key)
+    if not changes:
+        return
+    try:
+        from modules.console import print_always
+
+        print_always(lambda: f"CAMPAIGN_ASSESSMENT_RECOMPUTE: checkpoint={checkpoint_id!r} changed={changes[:8]!r}")
+    except Exception:  # a diagnostic must never fail an assessment
+        pass
+
+
 # The readiness search is pure Python and takes seconds to minutes (run 33: a 229 s controller step; run 34: 24 s
 # steps repeated for six trainers). With ``BACKGROUND_ASSESSMENT`` on (the live campaign turns it on at startup) a live
 # assessment runs on one worker thread and the caller gets an explicit UNKNOWN "calculation pending" result until it
@@ -1749,6 +1803,8 @@ def _assess_live_trainer_checkpoint(
     cached = cached_assessment(key, time_budget_seconds)
     if cached is not None:
         return cached
+    if key is not None and key not in _assessment_futures:
+        _report_recompute(checkpoint, key)
     if BACKGROUND_ASSESSMENT and key is not None and time_budget_seconds is None:
         return _assess_in_background(key, checkpoint, tuple(members), expected_exp, required_hp_ratio, pc_members)
     result = assess_trainer_checkpoint(
