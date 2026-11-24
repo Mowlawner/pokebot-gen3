@@ -1877,3 +1877,13 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
   identical party in the console snapshots, so the difference was in `expected_exp`, `required_hp_ratio` (preparation's optional-trainer evaluation uses 0.9, the controller 0.5) or PC candidates, which the log
   could not show. `CAMPAIGN_ASSESSMENT_RECOMPUTE` now names what changed whenever a checkpoint is assessed again. Not changed: the cache itself, and the idea of keying the expensive line searches on the
   member's full-health state (the policy heals before engaging) stays open.
+
+### Resuming from a captured state (2026-11-24)
+
+- An hour of preparation stands between a fresh profile and Roxanne's door (runs 53, 54). `tools/supervised_run.py --capture-state-at defeat_roxanne` sets `POKEBOT_CAPTURE_STATE_AT`; `modules/state_capture.py`
+  (called from `CampaignController._report_handoff`) calls `LibmgbaEmulator.create_save_state` once, the first time the controller's current objective is that id. That writes `states/<time>_at_<objective>.ss1`, replaces
+  `current_state.ss1` in the supervised COPY (never the source profile) and commits the Nuzlocke events (and the chronicle) at the same boundary, so the copy describes one campaign boundary.
+- Verified offline on a throwaway profile: after 1,200 more frames 4,456 bytes of RAM differ, and a fresh emulator started on the profile has RAM identical to the capture (0 bytes differ).
+- To resume: `cp -R profiles/<supervised copy> profiles/diag_gym_door`, then `tools/supervised_run.py --profile diag_gym_door`. The supervisor prints this when a capture exists.
+- Not captured: the campaign's in-memory session (`CampaignSession`: defeated-trainer ids, preparation acceptance). A resumed run rebuilds what it can from the ROM's flags; the first selection after resuming may
+  differ from the original run. The capture fires when `defeat_roxanne` is selected (on Route 116 in run 53, about 6 s before the door failure), so the resumed run walks to the gym and meets the failure.

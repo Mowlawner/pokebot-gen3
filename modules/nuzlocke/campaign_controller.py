@@ -5746,6 +5746,12 @@ class CampaignController:
         """Print ``CAMPAIGN_HANDOFF`` when the controller's owner changes (see ``_HandoffLog``). Never raises."""
 
         try:
+            from modules.state_capture import capture_state_for
+
+            capture_state_for(self.current_objective_id)  # a no-op unless POKEBOT_CAPTURE_STATE_AT names this objective
+        except Exception:
+            pass
+        try:
             readiness = getattr(context, "campaign_readiness_diagnostic", None)
             decision = getattr(getattr(readiness, "readiness_decision", None), "value", None)
             reason = getattr(getattr(readiness, "readiness_reason", None), "value", None)

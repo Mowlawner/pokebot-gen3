@@ -35,7 +35,9 @@ MAX_TACTICAL_REPEATS = 8
 MIN_RATE_RATIO = 0.25
 
 
-def build_command(profile: str, *, speed: int, headless: bool, event_log: Path, on_top: bool = False) -> tuple[list[str], dict]:
+def build_command(
+    profile: str, *, speed: int, headless: bool, event_log: Path, on_top: bool = False, capture_state_at: str | None = None
+) -> tuple[list[str], dict]:
     command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "-s", str(speed)]
     if headless:
         command += ["-hl", "-nv"]
@@ -47,7 +49,15 @@ def build_command(profile: str, *, speed: int, headless: bool, event_log: Path, 
         POKEBOT_SLOW_RATE_RATIO="0.7",
         POKEBOT_EVENT_LOG=str(event_log),
     )
+    if capture_state_at:
+        env["POKEBOT_CAPTURE_STATE_AT"] = capture_state_at
     return command, env
+
+
+def captured_states(profile: str, root: Path = Path("profiles")) -> list[Path]:
+    """The states a run captured (``--capture-state-at``), newest last."""
+
+    return sorted((root / profile / "states").glob("*_at_*.ss1"))
 
 
 def manual_mode_entered(events: list[dict]) -> bool:
@@ -120,6 +130,12 @@ def main(argv=None) -> int:
     parser.add_argument("--speed", type=int, default=0)
     parser.add_argument("--window", action="store_true", help="show the emulator window (default: headless)")
     parser.add_argument("--on-top", action="store_true", help="keep the emulator window on top (passes -t; windowed runs only)")
+    parser.add_argument(
+        "--capture-state-at",
+        metavar="OBJECTIVE[,OBJECTIVE]",
+        help="save the emulator state (and commit the Nuzlocke events) the first time the campaign selects each objective id, "
+        "e.g. defeat_roxanne; copy the profile afterwards to resume from there",
+    )
     parser.add_argument("--silent-seconds", type=float, default=180.0)
     parser.add_argument("--check-only", help="judge an existing events.jsonl without starting a run")
     args = parser.parse_args(argv)
@@ -136,7 +152,9 @@ def main(argv=None) -> int:
     profile = copy_profile(args.profile, root)
     event_log = root / f"{profile}.events.jsonl"
     console_log = root / f"{profile}.stdout"
-    command, env = build_command(profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top)
+    command, env = build_command(
+        profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at
+    )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
     started = time.monotonic()
     with open(console_log, "w") as stdout:
@@ -164,6 +182,10 @@ def main(argv=None) -> int:
     events = load_events(event_log) if event_log.exists() else []
     print(f"stopped: {reason or 'process exited'} after {time.monotonic() - started:.0f}s")
     print(summarize(events))
+    states = captured_states(profile)
+    if states:
+        print(f"captured state: {states[-1]}\nresume from it with:  cp -R profiles/{profile} profiles/diag_resume_here && "
+              f"python3 tools/supervised_run.py --profile diag_resume_here --speed 0 --minutes 30 --window --on-top")
     broken = evaluate_invariants(events)
     print("INVARIANTS HELD" if not broken else "INVARIANTS BROKEN:\n  " + "\n  ".join(broken))
     return 0 if not broken else 1
