@@ -1887,3 +1887,14 @@ fewer members sharing experience is better; safety (a faint) outranks a ceiling.
 - To resume: `cp -R profiles/<supervised copy> profiles/diag_gym_door`, then `tools/supervised_run.py --profile diag_gym_door`. The supervisor prints this when a capture exists.
 - Not captured: the campaign's in-memory session (`CampaignSession`: defeated-trainer ids, preparation acceptance). A resumed run rebuilds what it can from the ROM's flags; the first selection after resuming may
   differ from the original run. The capture fires when `defeat_roxanne` is selected (on Route 116 in run 53, about 6 s before the door failure), so the resumed run walks to the gym and meets the failure.
+
+## Run 55: capped lead kept training (level-cap violation)
+
+Run `supervised_1123_215608` stopped in Manual mode: `Campaign battle entry rejected: party exceeds active leader cap`.
+Evidence: during `prepare_roxanne` the training targets listed Michael (Mudkip) as `blocked` (ceiling 9; trainees L4-5) and
+every wild fight on Route 116 was led by Mudkip (58 EXP each), taking it 15 -> 16 past Roxanne's cap of 15.
+Mechanism (code-level, from the loop source and the targets event, not from a recorded branch): `_planned_trainee_index`
+returns `None` when no trainee can lead, so `_ensure_planned_lead` leaves the previous lead in front, and
+`_assess_lead_health` only asked whether that lead survives, not whether it may earn experience.
+Fix: `CampaignPreparationLoopController._lead_blocked_by_plan` marks the map unsafe when the lead is at/over its target, so the
+existing map-switch / `_preparation_exhausted` path runs. Not yet validated live.

@@ -56,3 +56,32 @@ def test_campaign_preparation_mount_does_not_recover_a_healthy_party():
     assert result == [None]
     assert recovery_calls == []
     navigate.assert_called_once_with(MapRSE.ROUTE101, encounter_spot.local_position)
+
+
+def test_lead_at_its_training_target_is_blocked_when_no_trainee_can_lead():
+    """Run 55: the capped starter stayed in front on Route 116 and levelled past Roxanne's cap."""
+
+    from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
+
+    lead = SimpleNamespace(level=15, total_exp=0)
+    targets = {"lead-id": 9}
+    identity = SimpleNamespace(from_pokemon=lambda pokemon: "lead-id")
+
+    with (
+        patch("modules.nuzlocke.campaign_preparation_loop.context", SimpleNamespace(campaign_training_targets=targets)),
+        patch("modules.nuzlocke.identity.PokemonIdentity", identity),
+        patch("modules.nuzlocke.training_schedule.exp_room_at_target", return_value=0.0),
+    ):
+        reason = Controller._lead_blocked_by_plan(lead)
+        targets["lead-id"] = 20
+        allowed = Controller._lead_blocked_by_plan(lead)
+
+    assert reason is not None and "level 15" in reason and "target 9" in reason
+    assert allowed is None
+
+
+def test_lead_without_a_plan_is_not_blocked():
+    from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
+
+    with patch("modules.nuzlocke.campaign_preparation_loop.context", SimpleNamespace(campaign_training_targets={})):
+        assert Controller._lead_blocked_by_plan(SimpleNamespace(level=15)) is None

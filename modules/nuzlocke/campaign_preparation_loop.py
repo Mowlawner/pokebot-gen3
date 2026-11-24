@@ -212,6 +212,27 @@ class CampaignPreparationLoopController:
 
         yield from ensure_campaign_trainer_lead(planned, trainer_id="preparation", reason="the planned trainee leads")
 
+    @staticmethod
+    def _lead_blocked_by_plan(lead) -> str | None:
+        """Why the lead must not keep fighting under the no-overleveling plan, or ``None`` when it may."""
+
+        targets = getattr(context, "campaign_training_targets", None)
+        if not targets:
+            return None
+        try:
+            from modules.nuzlocke.identity import PokemonIdentity
+            from modules.nuzlocke.training_schedule import exp_room_at_target, may_participate
+
+            target = targets.get(PokemonIdentity.from_pokemon(lead))
+            if target is None or may_participate(int(lead.level), int(target), exp_room_at_target(lead, target)):
+                return None
+            return (
+                f"the lead is at or past its training target (level {int(lead.level)}, target {int(target)}) "
+                "and no planned trainee can lead on this map"
+            )
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return None
+
     def _assess_lead_health(self) -> None:
         """Heal when whoever is exposed on this map cannot survive its worst wild hit.
 
@@ -243,6 +264,12 @@ class CampaignPreparationLoopController:
                 lead, partners, encounters, swap_hazard_fraction=swap_hazard_fraction(lead, encounters)
             )
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return
+        blocked = self._lead_blocked_by_plan(lead)
+        if blocked is not None:
+            # Nobody planned can lead here, so the plan left the previous lead in front. A member at its target (or the level
+            # cap) would earn experience past it on every fight (run 55: the L15 starter reached L16 on Route 116).
+            self._unsafe_reason = blocked
             return
         reason = line.reason
         if reason != self._last_health_reason and (line.needs_heal or not line.efficient):
