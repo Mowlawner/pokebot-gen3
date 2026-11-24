@@ -68,6 +68,20 @@ def expected_wild_exp(encounters) -> float:
     return total / total_rate if total_rate else 0.0
 
 
+def largest_wild_exp(encounters) -> int:
+    """The most experience one wild win on ``encounters`` can award a lone participant (the highest-level, highest-yield species).
+
+    A cap guard must hold for the worst fight the table can offer, not the average, or a member 20 EXP under the cap is sent into a
+    fight worth 58.
+    """
+
+    best = 0.0
+    for encounter in encounters or ():
+        yield_ = int(getattr(encounter.species, "base_experience_yield", 0) or 0)
+        best = max(best, yield_ * int(encounter.max_level) / 7)
+    return int(best) + 1
+
+
 def _full_hp(pokemon):
     return SimpleNamespace(
         species=pokemon.species,

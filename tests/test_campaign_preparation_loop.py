@@ -58,30 +58,44 @@ def test_campaign_preparation_mount_does_not_recover_a_healthy_party():
     navigate.assert_called_once_with(MapRSE.ROUTE101, encounter_spot.local_position)
 
 
-def test_lead_at_its_training_target_is_blocked_when_no_trainee_can_lead():
-    """Run 55: the capped starter stayed in front on Route 116 and levelled past Roxanne's cap."""
+def _table(yield_, max_level):
+    return [SimpleNamespace(species=SimpleNamespace(base_experience_yield=yield_), max_level=max_level, min_level=max_level)]
+
+
+def test_lead_that_the_next_fight_would_push_past_the_cap_is_blocked():
+    """Run 55: the capped starter kept leading on Route 116 and levelled past Roxanne's cap."""
 
     from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
 
-    lead = SimpleNamespace(level=15, total_exp=0)
-    targets = {"lead-id": 9}
-    identity = SimpleNamespace(from_pokemon=lambda pokemon: "lead-id")
+    lead = SimpleNamespace(level=15)
+    with (
+        patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
+        patch("modules.nuzlocke.level_cap.can_receive_experience_without_exceeding_cap", return_value=False),
+        patch("modules.nuzlocke.level_cap.experience_remaining_in_cap", return_value=20),
+    ):
+        reason = Controller._lead_would_pass_level_cap(lead, _table(60, 6))
+    assert reason is not None and "20 experience left" in reason and "level cap of 15" in reason
+
+
+def test_lead_with_room_under_the_cap_may_keep_fighting_even_past_its_plan_target():
+    from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
 
     with (
-        patch("modules.nuzlocke.campaign_preparation_loop.context", SimpleNamespace(campaign_training_targets=targets)),
-        patch("modules.nuzlocke.identity.PokemonIdentity", identity),
-        patch("modules.nuzlocke.training_schedule.exp_room_at_target", return_value=0.0),
+        patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
+        patch("modules.nuzlocke.level_cap.can_receive_experience_without_exceeding_cap", return_value=True),
     ):
-        reason = Controller._lead_blocked_by_plan(lead)
-        targets["lead-id"] = 20
-        allowed = Controller._lead_blocked_by_plan(lead)
-
-    assert reason is not None and "level 15" in reason and "target 9" in reason
-    assert allowed is None
+        assert Controller._lead_would_pass_level_cap(SimpleNamespace(level=12), _table(60, 6)) is None
 
 
-def test_lead_without_a_plan_is_not_blocked():
+def test_no_known_cap_never_blocks():
     from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
 
-    with patch("modules.nuzlocke.campaign_preparation_loop.context", SimpleNamespace(campaign_training_targets={})):
-        assert Controller._lead_blocked_by_plan(SimpleNamespace(level=15)) is None
+    with patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=None):
+        assert Controller._lead_would_pass_level_cap(SimpleNamespace(level=15), _table(60, 6)) is None
+
+
+def test_largest_wild_exp_is_the_worst_fight_not_the_average():
+    from modules.nuzlocke.training_maps import largest_wild_exp
+
+    table = _table(50, 4) + _table(70, 9)
+    assert largest_wild_exp(table) == int(70 * 9 / 7) + 1

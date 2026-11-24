@@ -1896,5 +1896,15 @@ every wild fight on Route 116 was led by Mudkip (58 EXP each), taking it 15 -> 1
 Mechanism (code-level, from the loop source and the targets event, not from a recorded branch): `_planned_trainee_index`
 returns `None` when no trainee can lead, so `_ensure_planned_lead` leaves the previous lead in front, and
 `_assess_lead_health` only asked whether that lead survives, not whether it may earn experience.
-Fix: `CampaignPreparationLoopController._lead_blocked_by_plan` marks the map unsafe when the lead is at/over its target, so the
-existing map-switch / `_preparation_exhausted` path runs. Not yet validated live.
+Fix (revised): `CampaignPreparationLoopController._lead_would_pass_level_cap` marks the map unsafe when the worst wild fight the table
+offers (`training_maps.largest_wild_exp`) would take the lead past the level cap, so the existing map-switch /
+`_preparation_exhausted` path runs. The first version keyed on the plan target (9) and would have blocked a L12 lead with room
+under the cap of 15; it was replaced. Not yet validated live.
+
+Why the bot was preparing at all (run 55): the gate's checkpoint was Karen (Route 116, Shroomish L9, "not marked mandatory"), promoted
+as a route risk (`trainer_risk_prepare_at='practically_unavoidable'`), so the trainer-preparation ceiling was her level (9) while the
+objective was `prepare_roxanne`. Offline probe (neutral-stat Mudkip L12 with Tackle/Growl/Water Gun vs Shroomish L9 with
+Tackle/Absorb/Stun Spore/Leech Seed; the foe's moves are ASSUMED, not read from the ROM): the 5-turn and 9-turn/6 s searches stay
+`horizon_projection` with win=0 loss=0, but a 9-turn/200k-node/45 s search settles `terminal_complete` with win=0.039, loss=0.96
+under the CONSERVATIVE (adversarial) opponent. So the gate's PREPARE was right under that model; the pre-battle searches just could
+not show it. Open: whether the adversarial opponent model is the right one for a wild-AI trainer, and whether Karen is truly unavoidable.

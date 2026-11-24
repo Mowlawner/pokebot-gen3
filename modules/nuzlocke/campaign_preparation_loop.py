@@ -213,24 +213,31 @@ class CampaignPreparationLoopController:
         yield from ensure_campaign_trainer_lead(planned, trainer_id="preparation", reason="the planned trainee leads")
 
     @staticmethod
-    def _lead_blocked_by_plan(lead) -> str | None:
-        """Why the lead must not keep fighting under the no-overleveling plan, or ``None`` when it may."""
+    def _lead_would_pass_level_cap(lead, encounters) -> str | None:
+        """Why the lead must not take another wild fight here, or ``None`` when its experience still fits under the cap.
 
-        targets = getattr(context, "campaign_training_targets", None)
-        if not targets:
-            return None
+        Nobody planned may lead on some maps (run 55: the L4-5 trainees could not stand Route 116), so the previous lead stays
+        in front and earns experience on every fight. The rule is the level cap, not the plan's target: a lead at its target may
+        keep fighting while the worst fight this table offers still leaves it at or under the cap.
+        """
+
         try:
-            from modules.nuzlocke.identity import PokemonIdentity
-            from modules.nuzlocke.training_schedule import exp_room_at_target, may_participate
+            from modules.nuzlocke.level_cap import can_receive_experience_without_exceeding_cap, experience_remaining_in_cap
+            from modules.nuzlocke.resource_runtime import _active_preparation_level_cap_for_runtime
+            from modules.nuzlocke.training_maps import largest_wild_exp
 
-            target = targets.get(PokemonIdentity.from_pokemon(lead))
-            if target is None or may_participate(int(lead.level), int(target), exp_room_at_target(lead, target)):
+            cap = _active_preparation_level_cap_for_runtime()
+            if cap is None:
                 return None
+            gain = largest_wild_exp(encounters)
+            if can_receive_experience_without_exceeding_cap(lead, gain, cap):
+                return None
+            remaining = experience_remaining_in_cap(lead, cap)
             return (
-                f"the lead is at or past its training target (level {int(lead.level)}, target {int(target)}) "
-                "and no planned trainee can lead on this map"
+                f"the lead (level {int(lead.level)}) has {remaining} experience left under the level cap of {cap} and the "
+                f"largest fight on this map awards {gain}"
             )
-        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 
     def _assess_lead_health(self) -> None:
@@ -265,10 +272,10 @@ class CampaignPreparationLoopController:
             )
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return
-        blocked = self._lead_blocked_by_plan(lead)
+        blocked = self._lead_would_pass_level_cap(lead, encounters)
         if blocked is not None:
-            # Nobody planned can lead here, so the plan left the previous lead in front. A member at its target (or the level
-            # cap) would earn experience past it on every fight (run 55: the L15 starter reached L16 on Route 116).
+            # A lead that the next fight would push past the level cap must not fight (run 55: the L15 starter reached L16 on
+            # Route 116). Unsafe ends this map's training; the caller tries another map or ends the preparation.
             self._unsafe_reason = blocked
             return
         reason = line.reason
