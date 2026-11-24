@@ -1940,3 +1940,19 @@ Cause of the missed response: `_return_to_training_spot` is one unconditional `A
 of its loop. Fix: `_travel_to_spot` checks poison every 30 frames and returns to the loop's poison response (cure from the bag or heal).
 NOT done: the controller dead end after `RECOVERY_CAPABILITY_UNKNOWN` (no retry, no fallback, `refresh_required=False`), the unexplained live route
 failure from (5,9), and weighing Center distance when choosing a training spot. Not validated live.
+
+## Run 56 follow-ups (owner, 2026-11-24)
+
+1. Grass spot nearest a Center: `_walking_cost_to_nearest_center` ranks grass tiles by `WorldMapGraph.walking_cost` to the nearest Center whose door a
+   trainer-avoiding route from the player's tile reaches (a Center it cannot reach is not counted: from Route 104's north pocket Rustboro is nearer,
+   114-119 vs 180-185, but unreachable). Offline on Route 104: (29,58) costs 57, the chosen (9,8) cost 185. Trainer-safety rejection still applies in order.
+   Unknown costs fall back to the old nearest-to-entry order and log `CAMPAIGN_PREPARATION_CENTER_COST_UNAVAILABLE` (trace).
+2. Recovery dead end: CORRECTION, there was already a 2 s deferred-refresh timer, so "no retry" was wrong. What latched was the failed result itself:
+   `_observe_route_recovery_async` kept the planner result for a prepared request while the anchor (map, tile) was unchanged and only discarded it on
+   timeout / pruned / pending outcomes, so an all-`failed` search was reused forever (one `Recovery Destination Search` panel in 16,000 frames). The
+   search ran 68 frames after the battle ended with `Overworld status unknown: player avatar is not controllable`; at NO_PROGRESS the avatar was controllable.
+   HYPOTHESIS, not shown: the prepared request captured a transient post-battle world. Fix: all-failed searches are re-prepared from a fresh observation up
+   to 3 times (waits 2, 4, 6 s, `CAMPAIGN_RECOVERY_RETRY`). After the third failure the failure is final as before: there is still no fallback for a
+   genuinely unreachable Center (bag cure, wait). Not validated live.
+3. Still unexplained whether the live failure was the stale-observation case; if `CAMPAIGN_RECOVERY_RETRY` fires and the third attempt still fails,
+   the cause is in the live world model (compare against the static planner, which finds Petalburg from (5,9) in every mode).

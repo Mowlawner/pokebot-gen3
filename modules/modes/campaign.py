@@ -140,6 +140,12 @@ _RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS = 4000
 # route than speculative route analysis, but it still remains cancellable and
 # bounded by the background planner.
 _RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS = 15.0
+# A recovery search in which EVERY destination failed is not a timeout, so it used to be kept for as long as the player stayed on the same
+# tile. Run 56 searched once, 68 frames after a battle ended with the avatar not yet controllable, got "No legal route" for both Centers (the
+# static planner finds Petalburg from the same tile in every mode) and then idled 16,000 frames on the cached failure. Re-prepare from a fresh
+# observation a bounded number of times, waiting a little longer each time.
+_RECOVERY_FAILED_RETRIES = 3
+_RECOVERY_FAILED_RETRY_SECONDS = 2.0
 _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS = 120.0
 # Advisory route comparisons are preference work. After a timeout or worker
 # cancellation, wait briefly before retrying the same envelope so the frame
@@ -1968,6 +1974,13 @@ class CampaignProgressionMode(BotMode):
         if planner is None:
             return observe_route_recovery(candidate_limit=candidate_limit)
         anchor = self._recovery_anchor()
+        retry_gate = getattr(self, "_recovery_retry_not_before", None)
+        if retry_gate is not None and time.monotonic() < retry_gate:
+            return RouteRecovery(
+                observation_available=False,
+                observation_error="recovery_retry_waiting",
+                calculation_pending=True,
+            )
         prepared = self._prepared_recovery_request
         prepared_key = ("recovery", prepared.key) if hasattr(prepared, "key") else None
         same_map = (
@@ -2093,6 +2106,33 @@ class CampaignProgressionMode(BotMode):
                         f"{min(_RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS * 2 ** self._recovery_consecutive_timeouts, _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS):g}"
                     )
                 )
+            all_destinations_failed = (
+                not timed_out
+                and bool(destination_diagnostics)
+                and all(getattr(item, "outcome", None) == "failed" for item in destination_diagnostics)
+            )
+            if all_destinations_failed:
+                previous = getattr(self, "_recovery_failed_state", None)
+                failures = previous[1] + 1 if previous is not None and previous[0] == anchor else 1
+                self._recovery_failed_state = (anchor, failures)
+                if failures <= _RECOVERY_FAILED_RETRIES:
+                    wait = _RECOVERY_FAILED_RETRY_SECONDS * failures
+                    self._recovery_retry_not_before = time.monotonic() + wait
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_RECOVERY_RETRY: every destination failed from this tile; searching again from a fresh "
+                            f"observation attempt={failures}/{_RECOVERY_FAILED_RETRIES} wait_s={wait:g} "
+                            f"destinations={len(destination_diagnostics)}"
+                        )
+                    )
+                    planner.discard(("recovery", prepared.key))
+                    self._clear_background_route_state()
+                    return RouteRecovery(
+                        observation_available=False,
+                        observation_error=str(error),
+                        calculation_timed_out=True,
+                        candidate_diagnostics=destination_diagnostics,
+                    )
             candidate_search_incomplete = any(
                 getattr(item, "outcome", None) in {"pruned", "pending", "timed_out"}
                 for item in destination_diagnostics
@@ -2113,6 +2153,8 @@ class CampaignProgressionMode(BotMode):
                 candidate_diagnostics=destination_diagnostics,
             )
         self._recovery_consecutive_timeouts = 0
+        self._recovery_failed_state = None
+        self._recovery_retry_not_before = None
         calculation_panel_key = (
             "complete",
             prepared.key,
