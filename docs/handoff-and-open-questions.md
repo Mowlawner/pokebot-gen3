@@ -1919,3 +1919,13 @@ without every member having reached the ceiling, and the checkpoint is neither `
 controller declines it (`CAMPAIGN_TRAINER_ENGAGEMENT_DECLINED`) keyed to the current party signature; route promotion then skips it, so
 it stays an avoided hazard until a level changes the signature. Reaching the ceiling (all members levelled) still exposes the trainer.
 The decline branch inside the controller's large readiness method has no unit test; only the helpers do. Not validated live.
+
+## Training map must suit the trainee, checked before travelling (owner, 2026-11-24)
+
+Owner: "we shouldn't have even been on Route 116 if the others couldn't train". Cause: the training map was whatever the caller passed
+(the checkpoint's map for a trainer preparation, the registry destination for a boss preparation); the only viability check ran inside
+the loop and judged the CURRENT lead, which was the sturdy member held at its target. `_require_map_the_trainee_can_train` now runs after
+the final map is chosen and before travel: the planned trainee (lowest-level member without a plan) needs an alone/rotation line on the
+table, ranked as `rank_training_maps` does. No line, or finish-limited while a better nearby map exists, raises `TrainingMapUnsafe` into
+the existing map-switch / exhausted path. Unreadable facts keep the old behaviour. Not checked offline against real tables
+(`land_encounters_for_map` is empty without a loaded ROM) and not validated live: which maps it picks for the L4-5 members is unknown.

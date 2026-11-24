@@ -667,6 +667,47 @@ def _training_trainee_and_partners(living):
     return trainee, training_partners(trainee, party, targets, identity_of=PokemonIdentity.from_pokemon)
 
 
+def _require_map_the_trainee_can_train(training_map) -> None:
+    """Refuse to travel to a training map the member being trained cannot train on (owner, 2026-11-24).
+
+    Run 55 went to Route 116 because the trainer being prepared for stood there, though the L4-5 members that needed the experience
+    could not survive its table and the sturdy member was held at its target. Nobody asked, so the sturdy member fought every wild battle.
+    The planned trainee (or, without a plan, the lowest-level member) must have a line on the table: alone, or by rotation with a partner.
+    A map where it can only survive is acceptable only when no other nearby map does better. ``TrainingMapUnsafe`` hands the choice to
+    the map-switch loop (nearby maps ranked for this trainee), which ends the preparation when there is none.
+    """
+
+    from .training_maps import choose_training_map_options, rank_training_maps
+    from .wild_threat import land_encounters_for_map
+
+    # Facts that cannot be read leave the old behaviour (train where planned) rather than strand the preparation on a guess.
+    try:
+        living = [
+            pokemon
+            for pokemon in get_party()
+            if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+        ]
+        if not living:
+            return
+        planned = _map_id_value(training_map)
+        trainee, partners = _training_trainee_and_partners(living)
+        here = rank_training_maps(trainee, [(planned, 0, tuple(land_encounters_for_map(planned) or ()))], partners=partners)
+        if here and not here[0].finish_limited:
+            return
+        others = choose_training_map_options(
+            trainee, planned, exclude={planned}, reachable_check=_campaign_can_train_on, partners=partners
+        )
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+    if here and not any(not option.finish_limited for option in others):
+        return  # survivable but slow here, and nowhere nearby does better
+    name = str(getattr(trainee, "nickname", None) or getattr(getattr(trainee, "species", None), "name", "the trainee"))
+    raise TrainingMapUnsafe(
+        f"{name} (level {int(getattr(trainee, 'level', 0))}) cannot train on {planned!r}: "
+        + ("it survives but cannot finish most fights there" if here else "no safe line on its table, alone or by rotation")
+    )
+
+
 def _approach_training_map_for(training_map):
     """Prefer a map on the way to ``training_map`` that is at least as good a place to train.
 
@@ -4500,6 +4541,8 @@ def _execute_campaign_preparation(
     if not trainers_only:
         training_map = _approach_training_map_for(training_map)
     training_map, training_candidates = _preparation_training_location(training_map, trainers_only=trainers_only)
+    if not trainers_only:
+        _require_map_the_trainee_can_train(training_map)
     diagnostic_print(
         lambda: (
             "CAMPAIGN_PREPARATION_CANDIDATES: "
