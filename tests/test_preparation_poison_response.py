@@ -117,3 +117,48 @@ def test_the_preparation_loop_is_built_with_the_poison_handler():
         if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "CampaignPreparationLoopController"
     ]
     assert calls and all(any(keyword.arg == "poison_handler" for keyword in call.keywords) for call in calls)
+
+
+def test_poison_during_the_walk_to_the_spot_stops_the_walk(monkeypatch):
+    """Run 56: a lead poisoned on the walk back from the Center kept walking to a spot far from any Center."""
+
+    import modules.nuzlocke.campaign_preparation_loop as cpl
+
+    steps = []
+
+    def walk(_map, _position):
+        for index in range(1000):
+            steps.append(index)
+            yield None
+
+    controller = cpl.CampaignPreparationLoopController(poison_handler=lambda: iter(()), travel_handler=walk)
+    poisoned_after = {"frames": 95}
+
+    def note():
+        if len(steps) >= poisoned_after["frames"]:
+            controller._poison_pending = True
+
+    monkeypatch.setattr(controller, "_note_poison_after_battle", note)
+    generator = controller._travel_to_spot("MAP", (1, 1))
+    result = None
+    try:
+        while True:
+            next(generator)
+    except StopIteration as stop:
+        result = stop.value
+    assert result is True
+    assert len(steps) < 200  # stopped at the first check after poisoning, not at the end of the walk
+
+
+def test_a_clean_walk_to_the_spot_reports_no_interruption():
+    import modules.nuzlocke.campaign_preparation_loop as cpl
+
+    controller = cpl.CampaignPreparationLoopController(poison_handler=lambda: iter(()), travel_handler=lambda m, p: iter([None] * 70))
+    generator = controller._travel_to_spot("MAP", (1, 1))
+    result = None
+    try:
+        while True:
+            next(generator)
+    except StopIteration as stop:
+        result = stop.value
+    assert result is False

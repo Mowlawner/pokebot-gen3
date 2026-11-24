@@ -1929,3 +1929,14 @@ the final map is chosen and before travel: the planned trainee (lowest-level mem
 table, ranked as `rank_training_maps` does. No line, or finish-limited while a better nearby map exists, raises `TrainingMapUnsafe` into
 the existing map-switch / exhausted path. Unreadable facts keep the old behaviour. Not checked offline against real tables
 (`land_encounters_for_map` is empty without a loaded ROM) and not validated live: which maps it picks for the L4-5 members is unknown.
+
+## Run 56 (supervised_1124_151534): poisoned on the walk back from the Center, no second visit
+
+Frames: Center heal at 502394-505018; walk back to the Route 104 north spot from 506190; Wingull poisoned by a wild Wurmple in Petalburg Woods
+at 508384 (26 HP at entry, 21 after); the walk continued to Route 104 (10,29) with poison draining the lead to 9/26 at the Taillow encounter
+(510811); recovery was requested at 511988 and then dead-ended (both Center searches "No legal route" from (5,9), 1044 states expanded, though
+the static ROM planner finds Petalburg from (5,9) in every mode; Rustboro only with trainers ignored). No `CAMPAIGN_POISON_CHECK` was ever logged.
+Cause of the missed response: `_return_to_training_spot` is one unconditional `AgentControlLoop` and the loop's poison response only runs at the top
+of its loop. Fix: `_travel_to_spot` checks poison every 30 frames and returns to the loop's poison response (cure from the bag or heal).
+NOT done: the controller dead end after `RECOVERY_CAPABILITY_UNKNOWN` (no retry, no fallback, `refresh_required=False`), the unexplained live route
+failure from (5,9), and weighing Center distance when choosing a training spot. Not validated live.

@@ -139,10 +139,32 @@ class CampaignPreparationLoopController:
             return
 
     def _travel_to_spot(self, map_enum, position):
-        if self._travel_handler is not None:
-            yield from self._travel_handler(map_enum, position)
-        else:
-            yield from navigate_to(map_enum, position)
+        """Walk to the training tile; returns ``True`` when poison turned the walk back to the loop's own checks.
+
+        The walk back from a Center can be a few hundred steps through grass, and nothing else looks at the party until it ends: in
+        run 56 a lead poisoned in the Woods walked on to a spot far from any Center and lost 12 HP on the way. Poison is checked every
+        ``_LEAD_CHECK_EVERY_FRAMES`` frames; when found, the walk stops and the loop's poison response decides (cure from the bag, or
+        heal at the Center).
+        """
+
+        walk = (
+            self._travel_handler(map_enum, position)
+            if self._travel_handler is not None
+            else navigate_to(map_enum, position)
+        )
+        frames = 0
+        for step in walk:
+            yield step
+            frames += 1
+            if frames % self._LEAD_CHECK_EVERY_FRAMES:
+                continue
+            self._note_poison_after_battle()
+            if self._poison_pending:
+                close = getattr(walk, "close", None)
+                if callable(close):
+                    close()
+                return True
+        return False
 
     def _respond_to_poison(self):
         """Run the poison handler once when poison was noted; ``"center"`` means heal there (the walk is survivable)."""
@@ -365,7 +387,8 @@ class CampaignPreparationLoopController:
             self._leave_pokemon_center = False
             self._needs_healing = False
 
-            yield from self._travel_to_spot(get_map_enum(encounter_spot), encounter_spot.local_position)
+            if (yield from self._travel_to_spot(get_map_enum(encounter_spot), encounter_spot.local_position)):
+                continue  # poisoned on the way: the top of the loop answers it before walking on
 
             def activity_stop_condition() -> bool:
                 return (
