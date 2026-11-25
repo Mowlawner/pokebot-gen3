@@ -263,6 +263,33 @@ def _experience_headroom(index: int, level_cap: int | None = None) -> int | None
         return None
 
 
+# Share of a fight's experience every member still counts as able to use, however far ahead it is, so a fight keeps some value for the lead.
+_BALANCE_RESIDUAL_SHARE = 0.2
+
+
+def _balance_reference_level(party) -> int | None:
+    """The level a member counts as caught up at: the rounded-up mean of the living members, or ``None`` with fewer than two."""
+
+    levels = [
+        int(pokemon.level)
+        for pokemon in party
+        if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0 and getattr(pokemon, "level", None)
+    ]
+    if len(levels) < 2:
+        return None
+    return -(-sum(levels) // len(levels))
+
+
+def _experience_to_reach_level(pokemon, level: int) -> int | None:
+    """Experience this member still needs to reach ``level`` (0 when it is there), or ``None`` when the growth curve cannot be read."""
+
+    try:
+        needed = pokemon.species.level_up_type.get_experience_needed_for_level(int(level))
+        return max(0, int(needed) - int(pokemon.total_exp))
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def _battle_training_priority(index: int, level_cap=_CAP_UNSET) -> tuple:
     """Order battle candidates by cap headroom, then legacy EXP priority."""
 
@@ -668,6 +695,9 @@ class NuzlockeRunAwayStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
 
 class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStrategy):
     """Balance living campaign Pokémon without ever sending out a dead one."""
+
+    # Ordinary fights value experience by need (see ``_publish_expectiminimax_experience_facts``); scripted boundaries turn it off.
+    _balances_experience = True
 
     def allows_legacy_fallback(self) -> bool:
         """Require Campaign Progression to resolve turns through planning."""
@@ -1831,7 +1861,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 return True, None
 
             self._advance_to_opponent(next_opponent)
-            self._publish_expectiminimax_experience_facts(battle_state, opponent=next_opponent)
+            self._publish_expectiminimax_experience_facts(
+                battle_state, opponent=next_opponent, balance=self._balances_experience
+            )
             decision = plan_battle_state(
                 battle_state,
                 incoming_opponent=next_opponent,
@@ -2425,7 +2457,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # Nuzlocke policy publish objective facts into the normalized planner
         # context, while this strategy remains responsible for lifecycle
         # bookkeeping and lead selection between battles.
-        self._publish_expectiminimax_experience_facts(battle_state)
+        self._publish_expectiminimax_experience_facts(battle_state, balance=self._balances_experience)
         # The trainer-fight experience steps run before the planner (they once sat below an early return and were unreachable live).
         campaign_step = self._campaign_experience_step(battle_state)
         if campaign_step is not None:
@@ -2451,14 +2483,28 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         return NuzlockeLevelBalancingBattleStrategy._participants_from_mask(mask)
 
     @staticmethod
-    def _publish_expectiminimax_experience_facts(battle_state: BattleState, opponent=None) -> None:
-        """Expose cap-aware recipient values to the normalized battle search."""
+    def _publish_expectiminimax_experience_facts(
+        battle_state: BattleState, opponent=None, *, balance: bool = False
+    ) -> None:
+        """Expose cap-aware recipient values to the normalized battle search.
+
+        ``balance`` (ordinary campaign fights, not the intro rival or a gym leader) values experience by NEED: what a member can usefully
+        receive is what it lacks to reach the party's reference level (the rounded mean), plus a small residual so the fight itself stays
+        worth having. Valued by headroom alone, every member could use every share, so the search saw no experience reason to put anyone
+        but the sturdy lead in front, and in run 57 James (Mudkip) took 871 of 1,343 experience while four members stayed at L4-5.
+        """
 
         try:
             reward = _encounter_experience_reward(battle_state, opponent=opponent)
             cap = _active_level_cap()
+            party_now = list(get_party())
+            reference_level = (
+                _balance_reference_level(party_now)
+                if balance and not getattr(context, "campaign_training_targets", None)
+                else None
+            )
             values = []
-            for index, pokemon in enumerate(get_party()):
+            for index, pokemon in enumerate(party_now):
                 if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
                     continue
                 headroom = _experience_headroom(index, cap)
@@ -2466,6 +2512,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     # What the member can still usefully receive: its room under the level cap, and nothing once the
                     # no-overleveling plan has it at (or above) its target, so the search never pulls experience onto it.
                     usable = 0.0 if _training_target_blocks(index) else float(max(0, headroom))
+                    if reference_level is not None and usable > 0.0:
+                        need = _experience_to_reach_level(pokemon, reference_level)
+                        if need is not None:
+                            usable = min(usable, float(need) + _BALANCE_RESIDUAL_SHARE * float(reward or 0))
                     values.append((index, usable))
             context.battle_experience_reward = int(reward or 0)
             context.battle_experience_values = tuple(values)
@@ -3336,6 +3386,8 @@ class EmeraldIntroRivalBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
     facts justify it.
     """
 
+    _balances_experience = False  # a formality that is entered with the best lead, never an experience opportunity
+
     def allows_legacy_fallback(self) -> bool:
         """Keep the scripted rival battle on the planner-owned path."""
 
@@ -3350,3 +3402,5 @@ class RoxanneBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
     target, and so a Roxanne-specific rule has an obvious home if one is ever needed. (An unreachable legacy opening-matchup
     selector from the original 2026-08-31 commit was removed here.)
     """
+
+    _balances_experience = False  # a boss fight is won with the best line, not used to spread experience

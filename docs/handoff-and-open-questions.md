@@ -1969,3 +1969,16 @@ Fixes: that reason is kept pending (and the transition reason updated); `_approa
 NOT fixed (design): with the party at James L12 (blocked at the Karen ceiling 9, so never a rotation partner) and the others L4-5, no nearby map lets a trainee finish
 fights, so the gate has nothing to offer; the preparation then ends exhausted and hands off. `training_partners` excludes members at the plan target even though the
 level cap (15) leaves them room; whether a capped-by-plan member may finish rotation fights while the cap allows is open. Not validated live.
+
+## Experience managed by need (owner, 2026-11-24, after run 57)
+
+Run 57: James (Mudkip) 871 of 1,343 experience in 17 fights (13 alone), the other four members 99-142 each and still L4-5. CORRECTION to an earlier note: ordinary
+campaign fights already use `NuzlockeLevelBalancingBattleStrategy`; the cause was the value, not the strategy. `_publish_expectiminimax_experience_facts` valued each member
+by headroom under the level cap, so every member could use every share and `_experience_utility` (a sum) saw no reason to put anyone but the lead on the field.
+Change: for ordinary fights (`_balances_experience`; off for `RoxanneBattleStrategy` and the intro rival) and with no published training plan, a member's usable
+experience is `min(headroom, need + 0.2 * reward)`, need being the experience still missing to the rounded-up mean level of the living members; and the campaign search weight
+`experience_weight` goes from 1.0 (the default applied when unset) to 6.0. Offline probe (a lead that wins in one hit, a bench member whose value is its need):
+switches at rewards 30, 60 and 100 with weight 6.0; at 2.5 only at 100; unchanged when both members can use everything.
+Not validated live: the weight is a guess tuned on a synthetic state; more switching means more exposure of low-level members (the search's safety bounds still apply);
+the free-entry/EXP-tag continuation still has to carry a chosen tag through (earlier runs deferred tags). The preparation planner (ceilings, map choice) is unchanged
+and still cannot find a map the trainees can finish fights on.

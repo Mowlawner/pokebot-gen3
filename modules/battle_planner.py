@@ -172,6 +172,10 @@ _CAMPAIGN_SEARCH_CONFIG = SearchConfig(
     # Trainer replacement prompts carry ``free_switch=True`` and remain a
     # deliberate EXP-training opportunity without this ordinary-turn cost.
     ordinary_switch_penalty=35.0,
+    # Experience is managed at all times (owner, 2026-11-24): the utility is need-weighted for ordinary fights, and at this weight a switch that
+    # puts a lagging member on the field outweighs the 35-point switch cost for a typical wild or trainer fight. Safety and the objective
+    # keep their dominant terminal values.
+    experience_weight=6.0,
 )
 
 
