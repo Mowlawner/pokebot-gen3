@@ -36,3 +36,9 @@ def test_a_decline_holds_for_the_same_party_and_lifts_when_the_party_changes():
 
 def test_unknown_trainer_is_never_declined():
     assert not cc.trainer_engagement_declined(None)
+
+
+def test_a_declined_engagement_keeps_its_refresh_pending_so_the_controller_is_not_stranded():
+    """Run 57 idled 614 s: the decline returned READY with nothing mounted and its refresh request was cleared as 'consumed'."""
+
+    assert "trainer_engagement_declined" in cc._REFRESH_REASONS_KEPT_WHEN_READY

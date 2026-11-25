@@ -151,6 +151,8 @@ _REFRESH_REASONS_KEPT_WHEN_READY = frozenset(
         # A preparation hand-off returns READY with nothing mounted; the next refresh is what mounts the objective itself.
         "trainer_preparation_stalled",
         "trainer_preparation_cap_reached",
+        # Declining a trainer returns READY with nothing mounted (run 57 idled 614 s on it): the next refresh re-selects the objective.
+        "trainer_engagement_declined",
     }
 )
 
@@ -4793,6 +4795,7 @@ class CampaignController:
                     self._trainer_preparation_stalled_rounds = 0
                     self._refresh_required = True
                     self._refresh_required_reason = "trainer_engagement_declined"
+                    self.transition_reason = "trainer engagement declined; re-selecting the objective"
                     self.status = CampaignControllerStatus.READY
                     self._execution_phase = "CAMPAIGN"
                     print_always(

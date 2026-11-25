@@ -1956,3 +1956,16 @@ failure from (5,9), and weighing Center distance when choosing a training spot. 
    genuinely unreachable Center (bag cure, wait). Not validated live.
 3. Still unexplained whether the live failure was the stale-observation case; if `CAMPAIGN_RECOVERY_RETRY` fires and the third attempt still fails,
    the cause is in the live world model (compare against the static planner, which finds Petalburg from (5,9) in every mode).
+
+## Run 57 (supervised_1124_164557): stopped by two defects introduced in this session, not by Roxanne
+
+Stopped `CAMPAIGN_NO_PROGRESS` after 877 s, idle 614 s at Route 104 (21,22) in `prepare_roxanne`. Sequence at 21:59:46 (three times over): the trainer preparation
+for Karen (Route 116) was refused by `_require_map_the_trainee_can_train` for Teresa (Wurmple L4: "no safe line"), switched to Route 101 (unreachable under trainer
+avoidance), then Route 102 (refused: "survives but cannot finish most fights"), then Route 103; `_approach_training_map_for` swapped Route 103 back to Route 102, the gate refused
+it a second time, and with four maps tried the error escaped (`TrainingMapUnsafe`, `CAMPAIGN_CONTROLLER_EXCEPTION kind='trainer_preparation'`). After three repeats
+`CAMPAIGN_TRAINER_PREPARATION_SETUP_FAILING` forced the hand-off, which my decline branch turned into `CAMPAIGN_TRAINER_ENGAGEMENT_DECLINED`; that returned READY with
+nothing mounted and `trainer_engagement_declined` was not in `_REFRESH_REASONS_KEPT_WHEN_READY`, so the controller parked (same class as runs 30-32).
+Fixes: that reason is kept pending (and the transition reason updated); `_approach_training_map_for` takes the maps already tried and never re-picks them.
+NOT fixed (design): with the party at James L12 (blocked at the Karen ceiling 9, so never a rotation partner) and the others L4-5, no nearby map lets a trainee finish
+fights, so the gate has nothing to offer; the preparation then ends exhausted and hands off. `training_partners` excludes members at the plan target even though the
+level cap (15) leaves them room; whether a capped-by-plan member may finish rotation fights while the cap allows is open. Not validated live.

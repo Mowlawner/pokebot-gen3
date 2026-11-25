@@ -42,3 +42,29 @@ def test_a_slow_map_is_refused_only_when_a_better_one_is_nearby():
         run_gate([option(PLANNED, finish_limited=True)], [option((0, 17))])
     run_gate([option(PLANNED, finish_limited=True)], [option((0, 17), finish_limited=True)])  # nowhere does better: stay
     run_gate([option(PLANNED, finish_limited=True)], [])
+
+
+def test_the_approach_map_never_re_picks_a_map_already_rejected(monkeypatch):
+    """Run 57: the gate refused Route 102 for the trainee, the approach step swapped it straight back in, and the second refusal escaped."""
+
+    from types import SimpleNamespace
+
+    seen = {}
+
+    def fake_choose(trainee, planned, route_maps, costs, *, partners, reachable_check):
+        seen["rejected_ok"] = reachable_check((0, 17)) is False
+        seen["other_ok"] = reachable_check((0, 99)) is not False
+        return None
+
+    living = SimpleNamespace(is_egg=False, current_hp=5)
+    monkeypatch.setattr(rr, "get_party", lambda: [living])
+    monkeypatch.setattr(rr, "_map_id_value", lambda value: value)
+    monkeypatch.setattr(rr, "get_player_location", lambda: ((0, 19), (1, 1)))
+    monkeypatch.setattr(rr, "get_world_map_graph", lambda: SimpleNamespace(map_costs=lambda current: {}))
+    monkeypatch.setattr(rr, "_rom_backed_encounter_route", lambda graph, current, planned: SimpleNamespace(maps=((0, 19), (0, 17), (0, 18))))
+    monkeypatch.setattr(rr, "_training_trainee_and_partners", lambda living: (living[0], []))
+    monkeypatch.setattr(rr, "_area_encounter_open", lambda map_id: False)
+    monkeypatch.setattr(rr, "_campaign_can_reach_now", lambda map_id: True)
+    monkeypatch.setattr("modules.nuzlocke.training_maps.choose_approach_training_map", fake_choose)
+    assert rr._approach_training_map_for((0, 18), frozenset({(0, 17)})) == (0, 18)
+    assert seen == {"rejected_ok": True, "other_ok": True}

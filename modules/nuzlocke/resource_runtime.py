@@ -708,7 +708,7 @@ def _require_map_the_trainee_can_train(training_map) -> None:
     )
 
 
-def _approach_training_map_for(training_map):
+def _approach_training_map_for(training_map, rejected=frozenset()):
     """Prefer a map on the way to ``training_map`` that is at least as good a place to train.
 
     Proximity is a good indicator of a suitable training tile (owner, 2026-11-16): grass the bot is already
@@ -737,7 +737,8 @@ def _approach_training_map_for(training_map):
             route_maps,
             dict(graph.map_costs(current_map)),
             partners=partners,
-            reachable_check=lambda map_id: not _area_encounter_open(map_id)
+            reachable_check=lambda map_id: map_id not in rejected
+            and not _area_encounter_open(map_id)
             and (map_id == current_map or _campaign_can_reach_now(map_id)),
         )
     except (AttributeError, BotModeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
@@ -4271,6 +4272,9 @@ def execute_campaign_preparation(
                 extra = {"carry_rule": True} if carry_rule else {}
                 if guaranteed_check is not None:
                     extra["guaranteed_check"] = guaranteed_check
+                if len(tried) > 1:
+                    # Maps already tried and refused must not come back through the approach-map step.
+                    extra["rejected_maps"] = frozenset(tried)
                 yield from _execute_campaign_preparation(
                     current, target_level=target_level, ready_check=ready_check, minimum_level=minimum_level, **extra
                 )
@@ -4406,6 +4410,7 @@ def _execute_campaign_preparation(
     minimum_level: int = 0,
     guaranteed_check=None,
     trainers_only: bool = False,
+    rejected_maps: frozenset = frozenset(),
 ) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
 
@@ -4600,7 +4605,7 @@ def _execute_campaign_preparation(
         return
 
     if not trainers_only:
-        training_map = _approach_training_map_for(training_map)
+        training_map = _approach_training_map_for(training_map, rejected_maps)
     training_map, training_candidates = _preparation_training_location(training_map, trainers_only=trainers_only)
     if not trainers_only:
         _require_map_the_trainee_can_train(training_map)
