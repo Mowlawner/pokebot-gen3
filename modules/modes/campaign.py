@@ -917,6 +917,25 @@ def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
     return total > 0 and lead.current_hp < total
 
 
+def _hazard_may_not_own_boss_preparation(trainer_id, route_analysis=None) -> bool:
+    """Whether ``trainer_id`` is a checkpoint that is neither a mandatory nor a story battle, so it must not own a boss preparation.
+
+    Unknown trainers are not judged here: with no checkpoint fact the old behaviour stands.
+    """
+
+    from modules.nuzlocke.campaign_controller import checkpoint_may_be_declined
+
+    try:
+        facts = tuple(getattr(context, "campaign_trainer_facts", ()) or ())
+        fact = next(
+            (item for item in facts if trainer_ids_match(getattr(item, "trainer_affordance_id", None), trainer_id)),
+            None,
+        )
+        return fact is not None and checkpoint_may_be_declined(fact)
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset()):
     """Choose the strongest route risk promoted by campaign policy.
 
@@ -3463,6 +3482,15 @@ class CampaignProgressionMode(BotMode):
             selected_route_trainer_id = promoted_risk_trainer_id or route_trainer_id
         else:
             selected_route_trainer_id = route_trainer_id or promoted_risk_trainer_id
+        if (
+            selected_route_trainer_id is not None
+            and str(getattr(objective, "objective_id", "")).startswith("prepare_")
+            and _hazard_may_not_own_boss_preparation(selected_route_trainer_id, route_analysis)
+        ):
+            # A boss preparation is judged against the BOSS (cap, gym trainers, near-cap hand-off). A trainer that is only a hazard on the
+            # training map must not take it over (run 59: Karen's L9 became the ceiling, everyone stopped at L10 with the cap at 15 and the gym
+            # never visited). It stays an avoided hazard; navigation keeps routing around it.
+            selected_route_trainer_id = None
         if (
             selected_route_trainer_id is not None
             and str(getattr(objective, "objective_id", "")).startswith("prepare_")

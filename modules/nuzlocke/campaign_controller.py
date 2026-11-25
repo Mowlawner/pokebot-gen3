@@ -442,9 +442,12 @@ def _release_orphaned_mart_script(map_id: Any, frames_blocked: int) -> bool:
         return False
     try:
         interaction = observe_interaction()
+        phase = getattr(interaction, "interaction_phase", None)
         script_held = bool(
             getattr(interaction, "script_active", False)
-            or getattr(interaction, "interaction_phase", None) is InteractionPhase.SCRIPT_NATIVE_WAIT
+            or phase is InteractionPhase.SCRIPT_NATIVE_WAIT
+            # Run 59: a clerk message waited on input for 723 s with script_active momentarily false at the first check.
+            or phase is InteractionPhase.FIELD_MESSAGE_INPUT_WAIT
         )
         if not script_held:
             return False
@@ -452,6 +455,15 @@ def _release_orphaned_mart_script(map_id: Any, frames_blocked: int) -> bool:
         press("B")
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return False
+    if frames_blocked % (_ORPHANED_MART_SCRIPT_AFTER_FRAMES * 5) == 0 and frames_blocked != _ORPHANED_MART_SCRIPT_AFTER_FRAMES:
+        # Still held after several presses: say so (run 59 logged nothing for 12 minutes, so it was unknown whether B was ever pressed).
+        print_always(
+            lambda: (
+                "CAMPAIGN_MART_SCRIPT_STILL_HELD: B pressed repeatedly and the Mart script still holds the frame "
+                f"frames={frames_blocked} map={map_id!r} phase={getattr(interaction, 'interaction_phase', None)!r} "
+                f"native_function={getattr(interaction, 'native_function', None)!r}"
+            )
+        )
     if frames_blocked == _ORPHANED_MART_SCRIPT_AFTER_FRAMES:
         print_always(
             lambda: (

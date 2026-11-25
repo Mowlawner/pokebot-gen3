@@ -65,3 +65,20 @@ def test_stall_context_names_the_interaction_and_restock_state():
     assert "restock_phase='traveling'" in text
     assert "interaction_phase='SCRIPT_NATIVE_WAIT'" in text
     assert "native_function='WaitForAorBPress'" in text
+
+
+def test_a_clerk_message_waiting_on_input_counts_as_held_even_when_script_active_reads_false():
+    """Run 59: the Mart stalled 723 s on FIELD_MESSAGE_INPUT_WAIT; the first check must not depend on script_active alone."""
+
+    waiting = _interaction(active=False, phase=InteractionPhase.FIELD_MESSAGE_INPUT_WAIT)
+    pressed, emulator, _printed = _run(cc._ORPHANED_MART_SCRIPT_AFTER_FRAMES, interaction=waiting)
+    assert pressed
+    emulator.press_button_fresh.assert_called_once_with("B")
+
+
+def test_a_script_that_stays_held_after_many_presses_says_so():
+    frames = cc._ORPHANED_MART_SCRIPT_AFTER_FRAMES * 5
+    pressed, _emulator, printed = _run(frames)
+    assert pressed
+    printed.assert_called_once()
+    assert "CAMPAIGN_MART_SCRIPT_STILL_HELD" in printed.call_args[0][0]()

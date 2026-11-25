@@ -2002,3 +2002,14 @@ status PREPARE, plan covers 2/3 slots. Single-member lines: Mudkip beats both Ge
 needs a distinct member per slot, so the Nosepass slot stays uncovered. Each line is one member against one foe with no bench backup, so 7% is the loss of that one member, not
 of the fight. NOT changed: the thresholds and the single-member line model. The near-cap rule now ends the preparation without a ready line; whether the live fight is won is unproven.
 Open: a bench-aware aggregate (a backup member after the first faint) would measure the fight, not the line.
+
+## Run 59 (supervised_1124_234938): everyone stopped at L10, then a Mart stall
+
+Stopped `CAMPAIGN_CONTROLLER_STALLED` after 2112 s: standing in the Petalburg Mart (3,3) for 723 s of game time, `script_active=True`, `FIELD_MESSAGE_INPUT_WAIT`, native function `IsFieldMessageBoxHidden`,
+objective `prepare_roxanne`, an `EngageTrainer` goal (Karen), `_trainer_exposure_tactical_loop` suspended in its uncontrollable-frames branch, `restock_owner=None`. No
+`CAMPAIGN_MART_SCRIPT_RELEASE` line appeared (it logs only at frame 600, so it is unknown whether B was ever pressed); the log holds ~160 lines between entering the Mart and the stall.
+Not explained: why B did not dismiss the clerk message. Changed: FIELD_MESSAGE_INPUT_WAIT now counts as held, and `CAMPAIGN_MART_SCRIPT_STILL_HELD` logs every 3,000 frames. Not validated live.
+Why all members sat at L10: the preparation was owned by Karen (Route 116, L9, "not marked mandatory") via route-risk promotion, so the ceiling was her level + 1 = 10 (`CAMPAIGN_TRAINER_PREPARATION_TARGETS
+ceiling=9`, then 10); when everyone reached it the controller hand-off exposed her. `EXTRA_TRAINER_PASS` ran 0 times, so the gym was never visited, and the near-cap rule (boss path only) never applied.
+Fix: for a `prepare_*` objective a checkpoint that is neither mandatory nor story/mandatory_battle is not promoted (`_hazard_may_not_own_boss_preparation`), so the boss path runs (cap, gym pass,
+near-cap hand-off) and the trainer stays an avoided hazard. Not validated live.
