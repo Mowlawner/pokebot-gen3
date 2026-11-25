@@ -100,6 +100,7 @@ class CampaignPreparationLoopController:
         self._lead_provider = lead_provider
         self._lead_check_frames = 0
         self._lead_stale = False
+        self._cap_relead: int | None = None
         self._center_finder = center_finder or find_closest_pokemon_center
         self._activity_handler = activity_handler
         self._needs_healing = False
@@ -197,12 +198,14 @@ class CampaignPreparationLoopController:
             )
 
     def _planned_lead_index(self) -> int | None:
-        if self._lead_provider is None:
-            return None
-        try:
-            return self._lead_provider()
-        except Exception:  # a planning aid must never stop the preparation
-            return None
+        planned = None
+        if self._lead_provider is not None:
+            try:
+                planned = self._lead_provider()
+            except Exception:  # a planning aid must never stop the preparation
+                planned = None
+        # No planned trainee: a lead at the level cap hands over to a member with room (``_lead_cap_check``).
+        return planned if planned is not None else self._cap_relead
 
     def _current_lead_index(self) -> int | None:
         try:
@@ -213,7 +216,7 @@ class CampaignPreparationLoopController:
     def _lead_is_stale(self) -> bool:
         """Whether the planned trainee is not the lead any more (it reached its target, or another can train here now)."""
 
-        if self._lead_provider is None:
+        if self._lead_provider is None and self._cap_relead is None:
             return False
         self._lead_check_frames += 1
         if self._lead_check_frames % self._LEAD_CHECK_EVERY_FRAMES:
@@ -235,30 +238,49 @@ class CampaignPreparationLoopController:
         yield from ensure_campaign_trainer_lead(planned, trainer_id="preparation", reason="the planned trainee leads")
 
     @staticmethod
-    def _lead_would_pass_level_cap(lead, encounters) -> str | None:
-        """Why the lead must not take another wild fight here, or ``None`` when its experience still fits under the cap.
+    def _cap_fit_members(party, encounters, cap) -> list:
+        """Living members that can still take the worst wild fight this table offers without passing ``cap``, lowest level first."""
 
-        Nobody planned may lead on some maps (run 55: the L4-5 trainees could not stand Route 116), so the previous lead stays
-        in front and earns experience on every fight. The rule is the level cap, not the plan's target: a lead at its target may
-        keep fighting while the worst fight this table offers still leaves it at or under the cap.
+        from modules.nuzlocke.level_cap import can_receive_experience_without_exceeding_cap
+        from modules.nuzlocke.training_maps import largest_wild_exp
+
+        gain = largest_wild_exp(encounters)
+        fit = [
+            (index, pokemon)
+            for index, pokemon in enumerate(party)
+            if not getattr(pokemon, "is_egg", False)
+            and getattr(pokemon, "current_hp", 0) > 0
+            and can_receive_experience_without_exceeding_cap(pokemon, gain, cap)
+        ]
+        fit.sort(key=lambda item: (int(item[1].level), int(getattr(item[1], "total_exp", 0)), item[0]))
+        return fit
+
+    def _lead_cap_check(self, lead, encounters) -> str | None:
+        """Keep the lead under the level cap: re-lead with a member that has room, and only report a reason when nobody does.
+
+        Run 58: the lead (Mudkip L15, 50 experience left) made Route 116 "unsafe" and sent the bot to another map while Beautifly and Shroomish
+        (L14, below the preparation level) had plenty of room. The fix is to put one of them in front; a map is unsafe for the party only when
+        every living member would pass the cap on its worst fight.
         """
 
         try:
-            from modules.nuzlocke.level_cap import can_receive_experience_without_exceeding_cap, experience_remaining_in_cap
             from modules.nuzlocke.resource_runtime import _active_preparation_level_cap_for_runtime
-            from modules.nuzlocke.training_maps import largest_wild_exp
 
             cap = _active_preparation_level_cap_for_runtime()
             if cap is None:
+                self._cap_relead = None
                 return None
-            gain = largest_wild_exp(encounters)
-            if can_receive_experience_without_exceeding_cap(lead, gain, cap):
+            party = list(get_party())
+            fit = self._cap_fit_members(party, encounters, cap)
+            lead_index = getattr(lead, "index", 0)
+            if any(index == lead_index for index, _ in fit):
+                self._cap_relead = None
                 return None
-            remaining = experience_remaining_in_cap(lead, cap)
-            return (
-                f"the lead (level {int(lead.level)}) has {remaining} experience left under the level cap of {cap} and the "
-                f"largest fight on this map awards {gain}"
-            )
+            if fit:
+                self._cap_relead = fit[0][0]
+                return None
+            self._cap_relead = None
+            return f"every living member would pass the level cap of {cap} on the largest fight on this map"
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 
@@ -294,12 +316,14 @@ class CampaignPreparationLoopController:
             )
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return
-        blocked = self._lead_would_pass_level_cap(lead, encounters)
+        blocked = self._lead_cap_check(lead, encounters)
         if blocked is not None:
-            # A lead that the next fight would push past the level cap must not fight (run 55: the L15 starter reached L16 on
+            # Nobody has room under the level cap on this map's worst fight: the party is at the cap (run 55: the L15 starter reached L16 on
             # Route 116). Unsafe ends this map's training; the caller tries another map or ends the preparation.
             self._unsafe_reason = blocked
             return
+        if self._cap_relead is not None:
+            return  # someone with room is about to take the lead; judge the map's safety for them once they are in front
         reason = line.reason
         if reason != self._last_health_reason and (line.needs_heal or not line.efficient):
             self._last_health_reason = reason

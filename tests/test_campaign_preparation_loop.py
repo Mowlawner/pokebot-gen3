@@ -62,36 +62,55 @@ def _table(yield_, max_level):
     return [SimpleNamespace(species=SimpleNamespace(base_experience_yield=yield_), max_level=max_level, min_level=max_level)]
 
 
-def test_lead_that_the_next_fight_would_push_past_the_cap_is_blocked():
-    """Run 55: the capped starter kept leading on Route 116 and levelled past Roxanne's cap."""
+def _member(index, level, room_ok):
+    return SimpleNamespace(index=index, level=level, total_exp=level**3, current_hp=20, is_egg=False, room_ok=room_ok)
+
+
+def _cap_check(party, lead, cap=15, gain_table=None):
+    """Run ``_lead_cap_check`` with the room test answered by each member's ``room_ok``."""
 
     from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
 
-    lead = SimpleNamespace(level=15)
+    controller = Controller()
     with (
-        patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
-        patch("modules.nuzlocke.level_cap.can_receive_experience_without_exceeding_cap", return_value=False),
-        patch("modules.nuzlocke.level_cap.experience_remaining_in_cap", return_value=20),
+        patch("modules.nuzlocke.campaign_preparation_loop.get_party", return_value=party),
+        patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=cap),
+        patch(
+            "modules.nuzlocke.level_cap.can_receive_experience_without_exceeding_cap",
+            side_effect=lambda pokemon, gain, cap: pokemon.room_ok,
+        ),
     ):
-        reason = Controller._lead_would_pass_level_cap(lead, _table(60, 6))
-    assert reason is not None and "20 experience left" in reason and "level cap of 15" in reason
+        reason = controller._lead_cap_check(lead, gain_table or _table(60, 6))
+    return controller, reason
 
 
-def test_lead_with_room_under_the_cap_may_keep_fighting_even_past_its_plan_target():
-    from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
+def test_a_lead_at_the_cap_hands_over_to_the_lowest_member_that_has_room():
+    """Run 58: the L15 lead made Route 116 'unsafe' while two L14 members below the preparation level had room."""
 
-    with (
-        patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
-        patch("modules.nuzlocke.level_cap.can_receive_experience_without_exceeding_cap", return_value=True),
-    ):
-        assert Controller._lead_would_pass_level_cap(SimpleNamespace(level=12), _table(60, 6)) is None
+    capped, a, b = _member(0, 15, False), _member(1, 14, True), _member(2, 13, True)
+    controller, reason = _cap_check([capped, a, b], capped)
+    assert reason is None and controller._cap_relead == 2  # the lowest level with room leads
+    assert controller._planned_lead_index() == 2
+
+
+def test_a_lead_with_room_keeps_the_lead():
+    lead, other = _member(0, 12, True), _member(1, 5, True)
+    controller, reason = _cap_check([lead, other], lead)
+    assert reason is None and controller._cap_relead is None
+
+
+def test_the_map_is_unsafe_only_when_nobody_has_room_under_the_cap():
+    lead, other = _member(0, 15, False), _member(1, 15, False)
+    controller, reason = _cap_check([lead, other], lead)
+    assert reason is not None and "level cap of 15" in reason and controller._cap_relead is None
 
 
 def test_no_known_cap_never_blocks():
     from modules.nuzlocke.campaign_preparation_loop import CampaignPreparationLoopController as Controller
 
+    controller = Controller()
     with patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=None):
-        assert Controller._lead_would_pass_level_cap(SimpleNamespace(level=15), _table(60, 6)) is None
+        assert controller._lead_cap_check(_member(0, 15, False), _table(60, 6)) is None
 
 
 def test_largest_wild_exp_is_the_worst_fight_not_the_average():

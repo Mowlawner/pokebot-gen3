@@ -170,3 +170,25 @@ def evaluate_battle_entry(
     if assessment.illegal_party_indices:
         return BattleEntryDecision(False, assessment.reason, assessment)
     return BattleEntryDecision(True, assessment.reason or "no active level-cap constraint", assessment)
+
+
+# A party counts as "at the cap" when every living member is within this many levels of it (owner, 2026-11-24: "if the party is all close to the
+# cap it is time to initiate the fight"). Waiting for the last member to reach the cap itself only stalls, because a member one level short
+# cannot be trained safely without risking the cap.
+NEAR_CAP_MARGIN = 1
+
+
+def party_near_level_cap(party, level_cap: int | None, margin: int = NEAR_CAP_MARGIN) -> bool:
+    """Whether every living, non-egg member is within ``margin`` levels of ``level_cap`` (``False`` for no cap, no living member, or an unreadable level)."""
+
+    if level_cap is None:
+        return False
+    levels = []
+    for pokemon in party or ():
+        if getattr(pokemon, "is_egg", False) or getattr(pokemon, "egg", False) or getattr(pokemon, "current_hp", 1) <= 0:
+            continue
+        level = getattr(pokemon, "level", None)
+        if not isinstance(level, int):
+            return False
+        levels.append(level)
+    return bool(levels) and all(level >= int(level_cap) - int(margin) for level in levels)

@@ -4066,7 +4066,42 @@ def _live_party_view(party):
     ]
 
 
-def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_check) -> str | None:
+# (objective, map) -> forced gym passes already made once the party was near the cap without the gym cleared.
+_gym_forced_passes: dict = {}
+_GYM_FORCED_PASS_LIMIT = 2
+
+
+def _gym_cleared(objective_id, gym_maps) -> bool:
+    """Whether the boss's gym trainers are all beaten, so the walk to the leader crosses no trainer's sight line (owner, 2026-11-24).
+
+    After ``_GYM_FORCED_PASS_LIMIT`` forced passes that could not clear it, the party goes in anyway on the best available line, loudly.
+    """
+
+    for gym_map in gym_maps or ():
+        map_id = _map_id_value(gym_map)
+        if _undefeated_trainers_on_map(map_id) <= 0:
+            continue
+        if _gym_forced_passes.get((objective_id, map_id), 0) >= _GYM_FORCED_PASS_LIMIT:
+            print_always(
+                lambda: (
+                    f"CAMPAIGN_GYM_NOT_CLEARED: objective={objective_id!r} map={map_id!r} undefeated={_undefeated_trainers_on_map(map_id)} "
+                    f"action='proceed with the fight anyway' reason='{_GYM_FORCED_PASS_LIMIT} forced gym passes could not clear it'"
+                )
+            )
+            continue
+        return False
+    return True
+
+
+def _near_cap_ready(living, objective_id, gym_maps) -> bool:
+    """The party is within a level of the cap and the gym is cleared: time to initiate the fight (owner, 2026-11-24)."""
+
+    from .level_cap import party_near_level_cap
+
+    return party_near_level_cap(living, _active_preparation_level_cap_for_runtime()) and _gym_cleared(objective_id, gym_maps)
+
+
+def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_check, near_cap=False) -> str | None:
     """Why a preparation may end now, or ``None``: ``ready_line`` (ready, nobody under the floor) or ``guaranteed_win`` (owner, 2026-11-22).
 
     The floor is a contingency against bad luck (crits, misses). A party under it may still go in, but only when the whole roster is a
@@ -4075,10 +4110,14 @@ def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_che
 
     if any(int(getattr(p, "level", 0)) < minimum_level for p in living):
         return "guaranteed_win" if guaranteed_check is not None and guaranteed_check() else None
-    return "ready_line" if ready_check is not None and ready_check() else None
+    if ready_check is not None and ready_check():
+        return "ready_line"
+    return "near_level_cap" if near_cap else None
 
 
-def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, ready_check, guaranteed_check=None) -> bool:
+def _accept_preparation_if_ready(
+    objective_id, *, target_level, minimum_level, ready_check, guaranteed_check=None, gym_maps=()
+) -> bool:
     """End a preparation by readiness: a ready line with nobody under the boss's lowest level, or a guaranteed win with someone under it.
 
     Reaching ``target_level`` needs no acceptance (the level predicate is true by itself). Returns whether it accepted.
@@ -4093,7 +4132,11 @@ def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, r
         if all(int(p.level) >= target_level for p in living):
             return False
         reason = _preparation_readiness(
-            living, minimum_level=minimum_level, ready_check=ready_check, guaranteed_check=guaranteed_check
+            living,
+            minimum_level=minimum_level,
+            ready_check=ready_check,
+            guaranteed_check=guaranteed_check,
+            near_cap=_near_cap_ready(living, objective_id, gym_maps),
         )
         if reason is None:
             return False
@@ -4103,14 +4146,16 @@ def _accept_preparation_if_ready(objective_id, *, target_level, minimum_level, r
     print_always(
         lambda: (
             "CAMPAIGN_PREPARATION_ACCEPTED: "
-            f"objective={objective_id!r} reason={'guaranteed win against the boss, below the level floor' if reason == 'guaranteed_win' else 'ready line against the boss'!r} "
+            f"objective={objective_id!r} reason={ {'guaranteed_win': 'guaranteed win against the boss, below the level floor', 'near_level_cap': 'the whole party is within a level of the cap and the gym is cleared'}.get(reason, 'ready line against the boss')!r} "
             f"levels={[int(p.level) for p in living]!r} minimum={minimum_level} target={target_level}"
         )
     )
     return True
 
 
-def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_check, error, guaranteed_check=None) -> bool:
+def _preparation_exhausted(
+    objective_id, *, target_level, minimum_level, ready_check, error, guaranteed_check=None, gym_maps=()
+) -> bool:
     """Every nearby map was tried and rejected: end the preparation if it is ready or has stalled long enough; else ``False``.
 
     Run 25 re-raised here forever (the controller retried the same failing plan until the supervisor stopped the run). Order
@@ -4129,6 +4174,7 @@ def _preparation_exhausted(objective_id, *, target_level, minimum_level, ready_c
         minimum_level=minimum_level,
         ready_check=ready_check,
         guaranteed_check=guaranteed_check,
+        gym_maps=gym_maps,
     ):
         return True
     try:
@@ -4174,7 +4220,7 @@ _extra_trainer_pass_party: dict = {}
 
 
 def _extra_trainer_map_pass(
-    extra_map, *, objective_id, target_level, ready_check, minimum_level, guaranteed_check
+    extra_map, *, objective_id, target_level, ready_check, minimum_level, guaranteed_check, force=False
 ) -> Iterator[object]:
     """Train on another map's trainers before grass (owner, 2026-11-22: prefer trainers; a gym holds cheap, safe ones).
 
@@ -4191,11 +4237,14 @@ def _extra_trainer_map_pass(
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return
     key = (objective_id, map_id)
-    if _extra_trainer_pass_party.get(key) == signature:
+    if _extra_trainer_pass_party.get(key) == signature and not force:
         return
     remaining = _undefeated_trainers_on_map(map_id)
     if remaining <= 0:
         return
+    if force:
+        # Near the cap with the gym not cleared: this pass is the last chance to clear it before the fight (``_gym_cleared`` counts them).
+        _gym_forced_passes[key] = _gym_forced_passes.get(key, 0) + 1
     _extra_trainer_pass_party[key] = signature
     print_always(
         lambda: (
@@ -4258,6 +4307,14 @@ def execute_campaign_preparation(
     tried = {original}
     try:
         if objective_id is not None:
+            from .level_cap import party_near_level_cap
+
+            try:
+                near_cap_now = party_near_level_cap(
+                    [p for p in get_party() if not p.is_egg and p.current_hp > 0], _active_preparation_level_cap_for_runtime()
+                )
+            except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+                near_cap_now = False
             for extra_map in extra_trainer_maps:
                 yield from _extra_trainer_map_pass(
                     extra_map,
@@ -4266,6 +4323,7 @@ def execute_campaign_preparation(
                     ready_check=ready_check,
                     minimum_level=minimum_level,
                     guaranteed_check=guaranteed_check,
+                    force=near_cap_now,
                 )
         while True:
             try:
@@ -4275,6 +4333,8 @@ def execute_campaign_preparation(
                 if len(tried) > 1:
                     # Maps already tried and refused must not come back through the approach-map step.
                     extra["rejected_maps"] = frozenset(tried)
+                if objective_id is not None:
+                    extra["near_cap_check"] = lambda living: _near_cap_ready(living, objective_id, extra_trainer_maps)
                 yield from _execute_campaign_preparation(
                     current, target_level=target_level, ready_check=ready_check, minimum_level=minimum_level, **extra
                 )
@@ -4285,6 +4345,7 @@ def execute_campaign_preparation(
                         minimum_level=minimum_level,
                         ready_check=ready_check,
                         guaranteed_check=guaranteed_check,
+                        gym_maps=extra_trainer_maps,
                     )
                 return
             except (TrainingMapUnsafe, NavigationError, BotModeError, RuntimeError) as error:
@@ -4299,6 +4360,7 @@ def execute_campaign_preparation(
                         ready_check=ready_check,
                         error=error,
                         guaranteed_check=guaranteed_check,
+                        gym_maps=extra_trainer_maps,
                     ):
                         return
                     raise
@@ -4331,6 +4393,7 @@ def execute_campaign_preparation(
                         ready_check=ready_check,
                         error=error,
                         guaranteed_check=guaranteed_check,
+                        gym_maps=extra_trainer_maps,
                     ):
                         return
                     raise
@@ -4411,6 +4474,7 @@ def _execute_campaign_preparation(
     guaranteed_check=None,
     trainers_only: bool = False,
     rejected_maps: frozenset = frozenset(),
+    near_cap_check=None,
 ) -> Iterator[object]:
     """Train the current living party to a bounded target before a boss.
 
@@ -4558,6 +4622,8 @@ def _execute_campaign_preparation(
             return trainer_line_ready(living)
         if bool(living) and all(pokemon.level >= target_level for pokemon in living):
             return True
+        if near_cap_check is not None and living and near_cap_check(living):
+            return True  # the whole party is within a level of the cap and the gym is cleared: initiate the fight
         return trainer_line_ready(living)
 
     ready_state = {"signature": None, "ready": False}
