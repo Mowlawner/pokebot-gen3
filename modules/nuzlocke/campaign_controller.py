@@ -102,11 +102,15 @@ _declined_trainer_engagements: dict[str, tuple] = {}
 
 
 def checkpoint_may_be_declined(checkpoint) -> bool:
-    """Whether the campaign may refuse this trainer: it is neither a verified mandatory battle nor a story checkpoint."""
+    """Whether the campaign may refuse this trainer: it is not verified as a mandatory battle.
+
+    ``mandatory`` decides (owner rule: only verified mandatory checkpoints own a route). ``checkpoint_kind`` is deliberately not consulted for
+    "mandatory_battle": route-derived facts carry that as a default while ``mandatory`` is False (Karen, Gina & Mia in run 60).
+    """
 
     if checkpoint is None or getattr(checkpoint, "mandatory", False):
         return False
-    return str(getattr(checkpoint, "checkpoint_kind", "hazard")) not in {"story", "mandatory_battle"}
+    return str(getattr(checkpoint, "checkpoint_kind", "hazard")) != "story"
 
 
 def decline_trainer_engagement(trainer_id, party_signature) -> None:
@@ -115,12 +119,21 @@ def decline_trainer_engagement(trainer_id, party_signature) -> None:
 
 
 def trainer_engagement_declined(trainer_id) -> bool:
-    """Whether ``trainer_id`` was declined with the party as it is now (a level gained since lifts the refusal)."""
+    """Whether ``trainer_id`` was declined with the party as it is now (a level gained since lifts the refusal).
 
-    if trainer_id is None:
+    Ids are compared with ``trainer_ids_match``: the decline is recorded under the checkpoint's id (``trainer:Route 116 (0, 31):17``) while the
+    route promotion asks with the object id (``trainer:(0, 31):17``). An exact-string lookup missed, so run 60 declined Karen 58 times in 56 frames.
+    """
+
+    if trainer_id is None or not _declined_trainer_engagements:
         return False
-    declined = _declined_trainer_engagements.get(str(trainer_id))
-    return declined is not None and declined == tuple(_preparation_party_signature())
+    from modules.trainer_identity import trainer_ids_match
+
+    signature = tuple(_preparation_party_signature())
+    return any(
+        declined == signature and trainer_ids_match(declined_id, str(trainer_id))
+        for declined_id, declined in _declined_trainer_engagements.items()
+    )
 
 
 def _preparation_stall_decision(

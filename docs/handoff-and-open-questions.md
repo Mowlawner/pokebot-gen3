@@ -2013,3 +2013,14 @@ Why all members sat at L10: the preparation was owned by Karen (Route 116, L9, "
 ceiling=9`, then 10); when everyone reached it the controller hand-off exposed her. `EXTRA_TRAINER_PASS` ran 0 times, so the gym was never visited, and the near-cap rule (boss path only) never applied.
 Fix: for a `prepare_*` objective a checkpoint that is neither mandatory nor story/mandatory_battle is not promoted (`_hazard_may_not_own_boss_preparation`), so the boss path runs (cap, gym pass,
 near-cap hand-off) and the trainer stays an avoided hazard. Not validated live.
+
+## Run 60 (supervised_1125_140418): the hazard guard did not take effect (owner, 2026-11-25)
+
+Ran dev-44fe764 and stopped `CAMPAIGN_NO_PROGRESS` after 1504 s with Issac (Mudkip) L11 and the other members L5-6. `prepare_roxanne` was still owned by Gina & Mia (Route 104) and then
+Karen (`CAMPAIGN_TRAINER_PREPARATION_TARGETS objective='prepare_roxanne' ceiling=9`; the 9 is Karen's Shroomish, NOT Roxanne: Roxanne's `preparation_level` is 15, the line only prints the objective id).
+Two bugs of mine: (1) `trainer_engagement_declined` looked the id up as an exact string while the decline was stored under the checkpoint id ('trainer:Route 116 (0, 31):17' vs the object id
+'trainer:(0, 31):17'), so Karen was declined 58 times in 56 frames; (2) `checkpoint_may_be_declined` excluded kind "mandatory_battle", which route-derived facts carry by default while `mandatory` is False, so the
+hazard guard did not fire. Both fixed (ids matched with `trainer_ids_match`; `mandatory` decides, kind only excludes "story"). New non-trace line `CAMPAIGN_BOSS_PREPARATION_TRAINER` reports the
+decision per trainer (fact found, mandatory, kind, action) so a miss is visible. Also: the run ended with `BotModeError: no reachable encounter tile or clearing trainer is available on training map (0, 19)` repeated 7 times
+at Route 104 (19,0) ('grass: 126 tiles, 37 reachable, rejected [trainer_safe_route_unavailable...]'); that error is now `TrainingMapUnreachable`, which sends the wrapper to the next map instead of retrying in place.
+Not validated live.

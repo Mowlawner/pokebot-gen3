@@ -4723,7 +4723,9 @@ def _execute_campaign_preparation(
                 ),
                 trace=True,
             )
-            raise BotModeError(
+            # A map with nothing the party can reach safely is a map to leave, not an error to retry in place: run 60 repeated this error seven
+            # times at Route 104 (19,0) and idled until the watchdog fired. ``TrainingMapUnreachable`` sends the wrapper to the next map.
+            raise TrainingMapUnreachable(
                 f"no reachable encounter tile or clearing trainer is available on training map {training_map!r}: {last_error}"
             )
 

@@ -3517,7 +3517,9 @@ class PreparationFirstStageSelectionTests(unittest.TestCase):
     def _run(self, *, resolved, picker):
         from modules.nuzlocke import resource_runtime as runtime
 
-        party = [SimpleNamespace(is_egg=False, level=1, species=SimpleNamespace(name="Lead"), total_hp=20, current_hp=20)]
+        party = [
+            SimpleNamespace(is_egg=False, level=1, species=SimpleNamespace(name="Lead"), total_hp=20, current_hp=20, total_exp=1)
+        ]
         built = []
         logs = []
 
@@ -3558,7 +3560,11 @@ class PreparationFirstStageSelectionTests(unittest.TestCase):
             runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
         ), patch.object(
             runtime, "print_always", side_effect=lambda message: logs.append(message())
-        ):
+        ), patch.object(
+            runtime, "_training_trainee_and_partners", side_effect=lambda living: (living[0], [])
+        ), patch(
+            "modules.nuzlocke.training_maps.choose_training_map_options", return_value=()
+        ):  # a map with nothing reachable now sends the wrapper looking for another map; none is offered here
             try:
                 list(execute_campaign_preparation(self.MAP, target_level=9))
                 error = None

@@ -917,6 +917,9 @@ def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
     return total > 0 and lead.current_hp < total
 
 
+_hazard_ownership_reported: set = set()
+
+
 def _hazard_may_not_own_boss_preparation(trainer_id, route_analysis=None) -> bool:
     """Whether ``trainer_id`` is a checkpoint that is neither a mandatory nor a story battle, so it must not own a boss preparation.
 
@@ -931,9 +934,20 @@ def _hazard_may_not_own_boss_preparation(trainer_id, route_analysis=None) -> boo
             (item for item in facts if trainer_ids_match(getattr(item, "trainer_affordance_id", None), trainer_id)),
             None,
         )
-        return fact is not None and checkpoint_may_be_declined(fact)
+        declinable = fact is not None and checkpoint_may_be_declined(fact)
     except (AttributeError, TypeError, ValueError):
         return False
+    key = (str(trainer_id), declinable)
+    if key not in _hazard_ownership_reported:
+        _hazard_ownership_reported.add(key)
+        print_always(
+            lambda: (
+                "CAMPAIGN_BOSS_PREPARATION_TRAINER: "
+                f"trainer={trainer_id!r} fact_found={fact is not None} mandatory={getattr(fact, 'mandatory', None)!r} "
+                f"kind={getattr(fact, 'checkpoint_kind', None)!r} action={'skip promotion (hazard)' if declinable else 'keep'}"
+            )
+        )
+    return declinable
 
 
 def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset()):

@@ -22,7 +22,9 @@ def test_a_plain_hazard_may_not_own_it():
 def test_a_mandatory_or_story_trainer_may():
     assert run("trainer:a", (fact("trainer:a", mandatory=True),)) is False
     assert run("trainer:b", (fact("trainer:b", kind="story"),)) is False
-    assert run("trainer:c", (fact("trainer:c", kind="mandatory_battle"),)) is False
+    assert run("trainer:c", (fact("trainer:c", mandatory=True, kind="mandatory_battle"),)) is False
+    # route-derived facts default to kind "mandatory_battle" while mandatory is False (Karen, Gina & Mia): they are hazards
+    assert run("trainer:d", (fact("trainer:d", kind="mandatory_battle"),)) is True
 
 
 def test_an_unknown_trainer_keeps_the_old_behaviour():
