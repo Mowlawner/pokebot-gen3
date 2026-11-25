@@ -35,4 +35,93 @@ def trainer_ids_match(left: str | None, right: str | None) -> bool:
     return parsed is not None and parsed == parse_trainer_affordance(right)
 
 
-__all__ = ["parse_trainer_affordance", "trainer_ids_match"]
+def canonical_trainer_id(trainer_affordance_id: str | None) -> str | None:
+    """The one spelling used for storing and looking up a trainer: ``trainer:(map group, map number):local id``.
+
+    Either spelling of the same trainer maps to the same string, so it can be a dict key or set member without a matcher (supervised run 60
+    declined Karen 58 times in 56 frames because a decline stored under ``trainer:Route 116 (0, 31):17`` was looked up as ``trainer:(0, 31):17``).
+    Ids that do not parse (test doubles, non-trainer affordances) are returned unchanged. Names are display text and are not part of the identity.
+    """
+
+    if trainer_affordance_id is None:
+        return None
+    parsed = parse_trainer_affordance(trainer_affordance_id)
+    if parsed is None:
+        return trainer_affordance_id
+    (group, number), local_id = parsed
+    return f"trainer:({group}, {number}):{local_id}"
+
+
+class TrainerKeyedDict(dict):
+    """A dict whose trainer-id keys are compared by identity, not spelling. A drop-in for ``{}`` wherever ids cross layers."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__()
+        self.update(*args, **kwargs)
+
+    @staticmethod
+    def _key(key):
+        return canonical_trainer_id(key) if isinstance(key, str) else key
+
+    def __setitem__(self, key, value):
+        super().__setitem__(self._key(key), value)
+
+    def __getitem__(self, key):
+        return super().__getitem__(self._key(key))
+
+    def __delitem__(self, key):
+        super().__delitem__(self._key(key))
+
+    def __contains__(self, key):
+        return super().__contains__(self._key(key))
+
+    def get(self, key, default=None):
+        return super().get(self._key(key), default)
+
+    def pop(self, key, *default):
+        return super().pop(self._key(key), *default)
+
+    def setdefault(self, key, default=None):
+        return super().setdefault(self._key(key), default)
+
+    def update(self, *args, **kwargs):
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+
+class TrainerIdSet(set):
+    """A set of trainer ids compared by identity, not spelling."""
+
+    def __init__(self, items=()):
+        super().__init__()
+        self.update(items)
+
+    @staticmethod
+    def _key(item):
+        return canonical_trainer_id(item) if isinstance(item, str) else item
+
+    def add(self, item):
+        super().add(self._key(item))
+
+    def discard(self, item):
+        super().discard(self._key(item))
+
+    def remove(self, item):
+        super().remove(self._key(item))
+
+    def __contains__(self, item):
+        return super().__contains__(self._key(item))
+
+    def update(self, *others):
+        for other in others:
+            for item in other:
+                self.add(item)
+
+
+__all__ = [
+    "TrainerIdSet",
+    "TrainerKeyedDict",
+    "canonical_trainer_id",
+    "parse_trainer_affordance",
+    "trainer_ids_match",
+]

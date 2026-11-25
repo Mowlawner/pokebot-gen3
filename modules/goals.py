@@ -74,9 +74,17 @@ class Goal:
 
 @dataclass(frozen=True)
 class EngageTrainer(Goal):
-    """Intentionally activate one observed trainer by map/local identity."""
+    """Intentionally activate one observed trainer by map/local identity.
+
+    The id is stored in its canonical spelling, so two goals for the same trainer are equal whichever layer built them.
+    """
 
     trainer_id: str
+
+    def __post_init__(self) -> None:
+        from modules.trainer_identity import canonical_trainer_id
+
+        object.__setattr__(self, "trainer_id", canonical_trainer_id(self.trainer_id))
 
 
 @dataclass(frozen=True)

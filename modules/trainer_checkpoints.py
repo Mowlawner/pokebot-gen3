@@ -333,7 +333,11 @@ def trainer_checkpoint_for_id(trainer_affordance_id: str | None) -> TrainerCheck
     if trainer_affordance_id is None:
         return None
     return next(
-        (checkpoint for checkpoint in KNOWN_TRAINER_CHECKPOINTS if checkpoint.trainer_affordance_id == trainer_affordance_id),
+        (
+            checkpoint
+            for checkpoint in KNOWN_TRAINER_CHECKPOINTS
+            if trainer_ids_match(checkpoint.trainer_affordance_id, trainer_affordance_id)
+        ),
         None,
     )
 
@@ -489,7 +493,7 @@ def _trainer_checkpoint_for_live_battle() -> TrainerCheckpoint | None:
         return None
 
 
-from modules.trainer_identity import parse_trainer_affordance  # noqa: E402  (shared spelling-tolerant parser)
+from modules.trainer_identity import parse_trainer_affordance, trainer_ids_match  # noqa: E402  (shared spelling-tolerant parser)
 
 
 def _static_checkpoint_for_affordance(trainer_affordance_id: str | None) -> TrainerCheckpoint | None:

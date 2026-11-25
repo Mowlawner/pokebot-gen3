@@ -38,7 +38,7 @@ from modules.navigation import (
 )
 from modules.game_clock import active_game_seconds, battle_wall_seconds, game_seconds
 from modules.trainer_checkpoints import objective_owned_checkpoints, trainer_checkpoint_for_id
-from modules.trainer_identity import parse_trainer_affordance, trainer_ids_match
+from modules.trainer_identity import TrainerKeyedDict, parse_trainer_affordance, trainer_ids_match
 from modules.nuzlocke.healing_benefit import PERMISSIVE_DIFFICULTY
 from modules.modes.util.lead_rotation import (
     CampaignTrainerLeadFailure,
@@ -98,7 +98,7 @@ def _preparation_party_signature() -> tuple:
 # Trainers the campaign chose not to engage, keyed to the party they were declined with (owner, 2026-11-24: "if there isn't a
 # better line then don't engage"). A hazard that is not a story or mandatory battle is fought only on a line preparation
 # actually established; when preparation stalls or runs out of room the trainer stays an avoided hazard until the party changes.
-_declined_trainer_engagements: dict[str, tuple] = {}
+_declined_trainer_engagements: TrainerKeyedDict = TrainerKeyedDict()
 
 
 def checkpoint_may_be_declined(checkpoint) -> bool:
@@ -115,25 +115,19 @@ def checkpoint_may_be_declined(checkpoint) -> bool:
 
 def decline_trainer_engagement(trainer_id, party_signature) -> None:
     if trainer_id is not None:
-        _declined_trainer_engagements[str(trainer_id)] = tuple(party_signature)
+        _declined_trainer_engagements[trainer_id] = tuple(party_signature)
 
 
 def trainer_engagement_declined(trainer_id) -> bool:
     """Whether ``trainer_id`` was declined with the party as it is now (a level gained since lifts the refusal).
 
-    Ids are compared with ``trainer_ids_match``: the decline is recorded under the checkpoint's id (``trainer:Route 116 (0, 31):17``) while the
-    route promotion asks with the object id (``trainer:(0, 31):17``). An exact-string lookup missed, so run 60 declined Karen 58 times in 56 frames.
+    The store is a ``TrainerKeyedDict``, so either spelling of the id finds the same record.
     """
 
-    if trainer_id is None or not _declined_trainer_engagements:
+    if trainer_id is None:
         return False
-    from modules.trainer_identity import trainer_ids_match
-
-    signature = tuple(_preparation_party_signature())
-    return any(
-        declined == signature and trainer_ids_match(declined_id, str(trainer_id))
-        for declined_id, declined in _declined_trainer_engagements.items()
-    )
+    declined = _declined_trainer_engagements.get(trainer_id)
+    return declined is not None and declined == tuple(_preparation_party_signature())
 
 
 def _preparation_stall_decision(
@@ -1243,7 +1237,7 @@ class CampaignController:
         self._trainer_preparation_handoff_key: tuple | None = None
         # The staging tile chosen for a trainer survives the exposure loop that chose it: a warp or a wild flee makes readiness briefly
         # unknown, the controller drops the loop, and the next one starts in another map with nothing to walk toward (live run 38: Gina).
-        self._trainer_staging_memory: dict[str, object] = {}
+        self._trainer_staging_memory: TrainerKeyedDict = TrainerKeyedDict()
         # The same setup failure repeating (run 21: a training loop whose start check failed 100 times
         # in Petalburg Woods) says the mounted preparation cannot run here, so hand off like a stall.
         self._trainer_preparation_failure_signature: tuple | None = None

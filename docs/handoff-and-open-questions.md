@@ -2024,3 +2024,13 @@ hazard guard did not fire. Both fixed (ids matched with `trainer_ids_match`; `ma
 decision per trainer (fact found, mandatory, kind, action) so a miss is visible. Also: the run ended with `BotModeError: no reachable encounter tile or clearing trainer is available on training map (0, 19)` repeated 7 times
 at Route 104 (19,0) ('grass: 126 tiles, 37 reachable, rejected [trainer_safe_route_unavailable...]'); that error is now `TrainingMapUnreachable`, which sends the wrapper to the next map instead of retrying in place.
 Not validated live.
+
+## One spelling per trainer (owner, 2026-11-25)
+
+Trainer ids cross layers in two spellings ('trainer:(0, 31):17' for live objects, the registry and goals built from route analysis; 'trainer:Route 116 (0, 31):17' for static ROM templates and
+checkpoint facts). `trainer_ids_match` (run 11) fixed the matcher, but any exact-string dict key, set member or `==` still missed (run 60: Karen declined 58 times in 56 frames).
+Step 1 of the agreed plan: `canonical_trainer_id` (tuple spelling), `TrainerKeyedDict` / `TrainerIdSet` (identity-keyed containers) and `EngageTrainer` stores its id canonically.
+Applied to the stores that cross layers: declined engagements, the controller's staging memory, the preparation guard's strikes and exclusions, the defeated-trainer and mandatory-trainer sets compared
+with world trainers in `_preparation_navigation_goal` (both were exposed: ids from checkpoints tested against ids from the world), the exact-geometry and walking-cost maps, the `objects_by_id` maps in
+`campaign.py`, and `trainer_checkpoint_for_id`. Not done: step 2, a frozen `TrainerId(map_group, map_number, local_id)` value type; other dicts keyed by trainer ids inside one function from one source
+were left alone. `tests/test_trainer_identity_spellings.py` pushes both spellings through each store.

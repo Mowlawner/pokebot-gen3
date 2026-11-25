@@ -11,6 +11,7 @@ from time import monotonic
 
 from modules.items import InvalidItemIndexError, get_item_bag, get_item_storage, get_item_by_name
 from modules.context import context
+from modules.trainer_identity import TrainerIdSet, TrainerKeyedDict
 from modules.agent_control import (
     AgentAction,
     AgentActionExecutor,
@@ -1140,12 +1141,12 @@ def _encounter_stage_route_cut_hazards(
     common.discard(None)
     known = []
     unresolved = []
-    exact_geometry = {
-        record.trainer_id: trainer_hazard_geometry_is_exact(
-            record.trainer_type, record.movement_type, record.facing
-        )
-        for record in (_encounter_stage_trainer_evidence(overworld) if common else ())
-    }
+    exact_geometry = TrainerKeyedDict(
+        {
+            record.trainer_id: trainer_hazard_geometry_is_exact(record.trainer_type, record.movement_type, record.facing)
+            for record in (_encounter_stage_trainer_evidence(overworld) if common else ())
+        }
+    )
     for trainer_id in sorted(common, key=repr):
         checkpoint = trainer_checkpoint_for_source(
             trainer_id,
@@ -2192,8 +2193,8 @@ class _TrainerProgressGuard:
     LIMIT = 2
 
     def __init__(self) -> None:
-        self.excluded: set[str] = set()
-        self._strikes: dict[str, int] = {}
+        self.excluded: TrainerIdSet = TrainerIdSet()
+        self._strikes: TrainerKeyedDict = TrainerKeyedDict()
 
     @staticmethod
     def signature() -> tuple:
@@ -2332,7 +2333,7 @@ def _trainer_walking_costs(trainers, start) -> dict:
             return {}
         capabilities = current_walking_capabilities()
         rank = {"reachable": 0, "gated": 1, "unknown": 2, "unreachable": 3}
-        result = {}
+        result = TrainerKeyedDict()
         for trainer_id, positions in trainers:
             best = None
             for position in positions:
@@ -2657,7 +2658,9 @@ def _preparation_navigation_goal(
         )
 
     trainers = sorted(trainer_positions.items(), key=trainer_distance)
-    cleared = _cleared_trainer_ids()
+    # Both sets come from other layers (the guard's goals, the defeated-trainer memory) than ``trainers`` (the world): compare by identity, not spelling.
+    cleared = TrainerIdSet(_cleared_trainer_ids())
+    excluded_trainer_ids = TrainerIdSet(excluded_trainer_ids)
     if excluded_trainer_ids or cleared:
         # A trainer already defeated this campaign can still be published as a ROM hazard
         # trigger (the live-object path above checks ``trainer_defeated``, this one did not).
@@ -2677,10 +2680,10 @@ def _preparation_navigation_goal(
     # safe grass route into an early Calvin battle. Fail closed and let the
     # campaign reobserve the map instead.
     if allow_wild:
-        mandatory_ids = {
+        mandatory_ids = TrainerIdSet(
             getattr(checkpoint, "trainer_affordance_id", None)
             for checkpoint in mandatory_checkpoints_on_map(training_map, KNOWN_TRAINER_CHECKPOINTS)
-        }
+        )
         blocking_mandatory = next((trainer_id for trainer_id, _ in trainers if trainer_id in mandatory_ids), None)
         if blocking_mandatory is not None:
             return None, f"{blocking_mandatory}: safe encounter route is unavailable"

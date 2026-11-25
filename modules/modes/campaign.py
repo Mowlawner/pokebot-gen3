@@ -118,7 +118,7 @@ from modules.nuzlocke.healing_benefit import (
     supplies_from_pokemon,
     supplies_from_resources,
 )
-from modules.trainer_identity import trainer_ids_match
+from modules.trainer_identity import trainer_ids_match, TrainerKeyedDict
 from modules.trainer_checkpoints import (
     KNOWN_TRAINER_CHECKPOINTS,
     merge_trainer_checkpoints,
@@ -489,11 +489,13 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
                 route_locations.add((location_map, location[1]))
     if not route_locations and not getattr(route, "forced_trainer_exposure", False):
         return None
-    objects_by_id = {
-        getattr(obj, "trainer_id", None): obj
-        for obj in getattr(overworld, "objects", ())
-        if getattr(obj, "trainer_id", None) is not None
-    }
+    objects_by_id = TrainerKeyedDict(
+        {
+            getattr(obj, "trainer_id", None): obj
+            for obj in getattr(overworld, "objects", ())
+            if getattr(obj, "trainer_id", None) is not None
+        }
+    )
     constraints = getattr(readiness_goal, "constraints", None)
     trainer_mode = getattr(getattr(constraints, "trainer_mode", None), "name", None)
     triggers = tuple(getattr(overworld, "triggers", ()))
@@ -813,11 +815,13 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
     if target_map is None:
         return None
 
-    objects_by_id = {
-        getattr(obj, "trainer_id", None): obj
-        for obj in getattr(overworld, "objects", ())
-        if getattr(obj, "trainer_id", None) is not None
-    }
+    objects_by_id = TrainerKeyedDict(
+        {
+            getattr(obj, "trainer_id", None): obj
+            for obj in getattr(overworld, "objects", ())
+            if getattr(obj, "trainer_id", None) is not None
+        }
+    )
     campaign_facts = _runtime_campaign_facts_or_none()
     # A trainer can live on an intermediate map between the current map and
     # an interaction destination.  The old fallback only compared the
