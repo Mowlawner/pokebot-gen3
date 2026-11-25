@@ -1982,3 +1982,23 @@ switches at rewards 30, 60 and 100 with weight 6.0; at 2.5 only at 100; unchange
 Not validated live: the weight is a guess tuned on a synthetic state; more switching means more exposure of low-level members (the search's safety bounds still apply);
 the free-entry/EXP-tag continuation still has to carry a chosen tag through (earlier runs deferred tags). The preparation planner (ceilings, map choice) is unchanged
 and still cannot find a map the trainees can finish fights on.
+
+## Run 58 (supervised_1124_192227): levelled to the cap, then never started the fight (owner, 2026-11-24)
+
+Run 58 used the whole 120 minutes in `prepare_roxanne` (not a crash). Levelling worked: Mudkip/Poochyena/Whismur/Zigzagoon L15, Beautifly/Shroomish L14 (cap 15), against L4-5 in run 57.
+It never fought Roxanne: (a) my cap guard declared Route 116 unsafe because the LEAD (L15) had 50 experience left, while two L14 members had room; (b) the objective wanted
+everyone at the preparation level 15; (c) `rom:BPEE0:265` (Roxanne's boss check, inferred) read `prepare` 164 times, so preparation was never accepted or handed off; (d) the bot
+cycled 160 times over its last ~47,000 frames between Route 104 (11,29)/(11,30) (training map Route 116 unreachable under trainer avoidance -> switch to the Woods -> replan).
+Marc, the third Rustboro gym trainer, was never beaten (Tommy and Josh were; two gym passes ran early, the pass is once per party signature and later mounts bypassed it).
+Owner rule: when the party is all close to the cap it is time to fight; before that the route to the leader must be trainer-free, so the gym trainers are beaten well before the cap.
+Changes (`05dd460c`): `_cap_fit_members` / `_lead_cap_check` re-lead to the lowest-level member with room and call the map unsafe only when nobody has room;
+`party_near_level_cap` (margin `NEAR_CAP_MARGIN` = 1); `_near_cap_ready` (near cap AND `_gym_cleared`) ends the preparation loop (`target_reached`) and is accepted as `near_level_cap`
+by `_accept_preparation_if_ready`; near the cap the gym pass is forced regardless of the once-per-party throttle, and after `_GYM_FORCED_PASS_LIMIT` (2) forced passes that cannot clear
+it the party proceeds with `CAMPAIGN_GYM_NOT_CLEARED`. Not validated live.
+
+Part 3 (why Roxanne reads `prepare` at L14-15), offline with the run-58 party, ASSUMED moves and neutral stats, Roxanne = Geodude L12 x2, Nosepass L15:
+status PREPARE, plan covers 2/3 slots. Single-member lines: Mudkip beats both Geodudes (win 1.0) and Nosepass at win 0.93 / loss 0.07; Poochyena and Shroomish beat the Geodudes
+(1.0) but lose to Nosepass; Whismur, Zigzagoon lose to the Geodudes (loss 0.995); Beautifly vs Geodude 0.58. Mudkip vs Nosepass fails the readiness safe-loss bound (0.05) by 0.02, and the plan
+needs a distinct member per slot, so the Nosepass slot stays uncovered. Each line is one member against one foe with no bench backup, so 7% is the loss of that one member, not
+of the fight. NOT changed: the thresholds and the single-member line model. The near-cap rule now ends the preparation without a ready line; whether the live fight is won is unproven.
+Open: a bench-aware aggregate (a backup member after the first faint) would measure the fight, not the line.
