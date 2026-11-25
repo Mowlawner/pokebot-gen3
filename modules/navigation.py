@@ -5066,6 +5066,10 @@ class GoalAwareNavigator:
                     and (trigger.trigger_id in goal_trigger_ids or getattr(trigger, "affordance_id", None) in goal_trigger_ids)
                 )
                 and getattr(trigger, "affordance_id", None) not in getattr(constraints, "allow_trainer_ids", ())
+                # A trainer already beaten is no hazard, whatever its envelope: its sight line is gone, and a beaten trainer's envelope is empty,
+                # which the fail-closed adjacent-tile rule below would read as "unknown" (run 61: Marc, beaten, closed the Rustboro gym's one
+                # corridor tile and Roxanne became unreachable under AVOID).
+                and getattr(trigger, "trainer_defeated", None) is not True
                 and (
                     location in trigger.hazard_locations
                     # An adjacent interaction position is only a movement

@@ -2275,3 +2275,45 @@ class TestGoalTriggerIsNotItsOwnHazard(unittest.TestCase):
         world = self._world(other_trainer_hazard=((1, 0), (1, 1)))
         with self.assertRaises(Exception):
             GoalAwareNavigator(world).plan((self.MAP, (0, 0)), self._goal())
+
+
+class TestDefeatedTrainerIsNoHazard(unittest.TestCase):
+    """Run 61: a beaten trainer's empty sight-line envelope made its adjacent tiles hazards, closing the Rustboro gym's only corridor."""
+
+    MAP = (90, 0)
+
+    def _corridor(self, *, defeated):
+        # one-tile-wide corridor (0,0)-(1,0)-(2,0)-(3,0); the trainer stands off the corridor at (2,1) and is talked to from (2,0)
+        coordinates = ((0, 0), (1, 0), (2, 0), (3, 0), (2, 1))
+        tiles = {
+            (self.MAP, c): NavigableTile((self.MAP, c), allowed_directions=frozenset(Direction)) for c in coordinates
+        }
+        trainer = TriggerObservation(
+            "static_object:5:Gym_EventScript_Marc",
+            locations=frozenset({(self.MAP, (2, 1))}),
+            activation_locations=frozenset({(self.MAP, (2, 0))}),
+            kind="trainer_hazard",
+            affordance_id=f"trainer:{self.MAP}:5",
+            hazard_kind="trainer",
+            hazard_locations=frozenset(),  # a beaten trainer has no envelope
+            trainer_defeated=defeated,
+            requires_input=False,
+        )
+        return NavigationWorld(tiles=tiles, triggers=(trainer,))
+
+    def _plan(self, world):
+        goal = NavigationGoal(
+            ReachLocation((self.MAP, (3, 0))), constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID)
+        )
+        return GoalAwareNavigator(world).plan((self.MAP, (0, 0)), goal)
+
+    def test_a_beaten_trainer_does_not_close_the_corridor(self):
+        plan = self._plan(self._corridor(defeated=True))
+        self.assertIn((self.MAP, (3, 0)), {action.destination for action in plan.actions if action.destination is not None})
+        self.assertFalse(plan.forced_trainer_exposure)
+
+    def test_an_undefeated_or_unknown_trainer_with_no_envelope_still_closes_it(self):
+        for defeated in (False, None):
+            with self.subTest(defeated=defeated):
+                with self.assertRaises(NavigationError):
+                    self._plan(self._corridor(defeated=defeated))

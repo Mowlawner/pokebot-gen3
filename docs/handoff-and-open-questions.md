@@ -2034,3 +2034,15 @@ Applied to the stores that cross layers: declined engagements, the controller's 
 with world trainers in `_preparation_navigation_goal` (both were exposed: ids from checkpoints tested against ids from the world), the exact-geometry and walking-cost maps, the `objects_by_id` maps in
 `campaign.py`, and `trainer_checkpoint_for_id`. Not done: step 2, a frozen `TrainerId(map_group, map_number, local_id)` value type; other dicts keyed by trainer ids inside one function from one source
 were left alone. `tests/test_trainer_identity_spellings.py` pushes both spellings through each store.
+
+## Run 61 (supervised_1125_151208): the Roxanne door failure, explained and fixed (owner, 2026-11-25)
+
+Run 61 got `defeat_roxanne` selected for the first time (near-cap hand-off: levels [14, 14, 15, 14], "gym is cleared") and stopped `CAMPAIGN_NO_PROGRESS` at the Rustboro gym door with
+`NavigationError: No legal route from ((11, 3), (5, 19)) to ActivateTrigger('roxanne')`, the same error as run 53. Reproduced offline from the captured state (`current_state.ss1`,
+`--capture-state-at defeat_roxanne`): walking the real navigator into the gym and calling the real `defeat_roxanne` capability fails the same way. Facts: all three gym trainers (Josh, Tommy, Marc) read
+`trainer_defeated=True`; the world holds a `roxanne` semantic trigger with four activation tiles (all open, plain walking reaches them); `ActivateTrigger('roxanne')` plans 30 actions with trainers IGNORED
+and fails with trainers AVOIDED; `ReachLocation` (5,8) works under AVOID and (5,5) does not. Cause: `GoalAwareNavigator._is_undesirable` skipped no defeated trainer. A beaten trainer's sight-line envelope is
+empty, and the fail-closed "empty envelope: adjacent activation tiles are hazards" clause then closed Marc's adjacent tile (2,6), the gym's one corridor tile between row 8 and row 5. Fix: a trigger with
+`trainer_defeated is True` is never a hazard there (the risk analysis already skipped defeated trainers). Regression: `TestDefeatedTrainerIsNoHazard` in `tests/test_world_navigation.py` (fails without the fix).
+With the fix the capability reaches (5,3), Roxanne's activation tile, in about 500 frames offline. The fight itself has not been played. Marc is absent from the chronicle (no `trainer_defeated`
+entry) although the game says he was beaten: the chronicle can miss a trainer win. Not validated live.
