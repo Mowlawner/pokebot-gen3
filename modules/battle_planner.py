@@ -172,11 +172,32 @@ _CAMPAIGN_SEARCH_CONFIG = SearchConfig(
     # Trainer replacement prompts carry ``free_switch=True`` and remain a
     # deliberate EXP-training opportunity without this ordinary-turn cost.
     ordinary_switch_penalty=35.0,
+    # Campaign fights count the chance of losing the active member as a real cost in root ranking, and every earlier exposure to the same
+    # foe makes one more voluntary switch dearer (see SearchConfig).
+    maximum_acceptable_active_faint=0.25,
+    exposure_switch_penalty_step=1.0,
     # Experience is managed at all times (owner, 2026-11-24): the utility is need-weighted for ordinary fights, and at this weight a switch that
     # puts a lagging member on the field outweighs the 35-point switch cost for a typical wild or trainer fight. Safety and the objective
     # keep their dominant terminal values.
     experience_weight=6.0,
 )
+
+
+def _scaled_campaign_config(config: SearchConfig, planner_context) -> SearchConfig:
+    """The campaign search config with this fight's experience weight and search budget (a boss fight gets a larger one)."""
+
+    changes = {}
+    weight = getattr(planner_context, "experience_weight", None)
+    if weight is not None:
+        changes["experience_weight"] = max(0.0, float(weight))
+    scale = float(getattr(planner_context, "search_budget_scale", 1.0) or 1.0)
+    if scale > 1.0:
+        changes["max_nodes"] = int(config.max_nodes * scale)
+        if config.max_duration_seconds is not None:
+            changes["max_duration_seconds"] = config.max_duration_seconds * scale
+        if config.max_wall_seconds is not None:
+            changes["max_wall_seconds"] = config.max_wall_seconds * scale
+    return replace(config, **changes) if changes else config
 
 
 def normalized_battle_objective(
@@ -558,6 +579,13 @@ class PlannerContext:
     # blocking immediate switch reversals and prioritizing a ready legal ball
     # over a setup switch.  Legacy planner callers keep their prior behavior.
     campaign_owned: bool = False
+    # Per-fight experience and search settings published by the campaign strategy (``None``/1.0 keep the module defaults). A boss fight sets
+    # a near-zero experience weight and a larger search budget; see ``RoxanneBattleStrategy``.
+    experience_weight: float | None = None
+    search_budget_scale: float = 1.0
+    # The active member cannot leave (Block, Mean Look, Wrap, Ingrain, Shadow Tag): switching is not a legal root, though a fainted
+    # member can still be replaced.
+    switch_blocked: bool = False
     # The readiness plan's wish for this turn (see ``SearchState.plan_hint``); ``None`` without a ready plan for this trainer.
     plan_hint: tuple[str, int | None] | None = None
     # Observed player switch sequence for the active battle.  Campaign search
@@ -777,6 +805,8 @@ class BattlePlanner:
             if context.campaign_owned
             else _LIVE_SEARCH_CONFIG
         )
+        if context.campaign_owned:
+            search_config = _scaled_campaign_config(search_config, context)
         diagnostic_print(
             lambda: (
                 "BATTLE_PLANNER_INPUT: "
@@ -895,6 +925,16 @@ class BattlePlanner:
                     ),
                     trace=True,
                     prefix="BATTLE_EVALUATOR_ROOT_FALLBACK",
+                )
+                # Always visible: run 62 dropped a 95% switch for a 20% move and the log could not say why (the active member was most
+                # likely trapped by Block, but can_switch was never printed).
+                print_always(
+                    lambda: (
+                        "BATTLE_ROOT_DROPPED: "
+                        f"chosen={selected_root.action_kind}:{selected_root.action_name!r} not executable now "
+                        f"(can_switch={context.can_switch!r} switch_blocked={getattr(context, 'switch_blocked', None)!r}); "
+                        f"continuing with {fallback.action_kind}:{fallback.action_name!r}"
+                    )
                 )
                 stochastic = self._stochastic_for_root(stochastic, fallback)
 
@@ -3345,6 +3385,9 @@ def plan_battle_state(
         escape_attempts=escape_attempts,
         escape_guaranteed=escape == 1.0,
         campaign_owned=getattr(context, "bot_mode", None) == "Campaign Progression",
+        experience_weight=getattr(context, "battle_experience_weight", None),
+        search_budget_scale=float(getattr(context, "battle_search_budget_scale", 1.0) or 1.0),
+        switch_blocked=not bool(util.can_switch() or free_switch),
         plan_hint=_readiness_plan_hint(battle_state, opponent, active.party_index, tuple(switches)),
         switch_history=(
             tuple(

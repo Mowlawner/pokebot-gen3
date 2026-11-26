@@ -2057,3 +2057,20 @@ printer is active; the trainer intro (`EventScript_ShowTrainerIntroMsg`, `specia
 `FIELD_MESSAGE_INPUT_WAIT` there and `SCRIPT_NATIVE_WAIT` live. Fix: `_release_stuck_native_ab_wait` presses A after 90 frames (then every 30) when the interaction layer reports a `WaitForAorBPress` wait in the overworld game
 state in either phase and the capability is not answering it (`_native_ab_wait_unacted`); logs `CAMPAIGN_NATIVE_WAIT_RELEASE`. Offline: one press at about frame 800 and the game leaves the overworld (battle starting).
 Never presses in a battle state. The starter is `Random` per run (this profile drew Torchic; earlier analysis assumed Mudkip); Torchic is a poor matchup for Roxanne's Rock team. The battle itself has still not been played. Not validated live.
+
+## Run 62 (resume of the Roxanne capture, supervised_1125_193651): Roxanne beaten, two members lost; boss-fight decisions (owner, 2026-11-25)
+
+Roxanne beaten (3 knockouts, 2 losses, badge). Torchic: led with a 22% matchup (readiness numbers, reproduced offline: Torchic 22% / 78% faint against the first Geodude, Lotad 100% / 0%), the lead rule ran at the
+objective handoff 12 s BEFORE the boss's assessment finished (frame 5964 vs 7214) and fell back to the highest-level member, and the live search on turn one was incomplete (`budget=time`, 1,951 nodes) with every root at
+the same 5.6% faint; a 5% crit killed it. Lotad: stayed in against Nosepass; the search's chosen root at 14/36 was `Switch(Joseph)` (95% win) but "selected root was stale" - most likely Block had trapped it
+(`can_switch` is False on `EscapePrevention`; never logged) and the fallback took the best-scoring legal move; at 20/36 a completed line with a 79% chance of losing Lotad outranked unfinished switches measured at 5%.
+Also: EXP rotations (`safe matchup / EXP rotation`, two `NUZLOCKE EXP TAG` switches) happened in the boss fight because the campaign experience weight is 6.0 for every fight.
+Changes: (1) boss fights (`RoxanneBattleStrategy`): experience weight 0.5, experience tag steps off, experience judged against the NEXT boss's cap (`next_boss_level_cap`; none registered, so no headroom facts and experience is
+neutral between members), search budget x3; (2) `TrainerLeadAssessment.rank` puts the finished opening-line win/faint (the foe the lead actually meets) before the roster-wide worst case, and the boss's ROM-resolved
+checkpoint is assessed and published before the lead rule runs (`_await_boss_assessment_for_lead`, waits up to 180 s, `CAMPAIGN_BOSS_LEAD_ASSESSMENT`); on the real captured party Lotad now leads (was Torchic); a boss fight is
+entered at full HP and PP (`heal_benefit(full_health=True)`); (3) trapping: `SearchState.player_trapped`, set at the root from the live `can_switch`, and by an opponent's MEAN_LOOK/TRAP move (Block, Mean Look, Spider Web,
+Wrap...) for the rest of a line; no voluntary switch root while trapped (a fainted member is still replaced; a trainer's free switch is a new boundary); predictive modelling of abilities (Shadow Tag, Arena Trap) is NOT added;
+(4) `maximum_acceptable_active_faint` (0.25, campaign fights): a line whose chance of losing the active member exceeds it is demoted in root ranking (certain win 4 -> 2.5, real chance 3 -> 1.5, unfinished 2 -> 0.5), and
+`exposure_switch_penalty_step` (1.0) multiplies the switch cost for every participant beyond the second, so escaping one death cannot become a chain exposing the party; (5) boss search budget x3; the dropped-root reason is
+now always logged (`BATTLE_ROOT_DROPPED`). Not done: item 6 (post-badge handoff spam, accepted for this slice). Replayed on a synthetic Nosepass state built from the logged numbers: at 20/36 it now switches instead of Absorb
+(80% faint), at 14/36 it picks Joseph, trapped it plays Absorb. Not validated live; the 0.25 / 1.0 / 0.5 / 3.0 values are first guesses.

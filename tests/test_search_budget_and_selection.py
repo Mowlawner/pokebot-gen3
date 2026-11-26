@@ -86,7 +86,7 @@ def test_the_campaign_search_uses_a_cpu_time_budget_with_a_wall_ceiling():
 # -- selection ---------------------------------------------------------------------------------------------------------
 
 
-def _quirky_key(value, *, category=None, prefer_unresolved=False, objective=None):
+def _quirky_key(value, *, category=None, prefer_unresolved=False, objective=None, faint_limit=None):
     """Reproduce the live ranking quirk: the attack root counts as 'not projection safe', every switch as safe."""
 
     projection_rank = 0 if value.objective_progress >= 0.30 else 1

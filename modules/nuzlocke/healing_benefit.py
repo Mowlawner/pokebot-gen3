@@ -164,8 +164,14 @@ class HealBenefit:
         )
 
 
-def heal_benefit(members: Iterable[MemberSupplies], difficulty: float | None = None) -> HealBenefit:
-    """Whether a full heal would benefit these usable members enough for the road ahead."""
+def heal_benefit(
+    members: Iterable[MemberSupplies], difficulty: float | None = None, *, full_health: bool = False
+) -> HealBenefit:
+    """Whether a full heal would benefit these usable members enough for the road ahead.
+
+    ``full_health`` (a boss fight, owner 2026-11-25: run 62 entered Roxanne with the starter at 36/43) turns every missing HP point or
+    damaging-move PP use into a benefit: a story fight is not entered below full.
+    """
 
     d = DEFAULT_DIFFICULTY if difficulty is None else min(1.0, max(0.0, float(difficulty)))
     hp_threshold = _lerp(HP_FRACTION_EASY, HP_FRACTION_HARD, d)
@@ -192,6 +198,14 @@ def heal_benefit(members: Iterable[MemberSupplies], difficulty: float | None = N
     def result(should: bool, reason: str) -> HealBenefit:
         return HealBenefit(should, reason, hp_fraction, worst, shortfall, hp_threshold, pp_threshold, d)
 
+    if full_health:
+        pp_missing = sum(
+            max(0, member.damaging_pp_max - member.damaging_pp)
+            for member in usable
+            if member.damaging_pp is not None and member.damaging_pp_max is not None
+        )
+        if missing > 0 or pp_missing > 0:
+            return result(True, "boss fight: enter at full HP and PP")
     if hp_fraction >= hp_threshold:
         return result(True, "missing HP reaches the threshold for this road")
     if worst < WORST_MEMBER_RATIO:

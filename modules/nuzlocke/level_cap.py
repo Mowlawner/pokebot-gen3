@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Iterable, TYPE_CHECKING
 
 from .campaign_state import CampaignFacts, FactStatus
-from .emerald_campaign_registry import EmeraldBossDefinition, active_emerald_boss
+from .emerald_campaign_registry import EMERALD_BOSSES, EmeraldBossDefinition, active_emerald_boss
 from .rule_config import CampaignRuleId
 from .rule_config import CampaignRulesConfig
 
@@ -192,3 +192,21 @@ def party_near_level_cap(party, level_cap: int | None, margin: int = NEAR_CAP_MA
             return False
         levels.append(level)
     return bool(levels) and all(level >= int(level_cap) - int(margin) for level in levels)
+
+
+def next_boss_level_cap(facts: CampaignFacts) -> int | None:
+    """The level cap of the boss registered after the active one, or ``None`` (no next boss registered, or the active boss is unknown).
+
+    While the cap-setting boss is being fought its own cap constrains nothing; experience is then judged against the next boss's cap.
+    """
+
+    progression = active_emerald_boss(facts)
+    if progression.status is not FactStatus.KNOWN or progression.active_boss is None:
+        return None
+    bosses = list(EMERALD_BOSSES)
+    try:
+        position = bosses.index(progression.active_boss)
+    except ValueError:
+        return None
+    following = bosses[position + 1] if position + 1 < len(bosses) else None
+    return following.level_cap if following is not None else None

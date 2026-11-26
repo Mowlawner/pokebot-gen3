@@ -515,6 +515,21 @@ def _active_level_cap() -> int | None:
         return None
 
 
+def _next_boss_level_cap() -> int | None:
+    """The level cap of the boss AFTER the active one, or ``None`` when there is no registered next boss (or no proof of which is active)."""
+
+    runtime = getattr(context, "nuzlocke_runtime", None)
+    if runtime is None:
+        return None
+    try:
+        from modules.nuzlocke.campaign_controller import runtime_campaign_state
+        from modules.nuzlocke.level_cap import next_boss_level_cap
+
+        return next_boss_level_cap(runtime_campaign_state().campaign_facts)
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def _encounter_experience_reward(battle_state: BattleState, opponent=None) -> int | None:
     """Return the Gen III reward before participant splitting."""
 
@@ -698,6 +713,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
     # Ordinary fights value experience by need (see ``_publish_expectiminimax_experience_facts``); scripted boundaries turn it off.
     _balances_experience = True
+    # Per-fight settings a boss fight overrides (owner, 2026-11-25): a story fight is "I need to get through this", so experience is a
+    # near-zero tie-break and the voluntary experience tag steps are off; the level cap that applies to experience is the NEXT boss's,
+    # because the boss being fought no longer constrains anything once the fight starts; the search gets a larger budget.
+    _experience_weight: float | None = None  # None: the campaign search default
+    _uses_experience_tags = True
+    _experience_cap_applies = True
+    _search_budget_scale = 1.0
 
     def allows_legacy_fallback(self) -> bool:
         """Require Campaign Progression to resolve turns through planning."""
@@ -1862,7 +1884,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
             self._advance_to_opponent(next_opponent)
             self._publish_expectiminimax_experience_facts(
-                battle_state, opponent=next_opponent, balance=self._balances_experience
+                battle_state, opponent=next_opponent, balance=self._balances_experience, cap_applies=self._experience_cap_applies
             )
             decision = plan_battle_state(
                 battle_state,
@@ -2457,9 +2479,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # Nuzlocke policy publish objective facts into the normalized planner
         # context, while this strategy remains responsible for lifecycle
         # bookkeeping and lead selection between battles.
-        self._publish_expectiminimax_experience_facts(battle_state, balance=self._balances_experience)
+        self._publish_expectiminimax_experience_facts(
+            battle_state, balance=self._balances_experience, cap_applies=self._experience_cap_applies
+        )
+        context.battle_experience_weight = self._experience_weight
+        context.battle_search_budget_scale = self._search_budget_scale
         # The trainer-fight experience steps run before the planner (they once sat below an early return and were unreachable live).
-        campaign_step = self._campaign_experience_step(battle_state)
+        campaign_step = self._campaign_experience_step(battle_state) if self._uses_experience_tags else None
         if campaign_step is not None:
             return campaign_step
         return CampaignExpectiminimaxStrategy.decide_turn(self, battle_state)
@@ -2484,7 +2510,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
     @staticmethod
     def _publish_expectiminimax_experience_facts(
-        battle_state: BattleState, opponent=None, *, balance: bool = False
+        battle_state: BattleState, opponent=None, *, balance: bool = False, cap_applies: bool = True
     ) -> None:
         """Expose cap-aware recipient values to the normalized battle search.
 
@@ -2496,7 +2522,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
         try:
             reward = _encounter_experience_reward(battle_state, opponent=opponent)
-            cap = _active_level_cap()
+            # While the boss that sets the cap is being fought the cap stops mattering; the next boss's cap (none registered yet: no
+            # headroom facts, so experience is neutral between members) is the one that does.
+            cap = _active_level_cap() if cap_applies else _next_boss_level_cap()
             party_now = list(get_party())
             reference_level = (
                 _balance_reference_level(party_now)
@@ -3404,3 +3432,7 @@ class RoxanneBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
     """
 
     _balances_experience = False  # a boss fight is won with the best line, not used to spread experience
+    _experience_weight = 0.5
+    _uses_experience_tags = False
+    _experience_cap_applies = False
+    _search_budget_scale = 3.0

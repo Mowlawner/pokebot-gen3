@@ -921,6 +921,70 @@ def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
     return total > 0 and lead.current_hp < total
 
 
+_BOSS_ASSESSMENT_WAIT_SECONDS = 180.0
+
+
+def _await_boss_assessment_for_lead(objective):
+    """Make the boss's own readiness assessment available to the lead choice, waiting for it (bounded).
+
+    Run 62: the lead for ``defeat_roxanne`` was chosen at the objective handoff, 12 s before the boss's assessment finished, so the
+    "best odds" rule fell back to the highest-level member (Torchic, 22% against Geodude, who died on turn one) while the finished
+    assessment had Lotad at 100%. The boss has no registered checkpoint, so campaign readiness never assessed it; the ROM-resolved
+    checkpoint is assessed here and published where the lead rule reads it. Never raises.
+    """
+
+    objective_id = getattr(objective, "objective_id", None)
+    try:
+        from modules.nuzlocke.readiness_diagnostics import _is_boss_objective
+
+        if not _is_boss_objective(objective_id):
+            return
+        from modules.nuzlocke.resource_runtime import _boss_checkpoint
+
+        checkpoint = _boss_checkpoint(objective_id)
+        if checkpoint is None:
+            return
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+    deadline = time.monotonic() + _BOSS_ASSESSMENT_WAIT_SECONDS
+    waited = False
+    game_clock.worker_wait_started()
+    try:
+        while True:
+            try:
+                readiness = assess_live_trainer_checkpoint(
+                    checkpoint,
+                    get_party(),
+                    expected_exp=projected_trainer_experience(checkpoint),
+                    pc_candidates=_pc_trainer_readiness_candidates(),
+                )
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                return
+            if tuple(getattr(readiness, "lead_assessments", ()) or ()):
+                context.campaign_trainer_checkpoint = checkpoint
+                context.campaign_trainer_readiness = readiness
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_BOSS_LEAD_ASSESSMENT: "
+                        f"objective={objective_id!r} status={getattr(getattr(readiness, 'status', None), 'value', None)!r} "
+                        f"recommended_lead={getattr(readiness, 'lead_name', None)!r} waited={waited}"
+                    )
+                )
+                return
+            if time.monotonic() >= deadline:
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_BOSS_LEAD_ASSESSMENT_TIMEOUT: "
+                        f"objective={objective_id!r} waited_s={_BOSS_ASSESSMENT_WAIT_SECONDS:g} action='choose the lead without it'"
+                    )
+                )
+                return
+            waited = True
+            yield
+    finally:
+        game_clock.worker_wait_ended()
+
+
 _hazard_ownership_reported: set = set()
 
 
@@ -4285,6 +4349,7 @@ class CampaignProgressionMode(BotMode):
                     )
                 else:
                     objective = getattr(getattr(state, "selection", None), "objective", None)
+                    yield from _await_boss_assessment_for_lead(objective)
                     field_context = build_campaign_field_lead_context(
                         objective,
                         campaign_state=runtime_campaign_state(),

@@ -228,6 +228,11 @@ class SearchState:
     player_loafing: bool = False
     opponent_truant: bool = False
     opponent_loafing: bool = False
+    # The active member cannot leave: a trapping move (Block, Mean Look, Spider Web) landed, or the live battle reports it. A voluntary
+    # switch is not a legal action while this holds (a fainted member is still replaced, and a trainer's free switch after the trapper
+    # faints is a new boundary). Run 62: Nosepass's Block held Lotad while the search ranked a switch to Beautifly at 95% and kept
+    # believing it could leave.
+    player_trapped: bool = False
 
 
 def _normalized_status(status: str | None) -> str:
@@ -332,6 +337,12 @@ class SearchConfig:
     # would be wasted on a member that cannot use it (at its cap or its planned target). Only this many participants earn
     # the incentive: the member that began the fight plus ONE voluntary experience switch. A third participant only dilutes.
     experience_participant_limit: int = 2
+    # The highest chance of losing the ACTIVE member a root may carry and still rank by completeness (``None``: off). Campaign fights only.
+    maximum_acceptable_active_faint: float | None = None
+    # Every member beyond the second that has taken part against the current foe multiplies the cost of one more voluntary switch by
+    # ``1 + exposure_switch_penalty_step * extra``, so escaping one death does not become a chain of switches that exposes the whole party
+    # to the same attacker (owner, 2026-11-25).
+    exposure_switch_penalty_step: float = 0.0
     # Ordinary switching consumes the player's turn and exposes the incoming
     # Pokémon to the opponent. The response tree models the latter; this
     # utility cost models the lost opportunity to make battle progress.
@@ -658,8 +669,14 @@ def _value_selection_key(
     category: SearchResultCategory | None = None,
     prefer_unresolved: bool = False,
     objective: str | None = None,
+    faint_limit: float | None = None,
 ) -> tuple:
     """Compare objective state quality, risk, and search completeness.
+
+    ``faint_limit`` (the campaign's maximum acceptable chance of losing the ACTIVE member) demotes a line whose measured chance of
+    fainting the active member exceeds it. Losing a Pokémon is permanent in a Nuzlocke, but the safety bounds only count a party
+    wipe or a run loss, so run 62 kept Lotad in on a completed line with a 79% chance of losing it because that line ranked above an
+    unfinished switch measured at 5%. A completed line stays ahead of an unfinished one only while its own faint chance is acceptable.
 
     Completeness is evidence about how much of a line was searched; it is not
     a quality score for the resulting state. In particular, a projection that
@@ -732,6 +749,13 @@ def _value_selection_key(
         # latter distinction lets the planner explain the best unresolved
         # root without granting it execution permission.
         outcome_rank = 0
+    if faint_limit is not None and value.active_faint > faint_limit:
+        # 4 (a certain win) -> 2.5, 3 (a real chance to win) -> 1.5, 2 (unfinished) -> 0.5: it still outranks a proven failure, but a
+        # finished or unfinished line that likely loses the active member no longer beats an alternative that likely keeps it.
+        if outcome_rank >= 3:
+            outcome_rank -= 1.5
+        elif outcome_rank == 2:
+            outcome_rank = 0.5
     # Carry risk and objective failure back into the scalar tie-break with the
     # same order of magnitude as a terminal battle value. This keeps a small,
     # acceptable risk from becoming a hard veto against objective progress,
@@ -787,6 +811,7 @@ def _secondary_effect_is_modelled(move: SearchMove) -> bool:
         or _secondary_status(effect) is not None
         or effect in _DRAIN_EFFECTS
         or effect in _SELF_HEAL_EFFECTS
+        or effect in _TRAP_EFFECTS
         or _is_bide_move(move)
     )
 
@@ -1014,6 +1039,13 @@ def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tup
         if stat_effect:
             return (_MoveOutcome(1.0, 0, move.secondary_effect or "__STAT_EFFECT__", label="EFFECT"),)
         effect = str(move.secondary_effect or "").upper().replace(" ", "_")
+        if effect in _TRAP_EFFECTS:
+            outcomes = []
+            if accuracy < 1:
+                outcomes.append(_MoveOutcome(1 - accuracy, 0, label="MISS", hit=False))
+            if accuracy > 0:
+                outcomes.append(_MoveOutcome(accuracy, 0, effect, label="TRAP"))
+            return tuple(outcomes)
         if effect in _SELF_HEAL_EFFECTS:
             # Recover, Softboiled, Synthesis, Moonlight, Morning Sun restore half the user's HP; Rest restores all of it and puts it to sleep.
             return (_MoveOutcome(1.0, 0, effect, label="HEAL"),)
@@ -1358,6 +1390,8 @@ PLAN_PIVOT_WIN_MARGIN = 0.10
 # The nodes and time one plan root gets, against 1.0 for every other root.
 PLAN_ROOT_SHARE = 3.0
 
+# Moves whose only job is to keep the target from leaving the field (``effect`` MEAN_LOOK in the move table: Mean Look, Block, Spider Web).
+_TRAP_EFFECTS = frozenset({"MEAN_LOOK", "TRAP"})
 _DRAIN_EFFECTS = frozenset({"ABSORB", "DREAM_EATER"})
 # Half of max HP back (weather changes Synthesis, Moonlight and Morning Sun; the search has no weather, so it takes the ordinary half).
 _SELF_HEAL_EFFECTS = frozenset({"RESTORE_HP", "SOFTBOILED", "SYNTHESIS", "MOONLIGHT", "MORNING_SUN", "REST"})
@@ -1481,6 +1515,8 @@ def _secondary_status(effect: str | None) -> str | None:
 
 
 def _apply_secondary(state: SearchState, effect: str | None, *, target_is_player: bool) -> SearchState:
+    if str(effect or "").upper().replace(" ", "_") in _TRAP_EFFECTS:
+        return replace(state, player_trapped=True) if target_is_player and not state.player_trapped else state
     status = _secondary_status(effect)
     if status is None:
         return state
@@ -1666,8 +1702,10 @@ class Expectiminimax:
 
     @staticmethod
     def _switch_candidates(state: SearchState) -> tuple[SearchSwitch, ...]:
-        """Return switches that do not immediately reverse recent movement."""
+        """Return switches that do not immediately reverse recent movement (none while the active member is trapped)."""
 
+        if state.player_trapped and not state.free_switch:
+            return ()
         if not state.campaign_owned:
             return tuple(
                 switch
@@ -2123,6 +2161,7 @@ class Expectiminimax:
                 category=candidate[4],
                 prefer_unresolved=True,
                 objective=state.battle_objective if state.capture_target else None,
+                faint_limit=self.config.maximum_acceptable_active_faint if state.campaign_owned else None,
             )
             # A survivable escape is the avoidance objective itself. Compare
             # direct Run Away and switch-then-Run lines by their modeled
@@ -2698,11 +2737,17 @@ class Expectiminimax:
         return float(state.experience_reward)
 
     def _ordinary_switch_penalty(self, state: SearchState) -> float:
-        """Return the cost of spending an ordinary battle turn switching."""
+        """Return the cost of spending an ordinary battle turn switching, higher for each member already exposed to this foe."""
 
         if state.free_switch:
             return 0.0
-        return max(0.0, float(self.config.ordinary_switch_penalty))
+        base = max(0.0, float(self.config.ordinary_switch_penalty))
+        step = float(self.config.exposure_switch_penalty_step)
+        if step <= 0.0:
+            return base
+        # Two participants (the member on the field and one partner) is an ordinary rotation or a rescue; only a THIRD member onward is a chain.
+        exposures = max(0, len(state.experience_participants) - 2)
+        return base * (1.0 + step * exposures)
 
     def _charge_capture_move(self, value: _Value, state: SearchState, move: SearchMove) -> _Value:
         """Price one capture setup turn without vetoing the move.
@@ -4588,6 +4633,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         player_bide_damage=max(0, int(getattr(planner_context, "player_bide_damage", 0) or 0)),
         opponent_bide_turns=max(0, int(getattr(planner_context, "opponent_bide_turns", 0) or 0)),
         opponent_bide_damage=max(0, int(getattr(planner_context, "opponent_bide_damage", 0) or 0)),
+        player_trapped=bool(getattr(planner_context, "switch_blocked", False)),
     )
     if config is None:
         config = SearchConfig()

@@ -114,11 +114,37 @@ class TrainerLeadAssessment:
     recommended_action: str | None
 
     @property
-    def rank(self) -> tuple:
-        """Prefer robust full-roster lines before tactical utility."""
+    def opening_line(self) -> tuple[float, float]:
+        """``(win probability, faint probability)`` against the FIRST opposing Pokémon, the one this lead actually faces.
 
+        Only a finished line counts: an unfinished search proves nothing, so it scores ``(0.0, 1.0)``.
+        """
+
+        try:
+            first = self.lines[0].result
+            category = getattr(getattr(first, "category", None), "value", getattr(first, "category", None))
+            if category != "terminal_complete":
+                return 0.0, 1.0
+            win = getattr(first, "win_probability", None)
+            faint = getattr(first, "active_faint_probability", None)
+            return (0.0 if win is None else float(win)), (1.0 if faint is None else float(faint))
+        except (AttributeError, IndexError, TypeError, ValueError):
+            return 0.0, 1.0
+
+    @property
+    def rank(self) -> tuple:
+        """Prefer a lead that wins its opening matchup, then robust full-roster lines before tactical utility.
+
+        The roster-wide worst case used to come first, which picked the member whose WORST matchup was least bad: against Roxanne that was
+        Poochyena (65% against the Geodudes) over Lotad (100% against them, unfinished against Nosepass), and the run's actual lead, Torchic
+        (22%), was the highest-level fallback. A lead meets the first foe first and can be swapped after it; the bench answers the rest.
+        """
+
+        opening_win, opening_faint = self.opening_line
         return (
             self.safe,
+            opening_win,
+            -opening_faint,
             self.complete,
             self.minimum_win_probability,
             -self.maximum_faint_probability,

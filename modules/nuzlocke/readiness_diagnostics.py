@@ -453,6 +453,17 @@ def _readiness_observation_is_transient(value) -> bool:
 _last_heal_benefit_signature: dict | None = None
 
 
+def _is_boss_objective(objective_id) -> bool:
+    """Whether ``objective_id`` is a registered boss fight (a story battle entered at full health)."""
+
+    try:
+        from .emerald_campaign_registry import EMERALD_BOSSES
+
+        return any(boss.objective_id == objective_id for boss in EMERALD_BOSSES)
+    except (ImportError, AttributeError):
+        return False
+
+
 @dataclass(frozen=True, slots=True)
 class CampaignReadinessPolicy:
     """Pure first-stage progression policy; it performs no recovery action."""
@@ -849,7 +860,11 @@ class CampaignReadinessPolicy:
                 elif hasattr(member, "hp_ratio"):
                     # Only a ratio was observed: a hundred-point scale keeps the fraction exact.
                     members.append(MemberSupplies(max(1, round(member.hp_ratio * 100)), 100))
-        benefit = heal_benefit(members, difficulty if difficulty is not None else getattr(readiness, "route_difficulty", None))
+        benefit = heal_benefit(
+            members,
+            difficulty if difficulty is not None else getattr(readiness, "route_difficulty", None),
+            full_health=_is_boss_objective(getattr(readiness, "objective_id", None)),
+        )
         # One line per change of verdict, so an idle or an unexpected heal shows its inputs without a trace-enabled run.
         global _last_heal_benefit_signature
         # One line per change of verdict PER DIFFICULTY BUCKET. The policy asks at several difficulties (the real road ahead and the
