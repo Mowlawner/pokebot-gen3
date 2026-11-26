@@ -992,3 +992,49 @@ class TrainingChainTests(unittest.TestCase):
         config = CaptureConfig()
         self.assertEqual(config.max_active_faint_probability, 0.03)  # a burned first encounter is permanent
         self.assertEqual(config.training_max_active_faint_probability, 0.05)
+
+
+class OpponentBideTests(unittest.TestCase):
+    """Live runs 64-65: Seedot Bide (release 8) against a 7 HP lead; the planner read the Bide's 0 damage and attacked, and the only
+    caught Pokémon fainted (Nuzlocke run failed)."""
+
+    def bide_context(self, **changes):
+        values = dict(
+            active_name="Danny",
+            active_hp=7,
+            active_max_hp=13,
+            opponent_name="Seedot",
+            opponent_hp=11,
+            opponent_max_hp=15,
+            moves=(PlannerMove(0, "Tackle", 2, 3),),
+            opponent_moves=(PlannerOpponentMove("Bide", 0, 0), PlannerOpponentMove("Harden", 0, 0)),
+            opponent_bide_turns=1,
+            opponent_bide_damage=4,
+            switches=(switch_candidate(1, "Marvin", 19, moves=(PlannerMove(0, "Scratch", 3, 4),)),),
+            can_switch=True,
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_a_lead_that_the_release_would_knock_out_does_not_attack_or_throw(self):
+        choice = choose_capture_plan(self.bide_context())
+        self.assertIsNotNone(choice)
+        self.assertEqual(choice.plan.switch_name, "Marvin", choice.plan.summary())
+        self.assertLess(choice.plan.active_faint_probability, 0.03)
+
+    def test_a_lead_that_survives_the_release_is_not_forced_out(self):
+        choice = choose_capture_plan(self.bide_context(active_hp=40, active_max_hp=40))
+        self.assertIsNotNone(choice)
+        self.assertIsNone(choice.plan.switch_party_index)
+
+    def test_our_attacks_feed_the_release(self):
+        # stored 2 and 2 turns left: one Tackle (3) before the release makes it (2 + 3) * 2 = 10, which a 9 HP lead cannot take.
+        plans, _balls = evaluate_capture_plans(
+            self.bide_context(active_hp=9, opponent_bide_turns=1, opponent_bide_damage=2)
+        )
+        attack = next(plan for plan in plans if plan.move_name == "Tackle" and plan.weaken_turns == 1)
+        self.assertGreater(attack.active_faint_probability, 0.9)
+
+    def test_without_a_bide_nothing_changes(self):
+        plans, _ = evaluate_capture_plans(self.bide_context(opponent_bide_turns=0, opponent_bide_damage=0))
+        self.assertTrue(all(plan.active_faint_probability < 0.01 for plan in plans))

@@ -36,9 +36,11 @@ MIN_RATE_RATIO = 0.25
 
 
 def build_command(
-    profile: str, *, speed: int, headless: bool, event_log: Path, on_top: bool = False, capture_state_at: str | None = None
+    profile: str, *, speed: int, headless: bool, event_log: Path, on_top: bool = False, capture_state_at: str | None = None, trace: bool = False
 ) -> tuple[list[str], dict]:
     command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "-s", str(speed)]
+    if trace:
+        command.append("--trace")
     if headless:
         command += ["-hl", "-nv"]
     elif on_top:
@@ -137,6 +139,7 @@ def main(argv=None) -> int:
         "e.g. defeat_roxanne; copy the profile afterwards to resume from there",
     )
     parser.add_argument("--silent-seconds", type=float, default=180.0)
+    parser.add_argument("--trace", action="store_true", help="start the bot with --trace (high-volume diagnostic records; for diagnostic runs, not routine ones)")
     parser.add_argument("--check-only", help="judge an existing events.jsonl without starting a run")
     args = parser.parse_args(argv)
 
@@ -153,7 +156,7 @@ def main(argv=None) -> int:
     event_log = root / f"{profile}.events.jsonl"
     console_log = root / f"{profile}.stdout"
     command, env = build_command(
-        profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at
+        profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at, trace=args.trace
     )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
     started = time.monotonic()

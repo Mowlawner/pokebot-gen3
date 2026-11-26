@@ -233,6 +233,39 @@ def _opponent_turn_outcomes(context: Any, config: CaptureConfig) -> tuple[Damage
     return None
 
 
+def _best_own_hit(moves: Any) -> int:
+    """Largest damage one of ``moves`` (a plain damaging move) can deal; the most a Bide can store from one of our attacks."""
+
+    return max((int(getattr(move, "damage_max", 0) or 0) for move in moves or () if _is_plain_damaging_move(move)), default=0)
+
+
+def _bide_opening(context: Any, *, own_hit: int, pre_actions: int = 0) -> tuple[tuple[DamageOutcome, ...], ...]:
+    """The opponent's actions while a Bide it has already begun runs out, one outcome set per action.
+
+    Bide stores the damage the user takes and releases double of it on the action after its last waiting turn
+    (``opponent_bide_turns`` counts the turns left, the release being the action that finds 1 left). Until then it deals
+    nothing, so a steady "strongest move" model reads 0 and a Pokémon with less HP than the release is sent to be knocked out
+    (live runs 64-65: Seedot Bide, ``release_damage=8`` against 7 HP, the bot chose Tackle, and the only caught Pokémon fainted:
+    run failed). Our own attacks feed the release, so each attack made before it adds ``own_hit`` (a ceiling; a throw adds
+    nothing, which makes this conservative). ``pre_actions`` are leading actions that are not attacks (a switch or an item).
+    Returns an empty tuple when no Bide is in progress.
+    """
+
+    turns = int(getattr(context, "opponent_bide_turns", 0) or 0)
+    if turns <= 0:
+        return ()
+    stored = int(getattr(context, "opponent_bide_damage", 0) or 0)
+    opening = [(DamageOutcome(1.0, 0),)] * (turns - 1)
+    attacks_before_release = max(0, turns - int(pre_actions))
+    opening.append((DamageOutcome(1.0, 2 * (stored + int(own_hit) * attacks_before_release)),))
+    return tuple(opening)
+
+
+def _bide_release_ceiling(context: Any, *, own_hit: int, pre_actions: int = 0) -> int:
+    opening = _bide_opening(context, own_hit=own_hit, pre_actions=pre_actions)
+    return max((outcome.damage for outcomes in opening for outcome in outcomes), default=0)
+
+
 def _faint_table(
     active_hp: int,
     damage: tuple[DamageOutcome, ...],
@@ -240,6 +273,7 @@ def _faint_table(
     *,
     truant: bool = False,
     loafing: bool = False,
+    opening: tuple[tuple[DamageOutcome, ...], ...] = (),
 ) -> list[float]:
     """``table[n]`` is the probability the active Pokémon has fainted within ``n`` opponent actions.
 
@@ -249,10 +283,12 @@ def _faint_table(
 
     alive: dict[int, float] = {int(active_hp): 1.0}
     table = [0.0]
-    for _ in range(turns):
+    for action in range(turns):
+        # ``opening`` overrides the first actions (a Bide running out); the steady model takes over after it.
+        action_damage = opening[action] if action < len(opening) else damage
         next_alive: dict[int, float] = {}
         for hp, probability in alive.items():
-            for outcome in damage:
+            for outcome in action_damage:
                 remaining = hp - outcome.damage
                 if remaining > 0:
                     next_alive[remaining] = next_alive.get(remaining, 0.0) + probability * outcome.probability
@@ -413,6 +449,7 @@ def evaluate_capture_plans(context: Any, config: CaptureConfig = CaptureConfig()
         config.max_weaken_turns + config.max_throws + 1,
         truant=bool(getattr(context, "opponent_truant", False)),
         loafing=bool(getattr(context, "opponent_loafing", False)),
+        opening=_bide_opening(context, own_hit=_best_own_hit(getattr(context, "moves", ()))),
     )
     plans = [_evaluate_plan(context, config, balls, faint, None, 0)]
     for move in getattr(context, "moves", ()):
@@ -427,14 +464,17 @@ def _worst_case_hit(context: Any, config: CaptureConfig) -> int:
     """Largest single opponent attack, counting a critical hit as an attack."""
 
     damage = _opponent_turn_outcomes(context, config)
-    return max((outcome.damage for outcome in damage), default=0) if damage else 0
+    steady = max((outcome.damage for outcome in damage), default=0) if damage else 0
+    return max(steady, _bide_release_ceiling(context, own_hit=_best_own_hit(getattr(context, "moves", ()))))
 
 
 def _candidate_worst_case_hit(context: Any, config: CaptureConfig, candidate: Any) -> int:
     """Largest single opponent attack against one bench member (a critical counts as an attack)."""
 
     damage = _candidate_turn_outcomes(context, config, candidate)
-    return max((outcome.damage for outcome in damage), default=0) if damage else 0
+    steady = max((outcome.damage for outcome in damage), default=0) if damage else 0
+    # A bench member takes the release as its first action in play (the switch is the turn), so none of our attacks precede it.
+    return max(steady, _bide_release_ceiling(context, own_hit=0, pre_actions=1))
 
 
 def _eligible_switches(context: Any, config: CaptureConfig) -> list[Any]:
@@ -515,6 +555,7 @@ def evaluate_switch_plans(context: Any, config: CaptureConfig, balls: list[Any])
             config.max_weaken_turns + config.max_throws + 2,
             truant=bool(getattr(context, "opponent_truant", False)),
             loafing=bool(getattr(context, "opponent_loafing", False)),
+            opening=_bide_opening(context, own_hit=_best_own_hit(getattr(candidate, "moves", ())), pre_actions=1),
         )
         options: list[tuple[Any | None, int]] = [(None, 0)]
         for move in getattr(candidate, "moves", ()):
@@ -571,6 +612,7 @@ def evaluate_heal_plans(context: Any, config: CaptureConfig, balls: list[Any]) -
             config.max_weaken_turns + config.max_throws + 2,
             truant=bool(getattr(context, "opponent_truant", False)),
             loafing=bool(getattr(context, "opponent_loafing", False)),
+            opening=_bide_opening(context, own_hit=_best_own_hit(getattr(context, "moves", ())), pre_actions=1),
         )
         options: list[tuple[Any | None, int]] = [(None, 0)]
         for move in getattr(context, "moves", ()):
@@ -642,6 +684,7 @@ def choose_training_fight(
         _MAX_TRAINING_TURNS + 1,
         truant=bool(getattr(context, "opponent_truant", False)),
         loafing=bool(getattr(context, "opponent_loafing", False)),
+        opening=_bide_opening(context, own_hit=_best_own_hit(getattr(context, "moves", ()))),
     )
     best: TrainingFight | None = None
     for move in getattr(context, "moves", ()):
@@ -775,6 +818,7 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
             2,
             truant=bool(getattr(context, "opponent_truant", False)),
             loafing=bool(getattr(context, "opponent_loafing", False)),
+            opening=_bide_opening(context, own_hit=0, pre_actions=1),
         )[1]
         if faint > CHAIN_MAX_SWITCH_IN_FAINT:
             continue
@@ -851,6 +895,7 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
             _MAX_TRAINING_TURNS + 2,
             truant=bool(getattr(context, "opponent_truant", False)),
             loafing=bool(getattr(context, "opponent_loafing", False)),
+            opening=_bide_opening(context, own_hit=_best_own_hit(getattr(candidate, "moves", ())), pre_actions=1),
         )
         for move in getattr(candidate, "moves", ()):
             if not _is_plain_damaging_move(move) or getattr(move, "effect", None) == "FALSE_SWIPE":
