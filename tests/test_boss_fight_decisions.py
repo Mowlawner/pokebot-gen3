@@ -218,3 +218,81 @@ def test_only_registered_boss_objectives_use_the_full_health_rule():
 
     assert _is_boss_objective("defeat_roxanne")
     assert not _is_boss_objective("prepare_roxanne") and not _is_boss_objective(None)
+
+
+# -- the opponent's damage depends on who is on the field ---------------------------------------------------------------------
+#
+# Run 62 ranked a switch to Beautifly at 95% because the search kept the damage Rock Tomb did to Lotad (17-21) after the switch; Beautifly takes
+# four times that and dies. Run 63 kept Beautifly's numbers for everyone: with Beautifly in front, every root showed an 80% faint chance.
+
+ROCK_TOMB_VS_LOTAD = SearchMove(0, "Rock Tomb", 17, 21, accuracy=0.8, critical_damage_max=42)
+ROCK_TOMB_VS_BEAUTIFLY = (("Rock Tomb", 68, 84, 168),)
+ROCK_TOMB_VS_JACK = (("Rock Tomb", 17, 21, 42),)
+
+
+def lotad_turn():
+    return SearchState(
+        14,
+        36,
+        2,
+        37,
+        (SearchMove(0, "Absorb", 6, 8, secondary_effect="ABSORB"),),
+        (ROCK_TOMB_VS_LOTAD,),
+        player_speed=9,
+        opponent_speed=20,
+        player_party_index=3,
+        player_switches=(
+            SearchSwitch(2, "Joseph", 42, 42, (SearchMove(0, "Absorb", 6, 8, secondary_effect="ABSORB"),), 65, incoming_moves=ROCK_TOMB_VS_BEAUTIFLY),
+            SearchSwitch(1, "Jack", 38, 38, (SearchMove(0, "Bite", 7, 9),), 20, incoming_moves=ROCK_TOMB_VS_JACK),
+        ),
+        campaign_owned=True,
+        battle_objective="defeat",
+    )
+
+
+def test_installing_a_member_retargets_the_opponents_damage_to_that_member():
+    state = lotad_turn()
+    joseph = next(s for s in state.player_switches if s.name == "Joseph")
+    switched = Expectiminimax._switch_state(state, joseph)
+    assert (switched.opponent_moves[0].damage_min, switched.opponent_moves[0].damage_max) == (68, 84)
+    assert switched.opponent_moves[0].critical_damage_max == 168
+    # the member that left carries what the opponent did to it, so switching back re-targets the numbers again
+    previous = next(s for s in switched.player_switches if s.name == "previous active")
+    assert previous.incoming_moves == (("Rock Tomb", 17, 21, 42),)
+    back = Expectiminimax._switch_state(switched, previous)
+    assert (back.opponent_moves[0].damage_min, back.opponent_moves[0].damage_max) == (17, 21)
+
+
+def test_moves_the_table_does_not_mention_and_empty_tables_keep_their_numbers():
+    tackle = SearchMove(1, "Tackle", 8, 10)
+    assert bx._retarget_opponent_moves((ROCK_TOMB_VS_LOTAD, tackle), ROCK_TOMB_VS_BEAUTIFLY)[1] == tackle
+    assert bx._retarget_opponent_moves((ROCK_TOMB_VS_LOTAD,), ()) == (ROCK_TOMB_VS_LOTAD,)
+
+
+def test_a_rock_weak_member_no_longer_looks_safe_to_switch_in_against_rock_tomb():
+    config = dataclasses.replace(_CAMPAIGN_SEARCH_CONFIG, max_turns=6, max_nodes=20000, max_duration_seconds=8.0)
+    result = Expectiminimax(config).evaluate(lotad_turn())
+    roots = {candidate.action_name: candidate for candidate in result.root_evaluations if candidate.action_kind == "switch"}
+    assert roots["Joseph"].active_faint_probability > 0.5  # it was 0.05 when the search used Lotad's damage
+    assert roots["Jack"].active_faint_probability < roots["Joseph"].active_faint_probability
+    assert (result.action_kind, result.action_name) == ("switch", "Jack")
+
+
+def test_the_planner_carries_per_member_incoming_damage_into_the_search_switches():
+    from modules.battle_planner import PlannerSwitch
+    from tests.test_battle_capture_planner import capture_context
+
+    switch = PlannerSwitch(
+        2, "Joseph", 42, 42, 84, 8, 168, None, (), 65, incoming_moves=(("Rock Tomb", 68, 84, 168),)
+    )
+    context = capture_context(capture_target=False, capture_available=False, battle_objective="defeat", switches=(switch,))
+    seen = {}
+    original = Expectiminimax.evaluate
+
+    def spy(self, search_state):
+        seen["switches"] = search_state.player_switches
+        return original(self, search_state)
+
+    with patch.object(Expectiminimax, "evaluate", spy):
+        bx.search_planner_context(context)
+    assert seen["switches"][0].incoming_moves == (("Rock Tomb", 68, 84, 168),)

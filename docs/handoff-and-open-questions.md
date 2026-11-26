@@ -2074,3 +2074,15 @@ Wrap...) for the rest of a line; no voluntary switch root while trapped (a faint
 `exposure_switch_penalty_step` (1.0) multiplies the switch cost for every participant beyond the second, so escaping one death cannot become a chain exposing the party; (5) boss search budget x3; the dropped-root reason is
 now always logged (`BATTLE_ROOT_DROPPED`). Not done: item 6 (post-badge handoff spam, accepted for this slice). Replayed on a synthetic Nosepass state built from the logged numbers: at 20/36 it now switches instead of Absorb
 (80% faint), at 14/36 it picks Joseph, trapped it plays Absorb. Not validated live; the 0.25 / 1.0 / 0.5 / 3.0 values are first guesses.
+
+## Run 63 (resume of the Roxanne capture, supervised_1125_223539): worse, and the cause was a search model flaw (owner, 2026-11-25)
+
+Roxanne beaten again, but 3 members lost (Beautifly, Torchic, Poochyena, all to Nosepass; Lotad survived and finished). What worked: the boss assessment was waited for and published (`CAMPAIGN_BOSS_LEAD_ASSESSMENT recommended_lead='Albert'`), Lotad
+led, nobody died to the Geodudes, no `BATTLE_ROOT_DROPPED` and no stale root this time (the Block theory for run 62 is therefore still unconfirmed). What failed: (a) the search kept the opponent's damage computed against the member ON THE FIELD
+after every switch (`_switch_state` never changed `opponent_moves`; `PlannerSwitch.incoming_damage_max` existed but the search had no per-member numbers): run 62 judged Beautifly (Bug/Flying, 4x weak to Rock Tomb) with Lotad's 17-21
+damage (faint 5%, real about 80%), and run 63 had Beautifly in front, so every root, switches included, showed `faint=0.800` and the bot stayed in and then rotated a Fire type (Rock Tomb 2x) into Nosepass; (b) the boss heal verdict
+was "heal=True (boss fight: enter at full HP and PP)" but the route to the Center was pending and the policy read that as "keep moving", so the party entered at 34/38 and 40/43.
+Fixes: `PlannerSwitch.incoming_moves` / `SearchSwitch.incoming_moves` (per member, per opposing move: min, max, critical max); installing a member as the active one re-targets the opponent's moves with its numbers, and the member that leaves carries
+the numbers it was taking so switching back re-targets again (`_retarget_opponent_moves`); synthetic callers without the table keep the old numbers. On the logged Lotad 14/36 vs Nosepass 2/37 turn Beautifly's faint chance is now 0.80 (was 0.05) and the
+search picks Poochyena (win 0.72, faint 0.28). For a boss objective the heal is no longer advisory: a completed safe route heals at any distance, a pending or unknown route waits (`RECOVERY_CAPABILITY_UNKNOWN`), only a Center known to be
+unavailable lets the party go in as it is. Not validated live.

@@ -110,6 +110,10 @@ class SearchSwitch:
     escape_guaranteed: bool = False
     # Truant (Slakoth, Slaking): acts only every other turn.
     truant: bool = False
+    # What each opposing move does to THIS member (``(move name, damage min, damage max, critical damage max)``). Installing the member as
+    # the active one re-targets the opponent's moves with these numbers; without it the search kept the damage computed against whoever was
+    # on the field, so a Rock-weak member looked as safe as the one it replaced. Empty: the opponent's numbers are left as they are.
+    incoming_moves: tuple[tuple[str, int, int, int | None], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -794,6 +798,28 @@ class _MoveOutcome:
 
 
 _PLAIN_DAMAGE_EFFECTS = frozenset({"HIT", "ALWAYS_HIT", "MULTI_HIT", "DOUBLE_HIT"})
+
+
+def _retarget_opponent_moves(
+    moves: tuple[SearchMove, ...], incoming: tuple[tuple[str, int, int, int | None], ...]
+) -> tuple[SearchMove, ...]:
+    """The opponent's moves with their damage recomputed for a new target (a switched-in member), by move name.
+
+    A move the table does not mention (or an empty table: synthetic callers, the synthetic response ceiling) keeps its numbers.
+    """
+
+    if not incoming:
+        return moves
+    table = {name: (low, high, critical) for name, low, high, critical in incoming}
+    retargeted = []
+    for move in moves:
+        entry = table.get(move.name)
+        if entry is None or move.damage_max <= 0 and entry[1] <= 0:
+            retargeted.append(move)
+            continue
+        low, high, critical = entry
+        retargeted.append(replace(move, damage_min=low, damage_max=high, critical_damage_max=critical))
+    return tuple(retargeted)
 
 
 def _secondary_effect_is_modelled(move: SearchMove) -> bool:
@@ -3608,10 +3634,15 @@ class Expectiminimax:
                     escape_probability=state.escape_probability,
                     escape_guaranteed=state.escape_guaranteed,
                     truant=state.player_truant,
+                    # What the opponent's moves do to the member being switched out, so switching back re-targets them again.
+                    incoming_moves=tuple(
+                        (move.name, move.damage_min, move.damage_max, move.critical_damage_max) for move in state.opponent_moves
+                    ),
                 ),
             )
         return replace(
             state,
+            opponent_moves=_retarget_opponent_moves(state.opponent_moves, replacement.incoming_moves),
             player_hp=replacement.hp,
             player_max_hp=replacement.max_hp,
             player_moves=replacement.moves,
@@ -4513,6 +4544,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
                     getattr(switch, "status", None),
                     escape_probability=getattr(switch, "escape_probability", None),
                     escape_guaranteed=bool(getattr(switch, "escape_guaranteed", False)),
+                    incoming_moves=tuple(getattr(switch, "incoming_moves", ()) or ()),
                     truant=bool(getattr(switch, "truant", False)),
                 )
             )

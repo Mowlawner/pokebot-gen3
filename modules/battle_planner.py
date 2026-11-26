@@ -483,6 +483,10 @@ class PlannerSwitch:
     exp_room: float | None = None
     # A Truant member (Slakoth, Slaking) acts only every other turn; a replacement is switched in on its skipped turn.
     truant: bool = False
+    # What each known opposing move would do to THIS member: ``(move name, damage min, damage max, critical damage max)``. The search needs it
+    # because the opponent's damage depends on the target's types and defences: run 62 judged a switch to Beautifly (double-weak to Rock) with
+    # the damage Rock Tomb did to Lotad, and run 63 judged every switch with the damage it did to Beautifly.
+    incoming_moves: tuple[tuple[str, int, int, int | None], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -3171,20 +3175,23 @@ def plan_battle_state(
             if (value := damage(opponent, pokemon, opponent_move.name)) is not None
         ]
         incoming_critical = []
+        incoming_moves = []
         for opponent_move in opponent_moves:
             try:
                 move = get_move_by_name(opponent_move.name)
                 if _is_bide_move(move):
                     incoming_critical.append(0)
+                    incoming_moves.append((opponent_move.name, 0, 0, 0))
                 else:
-                    incoming_critical.append(
-                        util.calculate_move_damage_range(
-                            move,
-                            opponent,
-                            pokemon,
-                            is_critical_hit=True,
-                        ).max
-                    )
+                    critical_max = util.calculate_move_damage_range(
+                        move,
+                        opponent,
+                        pokemon,
+                        is_critical_hit=True,
+                    ).max
+                    incoming_critical.append(critical_max)
+                    ordinary = util.calculate_move_damage_range(move, opponent, pokemon)
+                    incoming_moves.append((opponent_move.name, ordinary.min, ordinary.max, critical_max))
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
                 continue
         offensive = []
@@ -3247,6 +3254,7 @@ def plan_battle_state(
                 level=getattr(pokemon, "level", None),
                 exp_room=_training_exp_room(pokemon),
                 truant=_opponent_has_truant(pokemon),
+                incoming_moves=tuple(incoming_moves),
             )
         )
 

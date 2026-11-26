@@ -567,6 +567,23 @@ class CampaignReadinessPolicy:
         center_available = bool(recovery and recovery.center_available)
         center_safe = bool(recovery and recovery.safe_to_reach_center)
         imminent = _has_imminent_trainer(readiness)
+        if (
+            opportunistic_threshold
+            and not restock_transaction_active
+            and _is_boss_objective(getattr(readiness, "objective_id", None))
+        ):
+            # A boss fight is entered at full health, so this heal is not advisory (run 63: the verdict said "boss fight: enter at full
+            # HP and PP", the route to the Center was still being calculated, the policy read that as "keep moving", and the party went in at
+            # 34/38 and 40/43). A completed safe route heals at any distance; a pending or unknown one waits; only a Center known to be
+            # unavailable lets the party go in as it is.
+            if self._completed_recovery_route_available(readiness):
+                return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
+            if (
+                getattr(recovery, "calculation_pending", False)
+                or getattr(readiness, "route_analysis_pending", False)
+                or getattr(readiness, "recovery_availability", Availability.UNKNOWN) is Availability.UNKNOWN
+            ):
+                return ReadinessResult(ReadinessDecision.UNKNOWN, ReadinessReason.RECOVERY_CAPABILITY_UNKNOWN)
         diagnostic_print(
             lambda: (
                 "READINESS_POLICY_BEFORE: "
