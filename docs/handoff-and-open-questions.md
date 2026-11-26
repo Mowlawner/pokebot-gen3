@@ -2086,3 +2086,11 @@ Fixes: `PlannerSwitch.incoming_moves` / `SearchSwitch.incoming_moves` (per membe
 the numbers it was taking so switching back re-targets again (`_retarget_opponent_moves`); synthetic callers without the table keep the old numbers. On the logged Lotad 14/36 vs Nosepass 2/37 turn Beautifly's faint chance is now 0.80 (was 0.05) and the
 search picks Poochyena (win 0.72, faint 0.28). For a boss objective the heal is no longer advisory: a completed safe route heals at any distance, a pending or unknown route waits (`RECOVERY_CAPABILITY_UNKNOWN`), only a Center known to be
 unavailable lets the party go in as it is. Not validated live.
+
+## Runs 64-65 (supervised_1126_101745, supervised_1126_105417): the first catch died to Seedot's Bide, the Nuzlocke run failed (owner, 2026-11-26)
+
+Both fresh runs ended about 3 minutes in, at the first capture battle: Seedot (Lv3) Bide stored 4 (`release_damage=8`), the lead (a Lv2 Poochyena "Danny" at 7/13, and a Wurmple at 7/14 in the first run) kept attacking, the release knocked it out, and
+`run_failed: all_caught_pokemon_fainted` soft reset the game. `BATTLE_BIDE_OBSERVED` had logged the lethal number; the capture planner never read it (it models the opponent's strongest move every turn, and Bide's damage is 0). Fix: `_bide_opening` makes the
+release the opponent's action when the Bide runs out (doubled stored damage plus what our own attacks add, a ceiling), every capture, switch, heal, training-fight and rotation table uses it, and `_worst_case_hit` / `_candidate_worst_case_hit` include it,
+so a bench member that survives the release is switched in. Not validated live. Open: after the reset the bot sat on the player-name screen (no events logged after the reset; whether it was idle for long or stopped within seconds is not known from the logs).
+Also open from the stalled prepare_roxanne run (supervised_1125_232023): recovery from Route 104 (3,12) found no route to either Center; Rustboro is sealed by the Gina/Mia double-battle gate, the Petalburg failure is unexplained (see conversation).
