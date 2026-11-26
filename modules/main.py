@@ -427,7 +427,7 @@ def main_loop() -> None:
                     context.campaign_recovery_pc_status = None
                     context.campaign_recovery_retry_count = 0
                     context.campaign_continuation_route = None
-                    context.controller_stack.append(soft_reset())
+                    context.controller_stack.append(soft_reset(release_on_new_game=True))
                 if len(context.controller_stack) > 0:
                     profile_count("controller_next_calls")
                     if new_starters_mode_created:
