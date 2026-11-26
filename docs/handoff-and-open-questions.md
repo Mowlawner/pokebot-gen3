@@ -2094,3 +2094,13 @@ Both fresh runs ended about 3 minutes in, at the first capture battle: Seedot (L
 release the opponent's action when the Bide runs out (doubled stored damage plus what our own attacks add, a ceiling), every capture, switch, heal, training-fight and rotation table uses it, and `_worst_case_hit` / `_candidate_worst_case_hit` include it,
 so a bench member that survives the release is switched in. Not validated live. Open: after the reset the bot sat on the player-name screen (no events logged after the reset; whether it was idle for long or stopped within seconds is not known from the logs).
 Also open from the stalled prepare_roxanne run (supervised_1125_232023): recovery from Route 104 (3,12) found no route to either Center; Rustboro is sealed by the Gina/Mia double-battle gate, the Petalburg failure is unexplained (see conversation).
+
+## Run 66 (supervised_1126_111544): the Petalburg Woods grunt wiped the party; the search double-counted the foe's stat stages (owner, 2026-11-26)
+
+The run reached the Aqua Grunt scene (complete_petalburg_woods) in 18 minutes and lost the whole party to its Poochyena (25 HP, Howl, Sand-Attack, Tackle). The owner: the bot did not play aggressively and should have.
+Mechanism found: the search models stat stages and Howl (`ATTACK_UP`, `_STAT_EFFECTS`), but the damage ranges handed to it already come from the live damage calculation, which includes the stages in force
+(`calculate_move_damage_range` reads `stats_modifiers`), and `_relative_damage` then multiplied them by the ABSOLUTE stage multiplier again. A foe at +4 Attack with a live 17-21 range projected 51/63/126 (x3.0), so every line looked
+lethal, the lead was healed or swapped instead of attacking, and the foe (which only needed ~2 more hits taken) outlasted the party. Fix: `SearchState.root_player_stat_stages/root_opponent_stat_stages` hold the stages the ranges were computed at, and only
+the change from them scales a range (a replacement taking the field starts with no baseline). Speed was not affected (the planner passes unmodified speed stats). Not validated live.
+Still open from the same run: the readiness line for the checkpoint said `ready` before the loss (does the assessment model Howl and the party's weak damage?); six Potions on Treecko while the foe sat at 13/25; the ~3 minute gap with no
+logged decision after the last battle root and the GUI freeze (`fps=0`, main thread in tkinter `Misc.update`) at frame 229127; whether the whiteout was handled.

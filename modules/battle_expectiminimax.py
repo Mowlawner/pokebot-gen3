@@ -237,6 +237,11 @@ class SearchState:
     # faints is a new boundary). Run 62: Nosepass's Block held Lotad while the search ranked a switch to Beautifly at 95% and kept
     # believing it could leave.
     player_trapped: bool = False
+    # The stages the supplied damage ranges were already computed at. The live damage calculation includes the stat stages in force on the
+    # field, so only the CHANGE from these may scale a range (live run 66: a foe at +4 Attack after Howls showed 63 damage where the live
+    # figure was 21, 3x too high, and every line looked lethal). A replacement taking the field starts from no stage and from no baseline.
+    root_player_stat_stages: tuple[tuple[str, int], ...] = ()
+    root_opponent_stat_stages: tuple[tuple[str, int], ...] = ()
 
 
 def _normalized_status(status: str | None) -> str:
@@ -1307,15 +1312,20 @@ def _relative_damage(state: SearchState, move: SearchMove, damage: int, *, attac
 
     attacker_stages = state.player_stat_stages if attacker_is_player else state.opponent_stat_stages
     defender_stages = state.opponent_stat_stages if attacker_is_player else state.player_stat_stages
-    if not attacker_stages and not defender_stages:
+    attacker_baseline = state.root_player_stat_stages if attacker_is_player else state.root_opponent_stat_stages
+    defender_baseline = state.root_opponent_stat_stages if attacker_is_player else state.root_player_stat_stages
+    if not (attacker_stages or defender_stages or attacker_baseline or defender_baseline):
         return max(0, int(round(max(0, damage) * 1.0)))
     stat = move.damage_stat or "attack"
     defense_stat = {
         "attack": "defense",
         "special_attack": "special_defense",
     }.get(stat, "defense")
-    multiplier = _stage_multiplier(_stage_value(attacker_stages, stat)) / _stage_multiplier(
-        _stage_value(defender_stages, defense_stat)
+    multiplier = (
+        _stage_multiplier(_stage_value(attacker_stages, stat)) / _stage_multiplier(_stage_value(attacker_baseline, stat))
+    ) / (
+        _stage_multiplier(_stage_value(defender_stages, defense_stat))
+        / _stage_multiplier(_stage_value(defender_baseline, defense_stat))
     )
     return max(0, int(round(max(0, damage) * multiplier)))
 
@@ -3659,6 +3669,7 @@ class Expectiminimax:
             player_party_index=replacement.party_index,
             player_switches=available,
             player_stat_stages=(),
+            root_player_stat_stages=(),
             player_truant=replacement.truant,
             player_loafing=replacement.truant,
             player_bide_turns=0,
@@ -4644,6 +4655,8 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         free_switch=bool(getattr(planner_context, "free_switch", False)),
         switch_streak=max(0, int(getattr(planner_context, "switch_streak", 0) or 0)),
         root_opponent_hp=planner_context.opponent_hp,
+        root_player_stat_stages=tuple(getattr(planner_context, "active_stat_stages", ()) or ()),
+        root_opponent_stat_stages=tuple(getattr(planner_context, "opponent_stat_stages", ()) or ()),
         unknown_response_ceiling=max(
             0,
             int(
