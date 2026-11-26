@@ -4967,6 +4967,60 @@ def _campaign_can_check_pc_supply(observation) -> bool:
     return False
 
 
+# A script waiting for A or B that no dialogue state accounts for (the interaction classifier calls ``SCRIPT_NATIVE_WAIT`` UNKNOWN because it "has no
+# direct input action") would otherwise hold the frame forever: the resume of run 61 stood at Roxanne's tile for 300 s on the trainer intro's last box
+# (``WaitForAorBPress``, nothing printing, no draw task observed) and never pressed A, so the battle never began.
+_NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES = 90
+# The same screen reads as SCRIPT_NATIVE_WAIT in the live run and FIELD_MESSAGE_INPUT_WAIT when replayed from the captured state.
+_NATIVE_AB_WAIT_PHASES = frozenset({InteractionPhase.SCRIPT_NATIVE_WAIT, InteractionPhase.FIELD_MESSAGE_INPUT_WAIT})
+_NATIVE_AB_WAIT_PRESS_EVERY_FRAMES = 30
+
+
+def _native_ab_wait_unacted(observation) -> bool:
+    """Whether the ROM is in a ``WaitForAorBPress`` script wait that the dialogue path is not already answering this frame."""
+
+    if getattr(observation, "dialogue_actionable", False):
+        return False
+    try:
+        interaction = observe_interaction()
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+    return (
+        getattr(interaction, "game_state", None) is GameState.OVERWORLD
+        and getattr(interaction, "interaction_phase", None) in _NATIVE_AB_WAIT_PHASES
+        and getattr(interaction, "native_function", None) == "WaitForAorBPress"
+    )
+
+
+def _release_stuck_native_ab_wait(frames_waiting: int) -> bool:
+    """Press A when the ROM has waited for A/B for ``_NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES`` with nothing else acting on it. Returns whether A was pressed."""
+
+    if frames_waiting < _NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES or frames_waiting % _NATIVE_AB_WAIT_PRESS_EVERY_FRAMES:
+        return False
+    try:
+        interaction = observe_interaction()
+        if (
+            getattr(interaction, "game_state", None) is not GameState.OVERWORLD
+            or getattr(interaction, "interaction_phase", None) not in _NATIVE_AB_WAIT_PHASES
+            or getattr(interaction, "native_function", None) != "WaitForAorBPress"
+        ):
+            return False
+        press = getattr(context.emulator, "press_button_fresh", None) or context.emulator.press_button
+        press("A")
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+    if frames_waiting == _NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES or frames_waiting % (_NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES * 10) == 0:
+        print_always(
+            lambda: (
+                "CAMPAIGN_NATIVE_WAIT_RELEASE: the ROM has waited for A or B "
+                f"{frames_waiting} frames with no dialogue state acting on it; pressing A "
+                f"map={getattr(getattr(context, 'last_map', None), 'value', None)!r} "
+                f"script_function={getattr(interaction, 'script_function', None)!r}"
+            )
+        )
+    return True
+
+
 def observation_driven_emerald_campaign(objective_id: str | None = None) -> Iterator[object]:
     """Execute at most one bounded action, then yield for fresh perception."""
     field_message_lifecycle_active = False
@@ -5013,8 +5067,14 @@ def observation_driven_emerald_campaign(objective_id: str | None = None) -> Iter
         clock_target_time = _emerald_clock_time(_clock_time_mode(), rng=rng)
     registered_capability = emerald_capability_definition(objective_id) if objective_id is not None else None
     navigation_policy = getattr(registered_capability, "readiness_goal", None)
+    native_ab_wait_frames = 0
     while True:
         observation = _emerald_observation(field_message_lifecycle_active, objective_id)
+        if _native_ab_wait_unacted(observation):
+            native_ab_wait_frames += 1
+            _release_stuck_native_ab_wait(native_ab_wait_frames)
+        else:
+            native_ab_wait_frames = 0
         # A field-message lifecycle belongs to the map/script that created
         # it. Do not carry the pre-warp printer state into the first stable
         # frame on the destination map; doing so makes the destination's

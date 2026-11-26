@@ -2046,3 +2046,14 @@ empty, and the fail-closed "empty envelope: adjacent activation tiles are hazard
 `trainer_defeated is True` is never a hazard there (the risk analysis already skipped defeated trainers). Regression: `TestDefeatedTrainerIsNoHazard` in `tests/test_world_navigation.py` (fails without the fix).
 With the fix the capability reaches (5,3), Roxanne's activation tile, in about 500 frames offline. The fight itself has not been played. Marc is absent from the chronicle (no `trainer_defeated`
 entry) although the game says he was beaten: the chronicle can miss a trainer win. Not validated live.
+
+## Resume of the Roxanne capture (supervised_1125_185037, profile diag_resume_roxanne1): hung on the trainer intro's last box (owner, 2026-11-25)
+
+The resume reproduced the navigation fix: `prepare_roxanne` re-accepted (`near_level_cap`, levels [15, 14, 14, 14], three Route 116 Geodude trainers fought first because the in-memory acceptance is not captured), `defeat_roxanne` walked into the gym
+and stood on Roxanne's tile (5,3). Then `CAMPAIGN_CONTROLLER_STALLED` after 286 s: `interaction_phase=SCRIPT_NATIVE_WAIT`, `native_function=WaitForAorBPress`, `script_active=True`, reason "navigation transition settling;
+preserving tactical loop". Nothing pressed A. The campaign capability's own dialogue observation only calls a `WaitForAorBPress` wait actionable when it saw the field-message draw task (its lifecycle flag) or the text
+printer is active; the trainer intro (`EventScript_ShowTrainerIntroMsg`, `special ShowTrainerIntroSpeech; waitmessage; waitbuttonpress`) was never observed that way, so `dialogue_actionable` stayed False although
+`observe_interaction()` (which keeps its own lifecycle) reported `dialogue_waiting=True`. Replayed offline from the captured state with the real capability: it stood at (5,3) indefinitely; the same screen read as
+`FIELD_MESSAGE_INPUT_WAIT` there and `SCRIPT_NATIVE_WAIT` live. Fix: `_release_stuck_native_ab_wait` presses A after 90 frames (then every 30) when the interaction layer reports a `WaitForAorBPress` wait in the overworld game
+state in either phase and the capability is not answering it (`_native_ab_wait_unacted`); logs `CAMPAIGN_NATIVE_WAIT_RELEASE`. Offline: one press at about frame 800 and the game leaves the overworld (battle starting).
+Never presses in a battle state. The starter is `Random` per run (this profile drew Torchic; earlier analysis assumed Mudkip); Torchic is a poor matchup for Roxanne's Rock team. The battle itself has still not been played. Not validated live.
