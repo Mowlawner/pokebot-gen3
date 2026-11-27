@@ -2160,3 +2160,9 @@ Fix: `_run_engagement_goal(..., poison_response=_respond_to_poison_in_preparatio
 (`recover_before_unready_trainer` heals at the Center for a poisoned member when the cure is not used). Both call sites pass it. Also: `capture_stall_state("manual_mode")` saves the state when the campaign drops to Manual.
 Not explained: why readiness did not return RECOVER/POISONED_PARTY after the Wurmple fight ended (no handoff line printed between 20:28:38 and 20:29:13; no trace), and what broke the Start-menu navigation (the party menu during a field-lead rotation, with the lead at 2 HP and poisoned).
 Other walkers (the grass target in `_execute_campaign_preparation`'s else branch, staged travel, the approach to a map) have the same hole in principle; this fixed the one the log shows.
+
+Run 68 follow-up, the audit of the other walkers (2026-11-27): `AgentControlLoop` is mounted at about 35 sites (resource_runtime 22, emerald_capabilities 7, campaign_controller 5, plus the preparation loops' `navigate_to`);
+patching each is the wrong shape. They all run under `CampaignController.step()`, so the notice lives there: `_watch_for_new_poison` polls the party every 30 steps while a capability is mounted and, once per NEW poisoning (a member
+that stays poisoned does not re-trigger), requests a readiness refresh (`poison_noticed`); a mounted PREPARATION loop is dropped first, as a low-health wild battle already does. The decision (bag cure versus Center walk) is untouched:
+readiness `POISONED_PARTY` and the planner's `CAMPAIGN_POISON_CHECK`. Not covered by design: the RECOVERY phases (the plan was already made), battles, and any walker mounted outside the controller. The trainer-walk poll added earlier stays as
+a second, local guard. Not validated live; `CAMPAIGN_POISON_NOTICED` is the new log line.

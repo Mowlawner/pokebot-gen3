@@ -5952,6 +5952,59 @@ class CampaignController:
         except Exception:  # a log line must never stop the controller
             return
 
+    _POISON_WATCH_EVERY_STEPS = 30
+
+    def _watch_for_new_poison(self) -> None:
+        """A member that becomes poisoned while a capability is mounted forces a readiness check (``POISONED_PARTY``) at once.
+
+        Poison drains HP every few steps, and readiness only re-runs at lifecycle boundaries. About 35 capabilities mount their own walker
+        (``AgentControlLoop``) and none of them looks at the party, so a member poisoned in a wild fight on the way somewhere kept walking
+        (live run 68: Treecko went from 10 to 2 HP with Antidotes in the bag). The controller steps under every one of them, so this is the
+        single place that notices. It fires once per NEW poisoning (a member that stays poisoned does not re-trigger); the decision between a
+        bag cure and a Center walk stays where it was, in the readiness policy and the campaign planner.
+        """
+
+        if self._execution_phase in {"RECOVERY", "RECOVERY_WAIT", "BLOCKED"}:
+            self._poison_seen = frozenset()
+            return
+        self._poison_watch_age = getattr(self, "_poison_watch_age", 0) + 1
+        if self._poison_watch_age < self._POISON_WATCH_EVERY_STEPS:
+            return
+        self._poison_watch_age = 0
+        try:
+            from modules.battle_strategies._util import BattleStrategyUtil
+            from modules.pokemon_party import get_party
+
+            poisoned = frozenset(
+                getattr(pokemon, "personality_value", index)
+                for index, pokemon in enumerate(get_party())
+                if not getattr(pokemon, "is_egg", False)
+                and getattr(pokemon, "current_hp", 0) > 0
+                and BattleStrategyUtil.is_poisoned(pokemon)
+            )
+        except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return
+        previously = getattr(self, "_poison_seen", frozenset())
+        self._poison_seen = poisoned
+        if not (poisoned - previously) or self._tactical_loop is None:
+            return
+        if self._execution_phase == "PREPARATION":
+            # As for a low-health wild battle: preparation owns a nested loop, so drop it and let the refresh decide (cure, Center, or go on).
+            self._tactical_loop = None
+            self._tactical_loop_objective_id = None
+            self._execution_phase = "CAMPAIGN"
+            self.status = CampaignControllerStatus.READY
+            self.transition_reason = "a member was poisoned; reevaluating recovery"
+        self._refresh_required = True
+        self._refresh_required_reason = "poison_noticed"
+        print_always(
+            lambda: (
+                "CAMPAIGN_POISON_NOTICED: "
+                f"phase={self._execution_phase!r} objective={self.current_objective_id!r} members={len(poisoned)} "
+                "action='refresh_for_recovery'"
+            )
+        )
+
     def _step_impl(self) -> CampaignControllerState:
         """Perform one controller step across campaign or recovery phases."""
 
@@ -5982,6 +6035,7 @@ class CampaignController:
             # navigation generator while the battle transition tasks are live.
             return self.state
         self._battle_transition_signature = None
+        self._watch_for_new_poison()
         self._prefetch_next_trainer_readiness()
         if self._encounter_stage_retry_waiting():
             return self.state
