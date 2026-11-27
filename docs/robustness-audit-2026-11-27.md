@@ -1,0 +1,99 @@
+# Robustness audit of the stall-prone systems (2026-11-27)
+
+Scope: the systems behind the repeated "controller idle on Route 104" stall (recovery planning, the coarse map graph versus the exact
+navigation model, the readiness policy and its UNKNOWN states, the controller's idle/stall handling, the trainer-hazard model) and the
+other failures their design makes likely. Method: the live logs of runs 66-67, offline reproduction against the real ROM state, the
+code, `docs/handoff-and-open-questions.md` (66 documented runs), and the earlier audit documents. Nothing here was validated live.
+
+## Verdict
+
+Do not redesign from the ground up. The primitives are sound: the exact local planner, the port-checked world route, the readiness
+policy, the shared battle planner, and the ROM-derived gate/trainer facts. Sixty-six runs of fixes live in them. The repeated stalls
+share three structural defects at the BOUNDARIES between those parts. Fixing those is a bounded piece of work; a rewrite would discard
+the validated parts and recreate the same boundaries.
+
+## What happened in the repeated stall
+
+Runs 66-67 sat on Route 104's north half for 11 minutes: `RECOVERY_CAPABILITY_UNKNOWN`, nothing mounted, both Centers "No legal route".
+
+- Route 104 is two disconnected halves joined only through the Petalburg Woods warps. The coarse map graph says Route 104 meets
+  Petalburg City and Rustboro directly.
+- The recovery search freezes a tile catalog from the coarse route's maps (`graph.route(start, destination).maps`). The Woods is on no
+  coarse route, so it was never loaded, and from the north half the exact search had nothing to walk through. All three retries
+  searched the identical maps.
+- Rustboro from the north half is also closed: Gina and Mia (27-28, 15) stand on the only land strip, so no trainer-safe route exists.
+- After the retries the result was marked "observation unavailable", which the policy reads as UNKNOWN, and UNKNOWN is classed as
+  transient. A permanent failure therefore became a permanent wait.
+
+This is not new. Run 31 (2026-11-21) was the same stall; it was explained as "between two trainer gates", the retry timer was added, and
+the question "does the retry just repeat the same unknown?" was left open. The 2026-11-20 entry "Maps that bisect maps (Route 104,
+FRLG Route 2)" had already named the cause and built the port-checked route, but deliberately wired it into only a few callers.
+
+## The three structural defects
+
+### 1. Two route models that disagree (the coarse graph and the exact planner)
+
+The port-checked route (stage A) exists, but every other consumer still uses the unchecked map-level route: the recovery catalog
+(`resource_runtime.prepare_route_recovery`), campaign planning costs, encounter detour, funding costs, `campaign_reachability`, field
+lead (`field_lead.py`), the pokeball catalog and the exact-search map enrichment in `navigation.py` (`enrich_maps=tuple(route.maps)`).
+Wherever a consumer treats `route.maps` as "the maps that matter", a bisected map breaks it. The discovery tool reports 100+ Emerald
+maps with more than one walkable port group (not all real), and FRLG Route 2 is a known second case, so this class returns on every
+port and on later objectives.
+
+### 2. Uncertainty has no deadline
+
+`Availability` has KNOWN / UNAVAILABLE / NOT_APPLICABLE / UNKNOWN. UNKNOWN covers "still calculating", "calculation failed after
+retries", and "could not be observed", and `_TRANSIENT_READINESS_REASONS` assumes all of them clear by themselves. The 2 s deferred
+refresh re-runs the same deterministic inputs and gets the same answer. There are ad-hoc escalations (recovery retry limit 3, a
+stalled-recovery drop at 180 s, a Mart stall safeguard, a stuck-wait release) but none for this latch, and nothing generic: nothing
+turns "unknown for N seconds with unchanged inputs" into "failed", and nothing turns "failed" into "unavailable, choose another
+way". Eleven `UNKNOWN` returns in the policy and eight `evaluated = replace(...)` overrides in the controller each carry their own
+version of this.
+
+### 3. No fallback strategy when a needed capability is unavailable
+
+When a heal is wanted and unreachable, the system has no policy: use bag items, continue carefully, leave the area some other way,
+drop the optional objective that put the party there. Run 31's note already said so ("the next layer is recovery without a computed
+route, or giving the heal up for this road") and nothing since has built it. Related: optional work (training spots, encounter
+routes) is chosen without checking that the party can leave the place under the same constraints. The 2026-11-21 open item "training
+spots and map choices should require a trainer-safe route to a Center" is still open; the stall is a direct instance.
+
+## Other failures these defects make likely
+
+1. Any bisected map other than Route 104 (FRLG Route 2 and unmeasured others): training, recovery, funding or encounter routes through it.
+2. Any pocket whose only exits are trainer gates (an unavoidable trainer treated as a hazard under AVOID): the bot can walk in
+   (engaging the gate trainer) and then have no AVOID route out. The Gina/Mia strip is the confirmed case.
+3. Warp-only connectivity (caves, tunnels such as Rusturf, Meteor Falls): the coarse graph's edges versus real warp chains.
+4. Other UNKNOWN reasons treated as transient (`OVERWORLD_UNAVAILABLE`, `RESOURCE_INFORMATION_UNKNOWN`, `PARTY_INFORMATION_UNKNOWN`)
+   that can latch the same way if their cause persists.
+5. State that survives a failed-run reset: 36 `context.campaign_*` attributes are written across the modules and the reset block clears
+   8 of them, so a new run can inherit stale campaign state.
+6. Untuned thresholds in the newest layers (delivery decision, swap worth, standing assignment): not stalls but behavioural
+   regressions that will only show in live play.
+
+## Gaps to robust and flexible (recommended order)
+
+| # | Change | Size | Why |
+|---|---|---|---|
+| 1 | One reachability oracle: build every catalog and map set from the exact, port-checked model (or the maps the exact planner actually loads), not `graph.route(...).maps`; finish port-graph stages B and C | M-L | Removes defect 1 for every consumer, and is what makes the port to RS/FRLG cheap |
+| 2 | Make uncertainty first-class: PENDING (with a deadline) / FAILED (reason, tries) / UNAVAILABLE (cooldown, retry on a changed input); only the policy decides, and the controller's `replace(...)` overrides move into it | M | Removes defect 2 and the class of "idle forever" latches |
+| 3 | Fallback ladder per capability, starting with recovery: widen search, bag items, walk out by the known exit, drop optional work, then a defined safe action; log which rung ran | M | Removes defect 3 |
+| 4 | Reversibility check for optional work: a training spot or encounter route must have an exit to a Center and to the next objective under the same constraints | S-M | Stops the bot choosing places it cannot leave |
+| 5 | Capture a save state automatically on `CAMPAIGN_NO_PROGRESS` / idle, plus a single command that loads it offline and re-runs the planners (the ad-hoc scripts used for this diagnosis, made permanent) | S | Every stall becomes a reproducible fixture; the stall that took four sessions took one reproduction once the state existed |
+| 6 | Reset: one registry of per-run context state that the failed-run reset clears | S | Removes the stale-state risk |
+
+Already done in this session: the widened recovery retry (the immediate fix, `61a58838`). It fixes this stall; it does not remove
+the three defects.
+
+## What is already good
+
+- Offline reproduction against the real ROM works once a state exists (`tools.profile_map_build.boot`, `load_save_state`).
+- The readiness policy, the battle planner and the ROM-derived facts have broad unit coverage (3,675 tests) and clear provenance.
+- Failure records (`NAVIGATION_SEARCH_FAILURE`, the recovery destination table, `CAMPAIGN_NO_PROGRESS` with the controller's view) were
+  precise enough to diagnose this stall to the root once the right state was available.
+
+## Caveats
+
+This audit read code and logs; it did not run an exhaustive search for other bisected maps or for other latching UNKNOWN paths. The
+list of likely failures is inference from the defect classes, not observed incidents, apart from items 1-2 which are confirmed on
+Route 104.
