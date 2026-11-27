@@ -160,8 +160,21 @@ _REFRESH_REASONS_KEPT_WHEN_READY = frozenset(
         "trainer_preparation_cap_reached",
         # Declining a trainer returns READY with nothing mounted (run 57 idled 614 s on it): the next refresh re-selects the objective.
         "trainer_engagement_declined",
+        # The fallback ladder changed what the next selection should see (released work, a refused area).
+        "fallback_ladder",
     }
 )
+
+# A parked controller whose unknown has not changed for this long stops waiting and climbs the fallback ladder.
+_PARKED_UNCERTAINTY_SECONDS = 45.0
+_REFUSED_AREA_SECONDS = 600.0
+_LADDER_REASONS = frozenset({ReadinessReason.RECOVERY_CAPABILITY_UNKNOWN, ReadinessReason.RECOVERY_UNAVAILABLE})
+
+
+def _objective_is_optional_work(objective_id) -> bool:
+    """Preparation, training and encounter hunts can be released or redirected; required story work cannot."""
+
+    return isinstance(objective_id, str) and (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter"))
 
 
 
@@ -1825,6 +1838,71 @@ class CampaignController:
         self._publish_status_for_execution(objective, self.current_tactical_goal, intent)
 
     _DEFERRED_REFRESH_SECONDS = 2.0
+
+    def _escalate_parked_uncertainty(self) -> None:
+        """A parked controller whose unknown has not changed for ``_PARKED_UNCERTAINTY_SECONDS`` climbs the fallback ladder.
+
+        The 2 s deferred refresh re-reads the same deterministic inputs, so a permanent "no route to a Center" answered the same
+        every time and the controller idled until the watchdog (live runs 31, 66, 67). The tracker says when waiting stopped being a
+        plan; ``fallback_ladder`` says what to try instead, one rung per deadline, ending in a logged hold.
+        """
+
+        from modules.nuzlocke.fallback_ladder import LadderFacts, Rung, next_rung
+        from modules.nuzlocke.uncertainty import UncertaintyTracker
+
+        reason = next((candidate for candidate in _LADDER_REASONS if candidate.value in str(self.transition_reason)), None)
+        if reason is None:
+            return
+        tracker = getattr(self, "_uncertainty", None)
+        if tracker is None:
+            tracker = self._uncertainty = UncertaintyTracker()
+            self._ladder_attempts = {}
+        objective_id = self.current_objective_id
+        try:
+            location = _sample_player_location()
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            location = None
+        signature = (objective_id, reason.value, location)
+        verdict = tracker.observe(signature, signature, deadline_seconds=_PARKED_UNCERTAINTY_SECONDS)
+        if not verdict.expired:
+            return
+        attempted = self._ladder_attempts.setdefault(signature, set())
+        try:
+            # The numeric map id the preparation checks against (the location sample carries the map's display name).
+            from modules.nuzlocke import resource_runtime
+
+            area = resource_runtime._map_id_value(resource_runtime.get_player_location()[0])
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            area = None
+        rung = next_rung(
+            LadderFacts(
+                objective_is_optional=_objective_is_optional_work(objective_id),
+                assignment_active=getattr(context, "campaign_training_assignment", None) is not None,
+                area_known=area is not None,
+                attempted=frozenset(attempted),
+            )
+        )
+        attempted.add(rung)
+        tracker.restart(signature)
+        if rung is Rung.RELEASE_OPTIONAL_WORK:
+            context.campaign_training_assignment = None
+            context.campaign_training_on_deck = None
+        elif rung is Rung.REJECT_AREA:
+            context.campaign_rejected_training_maps[area] = monotonic() + _REFUSED_AREA_SECONDS
+        else:
+            # Nothing else is safe to try: say so once per situation, and ask for a fresh search from scratch (a changed world, or the
+            # widening starting over, may find what the last one did not).
+            context.campaign_recovery_research_requested = True
+        print_always(
+            lambda: (
+                f"{'CAMPAIGN_FALLBACK_EXHAUSTED' if rung is Rung.HOLD_AND_REPORT else 'CAMPAIGN_FALLBACK'}: "
+                f"rung={rung.value!r} reason={reason.value!r} objective={objective_id!r} unchanged_s={verdict.age_seconds:.0f} "
+                f"location={location!r} attempted={sorted(item.value for item in attempted)!r}"
+            )
+        )
+        if rung is not Rung.HOLD_AND_REPORT:
+            self._refresh_required = True
+            self._refresh_required_reason = "fallback_ladder"
 
     def _schedule_deferred_refresh(self, requested_again: bool, status, *, deferred_idle: bool = False) -> None:
         """Keep a refresh's own retry request when nothing is mounted to act on it.
@@ -6183,22 +6261,25 @@ class CampaignController:
                     ):
                         self._refresh_required = False
                         self._refresh_required_reason = None
+                        parked = (
+                            self._tactical_loop is None
+                            and not self._refresh_required
+                            and (
+                                (
+                                    current.status is CampaignControllerStatus.READY
+                                    and self.transition_reason.startswith("readiness deferred:")
+                                )
+                                # An UNKNOWN controller with nothing mounted and no refresh pending is parked: nothing would
+                                # ever re-read it (live run 32: "mandatory trainer roster unresolved" idled to NO_PROGRESS).
+                                or current.status is CampaignControllerStatus.UNKNOWN
+                            )
+                        )
+                        if parked:
+                            self._escalate_parked_uncertainty()
                         self._schedule_deferred_refresh(
                             refresh_requested_again,
                             current.status,
-                            deferred_idle=(
-                                self._tactical_loop is None
-                                and not self._refresh_required
-                                and (
-                                    (
-                                        current.status is CampaignControllerStatus.READY
-                                        and self.transition_reason.startswith("readiness deferred:")
-                                    )
-                                    # An UNKNOWN controller with nothing mounted and no refresh pending is parked: nothing would
-                                    # ever re-read it (live run 32: "mandatory trainer roster unresolved" idled to NO_PROGRESS).
-                                    or current.status is CampaignControllerStatus.UNKNOWN
-                                )
-                            ),
+                            deferred_idle=parked,
                         )
                 diagnostic_print(
                     lambda: (

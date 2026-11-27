@@ -100,3 +100,20 @@ the three defects.
 This audit read code and logs; it did not run an exhaustive search for other bisected maps or for other latching UNKNOWN paths. The
 list of likely failures is inference from the defect classes, not observed incidents, apart from items 1-2 which are confirmed on
 Route 104.
+
+
+## Implementation log (2026-11-27)
+
+Done, in the order chosen (cheapest evidence first, largest change last):
+
+- Item 5: `capture_stall_state` saves the emulator state the first time `CAMPAIGN_NO_PROGRESS` fires (at most twice per run; `POKEBOT_CAPTURE_STALL=0` disables it) and
+  `tools/replay_state.py PROFILE [STATE] --recovery --widen N` re-runs the real recovery planner against it (checked end to end on a Route 104 state).
+- Item 6: the failed-run reset is `context.campaign.reset()`; restock phase/owner/parent, the diagnostics key, the standing training decision, the refused training maps
+  and the recovery re-search request are session fields; `tests/test_campaign_session_registry.py` fails a new unregistered `context.campaign_*` name.
+- Items 2 and 3: `uncertainty.UncertaintyTracker` (the same unknown with the same inputs past a deadline is a failure), `fallback_ladder` (release optional work, refuse the
+  area, hold and report), wired at the controller's parked-idle point (`_escalate_parked_uncertainty`, 45 s per rung; `CAMPAIGN_FALLBACK` / `CAMPAIGN_FALLBACK_EXHAUSTED`), and a
+  finished-and-failed recovery search is now reported as `RouteRecovery.search_failed` (availability UNAVAILABLE) instead of an unknown that might still arrive. The
+  preparation precheck honours a refused area (`TrainingMapUnreachable`, so the existing map-switch loop picks another). Not built: healing from the bag between fights
+  (the bot has no field item use) and a deliberate, opted-in route through trainers; the ladder says so by ending in a logged hold.
+  Known limit: the readiness gate that parks the controller (a critical heal wanted, no route) is unchanged, so the rungs change what the NEXT selection sees, not the
+  gate itself; a story objective is held, never released.

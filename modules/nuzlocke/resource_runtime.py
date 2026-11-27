@@ -681,6 +681,11 @@ def _require_map_the_trainee_can_train(training_map) -> None:
     from .training_maps import choose_training_map_options, rank_training_maps
     from .wild_threat import land_encounters_for_map
 
+    # An area the fallback ladder refused (no way out of it for a hurt party) is not travelled to or trained in until the refusal lapses.
+    refused_until = (getattr(context, "campaign_rejected_training_maps", None) or {}).get(_map_id_value(training_map))
+    if refused_until is not None and monotonic() < refused_until:
+        raise TrainingMapUnreachable(f"training in {_map_id_value(training_map)!r} was refused by the fallback ladder (no way out of it)")
+
     # Facts that cannot be read leave the old behaviour (train where planned) rather than strand the preparation on a guess.
     try:
         living = [

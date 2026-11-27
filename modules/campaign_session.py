@@ -49,6 +49,8 @@ class PreparationState:
     # The standing decision "train member X" (``nuzlocke.training_assignment``) and the member on deck after it.
     training_assignment: Any = None
     training_on_deck: Any = None
+    # Training maps the fallback ladder refused for a while: map id -> time.monotonic() deadline.
+    rejected_training_maps: dict = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -79,6 +81,8 @@ class RecoveryState:
     pc_target: Any = None
     pc_status: Any = None
     retry_count: int = 0
+    # Set by the controller's fallback ladder: forget a failed search and run it again from scratch (consumed by the campaign mode).
+    research_requested: bool = False
 
 
 @dataclass(slots=True)
@@ -173,6 +177,7 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_recovery_pc_target": ("recovery", "pc_target"),
     "campaign_recovery_pc_status": ("recovery", "pc_status"),
     "campaign_recovery_retry_count": ("recovery", "retry_count"),
+    "campaign_recovery_research_requested": ("recovery", "research_requested"),
     "campaign_encounter_stage": ("evidence", "encounter_stage"),
     "campaign_scripted_route": ("evidence", "scripted_route"),
     "campaign_readiness_diagnostic": ("evidence", "readiness_diagnostic"),
@@ -184,6 +189,7 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_restock_parent_objective_id": ("objective", "restock_parent_objective_id"),
     "campaign_training_assignment": ("preparation", "training_assignment"),
     "campaign_training_on_deck": ("preparation", "training_on_deck"),
+    "campaign_rejected_training_maps": ("preparation", "rejected_training_maps"),
 }
 
 # ``context.campaign_*`` names that are deliberately NOT per-run session state, each with its reason. A new ``context.campaign_*``

@@ -2075,6 +2075,14 @@ class CampaignProgressionMode(BotMode):
         if planner is None:
             return observe_route_recovery(candidate_limit=candidate_limit)
         anchor = self._recovery_anchor()
+        if getattr(context, "campaign_recovery_research_requested", False):
+            # The fallback ladder is holding: forget the failed search and run it again from scratch (widening restarts at zero).
+            context.campaign_recovery_research_requested = False
+            self._recovery_failed_state = None
+            self._recovery_retry_not_before = None
+            if getattr(self, "_prepared_recovery_request", None) is not None and hasattr(self._prepared_recovery_request, "key"):
+                planner.discard(("recovery", self._prepared_recovery_request.key))
+            self._prepared_recovery_request = None
         retry_gate = getattr(self, "_recovery_retry_not_before", None)
         if retry_gate is not None and time.monotonic() < retry_gate:
             return RouteRecovery(
@@ -2237,6 +2245,16 @@ class CampaignProgressionMode(BotMode):
                         calculation_timed_out=True,
                         candidate_diagnostics=destination_diagnostics,
                     )
+            if all_destinations_failed:
+                # The retries over widening map sets failed as well: this is the answer for this tile, so it is reported as one
+                # (``search_failed``) instead of as an observation that might still arrive. Readiness then sees the recovery capability as
+                # UNAVAILABLE rather than UNKNOWN, and the controller's escalation ladder owns what happens next.
+                return RouteRecovery(
+                    observation_available=True,
+                    observation_error=str(error),
+                    search_failed=True,
+                    candidate_diagnostics=destination_diagnostics,
+                )
             candidate_search_incomplete = any(
                 getattr(item, "outcome", None) in {"pruned", "pending", "timed_out"}
                 for item in destination_diagnostics
@@ -3116,7 +3134,10 @@ class CampaignProgressionMode(BotMode):
             or bool(resources.bag_healing_items)
         )
         recovery_availability = (
-            Availability.UNKNOWN
+            # A finished, failed search is a definite answer; bag items do not change it (the bot has no field item use).
+            Availability.UNAVAILABLE
+            if getattr(recovery, "search_failed", False)
+            else Availability.UNKNOWN
             if not recovery.observation_available
             else (
                 Availability.UNKNOWN

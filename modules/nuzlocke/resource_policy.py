@@ -550,6 +550,9 @@ class RouteRecovery:
     # explicit so the scheduler can retry after a cooldown instead of
     # treating the timeout as a permanent campaign truth.
     calculation_timed_out: bool = False
+    # The search finished and failed for every Center, and the retries (over a widening set of maps) failed too: a definite "no route
+    # from here", not an unknown. It stands until the player moves or the world changes.
+    search_failed: bool = False
     candidate_diagnostics: tuple[RecoveryCandidateDiagnostic, ...] = ()
 
 
