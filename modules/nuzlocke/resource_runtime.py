@@ -2292,8 +2292,32 @@ class _StillnessWatch:
         return self.still_frames >= _PREPARATION_STILL_FRAMES_LIMIT
 
 
-def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard"):
+_POISON_WATCH_EVERY_FRAMES = 30
+
+
+def _party_has_poison() -> bool:
+    """Whether a living member is poisoned right now (cheap: the party read the walkers already do)."""
+
+    from modules.battle_strategies._util import BattleStrategyUtil
+
+    try:
+        return any(
+            BattleStrategyUtil.is_poisoned(pokemon)
+            for pokemon in get_party()
+            if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+        )
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard", poison_response=None):
     """Run a trainer-engagement goal; give up on its trainer if the player stops moving. Returns True when abandoned.
+
+    The walk also watches for poison every ``_POISON_WATCH_EVERY_FRAMES`` frames. Poison drains HP on every few steps, and nothing else looks at
+    the party while this walker runs (the grass loop answers it at the top of its loop and while walking to its tile; this walker did neither):
+    live run 68 was poisoned by a wild Wurmple on the way to a trainer, walked from 10 to 2 HP with Antidotes in the bag, and entered the next
+    wild fight at 2/27. With ``poison_response`` the walk stops, the response cures it from the bag (or says the Center walk is survivable),
+    and ``True`` is returned so the caller re-selects, which heals at the Center when the response did not cure.
 
     The goal's own loop only returns when the goal completes or raises; a goal that is mounted but cannot move (no route, a trainer
     the tiles cannot reach) neither completes nor raises, so it is watched from outside: after ``_PREPARATION_STILL_FRAMES_LIMIT``
@@ -2304,11 +2328,17 @@ def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard
     generator = AgentControlLoop(lambda: observe(goal=navigation_goal), goal=navigation_goal).run()
     target = getattr(navigation_goal, "target", navigation_goal)
     trainer_id = getattr(target, "trainer_id", None)
+    frames = 0
     while True:
         try:
             value = next(generator)
         except StopIteration:
             return False
+        frames += 1
+        if poison_response is not None and frames % _POISON_WATCH_EVERY_FRAMES == 0 and _party_has_poison():
+            generator.close()
+            yield from poison_response()
+            return True
         watch.observe()
         if watch.stuck and trainer_id is not None:
             generator.close()
@@ -4789,7 +4819,9 @@ def _execute_campaign_preparation(
         progress_before = _TrainerProgressGuard.signature()
         try:
             if isinstance(navigation_goal, NavigationGoal) and isinstance(navigation_goal.target, EngageTrainer):
-                abandoned = yield from _run_engagement_goal(navigation_goal, observe_agent, trainer_guard)
+                abandoned = yield from _run_engagement_goal(
+                    navigation_goal, observe_agent, trainer_guard, poison_response=_respond_to_poison_in_preparation
+                )
                 if abandoned:
                     continue
             else:
@@ -4920,7 +4952,9 @@ def _execute_campaign_preparation(
         )
         progress_before = _TrainerProgressGuard.signature()
         if isinstance(trainer_goal, NavigationGoal) and isinstance(trainer_goal.target, EngageTrainer):
-            abandoned = yield from _run_engagement_goal(trainer_goal, observe_agent, continuation_guard)
+            abandoned = yield from _run_engagement_goal(
+                trainer_goal, observe_agent, continuation_guard, poison_response=_respond_to_poison_in_preparation
+            )
             if not abandoned:
                 continuation_guard.record(trainer_goal, progress_before)
             continue

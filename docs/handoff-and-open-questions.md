@@ -2146,3 +2146,17 @@ walkable way to Petalburg is through the Woods, a map on no coarse route and abs
 searched the identical maps. Fix: `prepare_route_recovery(widen=n)` adds the maps n transitions beyond the route, the start map's neighbours first, capped at 16 maps (`_widen_recovery_maps`); `campaign.py` passes `widen` = the consecutive failure count from this tile, so the first retry
 includes the Woods. Offline: widen=0 fails from both tiles, widen=1 finds an executable route to the Petalburg Center from both. Not validated live. Still open: after the three retries a total failure still latches `RECOVERY_CAPABILITY_UNKNOWN` and idles (no
 fallback), and the Gina/Mia pair is an unavoidable double battle that the planner treats as a hazard. The earlier hypotheses (Cindy, Billy, Winston hazards) were wrong; the catalog was the cause.
+
+## Run 68 (supervised_1127_151415): poisoned twice, the second time nothing answered it (owner, 2026-11-27)
+
+First poisoning (Treecko 18/27, in the Woods): answered correctly. `CAMPAIGN_POISON_CHECK ... survivable=False choice='bag_cure'`, field item recovery, and the next snapshot shows Treecko `(none)` at 18/27.
+Second poisoning: a wild Wurmple's poison during a preparation fight (Treecko led the wild fight at 18/27, was hit to 10, poisoned, switched out), then the bot walked on toward the trainer Mia
+(`preparation_target='Mia on Route 104 at (28, 15)'`) and Treecko went 10 -> 5 -> 2/27 with Antidotes in the bag; it then entered another wild fight at 2/27 poisoned and chose `run_away`, and the controller
+handed off to `restock_recovery_items`, whose field-lead rotation died with `MANUAL_MODE_ENTERED: Error navigating start menu` (the run ended there).
+Mechanism (read from the main-thread stack in the log, `_run_engagement_goal` under `_execute_campaign_preparation`): poison is answered in three places and the trainer-engagement walker is none of them. (1) The grass preparation
+loop answers it at the top of its loop and every 30 frames while walking to its tile; (2) readiness answers it at refresh boundaries (`POISONED_PARTY` precedes the trainer logic in the policy); (3) `PoisonBridgeListener` only acts
+when the avatar stands still AND no bag item cures the poison (with an Antidote in the bag it never fires, by design: it is the last-resort HP bridge). While `_run_engagement_goal` walks, none of those ran.
+Fix: `_run_engagement_goal(..., poison_response=_respond_to_poison_in_preparation)` polls `_party_has_poison` every 30 frames; poison stops the walk, the response cures from the bag (or says the Center walk is survivable) and the caller re-selects
+(`recover_before_unready_trainer` heals at the Center for a poisoned member when the cure is not used). Both call sites pass it. Also: `capture_stall_state("manual_mode")` saves the state when the campaign drops to Manual.
+Not explained: why readiness did not return RECOVER/POISONED_PARTY after the Wurmple fight ended (no handoff line printed between 20:28:38 and 20:29:13; no trace), and what broke the Start-menu navigation (the party menu during a field-lead rotation, with the lead at 2 HP and poisoned).
+Other walkers (the grass target in `_execute_campaign_preparation`'s else branch, staged travel, the approach to a map) have the same hole in principle; this fixed the one the log shows.

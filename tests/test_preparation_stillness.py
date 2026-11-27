@@ -115,3 +115,39 @@ def test_both_preparation_loops_use_the_watched_driver():
 
     source = inspect.getsource(rr)
     assert source.count("_run_engagement_goal(") == 3  # the definition and two call sites
+
+
+def test_poison_during_the_walk_to_a_trainer_stops_it_and_runs_the_response_once(monkeypatch):
+    """Live run 68: poisoned by a wild Wurmple on the way to a trainer, the walker kept going from 10 to 2 HP with Antidotes in the bag."""
+
+    script = Script(monkeypatch, [((0, 19), (x, 39)) for x in range(10_000)], frames=3000)
+    polled = []
+    monkeypatch.setattr(rr, "_party_has_poison", lambda: polled.append(1) or len(polled) >= 2)
+    responses = []
+
+    def response():
+        responses.append(1)
+        yield None
+
+    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard(), poison_response=response))
+    assert abandoned is True and responses == [1] and script.closed
+    assert steps == 2 * rr._POISON_WATCH_EVERY_FRAMES  # 59 frames walked, stopped at the second poll (frame 60), plus the response's one step
+
+
+def test_a_healthy_party_is_never_interrupted_and_no_response_is_needed(monkeypatch):
+    script = Script(monkeypatch, [((0, 19), (x, 39)) for x in range(10_000)], frames=300)
+    monkeypatch.setattr(rr, "_party_has_poison", lambda: False)
+
+    def response():
+        raise AssertionError("no poison, no response")
+        yield
+
+    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard(), poison_response=response))
+    assert abandoned is False and steps == 300 and script.closed
+
+
+def test_without_a_response_the_walk_does_not_look_at_poison(monkeypatch):
+    Script(monkeypatch, [((0, 19), (x, 39)) for x in range(10_000)], frames=100)
+    monkeypatch.setattr(rr, "_party_has_poison", lambda: (_ for _ in ()).throw(AssertionError("must not poll")))
+    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard()))
+    assert abandoned is False and steps == 100

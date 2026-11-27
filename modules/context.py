@@ -257,6 +257,15 @@ class BotContext:
             )
         except Exception:  # a diagnostic must never stop the stop it reports
             pass
+        if previous_mode == "Campaign Progression":
+            # The campaign gave up at this exact boundary (a menu it could not drive, a prompt it did not expect): keep the state, so the
+            # failure can be replayed offline instead of reconstructed from a log (``tools/replay_state.py``).
+            try:
+                from modules.state_capture import capture_stall_state
+
+                capture_stall_state("manual_mode")
+            except Exception:
+                pass
 
     def debug_stepping_mode(self) -> None:
         if self.debug and self.gui and self.gui._emulator_screen:
