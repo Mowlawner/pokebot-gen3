@@ -7,8 +7,9 @@ sequence of different things to try, each once per stuck situation, and ends in 
    training assignment. The next selection can choose differently.
 2. ``REJECT_AREA``: stop training in this area for a while; the preparation wrapper then picks another map (or ends the preparation).
 3. ``HOLD_AND_REPORT``: nothing else is safe to try. Report it once (``CAMPAIGN_FALLBACK_EXHAUSTED``) and keep the controller re-reading on a
-   slow timer. Not used: healing from the bag between fights (the bot has no field item use yet), and a forced route through trainers
-   (``TrainerMode.AVOID`` may never be downgraded silently; it needs an explicit opt-in).
+   slow timer. Not a rung: healing from the bag. That is the recovery planner's own bag ``RecoveryStop`` (``use_best_bag_healing_item``), which runs
+   as soon as recovery is KNOWN through bag medicine, ahead of this ladder; only a forced route through trainers is absent (``TrainerMode.AVOID`` may
+   never be downgraded silently; it needs an explicit opt-in).
 
 Pure: the caller passes the facts and remembers the attempts.
 """

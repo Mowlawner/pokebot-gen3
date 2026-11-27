@@ -161,6 +161,21 @@ _ADVISORY_ROUTE_GIVE_UP_AFTER = 3
 _ADVISORY_ROUTE_GIVE_UP_COOLDOWN_SECONDS = 120.0
 
 
+def _recovery_availability(recovery, resources_valid: bool, recovery_available: bool) -> Availability:
+    """Whether a way to recover (a Center, a healing source, bag medicine) is known, definitely missing, or not yet observed.
+
+    A finished, failed route search (``recovery.search_failed``) arrives as an observation with no Center: bag medicine still counts (the planner
+    mounts a bag ``RecoveryStop`` at the current tile), and only with none is recovery UNAVAILABLE. Reporting that failure as an unobserved
+    search used to hide the bag path and idle instead (runs 31, 66, 67).
+    """
+
+    if not recovery.observation_available:
+        return Availability.UNKNOWN
+    if not resources_valid:
+        return Availability.UNKNOWN
+    return Availability.KNOWN if recovery_available else Availability.UNAVAILABLE
+
+
 def _advisory_route_budget(consecutive_timeouts: int, base: float = 8.0) -> float:
     """Wall-clock budget for the next attempt of an advisory route analysis."""
 
@@ -3133,17 +3148,11 @@ class CampaignProgressionMode(BotMode):
             or getattr(recovery, "healing_source_available", False)
             or bool(resources.bag_healing_items)
         )
-        recovery_availability = (
-            # A finished, failed search is a definite answer; bag items do not change it (the bot has no field item use).
-            Availability.UNAVAILABLE
-            if getattr(recovery, "search_failed", False)
-            else Availability.UNKNOWN
-            if not recovery.observation_available
-            else (
-                Availability.UNKNOWN
-                if resources.observation_status is not ResourceObservationStatus.VALID
-                else Availability.KNOWN if recovery_available else Availability.UNAVAILABLE
-            )
+        # A finished, failed search (``search_failed``) is an observation with no Center: bag medicine still counts as a way to recover
+        # (the planner mounts a bag RecoveryStop at the current tile), and only with none is recovery UNAVAILABLE. Reporting the failure as an
+        # unobserved search used to hide the bag path and idle instead (runs 31, 66, 67).
+        recovery_availability = _recovery_availability(
+            recovery, resources.observation_status is ResourceObservationStatus.VALID, recovery_available
         )
         # Diagnostics must remain strictly non-failing when a partial snapshot
         # is observed during startup or a map/battle transition.

@@ -114,7 +114,7 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   area, hold and report), wired at the controller's parked-idle point (`_escalate_parked_uncertainty`, 45 s per rung; `CAMPAIGN_FALLBACK` / `CAMPAIGN_FALLBACK_EXHAUSTED`), and a
   finished-and-failed recovery search is now reported as `RouteRecovery.search_failed` (availability UNAVAILABLE) instead of an unknown that might still arrive. The
   preparation precheck honours a refused area (`TrainingMapUnreachable`, so the existing map-switch loop picks another). Not built: healing from the bag between fights
-  (the bot has no field item use) and a deliberate, opted-in route through trainers; the ladder says so by ending in a logged hold.
+  (CORRECTION below: the bot does have field item use) and a deliberate, opted-in route through trainers; the ladder says so by ending in a logged hold.
   Known limit: the readiness gate that parks the controller (a critical heal wanted, no route) is unchanged, so the rungs change what the NEXT selection sees, not the
   gate itself; a story objective is held, never released.
 - Item 4: the grass-spot choice already ranked tiles by their walking cost to a Center that a trainer-safe route reaches; it now also REFUSES the map when every Center was
@@ -127,3 +127,9 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   reason: the global search's map enrichment and the cost consumers in `navigation.py` / `campaign_objectives.py` (the cost scale feeds detour and funding thresholds, so changing them is a
   separate, measured step: the port graph's stages B and C), `campaign_reachability.py` and `gate_impact.py` (gate evidence over the map-level route; the real remaining oracle work),
   `field_lead.py`, `campaign.py` (corridor ownership), and the encounter-route helpers in `resource_runtime.py`.
+
+- Correction (same day, after the owner asked why bag healing was "not buildable"): it is built. `use_best_bag_healing_item` / `_use_field_recovery_item` exist and the planner mounts a bag
+  `RecoveryStop` at the current tile when recovery is KNOWN through bag medicine and no Center route exists. My "the bot has no field item use" repeated an outdated handoff line, and my
+  `search_failed` classification forced UNAVAILABLE regardless of the bag, which would have switched that path off. Fixed (`_recovery_availability`): a failed search is an observation
+  with no Center; bag medicine still makes recovery KNOWN, and only with none is it UNAVAILABLE. This also means the Route 104 stall would most likely have resolved by itself once the failed
+  search was reported as a failure instead of an unobserved search. Opportunistic (non-critical) heals with no Center still CONTINUE rather than spend bag medicine; only critical ones use it.
