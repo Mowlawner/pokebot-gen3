@@ -23,9 +23,11 @@ UNCHECKED_ROUTE_USES = {
     "modules/nuzlocke/emerald_capabilities.py": "a trace diagnostic of the route (the executed route is port-checked above it)",
     "modules/modes/campaign.py": "the map corridor used to attribute trainer ownership; adds maps only",
     "modules/nuzlocke/resource_runtime.py": "the unchecked fallback inside _walkable_route and the encounter-route helpers",
-    # Remaining work of the reachability oracle (the port graph's stage C, gated edges carrying their requirement):
-    "modules/nuzlocke/campaign_reachability.py": "gate reachability evidence over the map-level route; NOT yet port-checked",
-    "modules/nuzlocke/gate_impact.py": "which maps a gate affects, over the map-level route; NOT yet port-checked",
+    "modules/nuzlocke/campaign_reachability.py": (
+        "the plain route is deliberate for the REQUIRED path (a gap in the tile model must not close the road to the campaign goal); "
+        "optional objectives already use the tile-aware port-checked route (``tile_aware``)"
+    ),
+    "modules/nuzlocke/gate_impact.py": "offline gate analysis of the topology: there is no start tile, so a port check has nothing to start from",
 }
 
 

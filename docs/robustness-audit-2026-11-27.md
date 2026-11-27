@@ -133,3 +133,9 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   `search_failed` classification forced UNAVAILABLE regardless of the bag, which would have switched that path off. Fixed (`_recovery_availability`): a failed search is an observation
   with no Center; bag medicine still makes recovery KNOWN, and only with none is it UNAVAILABLE. This also means the Route 104 stall would most likely have resolved by itself once the failed
   search was reported as a failure instead of an unobserved search. Opportunistic (non-critical) heals with no Center still CONTINUE rather than spend bag medicine; only critical ones use it.
+
+- Item 1, status after review (owner asked why it was not finished): most of what was listed as "still unchecked" is deliberate or already covered, not unfinished. `campaign_reachability` already
+  judges optional objectives on the port-checked, tile-aware route and keeps the plain route for the required path ON PURPOSE (a gap in the tile model must not close the road to the goal);
+  `gate_impact` is an offline topology analysis with no start tile; the global search in `navigation.py` loads the maps it needs lazily and finds the Woods route unaided. What is genuinely open is the port
+  graph's stage B (exact port-to-port costs) for the cost consumers in `navigation.py` and `campaign_objectives.py`: it changes the cost scale that detour and funding thresholds were tuned to, so it needs a measured
+  before/after on the real objective order, not a blind switch. That measurement has not been done.
