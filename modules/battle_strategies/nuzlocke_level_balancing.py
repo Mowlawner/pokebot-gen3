@@ -1404,7 +1404,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ]
             if ranked:
                 best = max(ranked, key=lambda assessment: assessment.rank)
-                trainee_lead = self._trainee_first_lead(best, eligible, objective_id)
+                trainee_lead = self._trainee_first_lead(best, eligible, objective_id, ranked)
                 return trainee_lead if trainee_lead is not None else best.party_index
             return max(
                 eligible,
@@ -1413,7 +1413,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 
-    def _trainee_first_lead(self, best, eligible: list[int], objective_id: str) -> int | None:
+    def _trainee_first_lead(self, best, eligible: list[int], objective_id: str, assessments=()) -> int | None:
         """Lead the lowest-level member when it can swap out before the first foe acts, else ``None``.
 
         The trainee is on the field when the first foe is sent out, so it shares that foe's experience, and its
@@ -1443,6 +1443,23 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             )
             if trainee is None or trainee == best.party_index:
                 return None
+            from modules.nuzlocke.experience_delivery import DeliveryConfig
+
+            own = next((a for a in assessments if getattr(a, "party_index", None) == trainee), None)
+            if (
+                own is not None
+                and own.safe
+                and own.complete
+                and own.maximum_faint_probability <= DeliveryConfig().solo_max_active_faint_probability
+            ):
+                # The trainee's own line through the roster is safe: it leads and fights, with no opening swap planned.
+                print_always(
+                    lambda: (
+                        f"NUZLOCKE_DELIVERY: trainee={trainee!r} method='fight' "
+                        f"reason='its own line through the roster is safe (faint {own.maximum_faint_probability:.1%}); no swap planned'"
+                    )
+                )
+                return trainee
             if not (best.safe and best.complete) or best.maximum_faint_probability > _EXP_TAG_FINISHER_MAX_FAINT:
                 return None
             if int(party[trainee].level) >= int(party[best.party_index].level):
@@ -1529,6 +1546,30 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         return (active_index, partner, getattr(context, "campaign_mandatory_battle_objective", None))
 
+    def _solo_line_facts(self, battle_state: BattleState) -> tuple[bool, float, float, float] | None:
+        """The active member's own line against the live foe: ``(complete, win, active faint, party wipe)``, or ``None`` if not measured.
+
+        Asked of the shared planner, so it prices the foe's real damage, its setup moves and the member's own moves. Only a MOVE root
+        counts as the member fighting on; a planner that prefers to switch has said the member should not carry this fight.
+        """
+
+        try:
+            decision = plan_battle_state(battle_state)
+        except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+        result = getattr(decision, "stochastic_result", None)
+        if result is None or getattr(decision, "action", None) is not PlannerAction.UseMove:
+            return None
+        from modules.battle_expectiminimax import SearchResultCategory
+
+        return (
+            bool(getattr(result, "complete", False))
+            and getattr(result, "category", None) is SearchResultCategory.TERMINAL_COMPLETE,
+            float(getattr(result, "win_probability", 0.0)),
+            float(getattr(result, "active_faint_probability", 1.0)),
+            float(getattr(result, "party_wipe_probability", 1.0)),
+        )
+
     def _trainee_first_rotation_action(self, battle_state: BattleState, active_index: int | None):
         """The trainee's first action: swap to the partner before the foe acts, after re-checking the live foe."""
 
@@ -1576,6 +1617,26 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 lambda: f"NUZLOCKE_TRAINEE_ROTATION_SKIPPED: trainee={trainee!r} partner={partner!r} reason={reason!r}",
                 trace=True,
             )
+            return None
+        # The swap is one way to deliver experience, not the plan: a trainee that wins this fight at low risk fights it itself.
+        from modules.nuzlocke.experience_delivery import Delivery, DeliveryFacts, choose_delivery
+
+        solo = self._solo_line_facts(battle_state)
+        choice = choose_delivery(
+            DeliveryFacts(
+                trainee_needs_experience=True,
+                solo_known=solo is not None,
+                solo_complete=bool(solo and solo[0]),
+                solo_win_probability=solo[1] if solo else 0.0,
+                solo_active_faint_probability=solo[2] if solo else 1.0,
+                solo_party_wipe_probability=solo[3] if solo else 1.0,
+                partner_ready=True,
+            )
+        )
+        print_always(
+            lambda: f"NUZLOCKE_DELIVERY: trainee={trainee!r} partner={partner!r} method={choice.method.value!r} reason={choice.reason!r}"
+        )
+        if choice.method is not Delivery.OPENING_SWAP:
             return None
         context.battle_decision_source = "NUZLOCKE TRAINEE ROTATION"
         context.battle_decision_detail = (

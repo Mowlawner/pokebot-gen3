@@ -302,3 +302,34 @@ def test_only_the_assigned_trainee_opens_not_whoever_has_the_lowest_level():
     party = [member("Wurmple", 3, 20, 20), member("Lotad", 4, 20, 20), member("Mudkip", 9, 28, 28)]
     lead, marker = trainee_first_marker(party, [safe_assessment(2, "Zigzagoon")], assigned="Lotad")
     assert lead == 1 and marker == (1, 2, "complete_petalburg_woods")
+
+
+def test_a_trainee_whose_own_line_is_safe_leads_and_fights_with_no_swap_planned():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    own = safe_assessment(0, "Zigzagoon", faint=0.0)
+    lead, marker = trainee_first_marker(party, [own, safe_assessment(1, "Zigzagoon")])
+    assert lead == 0 and marker is None
+
+
+def test_a_trainee_whose_own_line_risks_a_faint_still_opens_and_swaps():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    risky = safe_assessment(0, "Zigzagoon", faint=0.2)
+    lead, marker = trainee_first_marker(party, [risky, safe_assessment(1, "Zigzagoon")])
+    assert lead == 0 and marker == (0, 1, "complete_petalburg_woods")
+
+
+def test_the_solo_line_comes_from_a_move_root_only():
+    from modules.battle_expectiminimax import SearchResultCategory
+    from modules.battle_planner import PlannerAction
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    result = SimpleNamespace(
+        complete=True, category=SearchResultCategory.TERMINAL_COMPLETE, win_probability=0.99,
+        active_faint_probability=0.0, party_wipe_probability=0.0,
+    )
+    with patch("modules.battle_strategies.nuzlocke_level_balancing.plan_battle_state",
+               return_value=SimpleNamespace(action=PlannerAction.UseMove, stochastic_result=result)):
+        assert strategy._solo_line_facts(object()) == (True, 0.99, 0.0, 0.0)
+    with patch("modules.battle_strategies.nuzlocke_level_balancing.plan_battle_state",
+               return_value=SimpleNamespace(action=PlannerAction.SwitchPokemon, stochastic_result=result)):
+        assert strategy._solo_line_facts(object()) is None

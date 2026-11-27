@@ -2113,3 +2113,11 @@ reasons: gone/fainted, target reached, situation unsupported; low HP and a bette
 before the old per-boundary choice (log `NUZLOCKE_TRAINING_ASSIGNMENT`), and `_trainee_first_lead` lets only the assigned trainee open (no assignment: the best-odds member leads). Gaps left on purpose: `supports` is always true at the field-lead boundary
 (whether the member can finish fights here, `training_independence`, is not plumbed in), the target is the route/trainer ceiling (the mounted preparation plan keeps its own targets and lead), the opening swap still uses its survival-probability
 check (no cost pricing for setup moves), and the swap decision still preempts the search. Not validated live.
+
+## Experience delivery (owner direction, 2026-11-27): swapping is one way to deliver experience, not the plan
+
+New `modules/nuzlocke/experience_delivery.py` (pure): `choose_delivery` picks FIGHT (the trainee wins alone: >= 95% win, <= 2% active faint, <= 1% party wipe, complete search; the search plays and nothing preempts it), OPENING_SWAP (the trainee cannot carry
+the fight and a partner can finish it) or SKIP (nobody needs it, high stakes, or nobody can take it safely). Wired into the two places that nominated the opening swap: `_trainee_first_lead` (pre-fight: a trainee whose own readiness line is safe, complete and
+<= 2% faint leads and no swap is planned) and `_trainee_first_rotation_action` (in fight: after the existing partner/hazard/cap checks pass, `_solo_line_facts` asks the shared planner for the trainee's own line; only a MOVE root counts; a safe line fights, otherwise the swap
+proceeds). Log: `NUZLOCKE_DELIVERY`. Thresholds are first guesses. The in-fight check runs the planner an extra time on the first turn. Not yet done: `high_stakes` is never set (boss fights already turn the EXP tags off), the standing-training "supports" signal, the
+"partner on standby" refinement (currently just the search's ordinary switches), and live validation. Housekeeping: the pret scan tree was purged again on 2026-11-27 and re-cloned at 9103e529.
