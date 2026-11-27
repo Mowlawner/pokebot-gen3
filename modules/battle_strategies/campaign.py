@@ -474,6 +474,13 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
     def _plan_without_blocking(self, battle_state: BattleState):
         """The planner decision for this boundary; raises ``PlanPending`` while a background search is still running."""
 
+        # A decision an earlier step of this same boundary already paid for (the experience-delivery check reads the planner's own answer to
+        # decide whether the trainee fights on) is reused, never searched for a second time.
+        prefetched = getattr(self, "_prefetched_plan", None)
+        if prefetched is not None:
+            self._prefetched_plan = None
+            if prefetched[0] == _plan_signature(battle_state):
+                return prefetched[1]
         if not _background_planning_enabled():
             return plan_battle_state(battle_state, default_battle_recorder.knowledge)
         signature = _plan_signature(battle_state)

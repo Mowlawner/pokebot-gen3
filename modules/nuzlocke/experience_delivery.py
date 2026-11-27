@@ -7,7 +7,7 @@ Experience management is the strategy; swapping the lead is only one way to carr
   experience as one of its values; nothing preempts it. A partner stays available through the search's ordinary switches.
 * ``OPENING_SWAP``: the trainee is on the field when the foe appears, then swaps to a partner that finishes the fight. The trainee shares
   the experience, and the partner takes the foe's free action. Only when the trainee cannot win by itself and a partner can.
-* ``SKIP``: no experience move this fight (nobody needs it, the stakes are too high, or neither the trainee nor a partner is safe); the
+* ``SKIP``: no experience move this fight (nobody needs it, or neither the trainee nor a partner is safe); the
   ordinary policy plays.
 
 Pure: the caller measures the facts (a search of the trainee's own line, the partner checks) and this chooses.
@@ -44,7 +44,6 @@ class DeliveryFacts:
     solo_active_faint_probability: float = 1.0
     solo_party_wipe_probability: float = 1.0
     partner_ready: bool = False
-    high_stakes: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,8 +57,6 @@ def choose_delivery(facts: DeliveryFacts, config: DeliveryConfig = DeliveryConfi
 
     if not facts.trainee_needs_experience:
         return DeliveryChoice(Delivery.SKIP, "the trainee does not need experience from this fight")
-    if facts.high_stakes:
-        return DeliveryChoice(Delivery.SKIP, "the fight is too important to build around experience")
     if (
         facts.solo_known
         and facts.solo_complete

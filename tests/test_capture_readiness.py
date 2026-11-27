@@ -327,9 +327,39 @@ def test_the_solo_line_comes_from_a_move_root_only():
         complete=True, category=SearchResultCategory.TERMINAL_COMPLETE, win_probability=0.99,
         active_faint_probability=0.0, party_wipe_probability=0.0,
     )
-    with patch("modules.battle_strategies.nuzlocke_level_balancing.plan_battle_state",
-               return_value=SimpleNamespace(action=PlannerAction.UseMove, stochastic_result=result)):
-        assert strategy._solo_line_facts(object()) == (True, 0.99, 0.0, 0.0)
-    with patch("modules.battle_strategies.nuzlocke_level_balancing.plan_battle_state",
-               return_value=SimpleNamespace(action=PlannerAction.SwitchPokemon, stochastic_result=result)):
-        assert strategy._solo_line_facts(object()) is None
+    state = SimpleNamespace(
+        own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, current_hp=10)),
+        opponent=SimpleNamespace(active_battler=SimpleNamespace(current_hp=20, species=SimpleNamespace(name="Zigzagoon"))),
+        current_turn=1,
+    )
+    move_decision = SimpleNamespace(action=PlannerAction.UseMove, stochastic_result=result)
+    with patch.object(strategy, "_plan_without_blocking", return_value=move_decision):
+        assert strategy._solo_line_facts(state) == (True, 0.99, 0.0, 0.0)
+    # the decision is kept for the fall-through, so the planner is not searched a second time
+    assert strategy._prefetched_plan[1] is move_decision
+    with patch.object(strategy, "_plan_without_blocking", return_value=SimpleNamespace(action=PlannerAction.SwitchPokemon, stochastic_result=result)):
+        assert strategy._solo_line_facts(state) is None
+
+
+def test_a_prefetched_plan_is_used_once_and_never_searched_again():
+    from modules.battle_strategies.campaign import CampaignExpectiminimaxStrategy, _plan_signature
+
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    state = SimpleNamespace(
+        own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, current_hp=10)),
+        opponent=SimpleNamespace(active_battler=SimpleNamespace(current_hp=20, species=SimpleNamespace(name="Zigzagoon"))),
+        current_turn=1,
+    )
+    kept = object()
+    strategy._prefetched_plan = (_plan_signature(state), kept)
+    with (
+        patch("modules.battle_strategies.campaign._background_planning_enabled", return_value=False),
+        patch("modules.battle_strategies.campaign.plan_battle_state", return_value="searched") as searched,
+    ):
+        assert CampaignExpectiminimaxStrategy._plan_without_blocking(strategy, state) is kept
+        searched.assert_not_called()
+        # consumed: the next call searches
+        assert CampaignExpectiminimaxStrategy._plan_without_blocking(strategy, state) == "searched"
+        # a plan prefetched for a different battle state is dropped, not used
+        strategy._prefetched_plan = (("stale",), kept)
+        assert CampaignExpectiminimaxStrategy._plan_without_blocking(strategy, state) == "searched"

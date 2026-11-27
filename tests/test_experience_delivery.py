@@ -26,9 +26,8 @@ def test_no_partner_and_no_safe_solo_line_means_no_experience_move():
     assert choose_delivery(facts(solo_win_probability=0.5, partner_ready=False)).method is Delivery.SKIP
 
 
-def test_nobody_needing_experience_or_high_stakes_skips():
+def test_nobody_needing_experience_skips():
     assert choose_delivery(facts(trainee_needs_experience=False)).method is Delivery.SKIP
-    assert choose_delivery(facts(high_stakes=True)).method is Delivery.SKIP
 
 
 def test_a_risky_solo_line_with_a_party_wipe_chance_does_not_fight():

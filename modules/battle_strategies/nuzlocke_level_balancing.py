@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from modules.battle_state import BattleState
 from modules.battle_observation import default_battle_recorder
 from modules.battle_planner import (
+    PlanPending,
     PlannerAction,
     opponent_response_move_names,
     plan_battle_state,
@@ -1553,10 +1554,15 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         counts as the member fighting on; a planner that prefers to switch has said the member should not carry this fight.
         """
 
+        # The very search the executor would run (same knowledge, on the worker thread), kept so the fall-through does not repeat it.
+        # ``PlanPending`` propagates: the caller waits a frame and asks again.
         try:
-            decision = plan_battle_state(battle_state)
+            decision = self._plan_without_blocking(battle_state)
         except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return None
+        from modules.battle_strategies.campaign import _plan_signature
+
+        self._prefetched_plan = (_plan_signature(battle_state), decision)
         result = getattr(decision, "stochastic_result", None)
         if result is None or getattr(decision, "action", None) is not PlannerAction.UseMove:
             return None
@@ -1621,7 +1627,12 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # The swap is one way to deliver experience, not the plan: a trainee that wins this fight at low risk fights it itself.
         from modules.nuzlocke.experience_delivery import Delivery, DeliveryFacts, choose_delivery
 
-        solo = self._solo_line_facts(battle_state)
+        try:
+            solo = self._solo_line_facts(battle_state)
+        except PlanPending:
+            # The search is still running: keep the nomination for the next frame (it is consumed only by a final answer).
+            context.campaign_trainee_first_rotation = marker
+            raise
         choice = choose_delivery(
             DeliveryFacts(
                 trainee_needs_experience=True,
@@ -2607,7 +2618,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         context.battle_experience_weight = self._experience_weight
         context.battle_search_budget_scale = self._search_budget_scale
         # The trainer-fight experience steps run before the planner (they once sat below an early return and were unreachable live).
-        campaign_step = self._campaign_experience_step(battle_state) if self._uses_experience_tags else None
+        try:
+            campaign_step = self._campaign_experience_step(battle_state) if self._uses_experience_tags else None
+        except PlanPending:
+            return self._wait_for_background_plan()
         if campaign_step is not None:
             return campaign_step
         return CampaignExpectiminimaxStrategy.decide_turn(self, battle_state)

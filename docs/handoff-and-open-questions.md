@@ -2121,3 +2121,9 @@ the fight and a partner can finish it) or SKIP (nobody needs it, high stakes, or
 <= 2% faint leads and no swap is planned) and `_trainee_first_rotation_action` (in fight: after the existing partner/hazard/cap checks pass, `_solo_line_facts` asks the shared planner for the trainee's own line; only a MOVE root counts; a safe line fights, otherwise the swap
 proceeds). Log: `NUZLOCKE_DELIVERY`. Thresholds are first guesses. The in-fight check runs the planner an extra time on the first turn. Not yet done: `high_stakes` is never set (boss fights already turn the EXP tags off), the standing-training "supports" signal, the
 "partner on standby" refinement (currently just the search's ordinary switches), and live validation. Housekeeping: the pret scan tree was purged again on 2026-11-27 and re-cloned at 9103e529.
+
+Correction to the delivery entry above (2026-11-27): the in-fight solo check called `plan_battle_state(battle_state)` directly. That was a different search from the executor's (no `default_battle_recorder.knowledge`, so the foe's known moves were
+missing) and it blocked the frame thread (the live path searches on a worker thread and waits with `PlanPending`). It now goes through `_plan_without_blocking`, keeps the decision in `_prefetched_plan` (consumed once, only for the same `_plan_signature`),
+propagates `PlanPending` (the nomination is restored so the next frame asks again), and `decide_turn` waits on it. `high_stakes` was removed from `DeliveryFacts`: how important a fight is shows up in the risk numbers and in how much experience is worth,
+not in a category switch. Same kind of switch still present: Roxanne's `_uses_experience_tags = False` (see the owner's earlier "near-zero weight, let the bot decide"); it should become the delivery decision weighing experience against risk.
+Untested: the PlanPending restore path inside `_trainee_first_rotation_action` (needs a live-shaped battle fixture).
