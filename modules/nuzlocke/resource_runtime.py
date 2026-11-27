@@ -2389,6 +2389,9 @@ def _walkable_trainers(trainers, start):
 
 _center_cost_cache: dict = {}
 _BEYOND_ANY_CENTER = 10**9
+# ``_walking_cost_to_nearest_center`` answer for "every Center's trainer-safe route search failed from here": a definite no way out,
+# distinct from ``None`` (could not be judged). Training in a place the party cannot leave to heal is how runs 31 and 66-67 stalled.
+_NO_WAY_OUT = {"no_way_out": True}
 
 
 def _walking_cost_to_nearest_center(world, start, training_map, candidates) -> dict | None:
@@ -2406,21 +2409,27 @@ def _walking_cost_to_nearest_center(world, start, training_map, candidates) -> d
         map_id = _map_id_value(training_map)
         graph = get_world_map_graph()
         doors = []
+        checked = searched_and_failed = 0
         for center in pokemon_center_candidates(get_map_enum(map_id)):
             source = emerald_healing_source_for_destination(center.value)
             if source is None:
                 continue
+            checked += 1
             goal = NavigationGoal(
                 ReachWarp(destination_map=source.interior_map),
                 constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
             )
             try:
                 plan_with_world_navigation(world, start, goal)
-            except (AttributeError, IndexError, KeyError, NavigationError, PathFindingError, RuntimeError, TypeError, ValueError):
+            except (NavigationError, PathFindingError):
+                searched_and_failed += 1
+                continue
+            except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
                 continue
             doors.append((source.interior_map, (7, 8)))
         if not doors:
-            return None
+            # Every Center was searched and none is reachable: a definite answer. A search that could not run at all stays unjudged.
+            return _NO_WAY_OUT if searched_and_failed and searched_and_failed == checked else None
         costs = {}
         for tile in candidates:
             best = None
@@ -2442,6 +2451,30 @@ def _walking_cost_to_nearest_center(world, start, training_map, candidates) -> d
             prefix="CAMPAIGN_PREPARATION_CENTER_COST_UNAVAILABLE",
         )
         return None
+
+
+def require_a_way_out(center_costs, training_map) -> None:
+    """Optional work needs a way out: with no trainer-safe route to any Center, a hurt party trains into a dead end.
+
+    The map-switch loop tries another map and ends the preparation when there is none. ``None`` (could not be judged) never refuses.
+    """
+
+    if center_costs is _NO_WAY_OUT:
+        raise TrainingMapUnsafe(f"no trainer-safe route to a Center from {training_map!r}: a hurt party could not leave it to heal")
+
+
+def spots_with_a_way_out(center_costs, candidates):
+    """The grass spots a hurt party can leave to heal; the pockets of a map with no road to a Center are dropped when any spot has one.
+
+    With no judgement, or when no spot has a road (the graph and the planner disagree), the candidates are returned unchanged: that is
+    "cannot be judged", not permission to refuse every spot.
+    """
+
+    if not isinstance(center_costs, dict) or center_costs is _NO_WAY_OUT:
+        return candidates
+    if not any(cost < _BEYOND_ANY_CENTER for cost in center_costs.values()):
+        return candidates
+    return [position for position in candidates if center_costs.get(position, _BEYOND_ANY_CENTER) < _BEYOND_ANY_CENTER]
 
 
 def _preparation_navigation_goal(
@@ -2492,6 +2525,7 @@ def _preparation_navigation_goal(
     center_costs = (
         _walking_cost_to_nearest_center(world, start, training_map, training_candidates) if allow_wild else None
     )
+    require_a_way_out(center_costs, training_map)
     candidates = sorted(
         training_candidates,
         key=lambda position: (
@@ -2501,6 +2535,7 @@ def _preparation_navigation_goal(
             position[1],
         ),
     )
+    candidates = spots_with_a_way_out(center_costs, candidates)
     grass_rejections: Counter = Counter()
     grass_reachable: int | None = None
     if allow_wild:

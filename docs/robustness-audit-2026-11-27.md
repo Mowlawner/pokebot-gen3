@@ -117,3 +117,7 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   (the bot has no field item use) and a deliberate, opted-in route through trainers; the ladder says so by ending in a logged hold.
   Known limit: the readiness gate that parks the controller (a critical heal wanted, no route) is unchanged, so the rungs change what the NEXT selection sees, not the
   gate itself; a story objective is held, never released.
+- Item 4: the grass-spot choice already ranked tiles by their walking cost to a Center that a trainer-safe route reaches; it now also REFUSES the map when every Center was
+  searched and none is reachable (`_NO_WAY_OUT` -> `TrainingMapUnsafe`, so the existing map-switch loop moves on or ends the preparation) and drops the pockets of a map that
+  have no road to a Center when other spots do. A search that could not run stays "not judged". Scope limit: this guards the training spot chosen while standing on the map;
+  encounter-hunt routes and other optional work do not have the check yet.
