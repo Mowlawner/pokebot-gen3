@@ -66,7 +66,7 @@ from modules.overworld import (
     trainer_hazard_geometry_is_exact,
     WorldTransition,
 )
-from modules.world_navigation import WorldRoute, get_world_map_graph, route_with_edge_filter
+from modules.world_navigation import WorldNavigationError, WorldRoute, get_world_map_graph, route_with_edge_filter
 from modules.modes.util.pc_interaction import PCAction, interact_with_pc
 from modules.modes._interface import BotModeError
 from modules.pokemon_party import get_party
@@ -5638,6 +5638,20 @@ def _execute_healing_source_interaction(source: HealingSource) -> Iterator[objec
 _RECOVERY_WIDEN_MAP_LIMIT = 16
 
 
+def _walkable_route(graph, start, target_map):
+    """The map route from ``start`` that is also walkable inside every map it crosses (``check_ports``), else the coarse route.
+
+    The coarse map graph links Route 104 straight to Petalburg City and Rustboro, but from the north half of Route 104 the only walkable
+    road runs through the Petalburg Woods; the checked route says so (``(Route 104, Woods, Route 104, Petalburg)``) and so puts the Woods in
+    the recovery catalog. Where the port check cannot answer (an unbuilt map, no start tile) the unchecked route stands, as it always did.
+    """
+
+    try:
+        return graph.route(start[0], target_map, check_ports=True, from_coordinate=start[1])
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, WorldNavigationError):
+        return graph.route(start[0], target_map)
+
+
 def _widen_recovery_maps(route_maps: set, rings: int, start_map=None) -> set:
     """Add the maps one transition beyond ``route_maps``, ``rings`` times, nearest the start first, up to a bound.
 
@@ -5853,7 +5867,7 @@ def prepare_route_recovery(
             # must walk from the map-connection arrival tile to the Center
             # door; excluding the route's final map leaves that local model
             # empty and later surfaces as a misleading coordinate KeyError.
-            coarse_route = graph.route(start[0], source_location[0])
+            coarse_route = _walkable_route(graph, start, source_location[0])
             route_maps.update(_map_id_value(map_id) for map_id in getattr(coarse_route, "maps", ()) or ())
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
             # The exact worker search will report an unavailable candidate;

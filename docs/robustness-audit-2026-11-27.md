@@ -121,3 +121,9 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   searched and none is reachable (`_NO_WAY_OUT` -> `TrainingMapUnsafe`, so the existing map-switch loop moves on or ends the preparation) and drops the pockets of a map that
   have no road to a Center when other spots do. A search that could not run stays "not judged". Scope limit: this guards the training spot chosen while standing on the map;
   encounter-hunt routes and other optional work do not have the check yet.
+- Item 1 (reachability oracle), first stage: the recovery catalog is built from the PORT-CHECKED route from the player's tile (`_walkable_route`), so the Woods is in it from the
+  north half of Route 104 without any retry (offline: widen=0 now finds the Petalburg Center from (3,12), (21,24) and (29,57)); the widened retry stays as the backstop.
+  `tests/test_route_oracle_policy.py` makes every unchecked `graph.route(...)` call an explicit, listed choice (AST-based, per call), and fails a stale entry. Still unchecked, by listed
+  reason: the global search's map enrichment and the cost consumers in `navigation.py` / `campaign_objectives.py` (the cost scale feeds detour and funding thresholds, so changing them is a
+  separate, measured step: the port graph's stages B and C), `campaign_reachability.py` and `gate_impact.py` (gate evidence over the map-level route; the real remaining oracle work),
+  `field_lead.py`, `campaign.py` (corridor ownership), and the encounter-route helpers in `resource_runtime.py`.
