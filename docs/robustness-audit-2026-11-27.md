@@ -66,8 +66,11 @@ spots and map choices should require a trainer-safe route to a Center" is still 
 3. Warp-only connectivity (caves, tunnels such as Rusturf, Meteor Falls): the coarse graph's edges versus real warp chains.
 4. Other UNKNOWN reasons treated as transient (`OVERWORLD_UNAVAILABLE`, `RESOURCE_INFORMATION_UNKNOWN`, `PARTY_INFORMATION_UNKNOWN`)
    that can latch the same way if their cause persists.
-5. State that survives a failed-run reset: 36 `context.campaign_*` attributes are written across the modules and the reset block clears
-   8 of them, so a new run can inherit stale campaign state.
+5. State that survives a failed-run reset. (Correction, same day: the registry already existed, `CampaignSession` with its own
+   `reset`; the gap was that the failed-run reset cleared 8 fields by hand instead of calling it, and four attributes (the restock
+   phase/owner/parent and the diagnostics key, plus the new training assignment) were not in the session at all. Fixed: the reset is
+   `context.campaign.reset()` and `tests/test_campaign_session_registry.py` fails any new `context.campaign_*` name that is neither
+   registered nor explicitly listed as not session state.)
 6. Untuned thresholds in the newest layers (delivery decision, swap worth, standing assignment): not stalls but behavioural
    regressions that will only show in live play.
 
@@ -80,7 +83,7 @@ spots and map choices should require a trainer-safe route to a Center" is still 
 | 3 | Fallback ladder per capability, starting with recovery: widen search, bag items, walk out by the known exit, drop optional work, then a defined safe action; log which rung ran | M | Removes defect 3 |
 | 4 | Reversibility check for optional work: a training spot or encounter route must have an exit to a Center and to the next objective under the same constraints | S-M | Stops the bot choosing places it cannot leave |
 | 5 | Capture a save state automatically on `CAMPAIGN_NO_PROGRESS` / idle, plus a single command that loads it offline and re-runs the planners (the ad-hoc scripts used for this diagnosis, made permanent) | S | Every stall becomes a reproducible fixture; the stall that took four sessions took one reproduction once the state existed |
-| 6 | Reset: one registry of per-run context state that the failed-run reset clears | S | Removes the stale-state risk |
+| 6 | Reset: the failed-run reset calls the existing session registry; a lint test keeps the registry complete | S | Removes the stale-state risk (done) |
 
 Already done in this session: the widened recovery retry (the immediate fix, `61a58838`). It fixes this stall; it does not remove
 the three defects.

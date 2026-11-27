@@ -421,15 +421,9 @@ def main_loop() -> None:
                     # and listener generators before resetting the emulator.
                     context.controller_stack.clear()
                     context.emulator.reset_held_buttons()
-                    # A new run starts with no standing training decision.
-                    context.campaign_training_assignment = None
-                    context.campaign_training_on_deck = None
-                    context.campaign_recovery_phase = None
-                    context.campaign_recovery_observed_triggers = None
-                    context.campaign_recovery_pc_target = None
-                    context.campaign_recovery_pc_status = None
-                    context.campaign_recovery_retry_count = 0
-                    context.campaign_continuation_route = None
+                    # A new run starts with every piece of campaign session state at its default (the standing training decision, the
+                    # recovery attempt, trainer facts, preparation plan): the registry knows them all, a hand-kept list does not.
+                    context.campaign.reset()
                     context.controller_stack.append(soft_reset(release_on_new_game=True))
                 if len(context.controller_stack) > 0:
                     profile_count("controller_next_calls")

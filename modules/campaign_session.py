@@ -46,6 +46,9 @@ class PreparationState:
     # each planned member's target level by Pokémon identity. A member at its target must not take part in the fights.
     training_plan: Any = None
     training_targets: dict = field(default_factory=dict)
+    # The standing decision "train member X" (``nuzlocke.training_assignment``) and the member on deck after it.
+    training_assignment: Any = None
+    training_on_deck: Any = None
 
 
 @dataclass(slots=True)
@@ -61,6 +64,10 @@ class ObjectiveState:
     capability_completion_latch: str | None = None
     restock_deferral: tuple | None = None
     continuation_route: Any = None
+    # The funding/restock capability's phase, its owner, and the objective it interrupted (carried across a recovery or a hand-off).
+    restock_phase: str | None = None
+    restock_owner: str | None = None
+    restock_parent_objective_id: str | None = None
 
 
 @dataclass(slots=True)
@@ -83,6 +90,8 @@ class EvidenceState:
     # Live proof, from a failed trainer-safe search to a scripted goal, of which trainers cut the only route to it.
     scripted_route: Any = None
     readiness_diagnostic: Any = None
+    # The last frontier diagnostics key printed, so the same frontier is not printed twice (per run).
+    frontier_diagnostics_key: Any = None
     wild_battle_intent: str | None = None
     allow_exp_tag: bool = True
 
@@ -169,6 +178,23 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_readiness_diagnostic": ("evidence", "readiness_diagnostic"),
     "campaign_wild_battle_intent": ("evidence", "wild_battle_intent"),
     "campaign_allow_exp_tag": ("evidence", "allow_exp_tag"),
+    "campaign_frontier_diagnostics_key": ("evidence", "frontier_diagnostics_key"),
+    "campaign_restock_phase": ("objective", "restock_phase"),
+    "campaign_restock_owner": ("objective", "restock_owner"),
+    "campaign_restock_parent_objective_id": ("objective", "restock_parent_objective_id"),
+    "campaign_training_assignment": ("preparation", "training_assignment"),
+    "campaign_training_on_deck": ("preparation", "training_on_deck"),
+}
+
+# ``context.campaign_*`` names that are deliberately NOT per-run session state, each with its reason. A new ``context.campaign_*``
+# attribute must be added to ``LEGACY_FIELDS`` (so a fresh run resets it) or here (``tests/test_campaign_session_registry.py``).
+NOT_SESSION_STATE: dict[str, str] = {
+    "campaign_status": "the controller's published status; owned by its setter, rebuilt every step",
+    "campaign_owned": "a per-battle flag the campaign sets for the battle planner",
+    "campaign_blocked_objectives": "an operator opt-in read with getattr (never written by the bot)",
+    "campaign_allow_exp_chain": "an operator opt-out read with getattr (never written by the bot)",
+    "campaign_background_planner": "an operator opt-out read with getattr (never written by the bot)",
+    "campaign_objective": "a diagnostic read of a name nothing sets (it prints None); not state",
 }
 
 
@@ -194,6 +220,7 @@ def install_legacy_properties(cls) -> None:
 
 __all__ = [
     "CampaignSession",
+    "NOT_SESSION_STATE",
     "EvidenceState",
     "LEGACY_FIELDS",
     "ObjectiveState",
