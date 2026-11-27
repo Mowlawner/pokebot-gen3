@@ -2104,3 +2104,12 @@ lethal, the lead was healed or swapped instead of attacking, and the foe (which 
 the change from them scales a range (a replacement taking the field starts with no baseline). Speed was not affected (the planner passes unmodified speed stats). Not validated live.
 Still open from the same run: the readiness line for the checkpoint said `ready` before the loss (does the assessment model Howl and the party's weak damage?); six Potions on Treecko while the foe sat at 13/25; the ~3 minute gap with no
 logged decision after the last battle root and the GUI freeze (`fps=0`, main thread in tkinter `Misc.update`) at frame 229127; whether the whiteout was handled.
+
+## Standing training assignment (owner direction, 2026-11-26)
+
+Owner: a person decides "train Pokemon X" and keeps it in front until it reaches level N or the situation no longer supports good training; the bot re-derived the lead at every campaign boundary (17 field-lead decisions in 13 minutes
+of run 66, the lead moving through slots 0, 1, 2, 0, 2 and 3) and the trainee-first opening ran for whichever member had the lowest level. New: `modules/nuzlocke/training_assignment.py` (pure ledger: assignment, on-deck member, release
+reasons: gone/fainted, target reached, situation unsupported; low HP and a better candidate are not releases), kept in `context.campaign_training_assignment` / `campaign_training_on_deck`, reset on a failed-run reset. `_field_lead_candidate` consults it
+before the old per-boundary choice (log `NUZLOCKE_TRAINING_ASSIGNMENT`), and `_trainee_first_lead` lets only the assigned trainee open (no assignment: the best-odds member leads). Gaps left on purpose: `supports` is always true at the field-lead boundary
+(whether the member can finish fights here, `training_independence`, is not plumbed in), the target is the route/trainer ceiling (the mounted preparation plan keeps its own targets and lead), the opening swap still uses its survival-probability
+check (no cost pricing for setup moves), and the swap decision still preempts the search. Not validated live.

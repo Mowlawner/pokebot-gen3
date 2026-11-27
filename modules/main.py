@@ -421,6 +421,9 @@ def main_loop() -> None:
                     # and listener generators before resetting the emulator.
                     context.controller_stack.clear()
                     context.emulator.reset_held_buttons()
+                    # A new run starts with no standing training decision.
+                    context.campaign_training_assignment = None
+                    context.campaign_training_on_deck = None
                     context.campaign_recovery_phase = None
                     context.campaign_recovery_observed_triggers = None
                     context.campaign_recovery_pc_target = None

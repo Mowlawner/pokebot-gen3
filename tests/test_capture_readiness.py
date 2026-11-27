@@ -220,7 +220,7 @@ def safe_assessment(party_index, first_foe, *, level=5, faint=0.0, safe=True, co
     )
 
 
-def trainee_first_marker(party, assessments, **kwargs):
+def trainee_first_marker(party, assessments, assigned="lowest", **kwargs):
     """Run the mandatory lead choice and return ``(lead, marker)`` where marker is the one-shot rotation."""
 
     from modules.nuzlocke.field_lead import CampaignFieldLeadContext
@@ -235,8 +235,13 @@ def trainee_first_marker(party, assessments, **kwargs):
         campaign_mandatory_battle_objective=objective, campaign_preparation_ceiling=None,
         campaign_trainer_readiness=SimpleNamespace(lead_assessments=assessments),
         campaign_trainee_first_rotation=None,
+        # The standing training assignment decides who opens ("lowest" = the lowest-level member, None = nobody is assigned).
+        campaign_training_assignment=(
+            None if assigned is None else SimpleNamespace(identity=min(party, key=lambda m: m.level).species.name if assigned == "lowest" else assigned)
+        ),
     )
     with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.PokemonIdentity.from_pokemon", side_effect=lambda pokemon: pokemon.species.name),
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
         patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
         patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
@@ -285,3 +290,15 @@ def test_capture_lead_is_only_for_the_area_being_hunted_not_the_way_there():
     en_route = replace(en_route, current_map=(0, 17))
     assert lead_for(en_route, party) is None
     assert lead_for(woods_context(), party) == 1
+
+
+def test_without_a_training_assignment_the_best_odds_member_leads_even_if_someone_is_weaker():
+    party = [member("Wurmple", 3, 20, 20), member("Mudkip", 9, 28, 28)]
+    lead, marker = trainee_first_marker(party, [safe_assessment(1, "Zigzagoon")], assigned=None)
+    assert lead == 1 and marker is None
+
+
+def test_only_the_assigned_trainee_opens_not_whoever_has_the_lowest_level():
+    party = [member("Wurmple", 3, 20, 20), member("Lotad", 4, 20, 20), member("Mudkip", 9, 28, 28)]
+    lead, marker = trainee_first_marker(party, [safe_assessment(2, "Zigzagoon")], assigned="Lotad")
+    assert lead == 1 and marker == (1, 2, "complete_petalburg_woods")

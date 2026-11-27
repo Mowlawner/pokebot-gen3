@@ -1229,6 +1229,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 continue
         if not candidates:
             return None
+        if level_ceiling is not None:
+            assigned = self._standing_training_lead(candidates, level_ceiling)
+            if assigned is not None:
+                return assigned
         training_decision = choose_training_lead(
             TrainingCandidate(
                 party_index=candidate[0],
@@ -1263,6 +1267,52 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 -candidate[0],
             ),
         )[0]
+
+    def _standing_training_lead(self, candidates, level_ceiling: int) -> int | None:
+        """The slot of the standing training assignment: decided once, kept until the trainee is done or can no longer be trained here.
+
+        A person who wants a member trained leaves it in front until it reaches its level; re-deriving the lead at every boundary
+        moved it through six slots in 13 minutes of one run. ``modules.nuzlocke.training_assignment`` holds the decision and the
+        reasons it ends; this only feeds it the party as it is now. ``supports`` is true for every candidate for now: whether a
+        member can finish fights where it is (``training_independence``) is not yet plumbed to this boundary.
+        """
+
+        from modules.nuzlocke.training_assignment import TrainingMember, maintain
+
+        try:
+            party = get_party()
+            members = []
+            for candidate in candidates:
+                identity = PokemonIdentity.from_pokemon(party[candidate[0]])
+                if identity is None:
+                    continue
+                members.append(
+                    TrainingMember(
+                        identity,
+                        candidate[0],
+                        int(candidate[1]),
+                        int(level_ceiling),
+                        matchup_score=float(candidate[2] + candidate[3] + candidate[4]),
+                        hp_ratio=float(candidate[5]),
+                    )
+                )
+            outcome = maintain(getattr(context, "campaign_training_assignment", None), members)
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return None
+        context.campaign_training_assignment = outcome.assignment
+        context.campaign_training_on_deck = outcome.on_deck
+        if outcome.changed:
+            index_of = {member.identity: member.party_index for member in members}
+            print_always(
+                lambda: (
+                    "NUZLOCKE_TRAINING_ASSIGNMENT: "
+                    f"{outcome.note}; trainee={index_of.get(outcome.assignment.identity) if outcome.assignment else None!r} "
+                    f"on_deck={index_of.get(outcome.on_deck)!r}"
+                )
+            )
+        if outcome.assignment is None:
+            return None
+        return next((member.party_index for member in members if member.identity == outcome.assignment.identity), None)
 
     def _capture_lead_candidate(self, field_context: CampaignFieldLeadContext) -> int | None:
         """Pick the member best able to carry a first-encounter capture.
@@ -1379,8 +1429,19 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
         try:
             party = get_party()
-            trainee = min(eligible, key=lambda index: (int(party[index].level), int(getattr(party[index], "total_exp", 0)), index))
-            if trainee == best.party_index:
+            # Only the member the standing assignment trains opens: nobody else was decided to need this experience.
+            assignment = getattr(context, "campaign_training_assignment", None)
+            trainee = next(
+                (
+                    index
+                    for index in eligible
+                    if assignment is not None
+                    and assignment.identity is not None
+                    and PokemonIdentity.from_pokemon(party[index]) == assignment.identity
+                ),
+                None,
+            )
+            if trainee is None or trainee == best.party_index:
                 return None
             if not (best.safe and best.complete) or best.maximum_faint_probability > _EXP_TAG_FINISHER_MAX_FAINT:
                 return None
