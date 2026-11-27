@@ -54,7 +54,38 @@ def capture_state_for(objective_id) -> bool:
         return False
 
 
+STALL_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_STALL"
+_MAX_STALL_CAPTURES = 2
+_stall_captures = 0
+
+
+def capture_stall_state(reason: str) -> bool:
+    """Save the state at a reported stall so it can be replayed offline (``tools/replay_state.py``). Never raises.
+
+    On by default (``POKEBOT_CAPTURE_STALL=0`` turns it off); at most ``_MAX_STALL_CAPTURES`` per process, so a long stall is saved once
+    or twice, not on every repeat of its report. Every stall so far took several sessions to diagnose because the failing state
+    existed only for the minutes the run was alive; with the state on disk the planners can be re-run against it from a prompt.
+    """
+
+    global _stall_captures
+    if os.environ.get(STALL_ENVIRONMENT_VARIABLE, "1") == "0" or _stall_captures >= _MAX_STALL_CAPTURES:
+        return False
+    _stall_captures += 1
+    try:
+        from modules.console import print_always
+        from modules.context import context
+
+        slug = "".join(ch if ch.isalnum() else "_" for ch in str(reason))[:40] or "stall"
+        context.emulator.create_save_state(suffix=f"at_stall_{slug}")
+        print_always(lambda: f"CAMPAIGN_STALL_STATE_CAPTURED: reason={reason!r} frame={getattr(context, 'frame', None)!r}")
+        return True
+    except Exception:
+        return False
+
+
 def reset() -> None:
     """Forget what was captured (a test)."""
 
+    global _stall_captures
     _captured.clear()
+    _stall_captures = 0

@@ -5730,6 +5730,9 @@ class CampaignController:
                 trace=True,
             )
             return
+        from modules.state_capture import capture_stall_state
+
+        capture_stall_state("no_progress")
         print_always(
             lambda: (
                 "CAMPAIGN_NO_PROGRESS: nothing the game shows has changed "

@@ -61,3 +61,40 @@ def test_the_supervisor_passes_the_option_to_the_bot_and_finds_what_it_captured(
     (states / "2026-11-24_10-00-00_at_defeat_roxanne.ss1").write_bytes(b"x")
     (states / "2026-11-24_09-00-00.ss1").write_bytes(b"x")  # an ordinary shutdown state is not a capture
     assert [p.name for p in supervised_run.captured_states("copy", root=tmp_path)] == ["2026-11-24_10-00-00_at_defeat_roxanne.ss1"]
+
+
+def test_a_stall_saves_its_state_at_most_twice_and_can_be_turned_off(monkeypatch):
+    emulator = MagicMock()
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=9)), patch("modules.console.print_always"):
+        assert state_capture.capture_stall_state("no_progress") is True
+        assert state_capture.capture_stall_state("no progress!") is True
+        assert state_capture.capture_stall_state("no_progress") is False  # a long stall is saved once or twice, not per report
+    assert [call.kwargs["suffix"] for call in emulator.create_save_state.call_args_list] == ["at_stall_no_progress", "at_stall_no_progress_"]
+    state_capture.reset()
+    monkeypatch.setenv(state_capture.STALL_ENVIRONMENT_VARIABLE, "0")
+    assert state_capture.capture_stall_state("x") is False
+
+
+def test_a_failed_stall_capture_never_reaches_the_run():
+    emulator = MagicMock()
+    emulator.create_save_state.side_effect = RuntimeError("disk full")
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=9)):
+        assert state_capture.capture_stall_state("no_progress") is False
+
+
+def test_the_replay_tool_prefers_the_newest_stall_state(tmp_path):
+    import os
+    import time
+
+    from tools import replay_state
+
+    states = tmp_path / "states"
+    states.mkdir()
+    (states / "a_at_defeat_roxanne.ss1").write_bytes(b"x")
+    stall = states / "b_at_stall_no_progress.ss1"
+    stall.write_bytes(b"x")
+    os.utime(states / "a_at_defeat_roxanne.ss1", (time.time() + 100, time.time() + 100))  # newer, but not a stall state
+    assert replay_state.newest_state(tmp_path) == stall
+    stall.unlink()
+    assert replay_state.newest_state(tmp_path).name == "a_at_defeat_roxanne.ss1"
+    assert replay_state.newest_state(tmp_path / "missing") is None
