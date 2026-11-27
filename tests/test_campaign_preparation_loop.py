@@ -35,7 +35,7 @@ def test_campaign_preparation_mount_does_not_recover_a_healthy_party():
             return_value=MapRSE.ROUTE101,
         ),
         patch(
-            "modules.nuzlocke.campaign_preparation_loop.navigate_to",
+            "modules.nuzlocke.campaign_preparation_loop.walk_to_tile",
             return_value=iter(()),
         ) as navigate,
         patch(

@@ -37,7 +37,6 @@ from modules.goals import (
 from modules.map_data import MapFRLG, MapRSE, PokemonCenter
 from modules.map import get_map_all_tiles, get_map_data, get_map_metadata
 from modules.modes.util.items import use_item_from_bag
-from modules.modes.util.walking import navigate_to
 from modules.menuing import parse_start_menu, scroll_to_party_menu_index
 from modules.modes.util.map import find_closest_pokemon_center, pokemon_center_candidates
 from modules.map_path import PathFindingError, Direction
@@ -3851,7 +3850,8 @@ def _execute_preparation_recovery(center: PokemonCenter) -> Iterator[object]:
         if getattr(overworld, "controllable", False):
             break
         yield
-    yield from navigate_to(source.interior_map, (7, 8))
+    # No door walk here: the avatar is controllable and the preparation loop's next step is ``_return_to_training_spot``, the goal-aware
+    # navigator, which starts from wherever the player stands (inside the Center included) and follows the warp out.
 
 
 def _respond_to_poison_in_preparation() -> Iterator[object]:

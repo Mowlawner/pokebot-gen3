@@ -1812,7 +1812,7 @@ class CampaignCapabilityTests(unittest.TestCase):
         self.assertEqual(recovery_calls, [PokemonCenter.OldaleTown])
         self.assertEqual(selected_locations, [encounter_spot, encounter_spot])
 
-    def test_preparation_recovery_exits_center_before_resuming_grass_navigation(self):
+    def test_preparation_recovery_leaves_the_exit_to_the_goal_aware_travel_that_follows_it(self):
         interior = MapRSE.OLDALE_TOWN_POKEMON_CENTER_1F
         with patch(
             "modules.nuzlocke.resource_runtime.execute_planned_recovery",
@@ -1825,16 +1825,10 @@ class CampaignCapabilityTests(unittest.TestCase):
             return_value=SimpleNamespace(
                 overworld=SimpleNamespace(map_id=interior, controllable=True),
             ),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.navigate_to",
-            return_value=iter(("exited",)),
-        ) as navigate:
-            self.assertEqual(
-                list(_execute_preparation_recovery(PokemonCenter.OldaleTown)),
-                ["healed", "exited"],
-            )
-
-        navigate.assert_called_once_with(interior, (7, 8))
+        ):
+            # Healing, then wait until the avatar is controllable. The walk out is the preparation loop's next step (the goal-aware
+            # navigator follows the warp); this handler no longer walks to the door with the legacy engine.
+            self.assertEqual(list(_execute_preparation_recovery(PokemonCenter.OldaleTown)), ["healed"])
 
     def test_preparation_stops_without_navigation_when_target_is_already_met(self):
         party = (SimpleNamespace(is_egg=False, level=14),)

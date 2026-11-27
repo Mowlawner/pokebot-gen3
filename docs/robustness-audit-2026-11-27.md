@@ -143,3 +143,7 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   the upstream legacy single-map A* (`map_path.calculate_path` behind `navigate_to` / `follow_path` / `walk_one_tile`, ~19 farming modes, 142 call sites), which cannot express trainer avoidance or follow warps. Campaign code has 5 legacy calls left
   (a door tile inside a Pokemon Center, the preparation loop's fallback and door exit, the shared Center loop's door exit and encounter-spot walk). `tests/test_single_navigation_engine.py` now fails if campaign code gains one and
   fails if a listed file loses one without the allowance shrinking. Migrating the 5 to goal-aware `ReachLocation` goals is small but touches the Center-healing path, so it waits for a live run.
+  UPDATE, same day (owner: the campaign should have only the one walker): done. Campaign code now has ZERO legacy walker calls. The Center-exit walk in `_execute_preparation_recovery` and the FRLG
+  whiteout door exit were removed (the loop's next step, `_return_to_training_spot` / `_travel_to_spot`, is the goal-aware navigator and starts from wherever the player stands, a Center included, following the warp out); the
+  loop's default travel is `campaign_walk.walk_to_tile` (a trainer-safe `ReachLocation` goal). `pokecenter_loop` is the shared Center loop of `level_grind` / `item_steal`, not campaign code; the test asserts the campaign loop
+  does not inherit it. Not validated live: in particular the first walk out of a Center after healing now relies on `_travel_to_training_map` from the interior.

@@ -185,13 +185,13 @@ class TestLoopTravelHook:
 
     def test_the_campaign_handler_replaces_the_legacy_walk(self):
         calls = []
-        with patch.object(loop_module, "navigate_to", lambda *a: calls.append(("legacy", a)) or iter(())):
+        with patch.object(loop_module, "walk_to_tile", lambda *a: calls.append(("default", a)) or iter(())):
             self.travel(lambda map_enum, position: calls.append(("handler", (map_enum, position))) or iter(()))
         assert calls == [("handler", ("MAP", (4, 17)))]
 
-    def test_without_a_handler_the_legacy_walk_still_runs(self):
+    def test_without_a_handler_the_goal_aware_walk_runs(self):
         calls = []
-        with patch.object(loop_module, "navigate_to", lambda *a: calls.append(a) or iter(())):
+        with patch.object(loop_module, "walk_to_tile", lambda *a: calls.append(a) or iter(())):
             self.travel(None)
         assert calls == [("MAP", (4, 17))]
 

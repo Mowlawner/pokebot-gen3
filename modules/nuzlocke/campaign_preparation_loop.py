@@ -19,16 +19,16 @@ from modules.map import (
     get_effective_encounter_rates_for_current_map,
     get_map_data_for_current_position,
 )
-from modules.map_data import MapFRLG, PokemonCenter, get_map_enum
+from modules.map_data import PokemonCenter, get_map_enum
 from modules.modes import BattleAction, BotModeError
 from modules.modes.util import (
     apply_white_flute_if_available,
     find_closest_pokemon_center,
     fish,
     heal_in_pokemon_center,
-    navigate_to,
     spin,
 )
+from modules.nuzlocke.campaign_walk import walk_to_tile
 from modules.player import get_player_location
 from modules.pokemon_party import get_party
 from modules.nuzlocke.training_stall import FruitlessEncounterTracker
@@ -151,7 +151,7 @@ class CampaignPreparationLoopController:
         walk = (
             self._travel_handler(map_enum, position)
             if self._travel_handler is not None
-            else navigate_to(map_enum, position)
+            else walk_to_tile(map_enum, position)
         )
         frames = 0
         for step in walk:
@@ -398,10 +398,10 @@ class CampaignPreparationLoopController:
                 reason, self._unsafe_reason = self._unsafe_reason, None
                 raise TrainingMapUnsafe(f"training on this map is unsafe for the current lead: {reason}")
             if self._leave_pokemon_center:
-                if context.rom.is_frlg:
-                    current_map = get_player_location()[0]
-                    door_coordinates = (4, 8) if current_map is MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F else (7, 8)
-                    yield from navigate_to(current_map, door_coordinates)
+                # After a whiteout the player respawns inside the Center. There is no separate walk to the door: the travel to the training
+                # spot below is the goal-aware navigator, which leaves the building through its warp like any other route (the legacy door walk
+                # was the one place this loop used the engine that cannot follow warps or avoid trainers).
+                pass
             elif self._needs_healing:
                 if self._recovery_handler is None:
                     yield from heal_in_pokemon_center(pokemon_center)
