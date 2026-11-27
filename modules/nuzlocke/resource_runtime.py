@@ -5595,8 +5595,51 @@ def _execute_healing_source_interaction(source: HealingSource) -> Iterator[objec
         yield
 
 
+_RECOVERY_WIDEN_MAP_LIMIT = 16
+
+
+def _widen_recovery_maps(route_maps: set, rings: int, start_map=None) -> set:
+    """Add the maps one transition beyond ``route_maps``, ``rings`` times, nearest the start first, up to a bound.
+
+    The coarse map graph says Route 104 meets Petalburg City directly, but the road is two disconnected halves joined only through the
+    Petalburg Woods warps; the walkable path from the northern half to either Center runs through the Woods, a map that is on no coarse
+    route. A first search over the coarse route's maps therefore fails from that half with "No legal route", and every retry searched the
+    same maps. A failed first search is retried over the neighbouring maps (live runs 66-67: the bot sat on Route 104 for 11 minutes).
+    The start map's own neighbours come first: they are what the player can actually reach, and the bound would otherwise be spent on
+    the interiors of far-away cities.
+    """
+
+    widened = set(route_maps)
+    order = ([_map_id_value(start_map)] if start_map is not None else []) + sorted(
+        (m for m in route_maps if start_map is None or m != _map_id_value(start_map)), key=repr
+    )
+    for _ in range(max(0, int(rings))):
+        discovered = []
+        for map_id in order:
+            try:
+                transitions = static_map_transitions(map_id)
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+                continue
+            for transition in transitions:
+                destination = getattr(transition, "destination", None)
+                if destination is None:
+                    continue
+                try:
+                    neighbour = _map_id_value(_normalized_location(destination)[0])
+                except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                    continue
+                if neighbour not in widened and neighbour not in discovered:
+                    discovered.append(neighbour)
+        for map_id in discovered:
+            if len(widened) >= _RECOVERY_WIDEN_MAP_LIMIT:
+                return widened
+            widened.add(map_id)
+            order.append(map_id)
+    return widened
+
+
 def prepare_route_recovery(
-    *, candidate_limit: int | None = None, critical: bool = False
+    *, candidate_limit: int | None = None, critical: bool = False, widen: int = 0
 ) -> RouteRecoveryRequest | RouteRecovery:
     """Read live route inputs without executing any candidate path searches."""
 
@@ -5783,6 +5826,8 @@ def prepare_route_recovery(
         warp = candidate_warps.get(source_index)
         if warp is not None and warp.destination is not None:
             route_maps.add(_map_id_value(warp.destination[0]))
+
+    route_maps = _widen_recovery_maps(route_maps, widen, start[0])
 
     # ROM metadata and navigation caches are owned by the frame thread. Freeze
     # every map model needed by the bounded recovery candidates before handing

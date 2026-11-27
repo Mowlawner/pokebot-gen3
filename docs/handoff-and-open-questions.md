@@ -2137,3 +2137,12 @@ experience (it fights alone, or a partner finishes while it opens and swaps), no
 (the fight's experience weight / the campaign's 6.0); cost = the exposed member's faint chance on entry + 0.3 x the HP share the foe's response is expected to take + 0.04 per visible foe setup/status move (cap 3). Applied to the opening swap, the free-entry tag
 and each chain member (`_swap_worth_for`; an unmeasurable swap is never made). A boss fight (weight 0.5) therefore needs 12x the benefit of an ordinary fight, or a nearly free swap. All coefficients are first guesses; the free-entry tag's `usable` values may
 be one turn stale (published before the next foe's reward is known; the reward itself is read for the actual foe). Not validated live.
+
+## Route 104 recovery stall explained and fixed (run 67 supervised_1127_122705, 2026-11-27)
+
+Same stall again: Route 104 (21,24) after the Woods scene, `prepare_roxanne`, both Centers `No legal route`, `RECOVERY_CAPABILITY_UNKNOWN`, 667 s idle. Cause (reproduced offline from the stall tile and from (3,12) with the real defeated trainers): the recovery catalog is the coarse
+route's maps (`graph.route(start, destination).maps`), and the coarse graph links Route 104 to Petalburg City and Rustboro directly. The road is two disconnected halves joined only by the Petalburg Woods warps (10-11,30 and 10-11,38), so from the northern half the only
+walkable way to Petalburg is through the Woods, a map on no coarse route and absent from the catalog (`tile count=3200` in the failure is Route 104 alone). Rustboro from there is also blocked by the Gina/Mia double battle, so before this fix NO Center was reachable. The three retries
+searched the identical maps. Fix: `prepare_route_recovery(widen=n)` adds the maps n transitions beyond the route, the start map's neighbours first, capped at 16 maps (`_widen_recovery_maps`); `campaign.py` passes `widen` = the consecutive failure count from this tile, so the first retry
+includes the Woods. Offline: widen=0 fails from both tiles, widen=1 finds an executable route to the Petalburg Center from both. Not validated live. Still open: after the three retries a total failure still latches `RECOVERY_CAPABILITY_UNKNOWN` and idles (no
+fallback), and the Gina/Mia pair is an unavoidable double battle that the planner treats as a hazard. The earlier hypotheses (Cindy, Billy, Winston hazards) were wrong; the catalog was the cause.

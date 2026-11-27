@@ -2099,7 +2099,10 @@ class CampaignProgressionMode(BotMode):
             if prepared_key is not None:
                 planner.discard(prepared_key)
             try:
-                prepared = prepare_route_recovery(candidate_limit=candidate_limit, critical=critical)
+                # A search that failed everywhere from this tile is retried over a wider set of maps (``_widen_recovery_maps``).
+                failed = getattr(self, "_recovery_failed_state", None)
+                widen = failed[1] if failed is not None and failed[0] == anchor else 0
+                prepared = prepare_route_recovery(candidate_limit=candidate_limit, critical=critical, widen=widen)
             except Exception as error:
                 diagnostic_print(
                     lambda: (
