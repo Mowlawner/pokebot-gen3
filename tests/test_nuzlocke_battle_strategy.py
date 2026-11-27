@@ -19,6 +19,21 @@ from modules.nuzlocke.encounter_catalog import EncounterMethod
 from modules.nuzlocke.field_lead import CampaignFieldLeadContext, FieldEncounterThreat
 
 
+_REAL_SWAP_WORTH = NuzlockeLevelBalancingBattleStrategy._swap_worth_for
+
+
+@pytest.fixture(autouse=True)
+def _experience_swaps_are_worth_their_exposure():
+    """The swap MECHANICS are tested here; whether a swap is worth its exposure has its own tests at the end of this file."""
+
+    from modules.nuzlocke.experience_delivery import SwapWorth
+
+    with patch.object(
+        NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=SwapWorth(True, 1.0, 0.0)
+    ):
+        yield
+
+
 def test_rotation_target_builds_switch_facts_with_active_party_indices():
     active = SimpleNamespace(party_index=0, current_hp=10, total_hp=10)
     replacement = SimpleNamespace(party_index=1, current_hp=10, total_hp=10, level=5, status_condition=None)
@@ -1281,3 +1296,44 @@ def test_a_chain_step_that_is_no_longer_safe_is_skipped_straight_to_the_finisher
     strategy._pending_exp_tag_index, strategy._pending_exp_chain_index, strategy._pending_exp_finisher_index = 1, 3, 2
     assert _continuation(strategy, active_slot=1, chain_safe=False) == (TurnAction.RotateLead, 2)
     assert strategy._pending_exp_chain_index is None
+
+
+def test_a_swap_that_is_not_worth_its_exposure_is_not_made():
+    from modules.nuzlocke.experience_delivery import SwapWorth
+
+    with patch.object(NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=SwapWorth(False, 0.02, 0.2)):
+        action, fake_context, _survival, remember = _trainee_first_action()
+    assert action is None
+    remember.assert_not_called()
+
+
+def test_a_swap_that_cannot_be_priced_is_not_made():
+    with patch.object(NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=None):
+        assert _trainee_first_action()[0] is None
+
+
+def _worth(weight, *, usable=100.0, reward=60, normal_incoming=8, survival=1.0, hp=20, foe_status=1):
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    fake_context = SimpleNamespace(
+        battle_experience_values=((0, usable),), battle_experience_reward=reward, battle_experience_weight=weight
+    )
+    partner = SimpleNamespace(current_hp=hp)
+    with (
+        patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
+        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=(object(), partner)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._encounter_experience_reward", return_value=reward),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._response_risk_for_line", return_value=(normal_incoming, normal_incoming * 2, 0.06, survival)),
+        patch("modules.battle_strategies.nuzlocke_level_balancing._non_damaging_move_count", return_value=foe_status),
+    ):
+        return _REAL_SWAP_WORTH(
+            strategy, object(), beneficiary=0, exposed=1, opponent=object(), response_moves=("Tackle",), util=object()
+        )
+
+
+def test_the_same_swap_is_worth_it_in_an_ordinary_fight_and_not_in_a_boss_fight():
+    assert _worth(None).worth             # the campaign default weight
+    assert not _worth(0.5).worth          # a boss weight: benefit scaled down, same exposure
+
+
+def test_a_swap_exposing_a_member_that_would_faint_is_not_worth_it_at_any_weight():
+    assert not _worth(None, survival=0.2).worth

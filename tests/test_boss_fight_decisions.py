@@ -164,7 +164,8 @@ def test_the_boss_strategy_trades_experience_for_safety():
 
     boss, ordinary = RoxanneBattleStrategy, NuzlockeLevelBalancingBattleStrategy
     assert boss._experience_weight == 0.5 and ordinary._experience_weight is None
-    assert boss._uses_experience_tags is False and ordinary._uses_experience_tags is True
+    # no category switch: both weigh experience; the boss just values it much less (``swap_worth`` decides)
+    assert boss._uses_experience_tags is True and ordinary._uses_experience_tags is True
     assert boss._experience_cap_applies is False and ordinary._experience_cap_applies is True
     assert boss._search_budget_scale == 3.0 and ordinary._search_budget_scale == 1.0
     assert EmeraldIntroRivalBattleStrategy._experience_weight is None

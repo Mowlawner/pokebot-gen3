@@ -809,6 +809,11 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 battle_state, {active_index, tag_index, index, finisher}, opponent=opponent
             ):
                 continue
+            worth = self._swap_worth_for(
+                battle_state, beneficiary=index, exposed=index, opponent=opponent, response_moves=response_moves, util=util
+            )
+            if worth is None or not worth.worth:
+                continue
             return index
         return None
 
@@ -1559,6 +1564,38 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         return (active_index, partner, getattr(context, "campaign_mandatory_battle_objective", None))
 
+    def _swap_worth_for(self, battle_state, *, beneficiary: int, exposed: int, opponent, response_moves, util):
+        """What an experience swap delivers to ``beneficiary`` against what it exposes ``exposed`` to (``None`` when not measurable).
+
+        Unmeasurable never counts as worth it: an optional swap that cannot be priced is not made. The weight of experience in this
+        fight (``context.battle_experience_weight``, the campaign default when unset) is what makes a boss fight need a bigger benefit
+        than a route trainer, without a category switch.
+        """
+
+        from modules.nuzlocke.experience_delivery import swap_worth
+
+        try:
+            party = get_party()
+            usable = float(dict(getattr(context, "battle_experience_values", ()) or ()).get(beneficiary, 0.0))
+            reward = _encounter_experience_reward(battle_state, opponent=opponent)
+            if reward is None:
+                reward = int(getattr(context, "battle_experience_reward", 0) or 0)
+            risk = _response_risk_for_line(util, opponent, party[exposed], response_moves)
+            if risk is None:
+                return None
+            normal_incoming, _critical, _critical_probability, survival = risk
+            hp = max(1, int(party[exposed].current_hp))
+            return swap_worth(
+                share=float(reward) / 2.0,
+                usable=usable,
+                experience_weight=getattr(context, "battle_experience_weight", None),
+                exposed_faint_probability=max(0.0, 1.0 - float(survival)),
+                exposed_expected_hp_fraction=min(1.0, float(normal_incoming) / hp),
+                foe_non_damaging_moves=_non_damaging_move_count(response_moves),
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError, ZeroDivisionError):
+            return None
+
     def _solo_line_facts(self, battle_state: BattleState) -> tuple[bool, float, float, float] | None:
         """The active member's own line against the live foe: ``(complete, win, active faint, party wipe)``, or ``None`` if not measured.
 
@@ -1647,6 +1684,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             raise
         choice = choose_delivery(
             DeliveryFacts(
+                swap=self._swap_worth_for(
+                    battle_state, beneficiary=trainee, exposed=partner, opponent=opponent, response_moves=moves, util=util
+                ),
                 trainee_needs_experience=True,
                 solo_known=solo is not None,
                 solo_complete=bool(solo and solo[0]),
@@ -2810,6 +2850,17 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         if plan is None:
             return None
         tag_index, finisher_index = plan
+        worth = self._swap_worth_for(
+            battle_state, beneficiary=tag_index, exposed=finisher_index, opponent=opponent, response_moves=response_moves, util=util
+        )
+        if worth is None or not worth.worth:
+            print_always(
+                lambda: (
+                    f"NUZLOCKE_DELIVERY: free tag={tag_index!r} finisher={finisher_index!r} method='skip' "
+                    f"reason='the finisher's exposure is not worth the experience ({worth.describe() if worth else 'not measured'})'"
+                )
+            )
+            return None
         self._pending_exp_tag_index = tag_index
         self._pending_exp_finisher_index = finisher_index
         self._pending_exp_chain_index = self._choose_chain_tag(
@@ -3291,6 +3342,21 @@ class NuzlockeCaptureStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
             return CampaignExpectiminimaxStrategy.decide_turn(self, battle_state)
 
 
+def _non_damaging_move_count(move_names) -> int:
+    """How many of the foe's visible moves deal no damage (setup, status): each is a free action's worth of trouble for a swap-in."""
+
+    from modules.pokemon import get_move_by_name
+
+    count = 0
+    for name in {str(name) for name in move_names or ()}:
+        try:
+            if int(get_move_by_name(name).base_power or 0) == 0:
+                count += 1
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+            continue
+    return count
+
+
 def _known_opponent_move_names() -> tuple[str, ...]:
     """Return only moves already visible to the human-facing battle model."""
 
@@ -3581,6 +3647,7 @@ class RoxanneBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
 
     _balances_experience = False  # a boss fight is won with the best line, not used to spread experience
     _experience_weight = 0.5
-    _uses_experience_tags = False
+    # No category switch: experience is weighed against exposure like any fight (``swap_worth``), and a weight of 0.5 against the
+    # campaign's 6.0 means a swap here must deliver a lot, or cost almost nothing, to be made.
     _experience_cap_applies = False
     _search_budget_scale = 3.0

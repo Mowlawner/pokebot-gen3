@@ -2127,3 +2127,13 @@ missing) and it blocked the frame thread (the live path searches on a worker thr
 propagates `PlanPending` (the nomination is restored so the next frame asks again), and `decide_turn` waits on it. `high_stakes` was removed from `DeliveryFacts`: how important a fight is shows up in the risk numbers and in how much experience is worth,
 not in a category switch. Same kind of switch still present: Roxanne's `_uses_experience_tags = False` (see the owner's earlier "near-zero weight, let the bot decide"); it should become the delivery decision weighing experience against risk.
 Untested: the PlanPending restore path inside `_trainee_first_rotation_action` (needs a live-shaped battle fixture).
+
+## Supports signal and the swap's worth (2026-11-27)
+
+`training_support.delivery_support`: a standing assignment ends when neither the trainee (`can_finish_wild_fight`) nor any other living member finishes at least half of the area's encounters (by encounter rate); the question is whether SOME method delivers
+experience (it fights alone, or a partner finishes while it opens and swaps), not whether the trainee can win. Unknown stays supported. Wired at the field-lead boundary (`_standing_training_lead(..., threats)`, `FieldEncounterThreat` records), reason in the
+`NUZLOCKE_TRAINING_ASSIGNMENT` line.
+`experience_delivery.swap_worth` replaces the Roxanne `_uses_experience_tags = False` switch (removed) and `high_stakes`: one unit (a chance of losing a member). Benefit = min(1, the beneficiary's share of the fight's experience / what it can still use) x
+(the fight's experience weight / the campaign's 6.0); cost = the exposed member's faint chance on entry + 0.3 x the HP share the foe's response is expected to take + 0.04 per visible foe setup/status move (cap 3). Applied to the opening swap, the free-entry tag
+and each chain member (`_swap_worth_for`; an unmeasurable swap is never made). A boss fight (weight 0.5) therefore needs 12x the benefit of an ordinary fight, or a nearly free swap. All coefficients are first guesses; the free-entry tag's `usable` values may
+be one turn stale (published before the next foe's reward is known; the reward itself is read for the actual foe). Not validated live.
