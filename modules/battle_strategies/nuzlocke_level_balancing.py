@@ -1231,7 +1231,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         if not candidates:
             return None
         if level_ceiling is not None:
-            assigned = self._standing_training_lead(candidates, level_ceiling)
+            assigned = self._standing_training_lead(
+                candidates, level_ceiling, field_context.threats if field_context is not None else ()
+            )
             if assigned is not None:
                 return assigned
         training_decision = choose_training_lead(
@@ -1269,16 +1271,19 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ),
         )[0]
 
-    def _standing_training_lead(self, candidates, level_ceiling: int) -> int | None:
+    def _standing_training_lead(self, candidates, level_ceiling: int, threats=()) -> int | None:
         """The slot of the standing training assignment: decided once, kept until the trainee is done or can no longer be trained here.
 
         A person who wants a member trained leaves it in front until it reaches its level; re-deriving the lead at every boundary
         moved it through six slots in 13 minutes of one run. ``modules.nuzlocke.training_assignment`` holds the decision and the
-        reasons it ends; this only feeds it the party as it is now. ``supports`` is true for every candidate for now: whether a
-        member can finish fights where it is (``training_independence``) is not yet plumbed to this boundary.
+        reasons it ends; this only feeds it the party as it is now. ``supports`` says whether experience can still reach the member
+        here by SOME method (it finishes the area's fights itself, or another member finishes them for it): ``training_support``.
         """
 
         from modules.nuzlocke.training_assignment import TrainingMember, maintain
+        from modules.nuzlocke.training_support import delivery_support, encounters_from_threats
+
+        encounters = encounters_from_threats(threats)
 
         try:
             party = get_party()
@@ -1287,12 +1292,19 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 identity = PokemonIdentity.from_pokemon(party[candidate[0]])
                 if identity is None:
                     continue
+                support = delivery_support(
+                    party[candidate[0]],
+                    [party[other[0]] for other in candidates if other[0] != candidate[0]],
+                    encounters,
+                )
                 members.append(
                     TrainingMember(
                         identity,
                         candidate[0],
                         int(candidate[1]),
                         int(level_ceiling),
+                        supports=support.supports,
+                        support_reason=support.reason,
                         matchup_score=float(candidate[2] + candidate[3] + candidate[4]),
                         hp_ratio=float(candidate[5]),
                     )

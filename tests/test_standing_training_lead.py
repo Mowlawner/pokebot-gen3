@@ -50,3 +50,28 @@ def test_nobody_below_the_ceiling_means_no_assignment():
     state = SimpleNamespace(campaign_training_assignment=None, campaign_training_on_deck=None)
     assert lead([9, 9], state) is None
     assert state.campaign_training_assignment is None
+
+
+def test_a_trainee_the_area_can_no_longer_train_is_released_to_the_next_member():
+    from modules.nuzlocke.training_support import TrainingSupport
+
+    state = SimpleNamespace(campaign_training_assignment=None, campaign_training_on_deck=None)
+    assert lead([4, 5, 9], state) == 0
+
+    def support(member, partners, encounters, **_):
+        # slot 0 (m0) can no longer be trained by any method here
+        if member.name == "m0":
+            return TrainingSupport(False, "neither it nor a partner covers the encounters")
+        return TrainingSupport(True, "fine")
+
+    party = tuple(SimpleNamespace(name=f"m{index}", level=level) for index, level in enumerate([4, 5, 9]))
+    strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
+    with (
+        patch(f"{MODULE}.get_party", return_value=party),
+        patch(f"{MODULE}.PokemonIdentity.from_pokemon", side_effect=lambda pokemon: pokemon.name),
+        patch(f"{MODULE}.context", state),
+        patch(f"{MODULE}.print_always") as printed,
+        patch("modules.nuzlocke.training_support.delivery_support", side_effect=support),
+    ):
+        assert strategy._standing_training_lead(candidates([4, 5, 9]), 9, ()) == 1
+    assert "no longer supports" in printed.call_args[0][0]()
