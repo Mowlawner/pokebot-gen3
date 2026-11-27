@@ -139,3 +139,7 @@ Done, in the order chosen (cheapest evidence first, largest change last):
   `gate_impact` is an offline topology analysis with no start tile; the global search in `navigation.py` loads the maps it needs lazily and finds the Woods route unaided. What is genuinely open is the port
   graph's stage B (exact port-to-port costs) for the cost consumers in `navigation.py` and `campaign_objectives.py`: it changes the cost scale that detour and funding thresholds were tuned to, so it needs a measured
   before/after on the real objective order, not a blind switch. That measurement has not been done.
+- Navigation engines (owner asked, 2026-11-27): two runtime walkers. The campaign's goal-aware navigator (`navigation.py` + `agent_control.py`, with `world_navigation` for the map route and `map_connectivity` reusing its neighbour function) and
+  the upstream legacy single-map A* (`map_path.calculate_path` behind `navigate_to` / `follow_path` / `walk_one_tile`, ~19 farming modes, 142 call sites), which cannot express trainer avoidance or follow warps. Campaign code has 5 legacy calls left
+  (a door tile inside a Pokemon Center, the preparation loop's fallback and door exit, the shared Center loop's door exit and encounter-spot walk). `tests/test_single_navigation_engine.py` now fails if campaign code gains one and
+  fails if a listed file loses one without the allowance shrinking. Migrating the 5 to goal-aware `ReachLocation` goals is small but touches the Center-healing path, so it waits for a live run.
