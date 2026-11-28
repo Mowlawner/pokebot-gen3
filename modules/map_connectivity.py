@@ -176,32 +176,50 @@ class StaticPortReachability:
     # -- trainers as gates ---------------------------------------------------------------------------------------------------
 
     def _trainer_hazards(self, map_id: MapId) -> dict:
-        """``{trainer affordance id: sight-line tiles}`` of the map's ROM trainer templates (cached)."""
+        """``{trainer affordance id: sight-line tiles}`` of the map's UNDEFEATED ROM trainer templates.
+
+        The geometry (every template's sight line as if it were undefeated) is cached per map; who is defeated is NOT: it is read from the ROM's
+        trainer flags on every call, so a trainer stops being a gate the moment it is beaten. (The cache used to hold the defeat state read at
+        its first build, so ``route_gates`` kept reporting beaten trainers as gates for the rest of the process: the 2026-11-23 audit, run 52 listing
+        Route 104's trainers as unavoidable minutes after the fights there.) A flag that cannot be read leaves the trainer a hazard.
+        """
 
         cache = self.__dict__.setdefault("_hazard_cache", {})
-        if map_id in cache:
-            return cache[map_id]
-        result: dict = {}
-        try:
-            from modules.map import get_map_metadata
-            from modules.overworld import (
-                _static_map_observations,
-                prewarm_static_map_observation,
-                static_trainer_observations,
-                trainer_hazard_locations,
-            )
+        if map_id not in cache:
+            geometry: dict = {}
+            try:
+                from dataclasses import replace
 
-            prewarm_static_map_observation(map_id)
-            tiles = _static_map_observations[map_id].tiles
-            trainers = static_trainer_observations(map_id, get_map_metadata(map_id), ())
-            for trainer in trainers:
-                hazards = frozenset(
-                    location[1] for location in trainer_hazard_locations(trainer, tiles, trainers) if location[0] == map_id
+                from modules.map import get_map_metadata
+                from modules.overworld import (
+                    _static_map_observations,
+                    prewarm_static_map_observation,
+                    static_trainer_observations,
+                    trainer_hazard_locations,
                 )
-                result[trainer.trainer_id] = hazards
-        except Exception:  # static data unavailable: no gates can be derived for this map
-            result = {}
-        cache[map_id] = result
+
+                prewarm_static_map_observation(map_id)
+                tiles = _static_map_observations[map_id].tiles
+                metadata = get_map_metadata(map_id)
+                templates = {getattr(template, "local_id", None): template for template in getattr(metadata, "objects", ())}
+                # Observed as undefeated so the geometry exists for every trainer; the live flag is applied below.
+                trainers = tuple(replace(trainer, trainer_defeated=False) for trainer in static_trainer_observations(map_id, metadata, ()))
+                for trainer in trainers:
+                    hazards = frozenset(
+                        location[1] for location in trainer_hazard_locations(trainer, tiles, trainers) if location[0] == map_id
+                    )
+                    geometry[trainer.trainer_id] = (hazards, templates.get(getattr(trainer, "local_id", None)))
+            except Exception:  # static data unavailable: no gates can be derived for this map
+                geometry = {}
+            cache[map_id] = geometry
+        result: dict = {}
+        for trainer_id, (hazards, template) in cache[map_id].items():
+            try:
+                defeated = bool(template.is_trainer_defeated) if template is not None else False
+            except Exception:  # an unreadable flag keeps the trainer a hazard
+                defeated = False
+            if not defeated:
+                result[trainer_id] = hazards
         return result
 
     def _reachable_with_hazards_blocked(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities, blocked: frozenset) -> bool | None:
@@ -249,7 +267,8 @@ class StaticPortReachability:
             return None
         arrivals = tuple(arrivals)
         cache = self.__dict__.setdefault("_gate_cache", {})
-        key = (map_id, arrivals, edge, frozenset(capabilities))
+        # Keyed by who is still undefeated: a beaten trainer changes the answer, so the cached gates of an earlier state must not be reused.
+        key = (map_id, arrivals, edge, frozenset(capabilities), frozenset(self._trainer_hazards(map_id)))
         if key not in cache:
             cache[key] = self._derive_gate_trainers(map_id, arrivals, edge, capabilities)
         return cache[key]
