@@ -2178,3 +2178,10 @@ Fix: the grass walk in the preparation's continuation loop was the only unguarde
 tile that failed twice is excluded from the next selection (`excluded_tiles` through `_preparation_goal_for_area` / `_preparation_navigation_goal`; one failure is still retried because a battle can displace the avatar; log
 `CAMPAIGN_PREPARATION_TILE_UNREACHABLE`). The fallback ladder now also covers a controller parked on a repeating tactical error (`tactical execution failed N times ...` -> reason `TACTICAL_EXCEPTION`: release the assignment, refuse the area, hold).
 Not validated live; whether the controller's parked-idle hook runs for this idle (status unknown, nothing mounted) is read from the code, not observed.
+
+Route crossings (owner, 2026-11-27: the bot should be able to say "to get there I have to go through X, or possibly Y", the why does not matter): `modules/nuzlocke/trainer_crossings.py` (pure) finds the minimal sets of trainers whose sight lines a route
+to a goal must cross, with the navigator's own primitive: a search ignoring all trainers, then for each crossed trainer a search avoiding exactly it (`GoalConstraints.avoid_trainer_ids`), to a depth and a budget of searches; no route when one is avoided
+means it is mandatory; options are reduced to minimal sets; an exhausted budget is reported as incomplete, never as a finding. `resource_runtime.trainer_crossings_to_tile` builds the planner callback from the live world. Checked on the real Route 104 data (the
+saved state, trainers undefeated): (30,22) -> (24,12) must cross {Gina, Mia} (the double battle on the land strip); (3,12) -> (30,18) must cross {Winston}; each search 0.02-0.05 s. Used for grass tiles that fail during preparation: a tile shown to need
+a crossing is excluded at once (`CAMPAIGN_ROUTE_CROSSINGS` names the trainers); otherwise the two-failure rule stands. Not used yet: the result is not fed to the planner (accept a crossing the party is prepared for, or promote the gate trainer to a
+checkpoint); it only stops the bot picking tiles it cannot reach without a fight. Not validated live.

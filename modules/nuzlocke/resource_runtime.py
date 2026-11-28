@@ -2312,14 +2312,84 @@ def _party_has_poison() -> bool:
 _TILE_FAILURES_BEFORE_EXCLUSION = 2
 
 
+def _trainer_sight_by_id(world) -> dict:
+    """``{trainer affordance id: sight-line locations}`` for every trainer hazard the navigation world knows."""
+
+    hazards: dict = {}
+    for trigger in getattr(world, "triggers", ()) or ():
+        identity = getattr(trigger, "affordance_id", None)
+        locations = getattr(trigger, "hazard_locations", None)
+        if identity and locations and getattr(trigger, "hazard_kind", None) == "trainer":
+            hazards[identity] = hazards.get(identity, frozenset()) | frozenset(locations)
+    return hazards
+
+
+def trainer_crossings_to_tile(world, start, map_id, tile):
+    """What a route from ``start`` to ``tile`` must cross: the sets of trainers whose sight lines cannot all be avoided (``None``: not judged).
+
+    Searches with the planner's own primitive (avoid exactly the chosen trainers, ignore the rest), so "to get there I have to go through X,
+    or through Y" is answered by the navigator the walk would use. Diagnostic only: no returned route is ever executed.
+    """
+
+    from .trainer_crossings import trainer_crossings
+
+    hazards = _trainer_sight_by_id(world)
+    if not hazards:
+        return None
+    target = ReachLocation((map_id, tuple(tile)))
+
+    def route_tiles(avoided):
+        constraints = (
+            GoalConstraints(trainer_mode=TrainerMode.AVOID, avoid_trainer_ids=frozenset(avoided))
+            if avoided
+            else GoalConstraints(trainer_mode=TrainerMode.IGNORE)
+        )
+        try:
+            plan = plan_with_world_navigation(world, start, NavigationGoal(target, constraints=constraints, encounter_mode=EncounterMode.AVOID))[0]
+        except (NavigationError, PathFindingError):
+            return None
+        locations = [action.source for action in plan.actions]
+        if plan.actions and plan.actions[-1].destination is not None:
+            locations.append(plan.actions[-1].destination)
+        return locations
+
+    try:
+        return trainer_crossings(route_tiles, hazards)
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
+def _explain_tile_failure(navigation_goal):
+    """After a failed walk to a grass tile, from where the player now stands: which trainers the route to it must cross (``None``: unknown)."""
+
+    target = navigation_goal.target if isinstance(navigation_goal, NavigationGoal) else navigation_goal
+    location = getattr(target, "location", None)
+    if isinstance(target, EngageTrainer) or not (isinstance(location, tuple) and len(location) == 2):
+        return None
+    try:
+        # The frame's own cached perception (not ``observe_agent``, whose calls the callers count): the world as the player sees it now.
+        observation = perceive_overworld()
+        overworld = getattr(observation, "observation", observation)
+        if overworld is None or getattr(overworld, "player_coordinates", None) is None:
+            return None
+        world = NavigationWorld.from_overworld(overworld)
+        return trainer_crossings_to_tile(world, (overworld.map_id, overworld.player_coordinates), location[0], location[1])
+    except Exception:  # a diagnostic must never be the reason a preparation stops
+        return None
+
+
 def _unreachable_tiles(failures) -> frozenset:
     """The tiles whose walk failed ``_TILE_FAILURES_BEFORE_EXCLUSION`` times: one failure is often a battle moving the avatar, two is a pattern."""
 
     return frozenset(tile for tile, count in failures.items() if count >= _TILE_FAILURES_BEFORE_EXCLUSION)
 
 
-def _remember_unreachable_tile(navigation_goal, failures) -> None:
-    """Count a failed walk to the grass tile of a ``ReachLocation`` goal; at the limit the next selection picks another tile (never for a trainer goal)."""
+def _remember_unreachable_tile(navigation_goal, failures, explain=_explain_tile_failure) -> None:
+    """Count a failed walk to the grass tile of a ``ReachLocation`` goal; at the limit the next selection picks another tile (never for a trainer goal).
+
+    When the route is shown to need crossing trainers' sight lines (``explain``, complete and not free), the tile is gated and is excluded at
+    once: a second failed walk is not needed to know it, and the log says which trainers (or alternatives) it needs.
+    """
 
     target = navigation_goal.target if isinstance(navigation_goal, NavigationGoal) else navigation_goal
     location = getattr(target, "location", None)
@@ -2327,6 +2397,18 @@ def _remember_unreachable_tile(navigation_goal, failures) -> None:
         return
     tile = tuple(location[1])
     failures[tile] = failures.get(tile, 0) + 1
+    crossings = explain(navigation_goal) if explain is not None else None
+    if crossings is not None and crossings.needs_crossing and crossings.complete and failures[tile] < _TILE_FAILURES_BEFORE_EXCLUSION:
+        failures[tile] = _TILE_FAILURES_BEFORE_EXCLUSION
+        print_always(
+            lambda: (
+                f"CAMPAIGN_ROUTE_CROSSINGS: tile={tile!r} map={location[0]!r} {crossings.describe()} "
+                "action='choose a tile that needs no crossing'"
+            )
+        )
+        return
+    if crossings is not None and failures[tile] == _TILE_FAILURES_BEFORE_EXCLUSION:
+        print_always(lambda: f"CAMPAIGN_ROUTE_CROSSINGS: tile={tile!r} map={location[0]!r} {crossings.describe()}")
     if failures[tile] == _TILE_FAILURES_BEFORE_EXCLUSION:
         print_always(
             lambda: (
