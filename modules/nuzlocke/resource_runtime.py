@@ -2309,6 +2309,33 @@ def _party_has_poison() -> bool:
         return False
 
 
+_TILE_FAILURES_BEFORE_EXCLUSION = 2
+
+
+def _unreachable_tiles(failures) -> frozenset:
+    """The tiles whose walk failed ``_TILE_FAILURES_BEFORE_EXCLUSION`` times: one failure is often a battle moving the avatar, two is a pattern."""
+
+    return frozenset(tile for tile, count in failures.items() if count >= _TILE_FAILURES_BEFORE_EXCLUSION)
+
+
+def _remember_unreachable_tile(navigation_goal, failures) -> None:
+    """Count a failed walk to the grass tile of a ``ReachLocation`` goal; at the limit the next selection picks another tile (never for a trainer goal)."""
+
+    target = navigation_goal.target if isinstance(navigation_goal, NavigationGoal) else navigation_goal
+    location = getattr(target, "location", None)
+    if isinstance(target, EngageTrainer) or not (isinstance(location, tuple) and len(location) == 2):
+        return
+    tile = tuple(location[1])
+    failures[tile] = failures.get(tile, 0) + 1
+    if failures[tile] == _TILE_FAILURES_BEFORE_EXCLUSION:
+        print_always(
+            lambda: (
+                f"CAMPAIGN_PREPARATION_TILE_UNREACHABLE: tile={tile!r} map={location[0]!r} failures={failures[tile]} "
+                "action='choose another training tile'"
+            )
+        )
+
+
 def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard", poison_response=None):
     """Run a trainer-engagement goal; give up on its trainer if the player stops moving. Returns True when abandoned.
 
@@ -2515,8 +2542,12 @@ def _preparation_navigation_goal(
     target_level: int | None = None,
     trainer_mode: TrainerMode = TrainerMode.AVOID,
     excluded_trainer_ids: frozenset = frozenset(),
+    excluded_tiles: frozenset = frozenset(),
 ):
     """Select a reachable grass target, or a trainer that blocks the route.
+
+    ``excluded_tiles`` are grass tiles whose walk already failed from where the player stands (live run 69 cycled for minutes between the
+    training tile and one it could plan to from there but not reach once the live trainers came into view).
 
     A battle can return the avatar several tiles away from the target that
     was planned before the battle.  Dynamic trainer occupancy can also split
@@ -2527,6 +2558,8 @@ def _preparation_navigation_goal(
     reachable trainer blocking the remaining grass component.
     """
     start = (overworld.map_id, overworld.player_coordinates)
+    if excluded_tiles:
+        training_candidates = tuple(position for position in training_candidates if position not in excluded_tiles)
     world = NavigationWorld.from_overworld(overworld)
     last_error = None
     mandatory_trigger_ids = (
@@ -2992,6 +3025,7 @@ def _preparation_goal_for_area(
     target_level: int | None,
     excluded_trainer_ids: frozenset = frozenset(),
     trainers_only: bool = False,
+    excluded_tiles: frozenset = frozenset(),
 ):
     """Choose what to train on when preparation starts on the training map.
 
@@ -3017,6 +3051,7 @@ def _preparation_goal_for_area(
             allow_wild=False,
             target_level=target_level,
             excluded_trainer_ids=excluded_trainer_ids,
+            excluded_tiles=excluded_tiles,
         )
     if not encounter_resolved:
         return _preparation_navigation_goal(
@@ -3026,6 +3061,7 @@ def _preparation_goal_for_area(
             allow_wild=True,
             target_level=target_level,
             excluded_trainer_ids=excluded_trainer_ids,
+            excluded_tiles=excluded_tiles,
         )
     goal, trainer_error = _preparation_navigation_goal(
         overworld,
@@ -3034,6 +3070,7 @@ def _preparation_goal_for_area(
         allow_wild=False,
         target_level=target_level,
         excluded_trainer_ids=excluded_trainer_ids,
+        excluded_tiles=excluded_tiles,
     )
     if goal is not None:
         return goal, None
@@ -3044,6 +3081,7 @@ def _preparation_goal_for_area(
         allow_wild=True,
         target_level=target_level,
         excluded_trainer_ids=excluded_trainer_ids,
+        excluded_tiles=excluded_tiles,
     )
     if goal is not None:
         signature = (training_map, str(trainer_error))
@@ -4763,6 +4801,7 @@ def _execute_campaign_preparation(
     # first ROM encounter tile is in the entry-connected component.
     navigation_attempts = 0
     trainer_guard = _TrainerProgressGuard()
+    tile_failures: dict = {}  # failed walks per grass tile; a tile that failed twice is skipped by the selection
     while True:
         observation = observe_agent()
         overworld = getattr(observation, "overworld", None)
@@ -4784,6 +4823,7 @@ def _execute_campaign_preparation(
                 encounter_resolved=encounter_resolved,
                 target_level=target_level,
                 excluded_trainer_ids=frozenset(trainer_guard.excluded),
+                excluded_tiles=_unreachable_tiles(tile_failures),
                 trainers_only=trainers_only,
             )
         )
@@ -4830,6 +4870,7 @@ def _execute_campaign_preparation(
                     goal=navigation_goal,
                 ).run()
         except NavigationError as error:
+            _remember_unreachable_tile(navigation_goal, tile_failures)
             diagnostic_print(
                 lambda: (
                     "CAMPAIGN_PREPARATION_NAVIGATION_RETRY: "
@@ -4933,6 +4974,7 @@ def _execute_campaign_preparation(
                 encounter_resolved=True,
                 target_level=target_level,
                 excluded_trainer_ids=frozenset(continuation_guard.excluded),
+                excluded_tiles=_unreachable_tiles(tile_failures),
             )
         )
         if trainer_goal is None:
@@ -4958,10 +5000,17 @@ def _execute_campaign_preparation(
             if not abandoned:
                 continuation_guard.record(trainer_goal, progress_before)
             continue
-        yield from AgentControlLoop(
-            lambda: observe_agent(goal=trainer_goal),
-            goal=trainer_goal,
-        ).run()
+        try:
+            yield from AgentControlLoop(
+                lambda: observe_agent(goal=trainer_goal),
+                goal=trainer_goal,
+            ).run()
+        except NavigationError:
+            # A grass tile that was plannable from the training spot but not from where the player now stands (live run 69: the live
+            # trainers came into view and closed the corridor). Without this the error left the preparation, the controller retried the
+            # SAME tile on a backoff, and the bot walked back and forth between the two spots.
+            _remember_unreachable_tile(trainer_goal, tile_failures)
+            continue
         # The first encounter has already been resolved. A reachable grass
         # goal is the training destination; fight wild battles for experience
         # until the target is reached.  Grass is the fallback, so also stop when

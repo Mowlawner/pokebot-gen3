@@ -2166,3 +2166,15 @@ patching each is the wrong shape. They all run under `CampaignController.step()`
 that stays poisoned does not re-trigger), requests a readiness refresh (`poison_noticed`); a mounted PREPARATION loop is dropped first, as a low-health wild battle already does. The decision (bag cure versus Center walk) is untouched:
 readiness `POISONED_PARTY` and the planner's `CAMPAIGN_POISON_CHECK`. Not covered by design: the RECOVERY phases (the plan was already made), battles, and any walker mounted outside the controller. The trainer-walk poll added earlier stays as
 a second, local guard. Not validated live; `CAMPAIGN_POISON_NOTICED` is the new log line.
+
+## Run 69 (supervised_1127_174612): the two-spot loop on Route 116 (owner, 2026-11-27)
+
+Symptom: the bot alternated between the Route 116 training tile (4,13) and the north-west of the map (3,6), then sat at (3,6) on `CAMPAIGN_TACTICAL_EXCEPTION` with `No legal route from (3,6) to (13,17)` (17 repeats, a 30 s backoff,
+`CAMPAIGN_CONTROLLER_IDLE` for minutes, a 142 MB stdout, ~12,600 pathfinding runs). Reading the log (`NAVIGATION_PATHFINDING` start/goal pairs, last 4 MB): from (4,13) a search to the grass tile (13,17) is FOUND; from (3,6) the same goal fails
+(`blocked_tiles=15 trainer_mode=AVOID hazard_tiles=28`, 7 trainer hazards); from (3,6) a search back to (4,13) is found. So the plan is valid from the training spot, the walk takes the bot toward (3,6) where the live trainers come into view and
+close the corridor, the replan fails, and the controller's retry restarts preparation, which sends the bot back to (4,13) where the plan is valid again. The same static-versus-live mismatch as the earlier Route 104 cases (a route validated against what
+is known from far away, refused against what is seen up close). Not diagnosed from a state (none was captured: it did not reach NO_PROGRESS), so the exact corridor and trainer are not named.
+Fix: the grass walk in the preparation's continuation loop was the only unguarded one (a `NavigationError` left the preparation and the controller retried the SAME tile on a backoff); both preparation loops now count failed walks per tile and a
+tile that failed twice is excluded from the next selection (`excluded_tiles` through `_preparation_goal_for_area` / `_preparation_navigation_goal`; one failure is still retried because a battle can displace the avatar; log
+`CAMPAIGN_PREPARATION_TILE_UNREACHABLE`). The fallback ladder now also covers a controller parked on a repeating tactical error (`tactical execution failed N times ...` -> reason `TACTICAL_EXCEPTION`: release the assignment, refuse the area, hold).
+Not validated live; whether the controller's parked-idle hook runs for this idle (status unknown, nothing mounted) is read from the code, not observed.

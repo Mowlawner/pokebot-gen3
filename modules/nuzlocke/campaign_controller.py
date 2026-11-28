@@ -169,6 +169,21 @@ _REFRESH_REASONS_KEPT_WHEN_READY = frozenset(
 _PARKED_UNCERTAINTY_SECONDS = 45.0
 _REFUSED_AREA_SECONDS = 600.0
 _LADDER_REASONS = frozenset({ReadinessReason.RECOVERY_CAPABILITY_UNKNOWN, ReadinessReason.RECOVERY_UNAVAILABLE})
+# A capability that keeps raising the same navigation/tactical error is parked on a backoff timer (``tactical execution failed N times with
+# the same error; retrying in 30s``); retrying the same plan from the same place is the other way a controller idles forever (live run 69).
+_TACTICAL_EXCEPTION_TEXT = "tactical execution failed"
+
+
+def _ladder_reason(transition_reason) -> str | None:
+    """Which parked situation the fallback ladder handles, from the controller's own transition reason, or ``None``."""
+
+    text = str(transition_reason)
+    for candidate in _LADDER_REASONS:
+        if candidate.value in text:
+            return candidate.value
+    if _TACTICAL_EXCEPTION_TEXT in text:
+        return "TACTICAL_EXCEPTION"
+    return None
 
 
 def _objective_is_optional_work(objective_id) -> bool:
@@ -1850,7 +1865,7 @@ class CampaignController:
         from modules.nuzlocke.fallback_ladder import LadderFacts, Rung, next_rung
         from modules.nuzlocke.uncertainty import UncertaintyTracker
 
-        reason = next((candidate for candidate in _LADDER_REASONS if candidate.value in str(self.transition_reason)), None)
+        reason = _ladder_reason(self.transition_reason)
         if reason is None:
             return
         tracker = getattr(self, "_uncertainty", None)
@@ -1862,7 +1877,7 @@ class CampaignController:
             location = _sample_player_location()
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             location = None
-        signature = (objective_id, reason.value, location)
+        signature = (objective_id, reason, location)
         verdict = tracker.observe(signature, signature, deadline_seconds=_PARKED_UNCERTAINTY_SECONDS)
         if not verdict.expired:
             return
@@ -1896,7 +1911,7 @@ class CampaignController:
         print_always(
             lambda: (
                 f"{'CAMPAIGN_FALLBACK_EXHAUSTED' if rung is Rung.HOLD_AND_REPORT else 'CAMPAIGN_FALLBACK'}: "
-                f"rung={rung.value!r} reason={reason.value!r} objective={objective_id!r} unchanged_s={verdict.age_seconds:.0f} "
+                f"rung={rung.value!r} reason={reason!r} objective={objective_id!r} unchanged_s={verdict.age_seconds:.0f} "
                 f"location={location!r} attempted={sorted(item.value for item in attempted)!r}"
             )
         )

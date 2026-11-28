@@ -133,3 +133,21 @@ def test_preparation_refuses_an_area_the_ladder_refused_until_the_refusal_lapses
     # once the refusal lapses the normal checks run again (with nothing to read here they leave the old behaviour)
     with patch.object(rr, "context", state), patch.object(rr, "monotonic", return_value=900.0), patch.object(rr, "get_party", return_value=()):
         rr._require_map_the_trainee_can_train((0, 19))
+
+
+def test_a_repeating_tactical_error_is_a_ladder_situation_too():
+    from modules.nuzlocke.campaign_controller import _ladder_reason
+
+    text = "tactical execution failed 16 times with the same error; retrying in 30s: NavigationError: No legal route from X to Y"
+    assert _ladder_reason(text) == "TACTICAL_EXCEPTION"
+    assert _ladder_reason("readiness deferred: RECOVERY_UNAVAILABLE") == "RECOVERY_UNAVAILABLE"
+    assert _ladder_reason("readiness deferred: OVERWORLD_UNAVAILABLE") is None
+
+
+def test_the_ladder_releases_optional_work_that_keeps_failing_with_the_same_navigation_error():
+    reason = "tactical execution failed 16 times with the same error; retrying in 30s: NavigationError: No legal route"
+    instance, state = controller(reason=reason), fresh_state()
+    deadline = cc._PARKED_UNCERTAINTY_SECONDS
+    escalate(instance, state, at=0)
+    printed = escalate(instance, state, at=deadline)
+    assert state.campaign_training_assignment is None and "TACTICAL_EXCEPTION" in printed.call_args[0][0]()
