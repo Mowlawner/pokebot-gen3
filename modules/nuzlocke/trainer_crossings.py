@@ -17,10 +17,15 @@ tiles. An exhausted budget is reported as incomplete, never as a finding.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from time import monotonic
 from typing import Callable, Collection, Hashable, Mapping
 
 DEFAULT_MAX_SEARCHES = 24
 DEFAULT_MAX_DEPTH = 3
+
+
+class SearchInconclusive(Exception):
+    """A search stopped at its own limit: it proves neither a route nor the absence of one (so a trainer is not called mandatory on it)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,14 +78,18 @@ def trainer_crossings(
     *,
     max_searches: int = DEFAULT_MAX_SEARCHES,
     max_depth: int = DEFAULT_MAX_DEPTH,
+    deadline_seconds: float | None = None,
+    clock: Callable[[], float] = monotonic,
 ) -> TrainerCrossings:
     """Find the minimal sets of trainers a route must cross.
 
     ``route_tiles(avoided)`` returns the locations of the cheapest route that avoids the trainers in ``avoided`` (and may cross all others), or
-    ``None``. ``hazards`` maps each trainer id to its sight-line locations.
+    ``None``; it raises ``SearchInconclusive`` when its own limit stopped it. ``hazards`` maps each trainer id to its sight-line locations.
+    ``deadline_seconds`` bounds the whole analysis: past it no further search starts and the result is incomplete.
     """
 
     sight = {trainer: frozenset(tiles) for trainer, tiles in hazards.items()}
+    started = clock()
     searches = 0
     seen: set = set()
     found: list[frozenset] = []
@@ -91,11 +100,15 @@ def trainer_crossings(
         if avoided in seen:
             return
         seen.add(avoided)
-        if searches >= max_searches:
+        if searches >= max_searches or (deadline_seconds is not None and clock() - started >= deadline_seconds):
             exhausted = True
             return
         searches += 1
-        route = route_tiles(avoided)
+        try:
+            route = route_tiles(avoided)
+        except SearchInconclusive:
+            exhausted = True
+            return
         if route is None:
             return
         route = frozenset(route)
@@ -116,4 +129,4 @@ def trainer_crossings(
     return TrainerCrossings(options, mandatory, complete=not exhausted)
 
 
-__all__ = ["DEFAULT_MAX_DEPTH", "DEFAULT_MAX_SEARCHES", "TrainerCrossings", "trainer_crossings"]
+__all__ = ["DEFAULT_MAX_DEPTH", "DEFAULT_MAX_SEARCHES", "SearchInconclusive", "TrainerCrossings", "trainer_crossings"]

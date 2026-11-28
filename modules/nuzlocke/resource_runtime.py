@@ -108,7 +108,7 @@ from .trainer_preparation import (
     select_trainer_source,
 )
 from modules.nuzlocke.source_evaluation_pool import SourceEvaluationPending
-from modules.trainer_identity import trainer_ids_match
+from modules.trainer_identity import canonical_trainer_id, trainer_ids_match
 from .derived_gates import mandatory_checkpoints_on_map
 from .campaign_preparation_loop import (
     CampaignPreparationLoopController,
@@ -2325,18 +2325,29 @@ def _trainer_sight_by_id(world) -> dict:
 
 
 def trainer_crossings_to_tile(world, start, map_id, tile):
-    """What a route from ``start`` to ``tile`` must cross: the sets of trainers whose sight lines cannot all be avoided (``None``: not judged).
+    """What a route from ``start`` to ``tile`` must cross: see ``trainer_crossings_to_goal``."""
+
+    return trainer_crossings_to_goal(world, start, ReachLocation((map_id, tuple(tile))))
+
+
+def trainer_crossings_to_goal(world, start, target, *, exclude_trainer=None):
+    """What a route from ``start`` to ``target`` must cross: the sets of trainers whose sight lines cannot all be avoided (``None``: not judged).
 
     Searches with the planner's own primitive (avoid exactly the chosen trainers, ignore the rest), so "to get there I have to go through X,
-    or through Y" is answered by the navigator the walk would use. Diagnostic only: no returned route is ever executed.
+    or through Y" is answered by the navigator the walk would use. Diagnostic only: no returned route is ever executed. ``exclude_trainer``
+    is the trainer being engaged: its own sight line is the destination, not a crossing.
     """
 
-    from .trainer_crossings import trainer_crossings
+    from modules.trainer_identity import canonical_trainer_id
+
+    from .trainer_crossings import SearchInconclusive, trainer_crossings
 
     hazards = _trainer_sight_by_id(world)
+    if exclude_trainer is not None:
+        skipped = canonical_trainer_id(exclude_trainer)
+        hazards = {identity: tiles for identity, tiles in hazards.items() if canonical_trainer_id(identity) != skipped}
     if not hazards:
         return None
-    target = ReachLocation((map_id, tuple(tile)))
 
     def route_tiles(avoided):
         constraints = (
@@ -2345,7 +2356,14 @@ def trainer_crossings_to_tile(world, start, map_id, tile):
             else GoalConstraints(trainer_mode=TrainerMode.IGNORE)
         )
         try:
-            plan = plan_with_world_navigation(world, start, NavigationGoal(target, constraints=constraints, encounter_mode=EncounterMode.AVOID))[0]
+            plan = plan_with_world_navigation(
+                world,
+                start,
+                NavigationGoal(target, constraints=constraints, encounter_mode=EncounterMode.AVOID),
+                max_expansions=_CROSSING_MAX_EXPANSIONS,
+            )[0]
+        except NavigationSearchLimitExceeded as error:
+            raise SearchInconclusive(str(error)) from error
         except (NavigationError, PathFindingError):
             return None
         locations = [action.source for action in plan.actions]
@@ -2354,9 +2372,100 @@ def trainer_crossings_to_tile(world, start, map_id, tile):
         return locations
 
     try:
-        return trainer_crossings(route_tiles, hazards)
+        return trainer_crossings(route_tiles, hazards, deadline_seconds=_CROSSING_DEADLINE_SECONDS)
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return None
+
+
+_GATE_ANALYSIS_BUDGET_SECONDS = 2.5
+_UNLOCK_BONUS = 10
+# Whether a trainer is gated needs far less than the full alternatives analysis, so it is two searches at most: the cheapest route ignoring
+# trainers (what the engage walk would take), and, only when that crosses another trainer, one that avoids every other trainer.
+_GATE_SEARCH_MAX_EXPANSIONS = 1500
+# A crossing search runs on the frame thread, and the searches that find NO route are the slow ones (they exhaust the map: 6-7 s each for a far
+# trainer on Route 104). Each is capped at ``_CROSSING_MAX_EXPANSIONS`` (hitting the cap is "inconclusive", never "no route") and each trainer's
+# whole analysis at ``_CROSSING_DEADLINE_SECONDS``.
+_CROSSING_MAX_EXPANSIONS = 800
+_CROSSING_DEADLINE_SECONDS = 1.0
+
+
+def trainer_gate_status(world, start, trainer_id):
+    """Whether the engage walk to ``trainer_id`` is gated behind other trainers: ``(gated, trainers on the shortest route)``.
+
+    ``gated`` is ``False`` when the shortest route crosses nobody else, or a route that avoids every other trainer is found; ``True`` when the
+    shortest route crosses someone and no avoiding route is found within the search limit (conservative: a limit that stops the avoiding search
+    counts as gated, because the alternative is walking into a battle the party was not prepared for); ``None`` when it cannot be judged (no
+    hazards known, or even the shortest route could not be found within the limit).
+    """
+
+    from modules.trainer_identity import canonical_trainer_id
+
+    hazards = _trainer_sight_by_id(world)
+    skipped = canonical_trainer_id(trainer_id)
+    others = {identity: tiles for identity, tiles in hazards.items() if canonical_trainer_id(identity) != skipped}
+    if not others:
+        return None
+    target = EngageTrainer(trainer_id)
+
+    def search(constraints):
+        return plan_with_world_navigation(
+            world,
+            start,
+            NavigationGoal(target, constraints=constraints, encounter_mode=EncounterMode.IGNORE),
+            max_expansions=_GATE_SEARCH_MAX_EXPANSIONS,
+        )[0]
+
+    def locations(plan):
+        found = [action.source for action in plan.actions]
+        if plan.actions and plan.actions[-1].destination is not None:
+            found.append(plan.actions[-1].destination)
+        return frozenset(found)
+
+    try:
+        shortest = locations(search(GoalConstraints(trainer_mode=TrainerMode.IGNORE)))
+    except (NavigationError, PathFindingError, AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    crossed = frozenset(identity for identity, tiles in others.items() if frozenset(tiles) & shortest)
+    if not crossed:
+        return False, crossed
+    try:
+        search(GoalConstraints(trainer_mode=TrainerMode.AVOID, avoid_trainer_ids=frozenset(others)))
+    except NavigationSearchLimitExceeded:
+        return True, crossed
+    except (NavigationError, PathFindingError):
+        return True, crossed
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    return False, crossed
+
+
+def _gate_trainers(world, start, trainers):
+    """Which of the candidate trainer sources are gated behind another trainer, and how many sources each trainer unlocks.
+
+    The navigator's engage mode does NOT avoid other trainers' sight lines (checked on Route 104: engaging Winston from the land strip walks
+    through Gina and Mia's lines with ``forced_trainer_exposure=False``), so a source behind another trainer would trigger that fight, unprepared,
+    on the way. A trainer is gated when no route to its engagement position avoids every other trainer (``trainer_gate_status``); the trainers
+    to clear first are the ones its shortest route crosses (they are sources themselves, each judged for readiness like any other). Returns
+    ``({trainer id: trainers it crosses}, {canonical trainer id: sources unlocked})``. A trainer not analysed within the budget, or that cannot
+    be judged, is treated as before, not as gated: unknown stays what it was.
+    """
+
+    from modules.trainer_identity import canonical_trainer_id
+
+    gated: dict = {}
+    unlocks: dict = {}
+    started = monotonic()
+    for trainer_id, _positions in trainers:
+        if monotonic() - started > _GATE_ANALYSIS_BUDGET_SECONDS:
+            break
+        status = trainer_gate_status(world, start, trainer_id)
+        if status is None or not status[0]:
+            continue
+        gated[trainer_id] = status[1]
+        for gate in status[1]:
+            key = canonical_trainer_id(gate)
+            unlocks[key] = unlocks.get(key, 0) + 1
+    return gated, unlocks
 
 
 def _explain_tile_failure(navigation_goal):
@@ -2857,6 +2966,20 @@ def _preparation_navigation_goal(
     # that goal). Rank by the tile-checked walking cost and drop what is not known to be walkable (``_walkable_trainers``).
     trainers, walking_costs = _walkable_trainers(trainers, start)
 
+    # A trainer source behind another trainer is not selectable until that gate is cleared (the engage walk would cross the gate's sight line
+    # and trigger its battle unprepared). The gates are sources too, judged below for readiness like any other; once one is beaten the sources
+    # behind it are no longer gated and are selected on a later pass. A trainer that unlocks others ranks higher (``_UNLOCK_BONUS`` each).
+    gated, unlocks = _gate_trainers(world, start, trainers)
+    if gated:
+        for trainer_id, crossed in gated.items():
+            print_always(
+                lambda: (
+                    f"CAMPAIGN_PREPARATION_TRAINER_GATED: trainer={trainer_id!r} no route avoids every other trainer; the shortest crosses "
+                    f"{sorted(crossed)!r} action='clear the gate first'"
+                )
+            )
+        trainers = [item for item in trainers if item[0] not in gated]
+
     # The fallback below deliberately returns an EngageTrainer goal for a
     # trainer that blocks ordinary preparation.  That is valid after the
     # area's first encounter has been secured, but it violates the encounter
@@ -2899,7 +3022,7 @@ def _preparation_navigation_goal(
                 trainer_id,
                 checkpoint,
                 distance=distance,
-                route_simplification=100 if not allow_wild else 0,
+                route_simplification=(100 if not allow_wild else 0) + _UNLOCK_BONUS * unlocks.get(canonical_trainer_id(trainer_id), 0),
                 gym_trainer=bool(getattr(checkpoint, "gym_trainer", False) or _is_gym_map(training_map)),
                 mandatory=not allow_wild,
             )

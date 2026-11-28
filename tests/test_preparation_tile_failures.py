@@ -89,7 +89,7 @@ def test_the_crossings_search_avoids_exactly_the_chosen_trainers_and_ignores_the
     )
     seen = []
 
-    def plan(world_arg, start, goal):
+    def plan(world_arg, start, goal, **_kwargs):
         constraints = goal.constraints
         seen.append((constraints.trainer_mode.name, constraints.avoid_trainer_ids))
         crossing = (0, 31), (5, 5) if "trainer:X" not in constraints.avoid_trainer_ids else (7, 7)

@@ -78,3 +78,22 @@ def test_a_single_option_reads_as_a_requirement_not_a_choice():
     assert text == "must cross {X}"
     both = trainer_crossings(planner([("x1", "y1")]), HAZARDS).describe()
     assert both == "must cross {X, Y}"
+
+
+def test_an_inconclusive_search_makes_the_result_incomplete_never_a_mandatory_finding():
+    from modules.nuzlocke.trainer_crossings import SearchInconclusive
+
+    def route_tiles(avoided):
+        if avoided:
+            raise SearchInconclusive("limit")
+        return ("a", "x1")
+
+    result = trainer_crossings(route_tiles, HAZARDS)
+    assert result.complete is False and result.options == (frozenset({"X"}),)
+
+
+def test_the_deadline_stops_further_searches_and_marks_the_result_incomplete():
+    ticks = iter(range(0, 100, 10))  # the clock advances 10 s on every read
+    route_tiles = planner([("x1", "y1")])
+    result = trainer_crossings(route_tiles, HAZARDS, deadline_seconds=15, clock=lambda: next(ticks))
+    assert result.complete is False and len(route_tiles.calls) < 4

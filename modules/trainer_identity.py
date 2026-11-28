@@ -11,17 +11,27 @@ No imports from the rest of the project, so every layer can use it.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 _TRAINER_AFFORDANCE_PATTERN = re.compile(r"^trainer:.*?\(\s*(\d+)\s*,\s*(\d+)\s*\):(\d+)$")
 
 
-def parse_trainer_affordance(trainer_affordance_id: str | None) -> tuple[tuple[int, int], int] | None:
-    """``((map group, map number), local object id)`` from either spelling of a trainer affordance id, else ``None``."""
-
-    match = _TRAINER_AFFORDANCE_PATTERN.match(str(trainer_affordance_id or ""))
+@lru_cache(maxsize=8192)
+def _parse_trainer_affordance_text(text: str) -> tuple[tuple[int, int], int] | None:
+    match = _TRAINER_AFFORDANCE_PATTERN.match(text)
     if match is None:
         return None
     return (int(match.group(1)), int(match.group(2))), int(match.group(3))
+
+
+def parse_trainer_affordance(trainer_affordance_id: str | None) -> tuple[tuple[int, int], int] | None:
+    """``((map group, map number), local object id)`` from either spelling of a trainer affordance id, else ``None``.
+
+    Cached: a trainer-goal search compares ids on every node it expands (``GoalAwareNavigator._satisfies``), and the stall sampler had it as
+    the hot frame of a minutes-long search.
+    """
+
+    return _parse_trainer_affordance_text(str(trainer_affordance_id or ""))
 
 
 def trainer_ids_match(left: str | None, right: str | None) -> bool:
