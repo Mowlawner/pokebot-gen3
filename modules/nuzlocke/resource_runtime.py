@@ -104,6 +104,7 @@ from .resource_policy import RecoveryCandidateDiagnostic, ResourceDecision, Rout
 from .trainer_preparation import (
     TrainerSource,
     build_exp_budget,
+    get_source_pool,
     projected_trainer_experience,
     select_trainer_source,
 )
@@ -5228,6 +5229,13 @@ def _execute_campaign_preparation(
             if target_reached():
                 return True
             if _party_growth_signature(get_party()) != growth["baseline"]:
+                growth["changed"] = True
+                return True
+            # A trainer evaluation that timed out has finished in the background for the party as it is now: pick again, and the pick
+            # reads the settled answer from the cache. Each arrival is reported once, so this cannot loop.
+            pool = get_source_pool()
+            applies = getattr(pool, "settled_late_answer_applies", None)
+            if callable(applies) and applies(get_party()):
                 growth["changed"] = True
                 return True
             return False

@@ -118,6 +118,12 @@ def make_pool(clock):
     return SourceEvaluationPool(max_workers=2, executor_factory=lambda n: executor, clock=lambda: clock[0]), executor
 
 
+def foreground(executor):
+    """Jobs submitted with the foreground budget (late jobs use the long one)."""
+
+    return [args for _future, args in executor.futures if args[-1] == 6.0]
+
+
 def requests(count=2, hp=20):
     return [(checkpoint(f"cp{index}"), [member(hp=hp)], 50) for index in range(count)]
 
@@ -148,7 +154,7 @@ def test_a_source_that_outlives_the_total_budget_is_not_proven_safe_and_is_not_r
     assert answers[0].status is BattleReadinessStatus.UNKNOWN and "time budget" in answers[0].reason
     again = pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)  # cached, no new job
     assert again[0].status is BattleReadinessStatus.UNKNOWN
-    assert len(executor.futures) == 1
+    assert len(foreground(executor)) == 1
 
 
 def test_an_unchanged_party_is_answered_from_the_cache_without_any_job():
@@ -159,10 +165,10 @@ def test_an_unchanged_party_is_answered_from_the_cache_without_any_job():
     executor.futures[0][0].set_result(limited("cp0"))  # the done-callback stores it
     pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
     pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
-    assert len(executor.futures) == 1
+    assert len(foreground(executor)) == 1
     with pytest.raises(SourceEvaluationPending):  # a different party (HP changed) is a new question
         pool.evaluate_many(requests(1, hp=19), per_source_seconds=6.0, total_seconds=24.0)
-    assert len(executor.futures) == 2
+    assert len(foreground(executor)) == 2
 
 
 def test_a_pool_that_cannot_start_reports_none_so_the_caller_runs_sequentially():
@@ -373,3 +379,83 @@ def test_pool_workers_exit_when_the_bot_is_killed(tmp_path):
     finally:
         if child.poll() is None:
             child.kill()
+
+
+# --- a timed-out evaluation is finished in the background and its answer is used later ----------------------------------------
+
+
+def _time_out_first_batch(pool, executor, count=1, hp=20):
+    reqs = requests(count, hp=hp)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(reqs, per_source_seconds=6.0, total_seconds=24.0)
+    for index in range(count):
+        executor.futures[index][0].set_result(limited(f"cp{index}"))
+    answers = pool.evaluate_many(reqs, per_source_seconds=6.0, total_seconds=24.0)
+    return reqs, answers
+
+
+def test_a_timed_out_source_is_finished_in_the_background_for_the_party_as_it_was_and_healed():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    _reqs, answers = _time_out_first_batch(pool, executor)
+    assert answers[0].status is BattleReadinessStatus.UNKNOWN  # the foreground answer is still "not proven"
+    late = executor.futures[1:]
+    assert len(late) == 2  # the party as it was (20/28 HP) and the same party healed
+    assert {args[1][0].current_hp for _f, args in late} == {20, 28}
+    assert all(args[-1] == pool_module.LATE_BUDGET_SECONDS for _f, args in late)
+
+
+def test_a_settled_late_answer_is_served_to_the_next_selection_without_another_job():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    reqs, _ = _time_out_first_batch(pool, executor)
+    for future, args in executor.futures[1:]:
+        future.set_result(ready("cp0"))
+    jobs_before = len(executor.futures)
+    answers = pool.evaluate_many(reqs, per_source_seconds=6.0, total_seconds=24.0)
+    assert answers[0].status is BattleReadinessStatus.READY
+    assert len(executor.futures) == jobs_before
+    assert pool.late_answers == 2
+    # Healed party: a later selection after a Center visit finds its own answer too.
+    healed = pool.evaluate_many(requests(1, hp=28), per_source_seconds=6.0, total_seconds=24.0)
+    assert healed[0].status is BattleReadinessStatus.READY and len(executor.futures) == jobs_before
+
+
+def test_a_late_job_that_also_runs_out_of_budget_is_not_an_answer():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    _time_out_first_batch(pool, executor)
+    for future, _args in executor.futures[1:]:
+        future.set_result(limited("cp0"))
+    assert pool.late_answers == 0
+    assert pool.settled_late_answer_applies([]) is False
+
+
+def test_late_jobs_are_capped_so_they_cannot_starve_the_foreground():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    _time_out_first_batch(pool, executor, count=4)
+    assert len(executor.futures) - 4 == pool_module.MAX_LATE_JOBS
+
+
+def test_the_loop_is_told_once_when_a_late_answer_applies_to_the_party_it_has_now():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    _time_out_first_batch(pool, executor)
+    for future, _args in executor.futures[1:]:
+        future.set_result(ready("cp0"))
+    with patch("modules.trainer_readiness.live_members_with_exact_stats", return_value=[member(hp=20)]):
+        assert pool.settled_late_answer_applies([object()]) is True
+        assert pool.settled_late_answer_applies([object()]) is False  # reported once: the loop cannot re-pick forever
+
+
+def test_a_late_answer_for_a_different_party_does_not_interrupt_training():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    _time_out_first_batch(pool, executor)
+    for future, _args in executor.futures[1:]:
+        future.set_result(ready("cp0"))
+    grown = member(hp=20)
+    grown = type(grown)(*(*[getattr(grown, f) for f in ("party_index", "name", "species")], 9, 20, 30, 11, grown.moves, grown.stats))
+    with patch("modules.trainer_readiness.live_members_with_exact_stats", return_value=[grown]):
+        assert pool.settled_late_answer_applies([object()]) is False

@@ -13,13 +13,16 @@ the sequential path returns and enter the same assessment caches. A pool that ca
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import time
 from typing import Callable, Sequence
 
 from modules.trainer_readiness import (
+    BACKGROUND_ASSESSMENT_SECONDS,
     BattleReadiness,
     BattleReadinessStatus,
+    _is_budget_limited,
     _live_assessment_key,
     assess_plain_job,
     cached_assessment,
@@ -29,6 +32,14 @@ from modules.trainer_readiness import (
 )
 
 TIMEOUT_REASON = "readiness assessment exceeded its {budget:.1f}s time budget; the worker did not finish in time"
+
+
+# A foreground evaluation that runs out of its budget is not an answer, and run 70 showed it never becomes one: all 49 batches ended at
+# the 6 s budget, so trainer lines were never proven and the bot trained on grass for three quarters of the run. The same evaluation is
+# therefore finished in the background with the long budget, and the settled answer enters the shared cache for later selections.
+LATE_BUDGET_SECONDS = BACKGROUND_ASSESSMENT_SECONDS
+# At most this many late jobs run at once, so they cannot starve the foreground batches of the six workers.
+MAX_LATE_JOBS = 3
 
 
 class SourceEvaluationPending(Exception):
@@ -93,7 +104,89 @@ class SourceEvaluationPool:
         self.completed = 0
         self._batch_started: float | None = None
         self._batch_submitted = 0
+        self._late: dict = {}  # key -> future, the evaluations being finished with the long budget
+        self._late_arrivals: list = []  # settled late answers not yet reported to ``settled_late_answer_applies``
+        self.late_answers = 0
         register_age_provider(self.oldest_pending_age)
+
+    def _late_active(self) -> int:
+        for key in [key for key, future in self._late.items() if future.done()]:
+            self._late.pop(key, None)
+        return len(self._late)
+
+    def _escalate(self, checkpoint, members, expected_exp, required_hp_ratio) -> None:
+        """Finish a timed-out evaluation with the long budget, for the party as it was and for the same party healed.
+
+        The healed copy is the question a later selection will ask once the party has been through a Center: the cache key holds every
+        member's exact HP, so an answer for a half-hurt party would otherwise match almost nothing.
+        """
+
+        healed = tuple(dataclasses.replace(member, current_hp=member.max_hp) for member in members)
+        for variant in (tuple(members), healed):
+            key = _live_assessment_key(checkpoint, variant, expected_exp, required_hp_ratio)
+            if key is None or key in self._late or cached_assessment(key, LATE_BUDGET_SECONDS) is not None:
+                continue
+            if self._late_active() >= MAX_LATE_JOBS:
+                return
+            try:
+                future = self._ensure_executor().submit(
+                    assess_plain_job,
+                    checkpoint,
+                    tuple(to_plain_member(member) for member in variant),
+                    expected_exp,
+                    required_hp_ratio,
+                    LATE_BUDGET_SECONDS,
+                )
+            except Exception:  # a late job is a bonus; failing to start one never fails the evaluation
+                return
+            self._late[key] = future
+            future.add_done_callback(self._record_late(key, (checkpoint, expected_exp, required_hp_ratio), self._clock()))
+
+    def _record_late(self, key, meta, started):
+        def done(future):
+            try:
+                result = future.result()
+                remember_assessment(key, result, LATE_BUDGET_SECONDS)
+                settled = not _is_budget_limited(result)
+                if settled:
+                    self.late_answers += 1
+                    self._late_arrivals.append((key, *meta))
+                from modules.console import print_always
+
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_LATE_ASSESSMENT: "
+                        f"checkpoint={getattr(result, 'checkpoint_id', None)!r} status={getattr(result.status, 'value', result.status)!r} "
+                        f"settled={settled} wall_s={self._clock() - started:.1f}"
+                    )
+                )
+            except Exception:  # a late answer is a bonus
+                pass
+
+        return done
+
+    def settled_late_answer_applies(self, party) -> bool:
+        """Whether a settled late answer exists for the party as it is now. Each arrival is reported once, so it cannot loop.
+
+        The preparation loop stops grass training on this and picks a source again; the pick then finds the answer in the cache.
+        """
+
+        if not self._late_arrivals:
+            return False
+        arrivals = []
+        while self._late_arrivals:
+            arrivals.append(self._late_arrivals.pop())
+        try:
+            from modules.trainer_readiness import live_members_with_exact_stats
+
+            members = live_members_with_exact_stats(party)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+            return False
+        for key, checkpoint, expected_exp, ratio in arrivals:
+            now = _live_assessment_key(checkpoint, members, expected_exp, ratio)
+            if now == key or (now is not None and cached_assessment(now, LATE_BUDGET_SECONDS) is not None):
+                return True
+        return False
 
     def oldest_pending_age(self) -> float | None:
         now = self._clock()
@@ -171,6 +264,9 @@ class SourceEvaluationPool:
             cached = cached_assessment(key, per_source_seconds)
             if cached is not None:
                 results[index] = cached
+                if _is_budget_limited(cached):
+                    # The worker's own timeout reaches the cache before this call sees the future; finish it in the background (idempotent).
+                    self._escalate(checkpoint, members, expected_exp, required_hp_ratio)
                 continue
             entry = self._inflight.get(key)
             if entry is None:
@@ -202,6 +298,9 @@ class SourceEvaluationPool:
                     self.broken = True
                     return None
                 results[index] = result
+                if _is_budget_limited(result):
+                    _key, checkpoint, members, expected_exp = keyed[index]
+                    self._escalate(checkpoint, members, expected_exp, required_hp_ratio)
                 continue
             pending.append((index, started, budget))
         if pending and self._batch_started is None:
