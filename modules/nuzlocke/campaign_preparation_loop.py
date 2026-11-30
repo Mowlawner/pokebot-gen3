@@ -226,6 +226,21 @@ class CampaignPreparationLoopController:
         self._lead_stale = planned is not None and current is not None and planned != current
         return self._lead_stale
 
+    def _settle_lead(self):
+        """Judge the lead against the level cap, then put the planned member in front.
+
+        The assessment comes first: it is what names the cap re-lead, so assessing after ``_ensure_planned_lead`` left the swap a
+        step behind the party (the previous order re-led from a stale answer).
+        """
+
+        self._assess_lead_health()
+        if self._unsafe_reason is not None:
+            reason, self._unsafe_reason = self._unsafe_reason, None
+            raise TrainingMapUnsafe(f"training on this map is unsafe for the current lead: {reason}")
+        yield from self._ensure_planned_lead()
+        self._lead_check_frames = 0
+        self._lead_stale = False
+
     def _ensure_planned_lead(self):
         """Put the planned trainee in front before training, so experience goes to it and not to the sturdy member."""
 
@@ -392,11 +407,7 @@ class CampaignPreparationLoopController:
         # party should remain on the selected training map.
         while stop_condition is None or not stop_condition():
             yield from self._respond_to_poison()
-            yield from self._ensure_planned_lead()
-            self._assess_lead_health()
-            if self._unsafe_reason is not None:
-                reason, self._unsafe_reason = self._unsafe_reason, None
-                raise TrainingMapUnsafe(f"training on this map is unsafe for the current lead: {reason}")
+            yield from self._settle_lead()
             if self._leave_pokemon_center:
                 # After a whiteout the player respawns inside the Center. There is no separate walk to the door: the travel to the training
                 # spot below is the goal-aware navigator, which leaves the building through its warp like any other route (the legacy door walk
@@ -413,6 +424,11 @@ class CampaignPreparationLoopController:
 
             if (yield from self._travel_to_spot(get_map_enum(encounter_spot), encounter_spot.local_position)):
                 continue  # poisoned on the way: the top of the loop answers it before walking on
+
+            # The walk (and the Center before it) may have put a different member in front: the field-lead selector chooses a lead for the
+            # trip, and run 70's last fight started with a capped Torchic after one. Settle the lead before the first encounter, not on the
+            # next 30-frame staleness check.
+            yield from self._settle_lead()
 
             def activity_stop_condition() -> bool:
                 return (

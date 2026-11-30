@@ -2736,6 +2736,21 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             context.battle_experience_reward = int(reward or 0)
             context.battle_experience_values = tuple(values)
             context.battle_experience_participants = NuzlockeLevelBalancingBattleStrategy._read_sent_pokes_to_opponent()
+            # Whether winning THIS fight, with everyone who has taken part so far plus the active member, would push a recipient past the
+            # cap. Winning gives the active member and every earlier participant a share whoever lands the last hit (run 70: a capped
+            # Torchic led one wild fight and reached L16), so this is a legality fact for the planner, not a value to weigh.
+            context.battle_cap_illegal_win = False
+            if cap is not None and cap_applies:
+                try:
+                    active_index = battle_state.own_side.active_battler.party_index
+                    participants = set(context.battle_experience_participants)
+                    if isinstance(active_index, int):
+                        participants.add(active_index)
+                    context.battle_cap_illegal_win = bool(participants) and not _participants_remain_cap_legal(
+                        battle_state, participants, opponent=opponent
+                    )
+                except (AttributeError, IndexError, RuntimeError, TypeError, ValueError):
+                    context.battle_cap_illegal_win = False  # unreadable: this fact is dropped, the other published facts stand
             diagnostic_print(
                 lambda: (
                     "NUZLOCKE_EXPECTIMINIMAX_EXP_FACTS: "
@@ -2748,6 +2763,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             context.battle_experience_reward = 0
             context.battle_experience_values = ()
             context.battle_experience_participants = ()
+            context.battle_cap_illegal_win = False
 
     def _continue_exp_tag_line(self, battle_state: BattleState, active_index: int | None):
         """The next action of a previously authorized EXP-tag line (tag, optional chain member, finisher), or ``None``.

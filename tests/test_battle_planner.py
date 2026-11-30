@@ -1648,3 +1648,17 @@ class BattlePlannerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_cap():
+    from modules.battle_planner import BattlePlanner, PlannerAction, PlannerContext
+
+    base = dict(active_name="Torchic", active_hp=41, active_max_hp=41, opponent_name="Nincada", opponent_hp=21, is_wild=True, can_run=True)
+    legal = PlannerContext(**base)
+    illegal = PlannerContext(**base, cap_illegal_win=True)
+    assert BattlePlanner._cap_illegal_training_decision(legal) is None
+    decision = BattlePlanner._cap_illegal_training_decision(illegal)
+    assert decision is not None and decision.action is PlannerAction.RunAway
+    assert "level cap" in decision.rationale
+    # No legal escape: nothing to decide here, the ordinary training decision stands.
+    assert BattlePlanner._cap_illegal_training_decision(PlannerContext(**{**base, "can_run": False}, cap_illegal_win=True)) is None

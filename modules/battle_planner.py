@@ -629,6 +629,9 @@ class PlannerContext:
     # Party slots the no-overleveling plan forbids as optional participants (at or above their planned target). The
     # training rotation never picks one as its partner; safety switches are decided elsewhere and are not limited by this.
     ceiling_blocked_indices: tuple[int, ...] = ()
+    # Winning this fight would give a participant (the active member or one that already took part) enough experience to pass the active
+    # level cap. Published by the campaign strategy; only a wild training fight acts on it (it is optional, so it is abandoned).
+    cap_illegal_win: bool = False
 
 
 class BattlePlanner:
@@ -1212,10 +1215,41 @@ class BattlePlanner:
             if capture_decision is not None:
                 return capture_decision
         if classification.kind is BattleKind.WILD_TRAINING:
+            cap_decision = self._cap_illegal_training_decision(context)
+            if cap_decision is not None:
+                return cap_decision
             training_decision = self._training_decision(context)
             if training_decision is not None:
                 return training_decision
         return self._expectiminimax_decision(context, usable)
+
+    @staticmethod
+    def _cap_illegal_training_decision(context: PlannerContext) -> PlannerDecision | None:
+        """Leave a wild training fight whose win would put a participant past the level cap, when escape is legal.
+
+        A training fight exists only to give experience, and the level cap forbids this fight's experience for someone who is already in
+        it, so there is nothing to win. Without a legal escape the ordinary decision stands (the fight cannot be avoided).
+        """
+
+        if not context.cap_illegal_win or not context.can_run:
+            return None
+        return PlannerDecision(
+            PlannerAction.RunAway,
+            None,
+            context.escape_confidence,
+            f"level cap: winning against {context.opponent_name} would give {context.active_name} or an earlier participant experience "
+            "past the active level cap, so the optional training fight is abandoned",
+            PlannerSafety.SAFE,
+            (
+                PlannerEvidence(
+                    PlannerEvidenceKind.DERIVED,
+                    "the projected experience split for the participants so far exceeds a recipient's room under the cap; escape is legal",
+                ),
+            ),
+            classification=PlannerDecisionClass.SAFE,
+            risk=PlannerRisk.LOW,
+            evaluation_method="training_cap_guard",
+        )
 
     def _training_decision(self, context: PlannerContext) -> PlannerDecision | None:
         """Take a wild training fight the lead wins safely, or return ``None`` for the generic search."""
@@ -3421,6 +3455,7 @@ def plan_battle_state(
         player_loafing=_opponent_is_loafing(active),
         swap_out_hazard=swap_out_hazard,
         ceiling_blocked_indices=_training_ceiling_blocked_indices(),
+        cap_illegal_win=bool(getattr(context, "battle_cap_illegal_win", False)),
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (

@@ -118,3 +118,36 @@ def test_largest_wild_exp_is_the_worst_fight_not_the_average():
 
     table = _table(50, 4) + _table(70, 9)
     assert largest_wild_exp(table) == int(70 * 9 / 7) + 1
+
+
+def test_the_lead_is_settled_after_the_walk_and_assessed_before_it_is_swapped():
+    """Run 70: a Center trip left a capped Torchic in front on the grass; the lead must be judged and swapped before the first encounter."""
+
+    calls = []
+    spot = SimpleNamespace(local_position=(3, 3), has_encounters=True, is_surfable=False)
+    controller = CampaignPreparationLoopController(
+        activity_handler=lambda: calls.append("activity"), center_finder=lambda spot: PokemonCenter.OldaleTown
+    )
+    controller._assess_lead_health = lambda: calls.append("assess")
+
+    def ensure():
+        calls.append("ensure")
+        yield "swap"
+
+    def travel(map_enum, position):
+        calls.append("travel")
+        return False
+        yield  # pragma: no cover - makes this a generator
+
+    controller._ensure_planned_lead = ensure
+    controller._travel_to_spot = travel
+    with (
+        patch("modules.nuzlocke.campaign_preparation_loop.get_map_data_for_current_position", return_value=spot),
+        patch("modules.nuzlocke.campaign_preparation_loop.find_closest_pokemon_center", return_value=PokemonCenter.OldaleTown),
+        patch("modules.nuzlocke.campaign_preparation_loop.get_map_enum", return_value=MapRSE.ROUTE101),
+        patch("modules.nuzlocke.campaign_preparation_loop.apply_white_flute_if_available", return_value=iter(())),
+    ):
+        list(controller.run(stop_condition=lambda: "activity" in calls))
+
+    assert calls[:5] == ["assess", "ensure", "travel", "assess", "ensure"]
+    assert calls.index("activity") > 4

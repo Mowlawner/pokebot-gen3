@@ -81,3 +81,32 @@ def test_a_member_at_its_planned_target_is_published_with_no_usable_experience()
         assert dict(context.battle_experience_values) == {0: 0.0, 1: 100.0}
     finally:
         context.battle_experience_values = previous
+
+
+def test_the_cap_legality_fact_covers_the_active_member_and_earlier_participants():
+    """Run 70: a capped Torchic led a wild fight; the win's share would have passed the cap, whoever landed the last hit."""
+
+    party = [SimpleNamespace(is_egg=False, current_hp=10), SimpleNamespace(is_egg=False, current_hp=10)]
+    battle_state = SimpleNamespace(own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=1)))
+    seen = []
+
+    def legal(state, participants, opponent=None):
+        seen.append(set(participants))
+        return 0 not in participants  # slot 0 has no room under the cap
+
+    previous = getattr(context, "battle_cap_illegal_win", False)
+    try:
+        with (
+            patch.object(nlb, "get_party", lambda: party),
+            patch.object(nlb, "_encounter_experience_reward", lambda battle_state, opponent=None: 40),
+            patch.object(nlb, "_active_level_cap", lambda: 15),
+            patch.object(nlb, "_experience_headroom", lambda index, cap: 100),
+            patch.object(nlb, "_participants_remain_cap_legal", legal),
+            patch.object(Strategy, "_read_sent_pokes_to_opponent", staticmethod(lambda: (0,))),
+        ):
+            Strategy._publish_expectiminimax_experience_facts(battle_state)
+            assert seen == [{0, 1}] and context.battle_cap_illegal_win is True  # the earlier participant counts, not only the active one
+            Strategy._publish_expectiminimax_experience_facts(battle_state, cap_applies=False)
+            assert context.battle_cap_illegal_win is False  # while the boss that sets the cap is fought the cap no longer applies
+    finally:
+        context.battle_cap_illegal_win = previous
