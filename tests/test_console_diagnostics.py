@@ -53,7 +53,10 @@ class TestDiagnosticPrint(unittest.TestCase):
     def test_campaign_frontier_is_normal_rich_output(self):
         from modules.console import print_campaign_frontier
 
+        import modules.console as console_module
+
         sink = types.SimpleNamespace(print=unittest.mock.Mock())
+        console_module._announced_completed_objectives = frozenset()
         with patch("modules.console.console", sink):
             print_campaign_frontier(
                 ("receive_pokedex",),
@@ -63,7 +66,9 @@ class TestDiagnosticPrint(unittest.TestCase):
                 reason="nearest eligible encounter",
             )
 
-        sink.print.assert_called_once()
+        # One completion announcement for the newly completed objective, then the frontier panel itself.
+        self.assertEqual(sink.print.call_count, 2)
+        self.assertEqual(sink.print.call_args_list[0].args[0], "CAMPAIGN_OBJECTIVE_COMPLETED: objective='receive_pokedex'")
         rendered = sink.print.call_args.args[0]
         self.assertIn("Campaign Objective Frontier", rendered.title)
 
