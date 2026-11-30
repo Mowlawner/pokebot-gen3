@@ -258,6 +258,20 @@ class BaseMenuNavigator:
         ...
 
 
+def _start_menu_diagnostics() -> str:
+    """The game state and the active task names, so a failed menu step says what the game was doing (best effort, never raises)."""
+
+    try:
+        state = get_game_state().name
+    except Exception:
+        state = "?"
+    try:
+        tasks = ",".join(sorted(get_tasks()._dict))
+    except Exception:
+        tasks = "?"
+    return f"game_state={state} tasks=[{tasks}]"
+
+
 class StartMenuNavigator(BaseMenuNavigator):
     """
     Opens the start menu and moves to the option with the desired index from the menu.
@@ -270,6 +284,7 @@ class StartMenuNavigator(BaseMenuNavigator):
         self.desired_option = desired_option
         self.start_menu = parse_start_menu()
         self.wait_counter = 0
+        self.failed = False  # set once a step has handed over to manual mode, so the later steps do nothing
 
     def update_start_menu(self):
         self.start_menu = parse_start_menu()
@@ -295,51 +310,71 @@ class StartMenuNavigator(BaseMenuNavigator):
                 self.navigator = self.confirm_option()
 
     def open_start_menu(self):
-        while not self.start_menu["open"]:
-            if self.wait_counter >= 120:
-                context.message = "Error opening start menu, switching to manual mode..."
-                context.set_manual_mode(enable_video_and_slow_down=False)
-                return
+        """Press Start until the menu is observed open. Returns whether it is open.
+
+        The decision is made from a fresh parse and no button is pressed once the menu is seen open: the earlier loop tested the previous
+        iteration's parse, so a Start could still be sent on the frame the menu had opened, which closes it again.
+        """
+
+        while True:
             self.update_start_menu()
+            if self.start_menu["open"]:
+                return True
+            if self.wait_counter >= 120:
+                context.message = f"Error opening start menu ({_start_menu_diagnostics()}), switching to manual mode..."
+                context.set_manual_mode(enable_video_and_slow_down=False)
+                self.failed = True
+                return False
             context.emulator.press_button("Start")
             self.wait_counter += 1
             yield
 
+    # How many times a menu that closed under the navigator is opened again before it gives up.
+    _MAX_REOPENS = 3
+
     def navigate_to_option(self):
         wait_counter = 0
-        while self.start_menu["cursor_pos"] != self.start_menu["actions"].index(self.desired_option):
-            if wait_counter >= 120:
-                context.message = "Error navigating start menu, switching to manual mode..."
-                context.set_manual_mode(enable_video_and_slow_down=False)
-                return
+        reopens = 0
+        while not self.failed:
             self.update_start_menu()
-            if self.start_menu["cursor_pos"] == self.start_menu["actions"].index(self.desired_option):
-                up_presses = 0
-                down_presses = 0
-            elif self.start_menu["cursor_pos"] < self.start_menu["actions"].index(self.desired_option):
-                up_presses = (
-                    self.start_menu["cursor_pos"]
-                    + len(self.start_menu["actions"])
-                    - self.start_menu["actions"].index(self.desired_option)
+            target = self.start_menu["actions"].index(self.desired_option)
+            if not self.start_menu["open"]:
+                # The menu closed after it was opened (run 71: 120 Down presses walked the avatar two tiles instead). Down presses on a
+                # closed menu move the player, so open it again rather than steering a cursor that is not there.
+                if reopens >= self._MAX_REOPENS:
+                    context.message = (
+                        f"Error navigating start menu: it closed {reopens + 1} times "
+                        f"(cursor={self.start_menu['cursor_pos']}, wanted={target}; {_start_menu_diagnostics()}), switching to manual mode..."
+                    )
+                    context.set_manual_mode(enable_video_and_slow_down=False)
+                    self.failed = True
+                    return
+                reopens += 1
+                self.wait_counter = 0
+                if not (yield from self.open_start_menu()):
+                    return
+                continue
+            if self.start_menu["cursor_pos"] == target:
+                return
+            if wait_counter >= 120:
+                context.message = (
+                    "Error navigating start menu "
+                    f"(cursor={self.start_menu['cursor_pos']}, wanted={target}; {_start_menu_diagnostics()}), switching to manual mode..."
                 )
-                down_presses = self.start_menu["actions"].index(self.desired_option) - self.start_menu["cursor_pos"]
-            else:
-                up_presses = self.start_menu["cursor_pos"] - self.start_menu["actions"].index(self.desired_option)
-                down_presses = (
-                    self.start_menu["actions"].index(self.desired_option)
-                    - self.start_menu["cursor_pos"]
-                    + len(self.start_menu["actions"])
-                )
-            if down_presses > up_presses:
-                context.emulator.press_button("Up")
-            elif up_presses > down_presses or (up_presses > 0 or down_presses > 0):
-                context.emulator.press_button("Down")
+                context.set_manual_mode(enable_video_and_slow_down=False)
+                self.failed = True
+                return
+            count = len(self.start_menu["actions"])
+            down_presses = (target - self.start_menu["cursor_pos"]) % count
+            up_presses = (self.start_menu["cursor_pos"] - target) % count
+            # The shorter way round the menu; Down on a tie.
+            context.emulator.press_button("Up" if up_presses < down_presses else "Down")
             wait_counter += 1
             yield
 
     def confirm_option(self):
         wait_counter = 0
-        while self.start_menu["open"]:
+        while self.start_menu["open"] and not self.failed:
             if wait_counter >= 120:
                 context.message = "Error confirming start menu option, switching to manual mode..."
                 context.set_manual_mode(enable_video_and_slow_down=False)
