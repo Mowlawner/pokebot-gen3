@@ -43,6 +43,12 @@ STABLE_FRAMES = 30
 # An inventory change that empties this many different items at once is a garbled read, not a use.
 GARBLED_INVENTORY_ITEMS = 4
 
+# Temporary (volatile) battle conditions worth a line in a battle report; position and bookkeeping states (in the air, charged up, minimized, ...) are not.
+NOTABLE_TEMPORARY_STATUSES = frozenset(
+    {"Confused", "Flinched", "Infatuated", "LeechSeeded", "Wrapped", "Bide", "Nightmare", "Cursed", "Torment", "PerishSong", "Uproar", "Rage",
+     "Substitute", "DestinyBond", "Yawning", "Recharging"}
+)
+
 
 # -- the stakes of a critical hit ---------------------------------------------------------------------------------------
 
@@ -76,6 +82,15 @@ class Hit:
     attacker_level: int | None = None
     move: str | None = None
     critical: bool = False
+    # What the battle report needs to tell Pokémon of one species apart and to recognise damage no attack explains (all optional: a reader
+    # that cannot supply them leaves the hit as before).
+    target_party_index: int | None = None
+    target_identity: Any = None
+    target_status: str | None = None
+    attacker_slot: int | None = None
+    attacker_side: str | None = None
+    attacker_party_index: int | None = None
+    attacker_identity: Any = None
 
     @property
     def fainted(self) -> bool:
@@ -226,6 +241,8 @@ class _Battle:
     hits: list = field(default_factory=list)
     items_used: list = field(default_factory=list)
     knockouts: dict = field(default_factory=dict)  # side -> count
+    status_events: list = field(default_factory=list)  # permanent and temporary status changes seen on the field
+    healed: dict = field(default_factory=dict)  # (side, member key...) -> HP seen regained
 
 
 class ChronicleRecorder:
@@ -262,6 +279,8 @@ class ChronicleRecorder:
         self._last_frame: int | None = None
         self._battle: _Battle | None = None
         self._previous_hp: dict = {}
+        self._previous_status: dict = {}
+        self._previous_temporary: dict = {}
         self._recent_captures: dict = {}
         self._last_battle_summary: dict | None = None
         # Debounce state: what already produced an entry, and what is newly true but not yet held long enough.
@@ -359,6 +378,8 @@ class ChronicleRecorder:
                 opponent_species=tuple(event.opponent_species),
             )
             self._previous_hp = {}
+            self._previous_status = {}
+            self._previous_temporary = {}
         elif name == "BattleEnded":
             self._on_battle_ended(snapshot, event)
         elif name == "PokemonFainted":
@@ -375,6 +396,8 @@ class ChronicleRecorder:
         battle = self._battle
         self._battle = None
         self._previous_hp = {}
+        self._previous_status = {}
+        self._previous_temporary = {}
         if battle is None:
             return
         outcome = str(event.outcome)
@@ -388,6 +411,7 @@ class ChronicleRecorder:
             tags = critical_hit_stakes(hit, facts, final_opponent_knockout=hit is final_ko)
             if tags:
                 self._entry("critical_hit", snapshot, self._hit_details(hit, tags, battle, trainer), frame=hit.frame)
+        report = self._battle_report(snapshot, battle) if event.is_trainer else None
         if event.is_trainer and outcome.casefold() == "won":
             self._entry(
                 "trainer_defeated",
@@ -402,6 +426,7 @@ class ChronicleRecorder:
                     "our_knockouts": min(len(opponent_knockouts), roster_size) if roster_size else len(opponent_knockouts),
                     "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
                     "items_used": list(battle.items_used),
+                    "battle_report": report,
                 },
                 frame=event.frame,
             )
@@ -409,7 +434,7 @@ class ChronicleRecorder:
             self._entry(
                 "trainer_battle_ended",
                 snapshot,
-                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss},
+                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss, "battle_report": report},
                 frame=event.frame,
             )
         self._last_battle_summary = {
@@ -421,6 +446,17 @@ class ChronicleRecorder:
             "items_used": list(battle.items_used),
             "last_hit": self._hit_brief(battle.hits[-1]) if battle.hits else None,
         }
+
+    def _battle_report(self, snapshot, battle: _Battle) -> dict | None:
+        """Who hurt whom in this battle (see ``battle_report``); ``None`` when building it failed, so the entry it belongs to is still written."""
+
+        try:
+            from .battle_report import build_battle_report
+
+            nicknames = {member.identity: member.nickname for member in getattr(snapshot, "party", ()) if getattr(member, "identity", None) is not None}
+            return build_battle_report(battle.hits, battle.status_events, own_nicknames=nicknames, healed=battle.healed)
+        except Exception:
+            return None
 
     @staticmethod
     def _hit_brief(hit: Hit) -> dict:
@@ -486,7 +522,7 @@ class ChronicleRecorder:
     # -- battle sampling ------------------------------------------------------------------------------------------------
 
     def _sample_battle(self, snapshot) -> None:
-        """Per frame in battle: note each drop in a battler's HP and what the ROM says caused it."""
+        """Per frame in battle: note each drop in a battler's HP and what the ROM says caused it, and each status that starts or ends."""
 
         battle = self._battle
         view = getattr(snapshot, "battle", None)
@@ -499,6 +535,7 @@ class ChronicleRecorder:
             except Exception:
                 probe = None
         levels = (probe or {}).get("levels") or {}
+        temporary = (probe or {}).get("temporary") or {}
         slots = []
         for position, mon in enumerate(getattr(view, "own_active", ())):
             slots.append((position * 2, "own", mon))
@@ -507,13 +544,17 @@ class ChronicleRecorder:
         by_slot = {slot: (side, mon) for slot, side, mon in slots}
         for slot, side, mon in slots:
             key = (slot, mon.species)
+            self._sample_status(battle, probe, by_slot, slot, side, mon, key, temporary.get(slot), snapshot.frame)
             now = int(mon.current_hp)
             before = self._previous_hp.get(key)
             self._previous_hp[key] = now
+            if before is not None and now > before:
+                member = self._member_key(mon)
+                battle.healed[(side, *member)] = battle.healed.get((side, *member), 0) + (now - before)
             if before is None or now >= before:
                 continue
             attacker_slot = (probe or {}).get("attacker")
-            attacker = by_slot.get(attacker_slot)
+            attacker_side, attacker = by_slot.get(attacker_slot, (None, None))
             critical = bool(probe and probe.get("critical") and probe.get("target") == slot)
             hit = Hit(
                 frame=snapshot.frame,
@@ -524,12 +565,66 @@ class ChronicleRecorder:
                 hp_before=before,
                 hp_after=now,
                 max_hp=int(mon.max_hp),
-                attacker_species=attacker[1].species if attacker else None,
+                attacker_species=attacker.species if attacker else None,
                 attacker_level=levels.get(attacker_slot) if attacker else None,
                 move=(probe or {}).get("move") if probe and probe.get("target") == slot else None,
                 critical=critical,
+                target_party_index=getattr(mon, "party_index", None),
+                target_identity=getattr(mon, "identity", None),
+                target_status=getattr(mon, "status", None),
+                attacker_slot=attacker_slot if attacker else None,
+                attacker_side=attacker_side,
+                attacker_party_index=getattr(attacker, "party_index", None) if attacker else None,
+                attacker_identity=getattr(attacker, "identity", None) if attacker else None,
             )
             battle.hits.append(hit)
+
+    @staticmethod
+    def _member_key(mon) -> tuple:
+        identity = getattr(mon, "identity", None)
+        return (identity,) if identity is not None else (mon.species, getattr(mon, "party_index", None))
+
+    def _sample_status(self, battle, probe, by_slot, slot, side, mon, key, temporary_now, frame) -> None:
+        """Record a permanent status that appears or clears, and notable temporary ones (confusion, infatuation, ...), with the ROM's last attacker.
+
+        The first sighting of a battler is its baseline: a status it brought into the fight is not one this fight caused.
+        """
+
+        def cause() -> dict | None:
+            if not probe:
+                return None
+            attacker_slot = probe.get("attacker")
+            attacker_side, attacker = by_slot.get(attacker_slot, (None, None))
+            if attacker is None or attacker_side == side:
+                return None  # the ROM names the battler itself (or nobody) as the source: no attacker to blame
+            return {"attacker": attacker.species, "move": probe.get("move")}
+
+        status = getattr(mon, "status", None)
+        if status is not None:
+            previous = self._previous_status.get(key, status)
+            self._previous_status[key] = status
+            if status != previous:
+                event = {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": status if status != "none" else previous}
+                if previous == "none":
+                    battle.status_events.append({**event, "change": "inflicted", "by": cause()})
+                elif status == "none":
+                    battle.status_events.append({**event, "change": "ended", "by": None})
+                else:
+                    battle.status_events.append({**event, "change": "changed_to", "status": status, "by": cause()})
+        if temporary_now is not None:
+            notable = frozenset(name for name in temporary_now if name in NOTABLE_TEMPORARY_STATUSES)
+            # Baseline only the first time the battler is seen at all; a battler already tracked starts from "nothing" if this is the first
+            # frame that carried temporary statuses for it.
+            previous = self._previous_temporary.get(key, frozenset() if key in self._previous_hp else notable)
+            self._previous_temporary[key] = notable
+            for name in sorted(notable - previous):
+                battle.status_events.append(
+                    {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": name, "change": "started", "by": cause()}
+                )
+            for name in sorted(previous - notable):
+                battle.status_events.append(
+                    {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": name, "change": "ended", "by": None}
+                )
 
     # -- party, inventory, badges, facts, encounters -------------------------------------------------------------------
 

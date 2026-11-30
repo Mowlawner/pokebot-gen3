@@ -36,7 +36,7 @@ def live_trainer_lookup() -> dict | None:
 
 
 def live_battle_probe() -> dict | None:
-    """The ROM's view of the last attack: who hit whom with what, whether it was a critical hit, and every battler's level.
+    """The ROM's view of the last attack: who hit whom with what, whether it was a critical hit, every battler's level and its temporary statuses.
 
     ``gCritMultiplier`` is 2 from a critical hit's damage calculation until the next damaging attack's, so the recorder only trusts it on the
     frame a battler's HP actually drops, for the battler the ROM names as the target.
@@ -54,8 +54,15 @@ def live_battle_probe() -> dict | None:
             move = get_move_by_index(unpack_uint16(read_symbol("gCurrentMove", size=2))).name
         except Exception:
             move = None
-        levels = {slot: mon.level for slot, mon in enumerate(get_battle_state().battling_pokemon)}
-        return {"critical": critical, "attacker": attacker, "target": target, "move": move, "levels": levels}
+        battlers = list(enumerate(get_battle_state().battling_pokemon))
+        levels = {slot: mon.level for slot, mon in battlers}
+        temporary = {}
+        for slot, mon in battlers:
+            try:
+                temporary[slot] = [status.name for status in mon.status_temporary]
+            except Exception:  # one unreadable battler costs only its temporary statuses
+                continue
+        return {"critical": critical, "attacker": attacker, "target": target, "move": move, "levels": levels, "temporary": temporary}
     except Exception:
         return None
 

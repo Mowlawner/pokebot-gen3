@@ -462,3 +462,118 @@ class TestRuntimeHooks:
         runtime.commit_pending_events("save")
         runtime._notify_observers("discard")
         assert calls == [("commit", "save"), "discard"]
+
+
+# -- the battle report: who hurt whom ----------------------------------------------------------------------------------------
+
+
+def bt(species, hp, max_hp, *, index=0, identity=None, status="none"):
+    return SimpleNamespace(species=species, current_hp=hp, max_hp=max_hp, party_index=index, identity=identity, status=status)
+
+
+def reading(attacker, target, move, *, critical=False, temporary=None):
+    return {"critical": critical, "attacker": attacker, "target": target, "move": move, "levels": {0: 14, 1: 12}, "temporary": temporary or {}}
+
+
+class TestBattleReport:
+    def play(self, store):
+        """A won trainer battle: Linda (Mudkip) beats the first Geodude, Bob (Torchic) burns the second; a Rock Throw hits Linda; Linda gets confused."""
+
+        rec = recorder(store, trainer=JOHNSON, probe=Probe())
+        linda = member(ALICE, "Linda", "Mudkip", 14, index=0)
+        bob = member(BOB, "Bob", "Torchic", 13, index=1)
+        party = [linda, bob]
+
+        def frame(n, own, opp, probe=None, events=()):
+            rec._battle_probe.reading = probe
+            rec.observe(snapshot(n, party, own=[own], opponent=[opp]), events=list(events))
+
+        frame(100, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 30, 30, index=0), events=[started(100, trainer=True)])
+        frame(200, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 18, 30, index=0), reading(0, 1, "Water Gun"))
+        frame(300, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 0, 30, index=0), reading(0, 1, "Water Gun", critical=True))
+        frame(350, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 30, 30, index=1))
+        frame(400, bt("Mudkip", 28, 40, identity=ALICE), bt("Geodude", 30, 30, index=1), reading(1, 0, "Rock Throw", temporary={0: []}))
+        frame(450, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 30, 30, index=1))
+        frame(500, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 21, 30, index=1), reading(0, 1, "Ember"))
+        frame(520, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 21, 30, index=1, status="burned"), reading(0, 1, "Ember"))
+        frame(540, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 18, 30, index=1, status="burned"), reading(1, 1, "Ember"))  # burn tick: 30 // 8 = 3
+        frame(560, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 18, 30, index=1, status="burned"), reading(1, 0, "Confuse Ray", temporary={0: ["Confused"]}))
+        frame(580, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 0, 30, index=1, status="burned"), reading(0, 1, "Ember"))
+        rec.observe(snapshot(600, party), events=[ended(600, "Won", trainer=True)])
+        return of(store, "trainer_defeated")[0]["details"]["battle_report"]
+
+    def test_damage_is_tallied_per_member_and_per_opponent_with_same_species_kept_apart(self, store):
+        report = self.play(store)
+        linda, bob = report["damage_dealt"]
+        assert (linda["nickname"], linda["species"], linda["total"]) == ("Linda", "Mudkip", 30)
+        assert len(linda["targets"]) == 1 and linda["targets"][0]["damage"] == 30 and linda["targets"][0]["fainted"] is True
+        assert (bob["nickname"], bob["total"]) == ("Bob", 9 + 18)  # the second Geodude: Ember 9, then the finishing hit (18 left after the burn tick)
+        assert len(bob["targets"]) == 1 and bob["targets"][0]["species"] == "Geodude" and bob["targets"][0]["hits"] == 2
+
+    def test_the_heaviest_hit_and_the_moves_used_on_each_side(self, store):
+        report = self.play(store)
+        assert report["heaviest_hit"]["dealt"] == {"attacker": "Mudkip", "nickname": "Linda", "move": "Water Gun", "damage": 18, "critical": True, "target": "Geodude"}
+        assert report["heaviest_hit"]["taken"]["move"] == "Rock Throw" and report["heaviest_hit"]["taken"]["damage"] == 12
+        dealt_moves = {entry["move"]: entry for entry in report["moves"]["dealt"]}
+        assert dealt_moves["Water Gun"]["total"] == 30 and dealt_moves["Water Gun"]["hits"] == 2 and dealt_moves["Ember"]["max"] == 18
+        assert [entry["move"] for entry in report["moves"]["dealt"]][0] == "Water Gun"  # heaviest single hit first
+        assert report["damage_taken"][0]["species"] == "Geodude" and report["damage_taken"][0]["total"] == 12
+
+    def test_a_burn_tick_is_not_given_to_the_last_attacker(self, store):
+        report = self.play(store)
+        residual = [item for item in report["residual_damage"] if item["kind"] == "status_tick"]
+        assert residual == [{"side": "theirs", "kind": "status_tick", "damage": 3, "events": 1}]
+        # Bob's total has no 3 in it: 9 (Ember) + 18 (the finish), not 30.
+        assert report["damage_dealt"][1]["total"] == 27
+
+    def test_status_effects_started_and_ended_are_listed_with_what_the_rom_blamed(self, store):
+        report = self.play(store)
+        effects = [(e["side"], e["species"], e["status"], e["change"], (e["by"] or {}).get("move")) for e in report["status_effects"]]
+        assert ("theirs", "Geodude", "burned", "inflicted", "Ember") in effects
+        assert ("ours", "Torchic", "Confused", "started", "Confuse Ray") in effects  # Bob had switched in by then
+
+    def test_a_lost_trainer_battle_carries_the_report_too(self, store):
+        rec = recorder(store, trainer=JOHNSON, probe=Probe())
+        mine = member(ALICE, "Linda", "Mudkip", 14)
+        rec.observe(snapshot(100, [mine], own=[bt("Mudkip", 40, 40, identity=ALICE)], opponent=[bt("Geodude", 30, 30)]), events=[started(100, trainer=True)])
+        rec._battle_probe.reading = reading(1, 0, "Rock Throw")
+        rec.observe(snapshot(200, [mine], own=[bt("Mudkip", 25, 40, identity=ALICE)], opponent=[bt("Geodude", 30, 30)]))
+        rec.observe(snapshot(400, [mine]), events=[ended(400, "Lost", trainer=True)])
+        report = of(store, "trainer_battle_ended")[0]["details"]["battle_report"]
+        assert report["damage_taken"][0]["total"] == 15 and report["damage_dealt"] == []
+
+    def test_a_wild_battle_has_no_report_and_old_style_probes_still_work(self, store):
+        rec = recorder(store, probe=Probe())
+        fight(rec, None, eligible=False, our_hits=[(200, 40, 10, PLAIN_BY_US)], is_trainer=False)
+        assert of(store, "trainer_defeated") == [] and of(store, "trainer_battle_ended") == []
+
+
+def _hit(side, damage, *, attacker="Mudkip", move="Tackle", max_hp=30, target="Geodude", **extra):
+    return Hit(frame=1, target_side=side, target_slot=1 if side == "opponent" else 0, target_species=target, target_level=10, hp_before=max_hp,
+               hp_after=max_hp - damage, max_hp=max_hp, attacker_species=attacker, attacker_level=10, move=move, **extra)
+
+
+class TestBattleReportPure:
+    def test_status_tick_sizes(self):
+        from modules.nuzlocke.battle_report import status_tick_matches
+
+        assert status_tick_matches("burned", 30, 3) and status_tick_matches("poisoned", 8, 1) and not status_tick_matches("burned", 30, 4)
+        assert status_tick_matches("badly poisoned", 32, 6) and not status_tick_matches("asleep", 30, 3)
+        assert status_tick_matches("poisoned", 40, 2, fainted=True)  # a knockout deals less than the full tick
+
+    def test_damage_above_a_targets_hp_is_flagged_instead_of_believed(self):
+        from modules.nuzlocke.battle_report import build_battle_report
+
+        hits = [_hit("opponent", 20, attacker_slot=0, attacker_side="own") for _ in range(3)]
+        report = build_battle_report(hits)
+        target = report["damage_dealt"][0]["targets"][0]
+        assert target["damage"] == 60 and target["max_hp"] == 30 and target["over_hp"] is True
+
+    def test_the_report_is_stable_and_serialisable(self):
+        import json
+
+        from modules.nuzlocke.battle_report import build_battle_report
+
+        hits = [_hit("opponent", 5, attacker_slot=0, attacker_side="own"), _hit("own", 7, attacker="Geodude", move="Rock Throw", target="Mudkip", attacker_slot=1, attacker_side="opponent")]
+        first, second = build_battle_report(hits), build_battle_report(list(hits))
+        assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
