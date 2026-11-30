@@ -104,7 +104,29 @@ def evaluate_invariants(events: list[dict]) -> list[str]:
     return list(dict.fromkeys(broken))
 
 
-def should_stop(events: list[dict], *, last_write_age: float, silent_seconds: float, elapsed: float, limit_seconds: float) -> str | None:
+def completed_objective(events: list[dict], objectives: frozenset[str]) -> str | None:
+    """The first of ``objectives`` that the campaign has reported complete (``CAMPAIGN_OBJECTIVE_COMPLETED``), else ``None``."""
+
+    for event in events:
+        if event["kind"] == "CAMPAIGN_OBJECTIVE_COMPLETED":
+            objective = event.get("fields", {}).get("objective")
+            if objective in objectives:
+                return objective
+    return None
+
+
+def should_stop(
+    events: list[dict],
+    *,
+    last_write_age: float,
+    silent_seconds: float,
+    elapsed: float,
+    limit_seconds: float,
+    stop_after: frozenset[str] = frozenset(),
+) -> str | None:
+    done = completed_objective(events, stop_after) if stop_after else None
+    if done is not None:
+        return f"objective {done} completed"
     if elapsed >= limit_seconds:
         return "time limit reached"
     if last_write_age >= silent_seconds:
@@ -138,6 +160,11 @@ def main(argv=None) -> int:
         help="save the emulator state (and commit the Nuzlocke events) the first time the campaign selects each objective id, "
         "e.g. defeat_roxanne; copy the profile afterwards to resume from there",
     )
+    parser.add_argument(
+        "--stop-after",
+        metavar="OBJECTIVE[,OBJECTIVE]",
+        help="end the run once the campaign reports each of these objectives complete (e.g. defeat_roxanne, the end of the first-badge slice)",
+    )
     parser.add_argument("--silent-seconds", type=float, default=180.0)
     parser.add_argument("--trace", action="store_true", help="start the bot with --trace (high-volume diagnostic records; for diagnostic runs, not routine ones)")
     parser.add_argument("--check-only", help="judge an existing events.jsonl without starting a run")
@@ -159,6 +186,7 @@ def main(argv=None) -> int:
         profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at, trace=args.trace
     )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
+    stop_after = frozenset(part.strip() for part in (args.stop_after or "").split(",") if part.strip())
     started = time.monotonic()
     with open(console_log, "w") as stdout:
         process = subprocess.Popen(command, env=env, stdout=stdout, stderr=subprocess.STDOUT)
@@ -171,7 +199,8 @@ def main(argv=None) -> int:
                 # A run that has not written its first event yet is given the full silent window from its start.
                 age = min(age, time.monotonic() - started)
                 reason = should_stop(events, last_write_age=age, silent_seconds=args.silent_seconds,
-                                     elapsed=time.monotonic() - started, limit_seconds=args.minutes * 60)
+                                     elapsed=time.monotonic() - started, limit_seconds=args.minutes * 60,
+                                     stop_after=stop_after)
                 if reason:
                     process.terminate()
                     try:

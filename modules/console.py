@@ -931,6 +931,23 @@ def format_campaign_objective_id(objective_id: str) -> str:
         return objective_id
 
 
+_announced_completed_objectives: frozenset[str] = frozenset()
+
+
+def _announce_completed_objectives(completed) -> None:
+    """Print ``CAMPAIGN_OBJECTIVE_COMPLETED`` once for each objective that is newly in the completed set.
+
+    Run 71 beat Roxanne and then idled for 130,000 frames because nothing a supervisor could read said so (the frontier is only a console
+    box). The previous set is replaced on every call, so a campaign restart (which empties the set) announces its objectives again.
+    """
+
+    global _announced_completed_objectives
+    current = frozenset(str(objective_id) for objective_id in completed or ())
+    for objective_id in sorted(current - _announced_completed_objectives):
+        print_always(lambda objective_id=objective_id: f"CAMPAIGN_OBJECTIVE_COMPLETED: objective='{objective_id}'")
+    _announced_completed_objectives = current
+
+
 def print_campaign_frontier(
     completed: tuple[str, ...],
     available: tuple[str, ...],
@@ -949,6 +966,8 @@ def print_campaign_frontier(
     planning signature changes, so this helper is not part of the per-frame
     hot path.
     """
+
+    _announce_completed_objectives(completed)
 
     def render_ids(objective_ids: tuple[str, ...]) -> str:
         return (

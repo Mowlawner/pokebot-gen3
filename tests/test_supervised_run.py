@@ -65,3 +65,33 @@ def test_manual_mode_before_the_campaign_starts_or_never_does_not_stop_a_run():
     assert manual_mode_entered([boot, playing]) is False  # the campaign took over from the boot-time mode
     assert should_stop([boot, playing], last_write_age=1.0, **base) is None
     assert manual_mode_entered([playing, ev("FRAME_STALL", duration_s=1.0)]) is False
+
+
+def test_the_run_stops_when_a_named_objective_completes_and_not_for_other_objectives():
+    base = dict(last_write_age=1.0, silent_seconds=180.0, elapsed=60.0, limit_seconds=480.0)
+    done = ev("CAMPAIGN_OBJECTIVE_COMPLETED", objective="defeat_roxanne")
+    assert should_stop([done], stop_after=frozenset({"defeat_roxanne"}), **base) == "objective defeat_roxanne completed"
+    assert should_stop([ev("CAMPAIGN_OBJECTIVE_COMPLETED", objective="prepare_roxanne")], stop_after=frozenset({"defeat_roxanne"}), **base) is None
+    assert should_stop([done], **base) is None  # without --stop-after nothing changes
+
+
+def test_the_completion_line_is_announced_once_per_objective_and_the_supervisor_can_read_it():
+    from unittest.mock import patch
+
+    from modules import console
+    from modules.event_log import parse_fields
+
+    printed = []
+    with patch.object(console, "print_always", lambda message: printed.append(message() if callable(message) else message)):
+        console._announced_completed_objectives = frozenset()
+        console._announce_completed_objectives(("prepare_roxanne",))
+        console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))
+        console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))
+        console._announce_completed_objectives(())  # a campaign restart empties the set...
+        console._announce_completed_objectives(("prepare_roxanne",))  # ...so it is announced again
+    assert printed == [
+        "CAMPAIGN_OBJECTIVE_COMPLETED: objective='prepare_roxanne'",
+        "CAMPAIGN_OBJECTIVE_COMPLETED: objective='defeat_roxanne'",
+        "CAMPAIGN_OBJECTIVE_COMPLETED: objective='prepare_roxanne'",
+    ]
+    assert parse_fields(printed[1].split(": ", 1)[1]) == {"objective": "defeat_roxanne"}
