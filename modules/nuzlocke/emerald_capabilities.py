@@ -4208,6 +4208,10 @@ def _money_trainer_is_ready(candidate) -> bool:
     return status == "unknown" and getattr(context, "nuzlocke_runtime", None) is None
 
 
+# How long a freshly seen ROM script is given to become an actionable dialogue before the restock calls it a story boundary (3 s of frames).
+_ROM_SCRIPT_SETTLE_FRAMES = 180
+
+
 def _rom_script_is_active() -> bool:
     """Return whether a ROM-owned script currently owns the emulator frame."""
 
@@ -4603,7 +4607,9 @@ def _defer_restock_on_current_map(objective_id: str, reason: str) -> None:
     """Release an unfundable restock so campaign travel can resume."""
 
     try:
-        map_id = get_player().map_group_and_number
+        from modules.player import get_player_avatar
+
+        map_id = get_player_avatar().map_group_and_number
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         map_id = None
     if not isinstance(map_id, tuple) or len(map_id) != 2:
@@ -4677,7 +4683,10 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
             reason=reason,
         )
 
+    rom_script_wait_frames = 0
     while True:
+        if not _rom_script_is_active():
+            rom_script_wait_frames = 0
         # The clerk interaction hands control to the ROM's shop task. Check
         # this before rebuilding the broader Emerald observation so the
         # generic overworld navigator cannot press into an open menu.
@@ -4742,6 +4751,14 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
         # expose a scripted trainer as a money target.  Release the temporary
         # restock owner and let the campaign story capability settle first.
         if _rom_script_is_active():
+            # A script that has only just appeared may be the clerk's own greeting: for a few frames it is a message being drawn
+            # (``SCRIPT_NATIVE_WAIT``, which has no input and is not "actionable") before it waits for A. Run 70 read that window as a
+            # story script, released the restock at the clerk and left the greeting open for 662 s. Give it a bounded time to become
+            # an actionable dialogue before calling it a story boundary.
+            rom_script_wait_frames += 1
+            if rom_script_wait_frames <= _ROM_SCRIPT_SETTLE_FRAMES:
+                yield
+                continue
             _defer_restock_on_current_map(
                 objective_id,
                 "ROM-owned story script is active; resume campaign interaction",

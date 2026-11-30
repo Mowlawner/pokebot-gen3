@@ -924,7 +924,7 @@ class EmeraldCampaignCapabilityTests(unittest.TestCase):
             patch.object(capabilities, "_scripted_interruption_is_actionable", return_value=False),
             patch.object(capabilities, "_baseline_shopping_plan", return_value=([], True, False)),
             patch.object(capabilities, "_restock_wallet", return_value=100),
-            patch.object(capabilities, "get_player", return_value=player),
+            patch("modules.player.get_player_avatar", return_value=player),
             patch.object(
                 capabilities,
                 "_earn_money_from_safe_trainer",
@@ -953,10 +953,14 @@ class EmeraldCampaignCapabilityTests(unittest.TestCase):
             patch.object(capabilities, "_shop_task_is_active", return_value=False),
             patch.object(capabilities, "_scripted_interruption_is_actionable", return_value=False),
             patch.object(capabilities, "_rom_script_is_active", return_value=True),
-            patch.object(capabilities, "get_player", return_value=player),
+            patch("modules.player.get_player_avatar", return_value=player),
             patch.object(capabilities, "_baseline_shopping_plan") as plan,
         ):
             restock = capabilities.execute_pokeball_restock("restock_recovery_items")
+            # A fresh script gets a bounded window to become an actionable dialogue (the clerk's greeting is one) before it is a story boundary.
+            for _ in range(capabilities._ROM_SCRIPT_SETTLE_FRAMES):
+                next(restock)
+            self.assertIsNone(capabilities.context.campaign_restock_deferral)
             with self.assertRaises(StopIteration):
                 next(restock)
             plan.assert_not_called()

@@ -68,7 +68,7 @@ def test_an_unaffordable_restock_gives_up_waiting_for_a_payout_that_never_comes(
         patch.object(capabilities, "_rom_script_is_active", return_value=False),
         patch.object(capabilities, "_baseline_shopping_plan", return_value=([], True, False)),
         patch.object(capabilities, "_restock_wallet", return_value=220),
-        patch.object(capabilities, "get_player", return_value=player),
+        patch("modules.player.get_player_avatar", return_value=player),
         patch.object(capabilities, "_purchase_shopping_plan", return_value=iter(())),
         patch.object(capabilities, "_earn_money_from_safe_trainer", return_value=iter(())),  # "succeeds" without moving the wallet
         patch.object(capabilities, "print_always"),

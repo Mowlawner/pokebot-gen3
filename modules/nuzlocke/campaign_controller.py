@@ -1105,9 +1105,11 @@ def _sample_player_map():
     """The current ``(group, number)`` map id, or ``None`` when unreadable."""
 
     try:
-        from modules.player import get_player
+        from modules.player import get_player_avatar
 
-        return tuple(get_player().map_group_and_number)
+        # The avatar carries the map; ``get_player()`` (the trainer card) has no such attribute, so the earlier spelling always raised
+        # here and the orphaned-Mart release never saw a Mart (runs 59 and 70).
+        return tuple(get_player_avatar().map_group_and_number)
     except Exception:  # an unreadable avatar is "unknown", never a controller failure
         return None
 

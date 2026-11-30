@@ -82,3 +82,18 @@ def test_a_script_that_stays_held_after_many_presses_says_so():
     assert pressed
     printed.assert_called_once()
     assert "CAMPAIGN_MART_SCRIPT_STILL_HELD" in printed.call_args[0][0]()
+
+
+def test_the_map_sample_reads_the_avatar_not_the_trainer_card():
+    """Runs 59 and 70: ``get_player()`` has no map, so the sample was always None and the release never saw a Mart."""
+
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.player import Player, PlayerAvatar
+    from modules.nuzlocke import campaign_controller as cc
+
+    assert not hasattr(Player, "map_group_and_number") and hasattr(PlayerAvatar, "map_group_and_number")
+    with patch("modules.player.get_player_avatar", return_value=SimpleNamespace(map_group_and_number=(8, 6))):
+        assert cc._sample_player_map() == (8, 6)
+        assert cc._is_restock_interior_map(cc._sample_player_map())
