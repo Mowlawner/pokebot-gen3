@@ -58,6 +58,7 @@ class _PendingPlan:
     future: object
     planner_context: object
     started: float
+    started_frame: int = 0
 
 
 def _plan_executor() -> ThreadPoolExecutor:
@@ -514,6 +515,15 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             else:
                 decision = pending.future.result()
                 finish_planner_decision(decision, pending.planner_context)
+                # How long the battle menu waited for this answer: the game idles (frames, no input) until the search returns, which is the
+                # in-battle "standing around" a viewer sees. Run 74's wild battles had 22% of their frames in unusually long waits at this point.
+                print_always(
+                    lambda: (
+                        "BATTLE_PLAN_LATENCY: "
+                        f"wall_s={age:.2f} frames={max(0, int(getattr(context, 'frame', 0) or 0) - pending.started_frame)} "
+                        f"objective={getattr(pending.planner_context, 'battle_objective', None)!r}"
+                    )
+                )
                 return decision
 
         def run(planner_context):
@@ -521,7 +531,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             if getattr(planner_context, "capture_probability_for_state", None) is not None:
                 return BattlePlanner().plan(planner_context)
             future = _plan_executor().submit(BattlePlanner().plan, planner_context)
-            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic())
+            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0))
             raise PlanPending
 
         return plan_battle_state(battle_state, default_battle_recorder.knowledge, planner_runner=run)

@@ -70,6 +70,23 @@ def battle_report(events: list[dict], nuzlocke_events: list[dict]) -> dict:
     }
 
 
+def planning_report(events: list[dict]) -> dict:
+    """How long the battle menu waited for the background plan (``BATTLE_PLAN_LATENCY``): count, total, median, p90, worst."""
+
+    walls = sorted(_number(row.get("text"), r"wall_s=([\d.]+)") for row in events if row["kind"] == "BATTLE_PLAN_LATENCY")
+    frames = [_number(row.get("text"), r"frames=(\d+)") for row in events if row["kind"] == "BATTLE_PLAN_LATENCY"]
+    if not walls:
+        return {"plans": 0}
+    return {
+        "plans": len(walls),
+        "total_wall_seconds": sum(walls),
+        "median_wall_seconds": walls[len(walls) // 2],
+        "p90_wall_seconds": walls[int(len(walls) * 0.9)],
+        "max_wall_seconds": walls[-1],
+        "total_frames": sum(frames),
+    }
+
+
 def waiting_report(events: list[dict], total_frames: int, wall_seconds: float) -> dict:
     waits = [_number(row.get("text"), r"wall_s=([\d.]+)") for row in events if row["kind"] == "CAMPAIGN_SOURCE_EVALUATION_POOL"]
     fps = total_frames / wall_seconds if wall_seconds else 0.0
@@ -112,6 +129,7 @@ def summarize(events: list[dict], nuzlocke_events: list[dict] | None = None) -> 
         "wall_minutes": wall / 60,
         "frames_per_wall_second": frames / wall if wall else None,
         "waiting": waiting_report(events, frames, wall),
+        "planning": planning_report(events),
         "blocking": blocking_report(events),
     }
     if nuzlocke_events is not None:
@@ -139,6 +157,12 @@ def format_report(report: dict) -> str:
         "worker waits: %d, %.0f s wall; as game time %.1f min unthrottled vs %.1f min at real-time pace"
         % (wait["source_evaluation_waits"], wait["wall_seconds"], wait["game_seconds_if_unthrottled"] / 60, wait["game_seconds_at_real_time"] / 60)
     )
+    plan = report.get("planning") or {}
+    if plan.get("plans"):
+        lines.append(
+            "battle plans: %d, %.0f s wall waiting at the menu (median %.2f s, p90 %.2f s, worst %.1f s), %.1f game min of frames"
+            % (plan["plans"], plan["total_wall_seconds"], plan["median_wall_seconds"], plan["p90_wall_seconds"], plan["max_wall_seconds"], plan["total_frames"] / FRAMES_PER_SECOND / 60)
+        )
     block = report["blocking"]
     lines.append(
         "blocking: %d frame stalls = %.0f s wall; %d slow controller steps = %.0f s wall"

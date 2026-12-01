@@ -36,3 +36,13 @@ def test_the_summary_reports_game_and_wall_time():
     events = [ev("SLOW_RATE", 0, 10.0), ev("SLOW_RATE", 36_000, 70.0)]
     report = summarize(events)
     assert report["game_minutes"] == 10.0 and report["wall_minutes"] == 1.0 and round(report["frames_per_wall_second"]) == 600
+
+
+def test_battle_plan_latency_is_summarised():
+    from tools.run_timing import planning_report
+
+    events = [ev("BATTLE_PLAN_LATENCY", text="wall_s=0.20 frames=60 objective='training'"), ev("BATTLE_PLAN_LATENCY", text="wall_s=4.00 frames=1200 objective='defeat'"), ev("BATTLE_PLAN_LATENCY", text="wall_s=0.40 frames=120 objective='defeat'")]
+    report = planning_report(events)
+    assert report["plans"] == 3 and report["max_wall_seconds"] == 4.0 and report["median_wall_seconds"] == 0.4
+    assert round(report["total_wall_seconds"], 2) == 4.6 and report["total_frames"] == 1380
+    assert planning_report([]) == {"plans": 0}
