@@ -107,8 +107,8 @@ throwaway probe profiles (a folder with a `metadata.yml` naming the ROM; nothing
 
 ## 7. Suggested first slice for the port
 
-**Status 2026-12-01:** `modules/game_profile.py` exists (Emerald verified and supported, Ruby partly verified and unsupported, the rest empty) with tests against the ROMs, but nothing imports it yet.
-Wiring it in (steps 2 onward, and the trainer catalog fix) waits for the end of the run that was going when it was written, because the bot imports modules lazily.
+**Status 2026-12-01:** `modules/game_profile.py` exists (Emerald verified and supported, Ruby partly verified and unsupported, the rest empty) with tests against the ROMs.
+The trainer catalog fix is done and committed: `parse_trainer_catalog(..., entry_sizes=profile.trainer_party_entry_sizes)` is a strict mode (one layout per party-flag value, every field range-checked, an array that overlaps the next one rejected, an unverified layout is no record) and the live catalog passes the profile's sizes and refuses a game with no verified layout. Against the ROMs, the strict catalog differs from the legacy guess for exactly the 51 Emerald trainers the audit predicted (none in the first-badge slice), rejects none of 855, and in both ROMs every adjacent pair of party arrays is exactly `count * size` apart. Steps 2 onward (routing the 14 importing files through the profile, the `is_rse` replacements) are still to do.
 
 Step 1 (the profile skeleton with Emerald only) and step 2, with a failing-closed test for an unsupported ROM. They need no Ruby or Sapphire data, change
 no behaviour, and remove the one risk in section 4. Everything after that needs a ROM to read.

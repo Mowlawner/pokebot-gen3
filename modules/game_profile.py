@@ -1,6 +1,7 @@
 """Per-game facts the campaign needs, in one place (Ruby/Sapphire port, step 1; see docs/ruby-sapphire-port-audit.md).
 
-Nothing imports this module yet: wiring it into the campaign layer comes after the run that was going when it was written. It is deliberately pure
+Only ``trainer_catalog`` imports this module so far (2026-12-01: its strict mode reads party entries by ``trainer_party_entry_sizes``); the rest of the campaign layer is
+still to be wired in. It is deliberately pure
 (dataclasses only, no emulator and no game modules) so it can be imported anywhere without side effects.
 
 A profile states what is KNOWN about a game, and ``None`` means *not verified*. A consumer that needs a ``None`` must fail closed (raise), never guess:

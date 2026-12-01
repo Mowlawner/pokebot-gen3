@@ -131,23 +131,59 @@ def test_the_gym_leader_class_is_what_the_rom_says_for_roxanne_and_norman(profil
     assert [table[trainer * 40 + 1] for trainer in (265, 269)] == [profile.gym_leader_class_id] * 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="trainer_catalog still sizes a custom-moves party entry at 14 bytes and accepts any non-zero level and species, so it misreads every custom-moves trainer "
-    "with non-zero IVs (51 in Emerald, 49 in Ruby). Wire GameProfile.party_entry_size into it (after the run that was going on 2026-12-01), then delete this marker.",
-)
-def test_the_trainer_catalog_agrees_with_the_profile_layout_on_an_emerald_custom_moves_trainer():
+@pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
+def test_the_trainer_catalog_in_strict_mode_reads_every_trainer_as_the_rom_lays_it_out(profile, code, version, symbol_file, trainers):
+    from modules.trainer_catalog import parse_trainer_catalog
+
+    rom = _rom(code, version)
+    if rom is None:
+        pytest.skip(f"no {profile.display_name} ROM in roms/")
+    table = _table(rom, symbol_file)
+    reader = lambda address, size: rom[address - BASE : address - BASE + size]  # noqa: E731
+    catalog = parse_trainer_catalog(table, party_reader=reader, entry_sizes=profile.trainer_party_entry_sizes)
+    assert len(catalog) == trainers
+    parsed = 0
+    for index in range(trainers):
+        record = table[index * 40 : (index + 1) * 40]
+        count, pointer = _u32(record, 32), _u32(record, 36)
+        if count == 0:
+            assert catalog[index] is not None and catalog[index].party == ()
+            continue
+        size = profile.party_entry_size(record[0])
+        blob = rom[pointer - BASE : pointer - BASE + count * size]
+        expected = tuple((_u16(blob, i * size + 4), _u16(blob, i * size + 2)) for i in range(count))
+        assert catalog[index] is not None, f"{profile.display_name} trainer {index} was rejected"
+        assert tuple((p.species_index, p.level) for p in catalog[index].party) == expected
+        parsed += 1
+    assert parsed > 600
+
+
+def test_chips_whole_custom_moves_party_is_read_as_the_rom_has_it():
     from modules.trainer_catalog import parse_trainer_catalog
 
     rom = _rom("BPE", 0)
     if rom is None:
         pytest.skip("no Emerald ROM in roms/")
     table = _table(rom, "pokeemerald.sym")
-    catalog = parse_trainer_catalog(table, party_reader=lambda address, size: rom[address - BASE : address - BASE + size])
-    chip = catalog[45]  # CHIP: flags 1, three Pokémon, non-zero IVs
-    record = table[45 * 40 : 46 * 40]
-    count, pointer = _u32(record, 32), _u32(record, 36)
-    size = EMERALD.party_entry_size(record[0])
-    blob = rom[pointer - BASE : pointer - BASE + count * size]
-    expected = tuple((_u16(blob, i * size + 4), _u16(blob, i * size + 2)) for i in range(count))
-    assert tuple((p.species_index, p.level) for p in chip.party) == expected
+    catalog = parse_trainer_catalog(
+        table, party_reader=lambda address, size: rom[address - BASE : address - BASE + size], entry_sizes=EMERALD.trainer_party_entry_sizes
+    )
+    # The legacy 14-byte read gave this party's second Pokémon as species 246 at Level 201.
+    party = catalog[45].party
+    assert [(p.species_index, p.level) for p in party] == [(318, 27), (27, 27), (28, 27)]
+    assert party[0].moves == (60, 120, 201, 246) and party[1].moves == (91, 163, 28, 40)
+
+
+@pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
+def test_adjacent_party_arrays_are_exactly_count_times_size_apart(profile, code, version, symbol_file, trainers):
+    """The cross-check the strict catalog relies on: no gap and no overlap between consecutive party arrays in these ROMs."""
+
+    rom = _rom(code, version)
+    if rom is None:
+        pytest.skip(f"no {profile.display_name} ROM in roms/")
+    table = _table(rom, symbol_file)
+    arrays = sorted(
+        {(_u32(table[i * 40 : i * 40 + 40], 36), _u32(table[i * 40 : i * 40 + 40], 32) * profile.party_entry_size(table[i * 40]))
+         for i in range(trainers) if _u32(table[i * 40 : i * 40 + 40], 32)}
+    )
+    assert all(following - pointer == size for (pointer, size), (following, _) in zip(arrays, arrays[1:]))

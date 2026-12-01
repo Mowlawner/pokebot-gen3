@@ -96,18 +96,74 @@ def _party_entry_sizes(party_flags: int) -> tuple[int, ...]:
     return tuple(dict.fromkeys(candidates))
 
 
+# Bounds of a plausible Gen III party entry; a ROM value outside them means the layout was misread, never a real trainer.
+MAX_PARTY_IV = 255
+MAX_PARTY_LEVEL = 100
+MAX_SPECIES_INDEX = 439  # internal species index, including the Unown forms
+MAX_ITEM_INDEX = 376
+MAX_MOVE_INDEX = 354
+
+
+def _parse_strict_entry(entry: bytes, layout: int) -> CatalogPokemon | None:
+    """One party entry in the verified layout, or ``None`` when any field is outside its range.
+
+    ``iv u16, level u16, species u16``, then for the four layouts: 0 nothing more (8 bytes); 1 four moves at 6 (16 bytes, two bytes padding);
+    2 a held item at 6 (8 bytes); 3 a held item at 6 and four moves at 8 (16 bytes).
+    """
+
+    if _u16(entry, 0) > MAX_PARTY_IV:
+        return None
+    level = _u16(entry, 2)
+    species = _u16(entry, 4)
+    if not (1 <= level <= MAX_PARTY_LEVEL and 1 <= species <= MAX_SPECIES_INDEX):
+        return None
+    held_item = _u16(entry, 6) if layout in (2, 3) else 0
+    if held_item > MAX_ITEM_INDEX:
+        return None
+    moves: tuple[int, ...] = ()
+    if layout in (1, 3):
+        moves_offset = 8 if layout == 3 else 6
+        moves = tuple(_u16(entry, moves_offset + 2 * move_index) for move_index in range(4))
+        if any(move > MAX_MOVE_INDEX for move in moves):
+            return None
+    return CatalogPokemon(species, level, held_item, moves)
+
+
+def _party_spacing_limits(trainer_table: bytes, entry_sizes) -> dict[int, int]:
+    """``{party pointer: bytes available before the next distinct party pointer}`` for the ROM's whole trainer table.
+
+    Party arrays are laid out back to back, so a layout that is too large makes one array run into the next. In the Emerald and Ruby Rev 2
+    ROMs every adjacent pair is exactly ``count * size`` apart (853 and 692 pairs, no gap and no overlap).
+    """
+
+    pointers = sorted(
+        {
+            _u32(trainer_table[start : start + TRAINER_RECORD_SIZE], 36)
+            for start in range(0, len(trainer_table), TRAINER_RECORD_SIZE)
+            if _u32(trainer_table[start : start + TRAINER_RECORD_SIZE], 32)
+        }
+    )
+    return {pointer: following - pointer for pointer, following in zip(pointers, pointers[1:])}
+
+
 def parse_trainer_catalog(
     trainer_table: bytes,
     *,
     party_reader: Callable[[int, int], bytes],
     name_decoder: Callable[[bytes], str] | None = None,
     max_party_size: int = 6,
+    entry_sizes: tuple[int | None, ...] | None = None,
 ) -> tuple[CatalogTrainer | None, ...]:
     """Parse a complete ``gTrainers`` table from supplied ROM bytes.
 
     The table layout used by the supported R/S/E and FR/LG symbols is a
     40-byte record.  The party pointer and count are checked against the GBA
     ROM address range and every party read is bounds-checked by the caller.
+
+    ``entry_sizes`` (``GameProfile.trainer_party_entry_sizes``: bytes per party entry for the low two party-flag bits) selects the STRICT mode the
+    campaign uses: each trainer is read in exactly one layout, every field must be in range, and an array that would run into the next one is
+    rejected. A trainer that fails any of that is ``None``; nothing is guessed. Without ``entry_sizes`` the legacy mode tries several sizes
+    (kept for synthetic fixtures; it misreads custom-moves trainers with non-zero IVs).
     """
 
     if not trainer_table or len(trainer_table) % TRAINER_RECORD_SIZE:
@@ -118,6 +174,7 @@ def parse_trainer_catalog(
     # Preserve numeric IDs even when one malformed record is rejected.  A
     # compacted tuple would silently change every later trainer's identity.
     records: list[CatalogTrainer | None] = [None] * (len(trainer_table) // TRAINER_RECORD_SIZE)
+    spacing = _party_spacing_limits(trainer_table, entry_sizes) if entry_sizes is not None else {}
     for trainer_id, start in enumerate(range(0, len(trainer_table), TRAINER_RECORD_SIZE)):
         record = trainer_table[start : start + TRAINER_RECORD_SIZE]
         try:
@@ -137,6 +194,23 @@ def parse_trainer_catalog(
                 party = ()
             elif party_count > max_party_size or not (0x08000000 <= party_pointer < 0x0A000000):
                 continue
+            elif entry_sizes is not None:
+                layout = party_flags & TRAINER_PARTY_FLAGS_MASK
+                entry_size = entry_sizes[layout]
+                if entry_size is None:
+                    continue  # an unverified layout is no record, not a guess
+                room = spacing.get(party_pointer)
+                if room is not None and room < party_count * entry_size:
+                    continue  # the array would overlap the next one: the size is wrong for this ROM
+                raw_party = party_reader(party_pointer, party_count * entry_size)
+                if len(raw_party) != party_count * entry_size:
+                    continue
+                strict = [
+                    _parse_strict_entry(raw_party[index * entry_size : (index + 1) * entry_size], layout) for index in range(party_count)
+                ]
+                if any(entry is None for entry in strict):
+                    continue
+                party = tuple(strict)
             else:
                 party = None
                 for entry_size in _party_entry_sizes(party_flags):
@@ -265,11 +339,19 @@ def _catalog_for_rom(rom_id: str) -> tuple[CatalogTrainer, ...]:
         except (IndexError, RuntimeError, TypeError, ValueError):
             return value.split(b"\xff", 1)[0].decode("ascii", "replace")
 
+    from modules.context import context
+    from modules.game_profile import profile_for_rom
+
+    profile = profile_for_rom(getattr(context, "rom", None))
+    if profile is None or None in profile.trainer_party_entry_sizes:
+        # No verified party layout for this game: no catalog, rather than a guessed one.
+        raise RuntimeError(f"no verified trainer party layout for ROM {rom_id!r}")
     table = read_symbol("gTrainers")
     return parse_trainer_catalog(
         table,
         party_reader=_live_read,
         name_decoder=decode_name,
+        entry_sizes=profile.trainer_party_entry_sizes,
     )
 
 
