@@ -931,21 +931,27 @@ def format_campaign_objective_id(objective_id: str) -> str:
         return objective_id
 
 
-_announced_completed_objectives: frozenset[str] = frozenset()
+_announced_completed_objectives: set[str] = set()
 
 
 def _announce_completed_objectives(completed) -> None:
-    """Print ``CAMPAIGN_OBJECTIVE_COMPLETED`` once for each objective that is newly in the completed set.
+    """Print ``CAMPAIGN_OBJECTIVE_COMPLETED`` once for each objective the first time it is in the completed set.
 
-    Run 71 beat Roxanne and then idled for 130,000 frames because nothing a supervisor could read said so (the frontier is only a console
-    box). The previous set is replaced on every call, so a campaign restart (which empties the set) announces its objectives again.
+    Run 73 beat Roxanne and then idled for 130,000 frames because nothing a supervisor could read said so (the frontier is only a console
+    box). An objective is announced once per run: the idle campaign's frontier flips between a complete and an "unknown" print, and the unknown one
+    lists nothing, so comparing with the previous call re-announced everything (318 times for ``defeat_roxanne`` in run 75). A new run starts only
+    when ``reset_completed_objective_announcements`` says so, from the failed-run reset.
     """
 
-    global _announced_completed_objectives
-    current = frozenset(str(objective_id) for objective_id in completed or ())
-    for objective_id in sorted(current - _announced_completed_objectives):
+    for objective_id in sorted({str(item) for item in (completed or ())} - _announced_completed_objectives):
+        _announced_completed_objectives.add(objective_id)
         print_always(lambda objective_id=objective_id: f"CAMPAIGN_OBJECTIVE_COMPLETED: objective='{objective_id}'")
-    _announced_completed_objectives = current
+
+
+def reset_completed_objective_announcements() -> None:
+    """A new run begins: its objectives are announced again."""
+
+    _announced_completed_objectives.clear()
 
 
 def print_campaign_frontier(

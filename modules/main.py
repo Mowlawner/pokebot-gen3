@@ -424,6 +424,9 @@ def main_loop() -> None:
                     # A new run starts with every piece of campaign session state at its default (the standing training decision, the
                     # recovery attempt, trainer facts, preparation plan): the registry knows them all, a hand-kept list does not.
                     context.campaign.reset()
+                    from modules.console import reset_completed_objective_announcements
+
+                    reset_completed_objective_announcements()  # the new run's objectives are announced again
                     context.controller_stack.append(soft_reset(release_on_new_game=True))
                 if len(context.controller_stack) > 0:
                     profile_count("controller_next_calls")

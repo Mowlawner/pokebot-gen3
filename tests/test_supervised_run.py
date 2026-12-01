@@ -83,12 +83,14 @@ def test_the_completion_line_is_announced_once_per_objective_and_the_supervisor_
 
     printed = []
     with patch.object(console, "print_always", lambda message: printed.append(message() if callable(message) else message)):
-        console._announced_completed_objectives = frozenset()
+        console.reset_completed_objective_announcements()
         console._announce_completed_objectives(("prepare_roxanne",))
         console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))
         console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))
-        console._announce_completed_objectives(())  # a campaign restart empties the set...
-        console._announce_completed_objectives(("prepare_roxanne",))  # ...so it is announced again
+        console._announce_completed_objectives(())  # an idle frontier's "unknown" print lists nothing...
+        console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))  # ...and must not announce everything again
+        console.reset_completed_objective_announcements()  # a failed-run reset starts a new run
+        console._announce_completed_objectives(("prepare_roxanne",))
     assert printed == [
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='prepare_roxanne'",
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='defeat_roxanne'",

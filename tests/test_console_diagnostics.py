@@ -56,7 +56,7 @@ class TestDiagnosticPrint(unittest.TestCase):
         import modules.console as console_module
 
         sink = types.SimpleNamespace(print=unittest.mock.Mock())
-        console_module._announced_completed_objectives = frozenset()
+        console_module.reset_completed_objective_announcements()
         with patch("modules.console.console", sink):
             print_campaign_frontier(
                 ("receive_pokedex",),
