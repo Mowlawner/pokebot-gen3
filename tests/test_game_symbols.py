@@ -34,7 +34,7 @@ def test_an_unknown_alias_raises_instead_of_borrowing_another_games_name():
     with pytest.raises(UnverifiedSymbolError):
         native_symbol("Task_FieldItemContextMenuHandleInput", rom("BPE"))  # Emerald's flow does not use it
     with pytest.raises(UnverifiedSymbolError):
-        native_symbol("Task_NewGameBirchSpeech_ChooseGender", rom("AXV"))  # not researched for Ruby
+        native_symbol("Task_SetClock_HandleInput", rom("AXV"))  # not researched for Ruby yet
 
 
 def test_the_default_rom_is_the_loaded_one():
@@ -89,3 +89,20 @@ def test_the_inventory_tool_finds_the_symbols_the_observation_code_quotes():
     assert kind_of("Task_ShowStartMenu") == "task" and kind_of("Route101_EventScript_BirchsBag") == "event_script"
     assert kind_of("gSaveBlock2Ptr") == "variable" and kind_of("IsFieldMessageBoxHidden") == "function"
     assert "Task_ShowStartMenu" in names or any(name.startswith("Task_") for name in names)
+
+
+def test_with_no_rom_loaded_the_emerald_names_apply():
+    from unittest.mock import patch
+
+    with patch("modules.context.context", SimpleNamespace(rom=None)):
+        assert native_symbol("Task_ShowStartMenu") == "Task_ShowStartMenu"
+
+
+def test_the_ruby_new_game_speech_aliases_follow_the_decompilations_chain():
+    ruby = rom("AXV")
+    assert native_symbol("Task_NewGameBirchSpeech_ChooseGender", ruby) == "Task_NewGameSpeech16"
+    assert native_symbol("Task_NewGameBirchSpeech_StartNamingScreen", ruby) == "Task_NewGameSpeech22"
+    assert native_symbol("Task_HandleMainMenuInput", ruby) == "Task_MainMenuProcessKeyInput"
+    assert native_symbol("Task_DrawFieldMessage", ruby) == "Task_FieldMessageBox"
+    with pytest.raises(UnverifiedSymbolError):
+        native_symbol("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice", ruby)  # Ruby has a name menu instead

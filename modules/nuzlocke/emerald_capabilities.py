@@ -113,6 +113,7 @@ from .emerald_menu_observation import (
     observe_emerald_menu,
 )
 from .emerald_naming import EmeraldNamingObservation, EmeraldNamingTarget, observe_emerald_naming
+from . import game_data
 from .emerald_confirmation import (
     EmeraldConfirmationChoice,
     EmeraldConfirmationContext,
@@ -2353,7 +2354,8 @@ def _campaign_observation(field_message_lifecycle_active: bool = False) -> Emera
 
     state = runtime_campaign_state()
     _, configured_gender = _start_game_values()
-    gender_task = _active_gender_task()
+    screens = game_data.observers()
+    gender_task = screens.gender_task()
     try:
         # Keep one authority for field-message lifecycle classification.  The
         # old opening adapter used to duplicate this predicate here, which
@@ -2368,15 +2370,15 @@ def _campaign_observation(field_message_lifecycle_active: bool = False) -> Emera
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         dialogue_waiting = False
     try:
-        menu_observation = observe_emerald_menu()
+        menu_observation = screens.menu()
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         menu_observation = None
     try:
-        naming_observation = observe_emerald_naming()
+        naming_observation = screens.naming()
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         naming_observation = None
     try:
-        confirmation_observation = observe_emerald_confirmation()
+        confirmation_observation = screens.confirmation()
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         confirmation_observation = None
     try:

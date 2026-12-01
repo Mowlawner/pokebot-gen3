@@ -114,18 +114,23 @@ def _main_item(menu_type: int | None, cursor: int | None) -> EmeraldMainMenuItem
     return items[cursor] if items is not None and 0 <= cursor < len(items) else None
 
 
-def observe_emerald_menu() -> EmeraldMenuObservation | None:
-    """Return the currently observable Emerald menu, if one is active."""
+def observe_menu(main_menu_tasks, main_input_task, item_for) -> EmeraldMenuObservation | None:
+    """Return the currently observable title-screen menu of a game, if one is active.
+
+    ``main_menu_tasks`` are the main-menu task names to probe in order, ``main_input_task`` is the one that takes input, and ``item_for(menu_type, cursor)``
+    maps the task's raw layout and cursor to a semantic item. The options menu is the same task family in Ruby, Sapphire and Emerald (same task names,
+    ``tMenuSelection = data[0]`` and the option values in ``data[1:7]``).
+    """
     game_state = get_game_state()
     if game_state == GameState.MAIN_MENU:
-        task_name, task = _first_task(_MAIN_MENU_TASKS)
+        task_name, task = _first_task(main_menu_tasks)
         menu_type = task.data_value(0) if task is not None else None
         cursor = task.data_value(1) if task is not None else None
         return EmeraldMenuObservation(
             EmeraldMenuKind.MAIN_MENU,
             cursor,
-            _main_item(menu_type, cursor),
-            task_name == "Task_HandleMainMenuInput",
+            item_for(menu_type, cursor),
+            task_name == main_input_task,
             task_name,
             cursor,
             menu_type,
@@ -149,7 +154,14 @@ def observe_emerald_menu() -> EmeraldMenuObservation | None:
     return None
 
 
+def observe_emerald_menu() -> EmeraldMenuObservation | None:
+    """Return the currently observable Emerald menu, if one is active."""
+
+    return observe_menu(_MAIN_MENU_TASKS, "Task_HandleMainMenuInput", _main_item)
+
+
 __all__ = [
+    "observe_menu",
     "EmeraldMainMenuItem",
     "EmeraldMenuKind",
     "EmeraldMenuObservation",

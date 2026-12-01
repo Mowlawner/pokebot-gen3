@@ -57,3 +57,18 @@ def test_the_generic_campaign_modules_no_longer_import_the_emerald_catalogs_dire
             if match.group(1).strip() != "EmeraldBossDefinition":
                 offenders.append(f"{path.relative_to(root)}: {match.group(0).strip()}")
     assert offenders == []
+
+
+def test_each_games_screen_readers_come_from_its_own_profile():
+    from modules.game_profile import RUBY, SAPPHIRE
+    from modules.nuzlocke import ruby_opening_observation as ruby
+    from modules.nuzlocke.emerald_menu_observation import observe_emerald_menu
+
+    emerald = game_data.observers(EMERALD)
+    assert emerald.menu is observe_emerald_menu
+    ruby_readers = game_data.observers(RUBY)
+    assert ruby_readers.menu is ruby.observe_ruby_menu and ruby_readers.gender_task is ruby.ruby_active_gender_task
+    with pytest.raises(UnsupportedGameError, match="confirmation"):
+        ruby_readers.confirmation()  # not written for Ruby yet: a call raises instead of reading Emerald's memory
+    with pytest.raises(UnsupportedGameError):
+        game_data.observers(SAPPHIRE)

@@ -12,9 +12,10 @@ Every function imports lazily: the ``emerald_*`` modules are large, and the capa
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Callable
 
-from modules.game_profile import EMERALD, GameProfile, UnsupportedGameError, require_campaign_profile
+from modules.game_profile import EMERALD, RUBY, GameProfile, UnsupportedGameError, require_campaign_profile
 
 
 def active_profile() -> GameProfile:
@@ -129,7 +130,61 @@ def pokeball_sources():
     return _implementation("pokeball").emerald_pokeball_sources()
 
 
+# -- the screens: what the opening and the menus look like to the policy -------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Observers:
+    """The game's own readers of the title menu, the naming screen, the yes/no confirmations and the new-game gender/name steps.
+
+    Each returns the Emerald-typed observation the shared policy consumes (``None`` when that screen is not up), and ``gender_task`` reports the
+    active step by its Emerald LOGICAL task name. A reader a game does not have yet raises ``UnsupportedGameError`` when called.
+    """
+
+    menu: Callable[[], object]
+    naming: Callable[[], object]
+    confirmation: Callable[[], object]
+    gender_task: Callable[[], str | None]
+
+
+def _missing(profile: GameProfile, what: str) -> Callable[[], object]:
+    def reader():
+        raise UnsupportedGameError(f"{profile.display_name} has no {what} observer yet")
+
+    return reader
+
+
+def _emerald_observers() -> Observers:
+    from . import emerald_capabilities
+    from .emerald_confirmation import observe_emerald_confirmation
+    from .emerald_menu_observation import observe_emerald_menu
+    from .emerald_naming import observe_emerald_naming
+
+    return Observers(observe_emerald_menu, observe_emerald_naming, observe_emerald_confirmation, emerald_capabilities._active_gender_task)
+
+
+def _ruby_observers() -> Observers:
+    from . import ruby_opening_observation as ruby
+
+    return Observers(ruby.observe_ruby_menu, ruby.observe_ruby_naming, _missing(RUBY, "confirmation"), ruby.ruby_active_gender_task)
+
+
+_OBSERVERS: dict[str, Callable[[], Observers]] = {"emerald": _emerald_observers, "ruby": _ruby_observers}
+
+
+def observers(profile: GameProfile | None = None) -> Observers:
+    """The screen readers of ``profile`` (default: the active campaign game); a game without any raises ``UnsupportedGameError``."""
+
+    profile = profile or active_profile()
+    try:
+        return _OBSERVERS[profile.profile_id]()
+    except KeyError as error:
+        raise UnsupportedGameError(f"{profile.display_name} has no screen observers") from error
+
+
 __all__ = [
+    "Observers",
+    "observers",
     "active_boss",
     "active_profile",
     "bosses",

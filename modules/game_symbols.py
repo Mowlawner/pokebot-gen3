@@ -40,6 +40,10 @@ def _same(name: str) -> SymbolAlias:
     return SymbolAlias(name, _SAME)
 
 
+def _ruby(name: str, role: str) -> SymbolAlias:
+    return SymbolAlias(name, f"pokeruby source and the Ruby Rev 2 ROM: {role}")
+
+
 # family -> logical (Emerald) name -> alias
 TABLES: dict[str, dict[str, SymbolAlias]] = {
     "emerald": {
@@ -52,6 +56,27 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_ShowStartMenu": SymbolAlias("sub_80712B4", _UPSTREAM),
         "Task_BagMenu_HandleInput": SymbolAlias("sub_80A50C8", _UPSTREAM),
         "Task_FieldItemContextMenuHandleInput": SymbolAlias("sub_80A5414", _UPSTREAM),
+        # Main menu (pokeruby src/main_menu.c; each name observed as an active task on the Ruby Rev 2 ROM, title screen to the truck).
+        "Task_MainMenuCheckSaveFile": _ruby("Task_MainMenuCheckSave", "checks the save file before drawing the menu"),
+        "Task_MainMenuCheckBattery": _ruby("Task_MainMenuCheckRtc", "checks the battery/clock before drawing the menu"),
+        "Task_DisplayMainMenu": _ruby("Task_MainMenuDraw", "draws the menu windows"),
+        "Task_HighlightSelectedMainMenuItem": _ruby("Task_MainMenuHighlight", "highlights tMenuSelection"),
+        "Task_HandleMainMenuInput": _ruby("Task_MainMenuProcessKeyInput", "takes the D-pad/A/B input"),
+        "Task_HandleMainMenuAPressed": _ruby("Task_MainMenuPressedA", "acts on the chosen item after A"),
+        # The new-game speech is one numbered chain in Ruby (src/main_menu.c): gender menu 15/16, trainer sprite slide 17/18, "What's your name?" 19,
+        # the name menu 20/21 (Ruby has preset names; Emerald does not), the naming screen 22, "So it's (name)?" 23, its yes/no 24/25.
+        "Task_NewGameBirchSpeech_WaitToShowGenderMenu": _ruby("Task_NewGameSpeech15", "prints the gender prompt, then creates the gender menu"),
+        "Task_NewGameBirchSpeech_ChooseGender": _ruby("Task_NewGameSpeech16", "processes the gender menu (cursor: gMenu.cursorPos)"),
+        "Task_NewGameBirchSpeech_SlideOutOldGenderSprite": _ruby("Task_NewGameSpeech17", "slides the old trainer sprite off"),
+        "Task_NewGameBirchSpeech_SlideInNewGenderSprite": _ruby("Task_NewGameSpeech18", "slides the new trainer sprite in"),
+        "Task_NewGameBirchSpeech_WhatsYourName": _ruby("Task_NewGameSpeech19", "prints \"What's your name?\""),
+        "Task_NewGameBirchSpeech_WaitForWhatsYourNameToPrint": _ruby("Task_NewGameSpeech20", "waits for the text, then creates the name menu"),
+        "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice": SymbolAlias(None, "Ruby has no such wait: its name menu (Task_NewGameSpeech21) follows the text"),
+        "Task_NewGameBirchSpeech_StartNamingScreen": _ruby("Task_NewGameSpeech22", "opens the naming screen (DoNamingScreen template 0)"),
+        "Task_NewGameBirchSpeech_CreateNameYesNo": _ruby("Task_NewGameSpeech24", "draws the name confirmation yes/no"),
+        "Task_NewGameBirchSpeech_ProcessNameYesNoMenu": _ruby("Task_NewGameSpeech25", "handles the name confirmation yes/no"),
+        # The field message box task: same role and priority (0x50) in both games.
+        "Task_DrawFieldMessage": _ruby("Task_FieldMessageBox", "prints the field message box (field_message_box.c)"),
     },
     "frlg": {
         "Task_ShowStartMenu": SymbolAlias("Task_StartMenuHandleInput", _UPSTREAM),
@@ -85,7 +110,8 @@ def native_symbol(logical: str, rom=None) -> str:
         from modules.context import context
 
         rom = context.rom
-    family = family_of(rom)
+    # No ROM loaded at all (offline analysis, fixtures): the Emerald names, as the campaign layer has always assumed. A ROM that is loaded must be known.
+    family = "emerald" if rom is None else family_of(rom)
     alias = TABLES.get(family, {}).get(logical)
     if alias is None or alias.name is None:
         raise UnverifiedSymbolError(f"{logical!r} has no verified symbol for game family {family!r}")
