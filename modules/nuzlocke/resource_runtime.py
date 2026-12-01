@@ -4731,12 +4731,49 @@ def execute_campaign_preparation(
         context.campaign_training_targets = {}
 
 
+def _prefetch_training_map_evaluations(training_map) -> None:
+    """Start the workers on the training map's undefeated trainers now, so the answers are ready when the walk there ends.
+
+    After a Center visit the bot walks 26-40 game seconds to the training map and then stood at its entrance for a worker evaluation (48 waits,
+    11.6 minutes of standing in run 75). The party is already healed, which is the state the selection will ask about. Never raises.
+    """
+
+    try:
+        from modules.trainer_checkpoints import trainer_checkpoints_for_map
+
+        from .trainer_preparation import prefetch_trainer_sources
+
+        checkpoints = trainer_checkpoints_for_map(training_map)
+        if not checkpoints:
+            return
+        # Once the area's first encounter is resolved trainers are chosen as mandatory sources (the stricter HP ratio); before that they are optional.
+        mandatory = _preparation_encounter_resolved(training_map)
+        sources = [
+            TrainerSource(
+                str(getattr(checkpoint, "trainer_affordance_id", None) or getattr(checkpoint, "checkpoint_id", "")),
+                checkpoint,
+                gym_trainer=bool(getattr(checkpoint, "gym_trainer", False) or _is_gym_map(training_map)),
+                mandatory=mandatory,
+            )
+            for checkpoint in checkpoints
+        ]
+        started = prefetch_trainer_sources(sources, get_party())
+        if started:
+            print_always(
+                lambda: f"CAMPAIGN_SOURCE_PREFETCH: map={_map_id_value(training_map)!r} sources={len(sources)} evaluations_started={started}"
+            )
+    except Exception:  # a prefetch is a bonus; the selection evaluates what it needs either way
+        return
+
+
 def _travel_to_training_map(training_map) -> Iterator[object]:
     """One observation-driven trip onto ``training_map``: the global map route, with the staged trainer-safe fallback.
 
     Preparation travel is optional work, so the route keeps known trainer sight lines as a hard safety boundary
     (``TrainerMode.AVOID``). Raises ``TrainingMapUnreachable`` when not even the staged travel can get there.
     """
+
+    _prefetch_training_map_evaluations(training_map)
 
     map_goal = NavigationGoal(
         SemanticTarget.map(training_map),

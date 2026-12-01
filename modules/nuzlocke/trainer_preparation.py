@@ -369,10 +369,11 @@ def select_trainer_source(
     return _choose(tuple(results))
 
 
-def _select_with_pool(pool, sources, party, target_level, level_cap, per_source_seconds, total_seconds):
-    """Selection from parallel evaluations, or ``None`` when the pool cannot be used (sequential fallback).
+def pooled_requests(sources, party):
+    """``(wanted source indices, [(required HP ratio, [source index, ...])], members, expected EXP per source)`` for what the workers can evaluate.
 
-    Raises ``SourceEvaluationPending`` while the workers are still running.
+    Shared by the selection and the prefetch so both ask exactly the same questions (the cache key is built from them). ``None`` when the party
+    cannot be read.
     """
 
     from modules.trainer_readiness import live_members_with_exact_stats
@@ -389,9 +390,47 @@ def _select_with_pool(pool, sources, party, target_level, level_cap, per_source_
         for index, exp in enumerate(expected)
         if exp is not None and (sources[index].mandatory or not unmodelled_roster_moves(sources[index].checkpoint))
     ]
+    batches = [
+        (ratio, [index for index in wanted if source_hp_ratio(sources[index]) == ratio])
+        for ratio in sorted({source_hp_ratio(sources[index]) for index in wanted})
+    ]
+    return wanted, batches, members, expected
+
+
+def prefetch_trainer_sources(sources, party) -> int:
+    """Start the workers on ``sources`` for ``party`` without waiting; returns how many evaluations were started (0 without a pool)."""
+
+    pool = _source_pool
+    if pool is None:
+        return 0
+    prepared = pooled_requests(sources, party)
+    if prepared is None:
+        return 0
+    _wanted, batches, members, expected = prepared
+    sources = tuple(sources)
+    started = 0
+    for ratio, indices in batches:
+        started += pool.prefetch_many(
+            [(sources[index].checkpoint, members, expected[index]) for index in indices],
+            required_hp_ratio=ratio,
+            per_source_seconds=PER_SOURCE_BUDGET_SECONDS,
+        )
+    return started
+
+
+def _select_with_pool(pool, sources, party, target_level, level_cap, per_source_seconds, total_seconds):
+    """Selection from parallel evaluations, or ``None`` when the pool cannot be used (sequential fallback).
+
+    Raises ``SourceEvaluationPending`` while the workers are still running.
+    """
+
+    sources = tuple(sources)
+    prepared = pooled_requests(sources, party)
+    if prepared is None:
+        return None
+    _wanted, batches, members, expected = prepared
     answers_by_index: dict = {}
-    for ratio in sorted({source_hp_ratio(sources[index]) for index in wanted}):
-        batch = [index for index in wanted if source_hp_ratio(sources[index]) == ratio]
+    for ratio, batch in batches:
         batch_answers = pool.evaluate_many(
             [(sources[index].checkpoint, members, expected[index]) for index in batch],
             required_hp_ratio=ratio,

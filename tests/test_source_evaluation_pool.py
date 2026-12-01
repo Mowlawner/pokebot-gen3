@@ -459,3 +459,102 @@ def test_a_late_answer_for_a_different_party_does_not_interrupt_training():
     grown = type(grown)(*(*[getattr(grown, f) for f in ("party_index", "name", "species")], 9, 20, 30, 11, grown.moves, grown.stats))
     with patch("modules.trainer_readiness.live_members_with_exact_stats", return_value=[grown]):
         assert pool.settled_late_answer_applies([object()]) is False
+
+
+# --- prefetch: start the evaluations early so the answers are ready when the walk ends -----------------------------------------
+
+
+def test_a_prefetch_starts_the_jobs_without_touching_the_wait_bookkeeping_and_the_selection_reuses_them():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    assert pool.prefetch_many(requests(2), per_source_seconds=6.0) == 2
+    assert len(foreground(executor)) == 2
+    assert pool._batch_started is None and pool._batch_submitted == 0  # nothing waited, so no wait is reported
+    assert pool.prefetch_many(requests(2), per_source_seconds=6.0) == 0  # already in flight
+    executor.futures[0][0].set_result(ready("cp0"))
+    executor.futures[1][0].set_result(ready("cp1"))
+    answers = pool.evaluate_many(requests(2), per_source_seconds=6.0, total_seconds=24.0)
+    assert [a.status for a in answers] == [BattleReadinessStatus.READY] * 2
+    assert len(foreground(executor)) == 2  # the selection started no new job
+
+
+def test_a_prefetch_skips_what_is_already_answered_and_a_broken_pool_starts_nothing():
+    clock = [0.0]
+    pool, executor = make_pool(clock)
+    with pytest.raises(SourceEvaluationPending):
+        pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)
+    executor.futures[0][0].set_result(ready("cp0"))
+    pool.evaluate_many(requests(1), per_source_seconds=6.0, total_seconds=24.0)  # answered and cached
+    assert pool.prefetch_many(requests(1), per_source_seconds=6.0) == 0
+    pool.broken = True
+    assert pool.prefetch_many(requests(3), per_source_seconds=6.0) == 0
+
+
+def test_the_prefetch_and_the_selection_build_their_requests_the_same_way():
+    from unittest.mock import patch
+
+    class RecordingPool:
+        def __init__(self):
+            self.calls = []
+
+        def prefetch_many(self, reqs, *, required_hp_ratio, per_source_seconds):
+            self.calls.append((required_hp_ratio, [r[0].checkpoint_id for r in reqs], per_source_seconds))
+            return len(reqs)
+
+    mandatory = tp.TrainerSource("t1", checkpoint("cp-mandatory"), mandatory=True)
+    optional = tp.TrainerSource("t2", checkpoint("cp-optional"), mandatory=False)
+    pool = RecordingPool()
+    old = tp._source_pool
+    tp.set_source_pool(pool)
+    try:
+        with (
+            patch.object(tp, "projected_trainer_experience", return_value=50),
+            patch.object(tp, "unmodelled_roster_moves", return_value=()),
+            patch("modules.trainer_readiness.live_members_with_exact_stats", return_value=[member()]),
+        ):
+            started = tp.prefetch_trainer_sources([mandatory, optional], party=object())
+            prepared = tp.pooled_requests([mandatory, optional], party=object())
+    finally:
+        tp.set_source_pool(old)
+    assert started == 2
+    assert {(ratio, ids[0]) for ratio, ids, _budget in pool.calls} == {
+        (tp.source_hp_ratio(mandatory), "cp-mandatory"),
+        (tp.source_hp_ratio(optional), "cp-optional"),
+    }
+    assert all(budget == tp.PER_SOURCE_BUDGET_SECONDS for _ratio, _ids, budget in pool.calls)
+    assert prepared[0] == [0, 1]
+
+
+def test_without_a_pool_a_prefetch_does_nothing():
+    old = tp._source_pool
+    tp.set_source_pool(None)
+    try:
+        assert tp.prefetch_trainer_sources([], party=object()) == 0
+    finally:
+        tp.set_source_pool(old)
+
+
+def test_the_trip_to_the_training_map_starts_a_prefetch_for_its_undefeated_trainers_and_a_failure_never_stops_the_trip():
+    from unittest.mock import patch
+
+    from modules.nuzlocke import resource_runtime as rr
+
+    seen = {}
+
+    def fake_prefetch(sources, party):
+        seen["sources"] = list(sources)
+        return len(seen["sources"])
+
+    checkpoints = (SimpleNamespace(trainer_affordance_id="trainer:(0, 31):27", checkpoint_id="cp1", gym_trainer=False),)
+    with (
+        patch("modules.trainer_checkpoints.trainer_checkpoints_for_map", return_value=checkpoints),
+        patch("modules.nuzlocke.trainer_preparation.prefetch_trainer_sources", fake_prefetch),
+        patch.object(rr, "_preparation_encounter_resolved", return_value=True),
+        patch.object(rr, "_is_gym_map", return_value=False),
+        patch.object(rr, "get_party", return_value=[]),
+    ):
+        rr._prefetch_training_map_evaluations((0, 31))
+    assert [(s.trainer_id, s.mandatory, s.gym_trainer) for s in seen["sources"]] == [("trainer:(0, 31):27", True, False)]
+
+    with patch("modules.trainer_checkpoints.trainer_checkpoints_for_map", side_effect=RuntimeError("boom")):
+        rr._prefetch_training_map_evaluations((0, 31))  # must not raise

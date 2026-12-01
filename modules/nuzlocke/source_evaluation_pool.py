@@ -327,6 +327,47 @@ class SourceEvaluationPool:
             self._batch_submitted = 0
         return [result for result in results]  # type: ignore[misc]
 
+    def prefetch_many(
+        self,
+        requests: Sequence[tuple[object, Sequence[object], int | None]],
+        *,
+        required_hp_ratio: float = 0.5,
+        per_source_seconds: float,
+    ) -> int:
+        """Start evaluating ``(checkpoint, live members, expected_exp)`` now, without waiting, so a later ``evaluate_many`` finds the answers.
+
+        The campaign walks back from a Center to the training map for 26-40 game seconds and then used to stand at the map entrance for the
+        length of a worker evaluation; started at the beginning of the walk the evaluation is finished on arrival. Jobs are the same ones
+        ``evaluate_many`` would submit (same key, same budget), already-cached or in-flight requests are skipped, and the wait bookkeeping
+        (``_batch_*``, the pool report) is left alone so waits are measured only where something waits. Returns how many jobs were started.
+        """
+
+        if self.broken:
+            return 0
+        started = 0
+        now = self._clock()
+        for checkpoint, members, expected_exp in requests:
+            key = _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio)
+            if key is None or key in self._inflight or cached_assessment(key, per_source_seconds) is not None:
+                continue
+            try:
+                future = self._ensure_executor().submit(
+                    assess_plain_job,
+                    checkpoint,
+                    tuple(to_plain_member(member) for member in members),
+                    expected_exp,
+                    required_hp_ratio,
+                    per_source_seconds,
+                )
+            except Exception:  # a prefetch is a bonus: failing to start one never fails the trip
+                self.broken = True
+                return started
+            self._inflight[key] = (future, now, per_source_seconds)
+            self.submitted += 1
+            future.add_done_callback(self._record(key, per_source_seconds))
+            started += 1
+        return started
+
     def _report(self, sources: int, evaluated: int, wall_seconds: float, *, timed_out: int) -> None:
         try:
             from modules.console import print_always
