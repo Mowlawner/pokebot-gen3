@@ -214,6 +214,18 @@ def get_immediate_script_context() -> ScriptContext:
     return ctx
 
 
+def field_message_task_name() -> str:
+    """The task that prints the field message box: Emerald's ``Task_DrawFieldMessage``, Ruby and Sapphire's ``Task_FieldMessageBox``."""
+
+    from modules.game_symbols import native_symbol
+
+    return native_symbol("Task_DrawFieldMessage")
+
+
+# The new-game speech's tasks: Emerald and FireRed's ``Task_NewGameBirchSpeech_*``, Ruby and Sapphire's numbered ``Task_NewGameSpeech1`` to ``33``.
+NEW_GAME_SPEECH_TASK_PREFIXES = ("Task_NewGameBirchSpeech", "Task_NewGameSpeech")
+
+
 def is_waiting_for_input() -> bool:
     """
     :return: Whether the game is currently waiting for the A or B button to be pressed in order
@@ -227,6 +239,9 @@ def is_waiting_for_input() -> bool:
         if task_is_active("Task_FieldMessageBox"):
             text_printer_state = read_symbol("gFieldMessageBoxWindow", offset=0x16, size=1)[0]
             return text_printer_state in (8, 9)
+        if any(task.symbol.startswith(NEW_GAME_SPEECH_TASK_PREFIXES) for task in (get_tasks() or ())):
+            # The new-game speech prints into ``gMenuWindow`` (a ``struct Window``, state at 0x16): 3 is printing a character, 8 and 9 wait for A.
+            return read_symbol("gMenuWindow", offset=0x16, size=1)[0] in (8, 9)
     else:
         text_printer_data = read_symbol("sTextPrinters", offset=0x1B, size=2)
         text_printer_is_active = text_printer_data[0]
@@ -253,11 +268,10 @@ def is_field_message_waiting_for_input(field_message_lifecycle_active: bool = Fa
     native wait is the authoritative input signal.
     """
     try:
-        if context.rom.is_rs:
-            return False
+        draw_task = field_message_task_name()
         if not is_waiting_for_input():
             return False
-        if task_is_active("Task_DrawFieldMessage"):
+        if task_is_active(draw_task):
             return True
         script_context = get_global_script_context()
         if script_context is None:
@@ -274,8 +288,12 @@ def is_field_message_waiting_for_input(field_message_lifecycle_active: bool = Fa
                 field_message_lifecycle_active
                 and script_context.native_function_name == "IsFieldMessageBoxHidden"
                 and script_context.script_function_name == "Std_MsgboxDefault"
-                and not task_is_active("Task_DrawFieldMessage")
+                and not task_is_active(draw_task)
             )
+        if context.rom.is_rs:
+            # Ruby and Sapphire have the same script natives (``WaitForAorBPress`` after ``IsFieldMessageBoxHidden``) but a different text window struct, so
+            # the established lifecycle is the evidence here.
+            return field_message_lifecycle_active
         return field_message_lifecycle_active or get_text_printer().active
     except (AttributeError, KeyError, RuntimeError, ValueError, TypeError, IndexError):
         # Emulator state is legitimately incomplete for a frame during a map
@@ -348,7 +366,7 @@ def is_emerald_field_dialogue_advanceable(
     # script engine.  Its ``Task_NewGameBirchSpeech_*`` task drives the same
     # text-printer pause control code (\\p), but there is no field-message task
     # and no WaitForAorBPress native callback.
-    if task_name and task_name.startswith("Task_NewGameBirchSpeech") and input_waiting:
+    if task_name and task_name.startswith(NEW_GAME_SPEECH_TASK_PREFIXES) and input_waiting:
         return True
     return bool(
         script_active

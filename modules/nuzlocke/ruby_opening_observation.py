@@ -20,6 +20,7 @@ from modules.game_symbols import UnverifiedSymbolError, native_symbol
 from modules.memory import read_symbol, unpack_uint16, unpack_uint32
 from modules.tasks import get_tasks
 
+from .emerald_confirmation import EmeraldConfirmationChoice, EmeraldConfirmationContext, EmeraldConfirmationObservation
 from .emerald_menu_observation import (
     EmeraldMainMenuItem,
     EmeraldMenuObservation,
@@ -48,6 +49,7 @@ _MAIN_MENU_LOGICAL = (
 )
 
 # The new-game speech steps the Emerald policy recognizes, in the order they occur (logical Emerald names).
+_NAME_MENU_LOGICAL = "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice"
 _GENDER_SEQUENCE_LOGICAL = (
     "Task_NewGameBirchSpeech_ChooseGender",
     "Task_NewGameBirchSpeech_WaitToShowGenderMenu",
@@ -55,12 +57,13 @@ _GENDER_SEQUENCE_LOGICAL = (
     "Task_NewGameBirchSpeech_SlideInNewGenderSprite",
     "Task_NewGameBirchSpeech_WhatsYourName",
     "Task_NewGameBirchSpeech_WaitForWhatsYourNameToPrint",
+    _NAME_MENU_LOGICAL,
     "Task_NewGameBirchSpeech_StartNamingScreen",
     "Task_NewGameBirchSpeech_CreateNameYesNo",
     "Task_NewGameBirchSpeech_ProcessNameYesNoMenu",
 )
 
-_NAME_MENU_TASK = "Task_NewGameSpeech21"  # Ruby only: NEW NAME and four preset names (src/main_menu.c, NameMenuProcessInput)
+_NAME_MENU_TASK = "Task_NewGameSpeech21"  # NEW NAME and four preset names (src/main_menu.c, NameMenuProcessInput); Emerald has no such menu
 _NAMING_SCREEN_TEMPLATES = {
     0: EmeraldNamingTarget.PLAYER_NAME,
     1: EmeraldNamingTarget.BOX_NAME,
@@ -90,7 +93,8 @@ def _active_symbols() -> set[str]:
 def ruby_active_gender_task() -> str | None:
     """The active step of the gender and name setup as its Emerald LOGICAL task name, or ``None``.
 
-    Ruby's name menu (``Task_NewGameSpeech21``) has no Emerald counterpart; it is reported by ``ruby_name_menu_active``.
+    Ruby's name menu (``Task_NewGameSpeech21``) is reported as Emerald's ``WaitPressBeforeNameChoice`` (the step where one A press leads to the keyboard),
+    but only while the cursor is on NEW NAME (row 0): on a preset name an A press would choose that name, so the step is then not offered.
     """
 
     active = _active_symbols()
@@ -100,6 +104,8 @@ def ruby_active_gender_task() -> str | None:
         except UnverifiedSymbolError:
             continue
         if native in active:
+            if logical == _NAME_MENU_LOGICAL and _menu_cursor() != 0:
+                return None
             return logical
     return None
 
@@ -128,6 +134,29 @@ def ruby_name_menu_cursor() -> int | None:
     """0 is NEW NAME and 1 to 4 are the preset names while the name menu takes input, else ``None``."""
 
     return _menu_cursor() if ruby_name_menu_active() else None
+
+
+def observe_ruby_confirmation() -> EmeraldConfirmationObservation | None:
+    """The yes/no prompt the new-game speech shows after the name ("So it's (name)?"), or ``None``.
+
+    Only prompts this module recognizes are reported; the field-script yes/no boxes (starter nickname, "go see your rival") and the clock's confirmation
+    are not written for Ruby yet and read as no prompt, never as another game's. ``gMenu.cursorPos`` is the row (0 YES, 1 NO), as ``sMenu`` is in Emerald.
+    """
+
+    active = _active_symbols()
+    draw, process = native_symbol("Task_NewGameBirchSpeech_CreateNameYesNo"), native_symbol("Task_NewGameBirchSpeech_ProcessNameYesNoMenu")
+    task_name = process if process in active else draw if draw in active else None
+    if task_name is None:
+        return None
+    cursor = _menu_cursor()
+    selected = (EmeraldConfirmationChoice.YES, EmeraldConfirmationChoice.NO)[cursor] if cursor in (0, 1) else None
+    return EmeraldConfirmationObservation(
+        active=True,
+        selected=selected,
+        input_ready=task_name == process,
+        context=EmeraldConfirmationContext.PLAYER_NAME,
+        task_name=task_name,
+    )
 
 
 def observe_ruby_naming() -> EmeraldNamingObservation | None:
@@ -159,6 +188,7 @@ def observe_ruby_naming() -> EmeraldNamingObservation | None:
 
 
 __all__ = [
+    "observe_ruby_confirmation",
     "observe_ruby_menu",
     "observe_ruby_naming",
     "ruby_active_gender_task",

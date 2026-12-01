@@ -104,5 +104,10 @@ def test_the_ruby_new_game_speech_aliases_follow_the_decompilations_chain():
     assert native_symbol("Task_NewGameBirchSpeech_StartNamingScreen", ruby) == "Task_NewGameSpeech22"
     assert native_symbol("Task_HandleMainMenuInput", ruby) == "Task_MainMenuProcessKeyInput"
     assert native_symbol("Task_DrawFieldMessage", ruby) == "Task_FieldMessageBox"
-    with pytest.raises(UnverifiedSymbolError):
-        native_symbol("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice", ruby)  # Ruby has a name menu instead
+    assert native_symbol("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice", ruby) == "Task_NewGameSpeech21"  # Ruby's name menu
+
+
+def test_every_logical_name_resolves_in_emerald_unless_deliberately_unused():
+    for logical in {name for table in TABLES.values() for name in table}:
+        alias = TABLES["emerald"][logical]
+        assert alias.name == logical or (alias.name is None and logical == "Task_FieldItemContextMenuHandleInput")

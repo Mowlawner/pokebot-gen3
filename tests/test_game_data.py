@@ -68,7 +68,6 @@ def test_each_games_screen_readers_come_from_its_own_profile():
     assert emerald.menu is observe_emerald_menu
     ruby_readers = game_data.observers(RUBY)
     assert ruby_readers.menu is ruby.observe_ruby_menu and ruby_readers.gender_task is ruby.ruby_active_gender_task
-    with pytest.raises(UnsupportedGameError, match="confirmation"):
-        ruby_readers.confirmation()  # not written for Ruby yet: a call raises instead of reading Emerald's memory
+    assert ruby_readers.confirmation is ruby.observe_ruby_confirmation
     with pytest.raises(UnsupportedGameError):
         game_data.observers(SAPPHIRE)

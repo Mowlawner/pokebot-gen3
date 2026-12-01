@@ -299,6 +299,10 @@ def get_game_state() -> GameState:
             result = GameState.MAIN_MENU
         case "MAINCB2_OPTIONMENU" | "CB2_INITOPTIONMENU":
             result = GameState.OPTIONS_MENU
+        case "MAINCB":
+            # Ruby and Sapphire: the options menu's main callback is a static ``MainCB``, and the Pokédex has another with the same name, so the name alone
+            # is ambiguous. The options menu is the one that runs its own task.
+            result = GameState.OPTIONS_MENU if _options_menu_task_active() else GameState.UNKNOWN
         case "CB2_EVOLUTIONSCENEUPDATE":
             result = GameState.EVOLUTION
         case "CB2_EGGHATCH" | "CB2_LOADEGGHATCH" | "CB2_EGGHATCH_0" | "CB2_EGGHATCH_1":
@@ -326,6 +330,18 @@ def get_game_state() -> GameState:
 
     state_cache.game_state = result
     return result
+
+
+_OPTIONS_MENU_TASKS = ("Task_OptionMenuFadeIn", "Task_OptionMenuProcessInput", "Task_OptionMenuSave", "Task_OptionMenuFadeOut")
+
+
+def _options_menu_task_active() -> bool:
+    from modules.tasks import task_is_active
+
+    try:
+        return any(task_is_active(name) for name in _OPTIONS_MENU_TASKS)
+    except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
+        return False
 
 
 def game_has_started() -> bool:

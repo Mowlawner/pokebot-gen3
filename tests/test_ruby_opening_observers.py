@@ -75,12 +75,63 @@ def test_the_real_ruby_rom_is_observed_from_the_title_screen_to_the_naming_scree
 
     tap("A")
     assert until(lambda: ro.ruby_name_menu_cursor() is not None, 6000, "A")
-    assert ro.ruby_name_menu_cursor() == 0 and ro.ruby_active_gender_task() is None
+    # On NEW NAME the step is Emerald's "wait for A before the name choice"; on a preset name it is withheld, so the policy would not press A.
+    assert ro.ruby_name_menu_cursor() == 0 and ro.ruby_active_gender_task() == "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice"
     tap("Down", 10)
-    assert ro.ruby_name_menu_cursor() == 1
+    assert ro.ruby_name_menu_cursor() == 1 and ro.ruby_active_gender_task() is None
     tap("Up", 10)
+    assert ro.ruby_gender_cursor() is None
 
     tap("A")
     assert until(lambda: ro.observe_ruby_naming() is not None and ro.observe_ruby_naming().keyboard_ready, 4000)
     naming = ro.observe_ruby_naming()
     assert (naming.target.name, naming.template_number) == ("PLAYER_NAME", 0)
+    assert ro.observe_ruby_confirmation() is None  # no yes/no is up at the keyboard
+
+    # Finish the preset name the game puts in the keyboard (Start jumps to OK), then the "So it's (name)?" yes/no.
+    tap("Start", 12)
+    tap("A", 12)
+    assert until(lambda: ro.observe_ruby_confirmation() is not None and ro.observe_ruby_confirmation().input_ready, 2500)
+    confirmation = ro.observe_ruby_confirmation()
+    assert confirmation.context.name == "PLAYER_NAME" and confirmation.selected.name == "YES" and confirmation.task_name == "Task_NewGameSpeech25"
+    tap("Down", 8)
+    assert ro.observe_ruby_confirmation().selected.name == "NO"
+    tap("Up", 8)
+    assert ro.observe_ruby_confirmation().selected.name == "YES"
+
+
+@pytest.mark.emulator
+def test_the_emerald_executor_drives_the_ruby_opening_from_the_title_screen_to_littleroot():
+    """The shared campaign executor, with Ruby as the active profile, takes the real Ruby ROM through the options menu, the new-game speech, the
+    naming screen and the truck into Littleroot, answering the Ruby-only name menu and typing a name on Ruby's keyboard (it stops later, in the town,
+    at the overworld navigation, which is not ported yet)."""
+
+    rom = next((path for path in sorted((ROOT / "roms").glob("*Ruby*.gba"))), None)
+    if rom is None:
+        pytest.skip("no Ruby ROM in roms/")
+    try:
+        from tools.profile_map_build import boot
+
+        boot("_probe_ruby")
+    except Exception as error:
+        pytest.skip(f"Ruby boot unavailable: {error}")
+
+    from unittest.mock import patch
+
+    from modules.context import context
+    from modules.game import decode_string
+    from modules.game_profile import RUBY
+    from modules.memory import GameState, get_game_state, read_symbol
+    from modules.nuzlocke import emerald_capabilities, game_data
+    from modules.player import get_player_location
+
+    context.emulation_speed = 0
+    emulator = context.emulator
+    with patch.object(game_data, "active_profile", lambda: RUBY):
+        executor = emerald_capabilities.observation_driven_emerald_campaign("complete_new_game_setup")
+        for _ in range(4400):
+            next(executor)
+            emulator.run_single_frame()
+    assert get_game_state() is GameState.OVERWORLD
+    assert decode_string(read_symbol("gSaveBlock2", size=8)).strip()
+    assert "LITTLEROOT" in str(get_player_location()[0])

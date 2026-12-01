@@ -71,7 +71,9 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_NewGameBirchSpeech_SlideInNewGenderSprite": _ruby("Task_NewGameSpeech18", "slides the new trainer sprite in"),
         "Task_NewGameBirchSpeech_WhatsYourName": _ruby("Task_NewGameSpeech19", "prints \"What's your name?\""),
         "Task_NewGameBirchSpeech_WaitForWhatsYourNameToPrint": _ruby("Task_NewGameSpeech20", "waits for the text, then creates the name menu"),
-        "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice": SymbolAlias(None, "Ruby has no such wait: its name menu (Task_NewGameSpeech21) follows the text"),
+        # Emerald waits for an A press here and then opens the keyboard. Ruby instead shows a menu (NEW NAME and four preset names, cursor starting on NEW NAME):
+        # pressing A on NEW NAME opens the keyboard, so for the policy it is the same step as long as the cursor is on row 0.
+        "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice": _ruby("Task_NewGameSpeech21", "the name menu: A on NEW NAME (row 0) opens the naming screen"),
         "Task_NewGameBirchSpeech_StartNamingScreen": _ruby("Task_NewGameSpeech22", "opens the naming screen (DoNamingScreen template 0)"),
         "Task_NewGameBirchSpeech_CreateNameYesNo": _ruby("Task_NewGameSpeech24", "draws the name confirmation yes/no"),
         "Task_NewGameBirchSpeech_ProcessNameYesNoMenu": _ruby("Task_NewGameSpeech25", "handles the name confirmation yes/no"),
@@ -84,6 +86,10 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_FieldItemContextMenuHandleInput": _same("Task_FieldItemContextMenuHandleInput"),
     },
 }
+
+# Emerald's names ARE the logical names: every logical name another family maps has the identity entry here (a test checks each exists in pokeemerald.sym).
+for _logical in {name for _family in ("rs", "frlg") for name in TABLES[_family]}:
+    TABLES["emerald"].setdefault(_logical, _same(_logical))
 
 _FAMILY_OF_PROFILE = {"emerald": "emerald", "ruby": "rs", "sapphire": "rs", "firered": "frlg", "leafgreen": "frlg"}
 

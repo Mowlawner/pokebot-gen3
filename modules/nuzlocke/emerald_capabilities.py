@@ -114,6 +114,7 @@ from .emerald_menu_observation import (
 )
 from .emerald_naming import EmeraldNamingObservation, EmeraldNamingTarget, observe_emerald_naming
 from . import game_data
+from modules.game_symbols import native_symbol
 from .emerald_confirmation import (
     EmeraldConfirmationChoice,
     EmeraldConfirmationContext,
@@ -2323,13 +2324,19 @@ def _main_menu_cursor() -> int | None:
     return observation.cursor_index if observation is not None else None
 
 
+def _emerald_gender_cursor() -> int | None:
+    """The gender menu's row (``data[6]`` of the choose-gender task), or ``None`` when that task is not active."""
+
+    task = get_task("Task_NewGameBirchSpeech_ChooseGender")
+    return None if task is None else task.data_value(6)
+
+
 def _gender_input(target_gender: str) -> Iterator[object]:
     """Choose the target gender from the Observed gender-selection task."""
-    task = get_task("Task_NewGameBirchSpeech_ChooseGender")
-    if task is None:
+    cursor = game_data.observers().gender_cursor()
+    if cursor is None:
         yield
         return
-    cursor = task.data_value(6)
     target = 1 if target_gender == "female" else 0
     if cursor == target:
         context.emulator.press_button("A")
@@ -2340,7 +2347,7 @@ def _gender_input(target_gender: str) -> Iterator[object]:
 
 def _advance_name_prompt() -> Iterator[object]:
     """Cross Emerald's observed post-gender handoff into naming."""
-    if get_task("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice") is None:
+    if get_task(native_symbol("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice")) is None:
         yield
         return
     context.emulator.press_button("A")

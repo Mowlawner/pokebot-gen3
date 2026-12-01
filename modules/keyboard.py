@@ -77,6 +77,11 @@ def get_current_keyboard_layout() -> KeyboardLayout:
         return keyboard_layouts["E"]
     elif context.rom.is_emerald:
         return keyboard_layouts[context.rom.language.value]
+    elif context.rom.is_rs and context.rom.language.value == "E":
+        # English Ruby and Sapphire have the same character grids as Emerald's (pokeruby ``sKeyboardCharacters``: eight columns on the upper and lower
+        # pages, six on the symbols page, plus the button column); the German layout differs and is not verified, so it is not offered.
+        return keyboard_layouts["E"]
+    raise BotModeError(f"no verified keyboard layout for {context.rom.game_name} ({context.rom.language.name})")
 
 
 class KeyboardPageType(Enum):
@@ -142,6 +147,13 @@ def get_naming_screen_data() -> NamingScreen | None:
         )
 
 
+def _ok_button_column(page: KeyboardPage) -> int:
+    """The cursor column of the OK button. Emerald's cursor columns end where the page's characters do; Ruby and Sapphire always have nine columns, so
+    the buttons stay in column 8 even on the six-column symbols page (``COLUMN_COUNT`` in pokeruby's ``naming_screen.c``)."""
+
+    return 8 if context.rom is not None and context.rom.is_rs else page.width
+
+
 @debug.track
 def type_in_naming_screen(name: str, max_length: int = 8):
     """
@@ -169,7 +181,7 @@ def type_in_naming_screen(name: str, max_length: int = 8):
         # Input exactly matched the name -> confirm
         if naming_screen.current_input == name:
             # Wait for cursor to get to the 'OK' button
-            if naming_screen.cursor_position != (current_page.width, 2):
+            if naming_screen.cursor_position != (_ok_button_column(current_page), 2):
                 context.emulator.press_button("Start")
                 yield
                 continue

@@ -112,6 +112,18 @@ What differs, and cannot be a rename: **Ruby has a preset-name menu** (`Task_New
 
 `modules/nuzlocke/ruby_opening_observation.py` implements the readers (main and options menu, gender and name-menu step and cursor, naming target) and returns the Emerald-typed observations, reporting steps by their Emerald logical names. Verified on the Ruby ROM, opt-in with `--run-emulator` (`tests/test_ruby_opening_observers.py`): the menu reads NEW GAME, layout 0, input ready; the gender cursor reads 0, 1, 0 as Down and Up are pressed (with the slide task active in between); the name menu cursor reads 0, 1, 0; the naming screen reads `PLAYER_NAME`, template 0, keyboard ready. `game_data.observers(profile)` hands the active game's readers to `_campaign_observation`. Not done: the Ruby confirmation (yes/no), clock, starter-selection and dialogue observers, the policy step for the name menu, and Sapphire (no ROM).
 
+### 5e. The shared executor runs the Ruby opening (2026-12-01)
+
+With Ruby as the active profile, `observation_driven_emerald_campaign("complete_new_game_setup")` now takes the real Ruby Rev 2 ROM from the title screen through the options menu (text speed), the new-game speech, the Ruby-only name menu, the naming screen (a name typed on Ruby's keyboard), the name confirmation, the truck and into Littleroot's house, advancing the field messages on the way (opt-in test `test_the_emerald_executor_drives_the_ruby_opening_from_the_title_screen_to_littleroot`). What that took beyond the observers:
+
+* **The name menu** is reported as Emerald's "wait for A before the name choice" while its cursor is on NEW NAME, so the policy needed no new step.
+* **The gender cursor** comes from `game_data.observers().gender_cursor` (Emerald's is a task data field; Ruby's is `gMenu.cursorPos`).
+* **Game state:** Ruby's options menu runs under a static callback named `MainCB`, and the Pokédex has another with the same name; `MAINCB` is the options menu only while an `Task_OptionMenu*` task is active.
+* **Dialogue:** the new-game speech prints into `gMenuWindow` (a `struct Window`, state at 0x16: 3 printing, 8 and 9 waiting for A); the field message task is `Task_FieldMessageBox` with the same script natives as Emerald (`IsFieldMessageBoxHidden`, `WaitForAorBPress`, `Std_MsgboxDefault`). `tasks.field_message_task_name()` and `NEW_GAME_SPEECH_TASK_PREFIXES` carry the per-game names.
+* **Keyboard:** English Ruby and Sapphire have Emerald's character grids (pages: upper, lower, symbols) but nine cursor columns on every page, so the OK button is column 8 even on the symbols page (`keyboard._ok_button_column`); typing `Elias-9` through the symbols page worked.
+
+The run stops in Littleroot with `No legal route ... ReachWarp`: the overworld perception and navigation are not ported (the town's walkability, warps and the `is_emerald` guards in `interaction_state`, whose 19 quoted Emerald symbols include the dialogue and script classifiers). That is the next unit, followed by the clock, the starter selection and the field-script yes/no boxes.
+
 ## 6. To verify on a Ruby or Sapphire ROM before trusting any of this
 
 * Sapphire's roster (Ruby's is verified above; Sapphire is expected to match but there is no ROM).

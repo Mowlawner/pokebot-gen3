@@ -145,13 +145,7 @@ class Observers:
     naming: Callable[[], object]
     confirmation: Callable[[], object]
     gender_task: Callable[[], str | None]
-
-
-def _missing(profile: GameProfile, what: str) -> Callable[[], object]:
-    def reader():
-        raise UnsupportedGameError(f"{profile.display_name} has no {what} observer yet")
-
-    return reader
+    gender_cursor: Callable[[], int | None]  # 0 boy row, 1 girl row while the gender menu takes input, else None
 
 
 def _emerald_observers() -> Observers:
@@ -160,13 +154,25 @@ def _emerald_observers() -> Observers:
     from .emerald_menu_observation import observe_emerald_menu
     from .emerald_naming import observe_emerald_naming
 
-    return Observers(observe_emerald_menu, observe_emerald_naming, observe_emerald_confirmation, emerald_capabilities._active_gender_task)
+    return Observers(
+        observe_emerald_menu,
+        observe_emerald_naming,
+        observe_emerald_confirmation,
+        emerald_capabilities._active_gender_task,
+        emerald_capabilities._emerald_gender_cursor,
+    )
 
 
 def _ruby_observers() -> Observers:
     from . import ruby_opening_observation as ruby
 
-    return Observers(ruby.observe_ruby_menu, ruby.observe_ruby_naming, _missing(RUBY, "confirmation"), ruby.ruby_active_gender_task)
+    return Observers(
+        ruby.observe_ruby_menu,
+        ruby.observe_ruby_naming,
+        ruby.observe_ruby_confirmation,
+        ruby.ruby_active_gender_task,
+        ruby.ruby_gender_cursor,
+    )
 
 
 _OBSERVERS: dict[str, Callable[[], Observers]] = {"emerald": _emerald_observers, "ruby": _ruby_observers}

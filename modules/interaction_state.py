@@ -12,6 +12,7 @@ from modules.memory import GameState, get_game_state, read_symbol
 from modules.context import context
 from modules.player import player_avatar_is_controllable
 from modules.tasks import (
+    field_message_task_name,
     get_global_script_context,
     get_task,
     get_tasks,
@@ -186,7 +187,7 @@ def is_emerald_field_message_rendering() -> bool:
         if not context.rom.is_emerald:
             return False
         script_context = get_global_script_context()
-        task = get_task("Task_DrawFieldMessage")
+        task = get_task(field_message_task_name())
         return bool(
             script_context is not None
             and getattr(script_context, "is_active", False)
@@ -226,7 +227,7 @@ def _observe_field_message_waiting(state: GameState | Any) -> bool:
         _field_message_advance_ready = False
         return False
     try:
-        draw_task_active = task_is_active("Task_DrawFieldMessage")
+        draw_task_active = task_is_active(field_message_task_name())
         script_context = get_global_script_context()
         # The native pointer can remain stale for one or more frames after
         # Emerald stops the global script.  It must not keep an old message
@@ -394,7 +395,7 @@ def observe_interaction(
     text_printer_delay_counter = None
     text_printers_disabled = None
     try:
-        field_message_task = get_task("Task_DrawFieldMessage")
+        field_message_task = get_task(field_message_task_name())
         field_message_task_active = field_message_task is not None
         if field_message_task is not None:
             field_message_task_state = field_message_task.data_value(0)

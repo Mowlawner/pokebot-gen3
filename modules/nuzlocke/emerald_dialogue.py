@@ -16,6 +16,8 @@ from modules.tasks import (
     get_task,
     get_tasks,
     is_emerald_field_dialogue_advanceable,
+    NEW_GAME_SPEECH_TASK_PREFIXES,
+    field_message_task_name,
 )
 from modules.text_printer import get_text_printer
 
@@ -34,7 +36,7 @@ def dialogue_state_snapshot() -> tuple:
     native_pointer = None
     bytecode_pointer = None
     try:
-        task = get_task("Task_DrawFieldMessage")
+        task = get_task(field_message_task_name())
         task_active = task is not None
         if task is not None:
             task_state = task.data_value(0)
@@ -93,7 +95,7 @@ def observe_dialogue(
     state = dialogue_state_snapshot() if state is None else state
     lifecycle = field_message_lifecycle_active or state[0]
     birch_task = next(
-        (name for name in ((state[9] if len(state) > 9 else ()) or ()) if name.startswith("Task_NewGameBirchSpeech")),
+        (name for name in ((state[9] if len(state) > 9 else ()) or ()) if name.startswith(NEW_GAME_SPEECH_TASK_PREFIXES)),
         None,
     )
     predicate = advanceable_predicate or is_emerald_field_dialogue_advanceable
