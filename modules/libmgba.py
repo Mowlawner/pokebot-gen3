@@ -106,6 +106,7 @@ class LibmgbaEmulator:
     _throttled: bool = True
     _wait_pacing: bool = False
     _pace_deadline: float | None = None
+    _wait_pacing_since: float = 0.0
     _speed_factor: float = 1
     # How often a frame should be drawn to the screen (can be less frequent than the emulation rate)
     _target_seconds_per_render = 1 / 60
@@ -378,8 +379,23 @@ class LibmgbaEmulator:
         needs no audio stream, so switching it on and off is free (``set_throttle`` re-creates the audio device).
         """
 
-        self._wait_pacing = bool(enabled)
+        enabled = bool(enabled)
+        if enabled and not self._wait_pacing:
+            self._wait_pacing_since = time.monotonic()
+        self._wait_pacing = enabled
         self._pace_deadline = None
+
+    # A wait that never reports its end must not hold the game at real-time speed for good (run 74 did, for 70 minutes): pacing lapses on its own
+    # after this long. Waits are seconds; the longest, a boss assessment, is bounded by its own deadline.
+    WAIT_PACING_LIMIT_SECONDS = 45.0
+
+    def _wait_pacing_active(self) -> bool:
+        if not self._wait_pacing:
+            return False
+        if time.monotonic() - self._wait_pacing_since > self.WAIT_PACING_LIMIT_SECONDS:
+            self._wait_pacing = False
+            return False
+        return True
 
     def get_throttle(self) -> bool:
         """
@@ -907,7 +923,7 @@ class LibmgbaEmulator:
                 time_since_last_frame = self._performance_tracker.time_since_last_frame() / 1_000_000_000
                 if time_since_last_frame < target_frame_duration:
                     time.sleep(target_frame_duration - time_since_last_frame)
-        elif self._wait_pacing:
+        elif self._wait_pacing_active():
             # Unthrottled, but the bot is waiting on a worker: show the wait at real-time speed (see ``set_wait_pacing``). A running deadline,
             # not "sleep the remainder of this frame", keeps the average at 60 frames per second despite coarse sleeps.
             pace_now = time.monotonic()

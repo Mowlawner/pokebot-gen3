@@ -235,24 +235,56 @@ def _with_emulator(emulator):
     return context, previous
 
 
-def test_a_worker_wait_paces_the_emulator_for_its_whole_length_and_nesting_is_counted():
+def test_a_wait_is_a_state_not_a_count_so_repeated_starts_and_one_end_leave_pacing_off():
+    """``_poll_until_evaluated`` calls ``worker_wait_started`` on every pending retry and ``worker_wait_ended`` once (run 74 stayed paced at 60 fps)."""
+
     from modules import game_clock
 
     game_clock.reset()
     emulator = _PacingEmulator()
     context, previous = _with_emulator(emulator)
     try:
-        game_clock.worker_wait_started()
-        game_clock.worker_wait_started()  # a second capability waits at the same time
-        game_clock.worker_wait_ended()
-        assert emulator.calls == [True]  # still waiting: pacing stays on
+        for _ in range(7):  # seven pending retries
+            game_clock.worker_wait_started()
+        assert emulator.calls == [True]  # switched on once, not seven times
         game_clock.worker_wait_ended()
         assert emulator.calls == [True, False]
-        game_clock.worker_wait_ended()  # an unmatched end is a no-op
+        game_clock.worker_wait_ended()  # an end with no wait open (the other wait sites end in a ``finally``) changes nothing
         assert emulator.calls == [True, False]
     finally:
         context.emulator = previous
         game_clock.reset()
+
+
+def test_an_end_without_a_start_never_turns_pacing_on_or_off():
+    from modules import game_clock
+
+    game_clock.reset()
+    emulator = _PacingEmulator()
+    context, previous = _with_emulator(emulator)
+    try:
+        game_clock.worker_wait_ended()
+        assert emulator.calls == []
+    finally:
+        context.emulator = previous
+        game_clock.reset()
+
+
+def test_the_emulator_lets_pacing_lapse_if_an_end_is_never_reported():
+    from unittest.mock import patch
+
+    from modules.libmgba import LibmgbaEmulator
+
+    emulator = LibmgbaEmulator.__new__(LibmgbaEmulator)  # no ROM needed: only the pacing state is exercised
+    with patch("modules.libmgba.time.monotonic", return_value=1000.0):
+        emulator.set_wait_pacing(True)
+        assert emulator._wait_pacing_active() is True
+    with patch("modules.libmgba.time.monotonic", return_value=1000.0 + emulator.WAIT_PACING_LIMIT_SECONDS + 1):
+        assert emulator._wait_pacing_active() is False  # a lost end cannot hold the game at real-time speed for good
+        emulator.set_wait_pacing(True)  # a later, real wait works again
+        assert emulator._wait_pacing_active() is True
+    emulator.set_wait_pacing(False)
+    assert emulator._wait_pacing_active() is False
 
 
 def test_reset_drops_a_wait_that_never_ended():

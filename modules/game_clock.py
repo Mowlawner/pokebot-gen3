@@ -78,9 +78,6 @@ def battle_ended() -> None:
     _close_pause("battle")
 
 
-_worker_wait_depth = 0
-
-
 def _set_wait_pacing(enabled: bool) -> None:
     """Ask the emulator to show worker waits at real-time speed (a no-op without an emulator, or when it already runs at 1x)."""
 
@@ -102,22 +99,22 @@ def worker_wait_started() -> None:
     was working. Time spent waiting is excluded from ``active_game_seconds`` like battle time, until ``worker_wait_ended``.
     """
 
-    global _worker_wait_depth
+    # A wait is a state, not a count: ``_poll_until_evaluated`` calls this on every pending retry and ends the wait once. Pacing follows the
+    # "worker" pause reason exactly, so repeats change nothing and the first end clears it (run 74 counted the repeats and stayed paced at
+    # 60 frames per second for the whole run).
+    already_waiting = "worker" in _open_reasons
     _open_pause("worker")
-    _worker_wait_depth += 1
-    if _worker_wait_depth == 1:
+    if not already_waiting:
         _set_wait_pacing(True)
 
 
 def worker_wait_ended() -> None:
     """The wait that ``worker_wait_started`` opened ended (a no-op if none is open)."""
 
-    global _worker_wait_depth
+    was_waiting = "worker" in _open_reasons
     _close_pause("worker")
-    if _worker_wait_depth > 0:
-        _worker_wait_depth -= 1
-        if _worker_wait_depth == 0:
-            _set_wait_pacing(False)
+    if was_waiting:
+        _set_wait_pacing(False)
 
 
 def _paused_frame_total() -> float:
@@ -145,12 +142,12 @@ def battle_wall_seconds() -> float:
 def reset() -> None:
     """Forget all battle time (a fresh run or a test)."""
 
-    global _paused_frames, _paused_wall, _open_since_frame, _open_since_wall, _worker_wait_depth
+    global _paused_frames, _paused_wall, _open_since_frame, _open_since_wall
+    had_worker_wait = "worker" in _open_reasons
     _paused_frames = _paused_wall = 0.0
     _open_since_frame = _open_since_wall = None
     _open_reasons.clear()
-    if _worker_wait_depth:
-        _worker_wait_depth = 0
+    if had_worker_wait:
         _set_wait_pacing(False)
 
 
