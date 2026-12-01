@@ -6833,15 +6833,10 @@ def _close_field_recovery_menus(item_name: str) -> Iterator[object]:
     input task and use fresh B pulses at both boundaries.
     """
 
-    if getattr(getattr(context, "rom", None), "is_rs", False):
-        bag_input_task = "sub_80A50C8"
-        start_menu_task = "sub_80712B4"
-    elif getattr(getattr(context, "rom", None), "is_frlg", False):
-        bag_input_task = "Task_BagMenu_HandleInput"
-        start_menu_task = "Task_StartMenuHandleInput"
-    else:
-        bag_input_task = "Task_BagMenu_HandleInput"
-        start_menu_task = "Task_ShowStartMenu"
+    from modules.game_symbols import native_symbol
+
+    bag_input_task = native_symbol("Task_BagMenu_HandleInput")
+    start_menu_task = native_symbol("Task_ShowStartMenu")
 
     phase = "close_bag"
     last_phase = None

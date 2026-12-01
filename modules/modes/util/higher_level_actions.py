@@ -2,6 +2,7 @@ from enum import Enum
 from typing import Generator, Union, Callable
 
 from modules.context import context
+from modules.game_symbols import native_symbol
 from modules.debug import debug
 from modules.agent_control import AgentActionExecutor, observe_agent, select_action
 from modules.interaction_state import InteractionPhase, InteractionType, classify_interaction, observe_interaction
@@ -256,19 +257,19 @@ def change_lead_party_pokemon(slot: int) -> Generator:
         party_menu_task = "Task_HandleChooseMonInput"
         switch_pokemon_task = "Task_HandleChooseMonInput"
         slide_animation_task = "Task_SlideSelectedSlotsOnscreen"
-        start_menu_task = "Task_ShowStartMenu"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
     elif context.rom.is_rs:
         cursor_option_switch = CursorOptionRS.SWITCH
         party_menu_task = "HandleDefaultPartyMenu"
         switch_pokemon_task = "HandlePartyMenuSwitchPokemonInput"
         slide_animation_task = "sub_806D198"
-        start_menu_task = "sub_80712B4"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
     else:
         cursor_option_switch = CursorOptionFRLG.SWITCH
         party_menu_task = "Task_HandleChooseMonInput"
         switch_pokemon_task = "Task_HandleChooseMonInput"
         slide_animation_task = "Task_SlideSelectedSlotsOnscreen"
-        start_menu_task = "Task_StartMenuHandleInput"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
 
     yield from StartMenuNavigator("POKEMON").step()
     yield from wait_until_task_is_active(party_menu_task)
@@ -313,15 +314,15 @@ def save_the_game():
     if context.rom.is_frlg:
         save_dialogue_callback_name = "sSaveDialogCB"
         overwrite_callback = "SaveDialogCB_AskOverwriteOrReplacePreviousFileHandleInput"
-        start_menu_task = "Task_StartMenuHandleInput"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
     elif context.rom.is_emerald:
         save_dialogue_callback_name = "sSaveDialogCallback"
         overwrite_callback = "SaveOverwriteInputCallback"
-        start_menu_task = "Task_ShowStartMenu"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
     else:
         save_dialogue_callback_name = "saveDialogCallback"
         overwrite_callback = "SaveDialogCB_ProcessOverwriteYesNoMenu"
-        start_menu_task = "sub_80712B4"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
 
     while True:
         save_callback = get_symbol_name_before(unpack_uint32(read_symbol(save_dialogue_callback_name)))
@@ -642,7 +643,7 @@ def sell_in_shop(items_to_sell: list[tuple[Item, int]]):
         sell_menu_cb2 = "SUB_80A3118"
         select_quantity_task = "Task_BuyHowManyDialogueHandleInput"
         select_quantity_index = 1
-        sell_menu_task = "sub_80A50C8"
+        sell_menu_task = native_symbol("Task_BagMenu_HandleInput")
         return_task = "Task_ReturnToMartMenu"
     else:
         shop_menu_task = "Task_ShopMenu"
@@ -652,7 +653,7 @@ def sell_in_shop(items_to_sell: list[tuple[Item, int]]):
         else:
             select_quantity_task = "Task_SelectQuantityToSell"
         select_quantity_index = 8
-        sell_menu_task = "Task_BagMenu_HandleInput"
+        sell_menu_task = native_symbol("Task_BagMenu_HandleInput")
         return_task = "Task_ReturnToShopMenu"
 
     if not task_is_active(shop_menu_task):

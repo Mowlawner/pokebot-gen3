@@ -4,6 +4,7 @@ from modules.battle_evolution_scene import handle_evolution_scene
 from modules.battle_move_replacing import handle_move_replacement_dialogue
 from modules.battle_strategies import DefaultBattleStrategy, BattleStrategy
 from modules.context import context
+from modules.game_symbols import native_symbol
 from modules.debug import debug
 from modules.items import (
     Item,
@@ -128,19 +129,11 @@ def use_item_from_bag(item: Item, wait_for_start_menu_to_reappear: bool = True) 
         yield from StartMenuNavigator("BAG").step()
     yield from scroll_to_item_in_bag(item)
 
-    if context.rom.is_rs:
-        confirmation_menu_task = "sub_80A5414"
-        start_menu_task = "sub_80712B4"
-    elif context.rom.is_emerald:
-        start_menu_task = "Task_ShowStartMenu"
-    else:
-        confirmation_menu_task = "Task_FieldItemContextMenuHandleInput"
-        start_menu_task = "Task_StartMenuHandleInput"
-
+    start_menu_task = native_symbol("Task_ShowStartMenu")
     if context.rom.is_emerald:
         yield from _wait_for_emerald_field_item_context()
     else:
-        yield from wait_for_task_to_start_and_finish(confirmation_menu_task, "A")
+        yield from wait_for_task_to_start_and_finish(native_symbol("Task_FieldItemContextMenuHandleInput"), "A")
     if wait_for_start_menu_to_reappear:
         yield from wait_for_task_to_start_and_finish(start_menu_task, "B")
     yield
@@ -180,12 +173,7 @@ def register_key_item(item: Item) -> Generator:
 
     context.emulator.press_button("A")
 
-    if context.rom.is_rs:
-        start_menu_task = "sub_80712B4"
-    elif context.rom.is_emerald:
-        start_menu_task = "Task_ShowStartMenu"
-    else:
-        start_menu_task = "Task_StartMenuHandleInput"
+    start_menu_task = native_symbol("Task_ShowStartMenu")
 
     yield from wait_for_task_to_start_and_finish(start_menu_task, "B")
     yield
@@ -357,12 +345,7 @@ def teach_hm_or_tm(hm_or_tm: Item, party_index: int, move_index_to_replace: int 
         yield
 
     # Back to overworld.
-    if context.rom.is_rs:
-        yield from wait_for_task_to_start_and_finish("sub_80712B4", "B")
-    elif context.rom.is_frlg:
-        yield from wait_for_task_to_start_and_finish("Task_StartMenuHandleInput", "B")
-    else:
-        yield from wait_for_task_to_start_and_finish("Task_ShowStartMenu", "B")
+    yield from wait_for_task_to_start_and_finish(native_symbol("Task_ShowStartMenu"), "B")
     yield
 
 
@@ -440,12 +423,7 @@ def apply_rare_candy(
             yield
 
     if close_bag_after:
-        if context.rom.is_rs:
-            start_menu_task = "sub_80712B4"
-        elif context.rom.is_emerald:
-            start_menu_task = "Task_ShowStartMenu"
-        else:
-            start_menu_task = "Task_StartMenuHandleInput"
+        start_menu_task = native_symbol("Task_ShowStartMenu")
 
         yield from wait_for_task_to_start_and_finish(start_menu_task, "B")
         yield

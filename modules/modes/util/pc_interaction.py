@@ -3,6 +3,7 @@ from enum import Enum, auto
 from typing import Generator
 
 from modules.context import context
+from modules.game_symbols import native_symbol
 from modules.debug import debug
 from modules.game import decode_string
 from modules.items import Item, get_item_storage, get_item_bag
@@ -270,7 +271,7 @@ def _get_select_item_withdraw_quantity_task_name() -> str:
 
 
 def _get_bag_menu_task_name() -> str:
-    return "sub_80A50C8" if context.rom.is_rs else "Task_BagMenu_HandleInput"
+    return native_symbol("Task_BagMenu_HandleInput")
 
 
 @debug.track

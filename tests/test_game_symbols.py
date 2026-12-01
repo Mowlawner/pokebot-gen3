@@ -1,0 +1,91 @@
+"""Native symbol aliases per game family: only verified entries resolve, and the seeded ones are the names the upstream bot has always used."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from modules.game_symbols import TABLES, UnverifiedSymbolError, family_of, native_symbol
+
+SYMBOLS = Path(__file__).resolve().parent.parent / "modules" / "data" / "symbols"
+
+
+def rom(code=None, **flags):
+    return SimpleNamespace(game_code=code, **flags)
+
+
+def test_the_start_menu_task_has_one_name_per_family():
+    assert native_symbol("Task_ShowStartMenu", rom("BPE")) == "Task_ShowStartMenu"
+    assert native_symbol("Task_ShowStartMenu", rom("AXV")) == "sub_80712B4"
+    assert native_symbol("Task_ShowStartMenu", rom("AXP")) == "sub_80712B4"  # Sapphire shares Ruby's names
+    assert native_symbol("Task_ShowStartMenu", rom("BPR")) == "Task_StartMenuHandleInput"
+    assert native_symbol("Task_BagMenu_HandleInput", rom("AXV")) == "sub_80A50C8"
+
+
+def test_a_rom_with_no_game_code_falls_back_on_the_legacy_flags():
+    assert family_of(rom(None, is_emerald=True)) == "emerald"
+    assert family_of(rom("", is_rs=True)) == "rs"
+    assert family_of(rom(None, is_frlg=True)) == "frlg"
+    with pytest.raises(UnverifiedSymbolError):
+        family_of(rom(None))
+
+
+def test_an_unknown_alias_raises_instead_of_borrowing_another_games_name():
+    with pytest.raises(UnverifiedSymbolError):
+        native_symbol("Task_FieldItemContextMenuHandleInput", rom("BPE"))  # Emerald's flow does not use it
+    with pytest.raises(UnverifiedSymbolError):
+        native_symbol("Task_NewGameBirchSpeech_ChooseGender", rom("AXV"))  # not researched for Ruby
+
+
+def test_the_default_rom_is_the_loaded_one():
+    from unittest.mock import patch
+
+    with patch("modules.context.context", SimpleNamespace(rom=rom("AXV"))):
+        assert native_symbol("Task_ShowStartMenu") == "sub_80712B4"
+
+
+def _names(symbol_file):
+    names = set()
+    for line in (SYMBOLS / symbol_file).read_text(errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 4:
+            names.add(parts[3])
+    return names
+
+
+@pytest.mark.parametrize("table, symbol_file", [("emerald", "pokeemerald.sym"), ("rs", "pokeruby_rev1.sym"), ("frlg", "pokefirered_rev1.sym")])
+def test_every_seeded_name_exists_in_that_games_symbol_table(table, symbol_file):
+    path = SYMBOLS / symbol_file
+    if not path.exists():
+        pytest.skip(f"{symbol_file} is not in the repository")
+    names = _names(symbol_file)
+    missing = [(logical, alias.name) for logical, alias in TABLES[table].items() if alias.name is not None and alias.name not in names]
+    assert missing == []
+
+
+def test_the_seeded_aliases_are_written_only_in_the_alias_table():
+    """The start-menu, bag and item-context task names used to be repeated at every call site; they now live in ``modules/game_symbols.py`` only."""
+
+    root = Path(__file__).resolve().parent.parent / "modules"
+    literals = ('"sub_80712B4"', '"sub_80A50C8"', '"sub_80A5414"')
+    offenders = [
+        f"{path.relative_to(root)}: {literal}"
+        for path in sorted(root.rglob("*.py"))
+        if path.name != "game_symbols.py"
+        for literal in literals
+        if literal in path.read_text()
+    ]
+    assert offenders == []
+
+
+def test_the_inventory_tool_finds_the_symbols_the_observation_code_quotes():
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from tools.symbol_inventory import kind_of, quoted_symbols
+
+    names = quoted_symbols()
+    assert len(names) > 50
+    assert kind_of("Task_ShowStartMenu") == "task" and kind_of("Route101_EventScript_BirchsBag") == "event_script"
+    assert kind_of("gSaveBlock2Ptr") == "variable" and kind_of("IsFieldMessageBoxHidden") == "function"
+    assert "Task_ShowStartMenu" in names or any(name.startswith("Task_") for name in names)
