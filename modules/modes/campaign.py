@@ -601,6 +601,33 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
     return None
 
 
+_last_reported_trainer_goal: tuple | None = None
+
+
+def _report_trainer_goal_source(overworld, selected, *, route_trainer_id, promoted_risk_trainer_id, static_facts, objective) -> None:
+    """Say, when the selected route trainer changes, which source chose it (a diagnostic only; it changes nothing).
+
+    Supervised run 114853 flipped between two trainers' goals at a warp for 4 minutes and the log could not say why one of them, a defeated
+    trainer, was ever selected: the choice comes from the route trainer, the static future-map facts, the outbound-map fallback or the
+    promoted route risk, and none of them was recorded.
+    """
+
+    global _last_reported_trainer_goal
+    key = (getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None)), selected)
+    if key == _last_reported_trainer_goal:
+        return
+    _last_reported_trainer_goal = key
+    print_always(
+        lambda: (
+            "CAMPAIGN_TRAINER_GOAL_SOURCE: "
+            f"selected={selected!r} map={key[0]!r} position={getattr(overworld, 'player_coordinates', None)!r} "
+            f"objective={getattr(objective, 'objective_id', None)!r} route_trainer={route_trainer_id!r} "
+            f"promoted_risk={promoted_risk_trainer_id!r} "
+            f"static_facts={tuple(getattr(fact, 'trainer_affordance_id', None) for fact in static_facts)!r}"
+        )
+    )
+
+
 def _static_route_trainer_facts(overworld, route_analysis) -> tuple:
     """Resolve future-map trainer facts whose static sight lines meet a route."""
 
@@ -3617,6 +3644,14 @@ class CampaignProgressionMode(BotMode):
         ):
             # Declined with this party (preparation found no good line): the trainer stays an avoided hazard.
             selected_route_trainer_id = None
+        _report_trainer_goal_source(
+            overworld,
+            selected_route_trainer_id,
+            route_trainer_id=route_trainer_id,
+            promoted_risk_trainer_id=promoted_risk_trainer_id,
+            static_facts=static_route_trainer_facts,
+            objective=objective,
+        )
         promote_bystander = scripted_objective and promoted_risk_trainer_id is not None
         if (
             selected_route_trainer_id is not None

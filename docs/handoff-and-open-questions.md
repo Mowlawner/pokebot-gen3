@@ -2252,3 +2252,15 @@ The run stalled on `prepare_roxanne` at Route 104 (28, 16), the north half, for 
 **Cause 2 (from the code and the log; not reproduced).** After the setup failures, `CAMPAIGN_TRAINER_ENGAGEMENT_DECLINED` fired 10,569 times, one per frame, with identical text. The decline branch never cleared `_trainer_preparation_setup_failed_objective`, so every refresh that saw PREPARE with a trainer owner declined again. The decline now clears the failure state and invalidates the readiness cache. I did not reproduce the per-frame repeat offline, so whether re-selection now moves on is untested.
 
 **Not understood.** Why the `_ConfinementWatchdog` did not fire is expected (the avatar was still); the earlier 17 minutes (frames 230691 to 285230) were route failures with walking in between, which the confinement window of 12 tiles should have caught only if the avatar stayed in a small area. I have not checked how far it actually moved.
+
+## Woods door loop: goals flip between two trainers (2026-12-01, run `supervised_1201_114853`) - cause NOT found
+
+Frames 308518 to 324412 (about 4.4 game minutes): the bot walked Route 104 (11, 39), the south Woods door, and back, about every 250 frames. The new `_ConfinementWatchdog` fired at 301 s, captured `profiles/supervised_1201_114853/states/2026-12-01_12-05-24_at_stall_confined_loop.ss1`, and the supervisor stopped the run (the first live proof of the watchdog).
+
+Evidence: `suspended_at` is `CampaignController._trainer_exposure_tactical_loop`. The mounted goal alternated: on Route 104 south `EngageTrainer(Route 116 (0, 31):28)`, at the warp `EngageTrainer(Route 104 (0, 19):25)`. Trainer `(0, 19):25` is **defeated** in the captured state (live trigger and ROM template both say so), and `EngageTrainer` for it from Route 104 south raises "No legal route" offline. Run alone, the goal for trainer 28 walks into the Woods and onward without turning back.
+
+What did not reproduce it: restarting the bot from the captured state on a copy of the profile (`supervised_run --trace`) did not loop; it went through the Woods to Route 116 and fought. So the flip depends on controller or context memory that a restart discards (`context.campaign_trainer_facts`, `_trainer_staging_memory`, scripted route evidence, recorded defeats), not on the save state.
+
+Ruled out by reading: static ROM templates know the defeat (`trainer_defeated=True`); `trainer_checkpoints_for_map` omits it; `RouteCostAnalyzer._trainer_risks` skips defeated triggers; the log has only one `CAMPAIGN_SCRIPTED_ROUTE_EVIDENCE` line (about a Woods trainer). Not ruled out: `_known_trainer_checkpoint_on_route` treats a trainer with no spawned object as active without consulting `trigger.trainer_defeated`; `hazard_trainer_ids` does not skip defeated triggers; `_checkpoint_is_cleared` and `trainer_route_risks` compare trainer ids by raw string, and two spellings of one id exist in this log.
+
+Diagnostic added, not a fix: `CAMPAIGN_TRAINER_GOAL_SOURCE` (modes/campaign.py) prints which source chose the route trainer whenever the selection or the map changes. The next occurrence will name the source.
