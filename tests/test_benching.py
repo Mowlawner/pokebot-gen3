@@ -72,3 +72,126 @@ def test_a_member_above_the_cap_is_not_an_eligible_tag_or_rotation_candidate():
     ):
         assert nlb._is_eligible_pokemon(mon(14)) is True
         assert nlb._is_eligible_pokemon(mon(16)) is False
+
+
+# -- the PC side: boxed, not dead, withdrawn when the cap allows -----------------------------------------------------------------
+
+
+def test_over_cap_members_are_boxed_only_while_a_usable_member_stays_in_the_party():
+    from modules.nuzlocke.resource_runtime import members_to_bench
+
+    over, fine, hurt = mon(16), mon(12), mon(14, hp=0)
+    assert members_to_bench([over, fine], 15) == [over]
+    assert members_to_bench([over, hurt], 15) == []  # nobody usable would stay: the party is never emptied
+    assert members_to_bench([over, fine], 15, is_dead=lambda p: p is fine) == []  # a dead member does not count as staying
+    assert members_to_bench([over, fine], None) == []  # no cap, nobody benched
+
+
+def test_a_fainted_over_cap_member_is_left_to_the_graveyard_routine_not_the_bench_box():
+    from modules.nuzlocke.resource_runtime import members_to_bench
+
+    assert members_to_bench([mon(16, hp=0), mon(12)], 15) == []
+
+
+def test_boxed_members_come_back_when_the_cap_allows_them_highest_level_first_and_only_as_far_as_the_party_has_room():
+    from modules.nuzlocke.resource_runtime import members_to_unbench
+
+    low, mid, high, still_over = mon(11), mon(14), mon(15), mon(18)
+    boxed = [low, mid, still_over, high]
+    assert members_to_unbench(boxed, party_size=4, cap=15) == [high, mid]
+    assert members_to_unbench(boxed, party_size=6, cap=15) == []
+    assert members_to_unbench(boxed, party_size=3, cap=None) == [still_over, high, mid]  # no cap: nobody is over it
+    assert members_to_unbench(boxed, party_size=3, cap=15, is_dead=lambda p: p is high) == [mid, low]
+
+
+def test_the_bench_box_is_never_a_capture_box_and_is_not_the_graveyard():
+    from modules.nuzlocke.resource_runtime import BENCHED_POKEMON_BOX, FAINTED_POKEMON_BOX, _safe_capture_box_index
+
+    assert BENCHED_POKEMON_BOX != FAINTED_POKEMON_BOX
+    boxes = [SimpleNamespace(first_empty_slot_index=0) for _ in range(14)]
+    for blocked in (BENCHED_POKEMON_BOX, FAINTED_POKEMON_BOX):
+        storage = SimpleNamespace(active_box_index=blocked, boxes=boxes)
+        assert _safe_capture_box_index(storage) not in (BENCHED_POKEMON_BOX, FAINTED_POKEMON_BOX)
+    only_record_boxes_have_room = [SimpleNamespace(first_empty_slot_index=0 if i in (12, 13) else None) for i in range(14)]
+    assert _safe_capture_box_index(SimpleNamespace(active_box_index=12, boxes=only_record_boxes_have_room)) is None
+
+
+def _fake_storage(benched_members=(), active_box=3):
+    boxes = []
+    for number in range(14):
+        slots = [SimpleNamespace(pokemon=None, slot_index=index) for index in range(30)]
+        if number == 12:
+            for slot, member in zip(slots, benched_members):
+                slot.pokemon = member
+        boxes.append(SimpleNamespace(number=number, slots=slots, first_empty_slot_index=0))
+    return SimpleNamespace(boxes=boxes, active_box_index=active_box)
+
+
+def _run_bench_routine(party, storage, cap):
+    from unittest.mock import patch
+
+    from modules.nuzlocke import resource_runtime as rr
+
+    captured = {}
+
+    def fake_interact(actions):
+        captured["actions"] = list(actions)
+        return iter(())
+
+    with (
+        patch.object(rr, "get_pokemon_storage", return_value=storage),
+        patch.object(rr, "get_party", return_value=party),
+        patch("modules.nuzlocke.benching.active_level_cap", return_value=cap),
+        patch("modules.nuzlocke.benching.nuzlocke_dead", return_value=False),
+        patch.object(rr, "_reach_center_pc_for_action", return_value=iter(())),
+        patch.object(rr, "interact_with_pc", fake_interact),
+        patch.object(rr.PokemonIdentity, "from_pokemon", side_effect=lambda pokemon: id(pokemon)),
+    ):
+        list(rr._bench_party_at_current_location())
+    return captured.get("actions")
+
+
+def test_the_bench_routine_boxes_an_over_cap_member_in_the_bench_box_never_the_graveyard():
+    from modules.modes.util.pc_interaction import PCStorageActionType
+    from modules.nuzlocke.resource_runtime import BENCHED_POKEMON_BOX, FAINTED_POKEMON_BOX
+
+    over, fine = mon(16), mon(12)
+    actions = _run_bench_routine([over, fine], _fake_storage(), cap=15)
+    deposits = [a for a in actions if a.action is PCStorageActionType.Deposit]
+    assert [(a.pokemon, a.target_box) for a in deposits] == [(over, BENCHED_POKEMON_BOX)]
+    assert all(a.target_box != FAINTED_POKEMON_BOX for a in actions)
+    assert any(a.action is PCStorageActionType.Select and a.target_box == 3 for a in actions)  # the capture box is restored
+
+
+def test_the_bench_routine_takes_a_boxed_member_back_once_the_cap_allows_it():
+    from modules.modes.util.pc_interaction import PCStorageActionType
+
+    boxed = mon(16)
+    actions = _run_bench_routine([mon(12)], _fake_storage([boxed]), cap=None)  # beating the boss left no active cap
+    withdrawals = [a for a in actions if a.action is PCStorageActionType.Withdraw]
+    assert [a.pokemon for a in withdrawals] == [boxed]
+    assert _run_bench_routine([mon(12)], _fake_storage([boxed]), cap=15) is None  # still over the cap: left where it is
+
+
+def test_the_bench_routine_does_nothing_when_there_is_nothing_to_move():
+    assert _run_bench_routine([mon(12), mon(13)], _fake_storage(), cap=15) is None
+
+
+def test_a_boxed_member_above_the_cap_is_not_a_readiness_candidate_but_one_at_the_cap_is():
+    from unittest.mock import patch
+
+    from modules import trainer_readiness as tr
+
+    storage = SimpleNamespace(
+        boxes=[
+            SimpleNamespace(
+                number=12,
+                slots=[SimpleNamespace(pokemon=mon(14), slot_index=0), SimpleNamespace(pokemon=mon(16), slot_index=1)],
+            )
+        ]
+    )
+    fake = lambda pokemon, index: SimpleNamespace(current_hp=10, moves=(1,), level=pokemon.level, party_index=index)  # noqa: E731
+    with patch.object(tr, "_party_member_from_live", fake), patch("modules.nuzlocke.benching.active_level_cap", return_value=15):
+        assert [member.level for member in tr.live_storage_readiness_members(storage)] == [14]
+    with patch.object(tr, "_party_member_from_live", fake), patch("modules.nuzlocke.benching.active_level_cap", return_value=None):
+        assert [member.level for member in tr.live_storage_readiness_members(storage)] == [14, 16]  # no cap: nobody is benched

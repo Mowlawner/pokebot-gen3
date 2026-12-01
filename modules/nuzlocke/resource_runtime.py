@@ -5510,6 +5510,7 @@ def _execute_recovery_pc_cleanup() -> Iterator[object]:
     )
     yield from _withdraw_pc_healing_item_at_current_location()
     yield from _deposit_fainted_party_at_current_location()
+    yield from _bench_party_at_current_location()
     diagnostic_print(
         lambda: "CAMPAIGN_RECOVERY_PHASE: phase='pc_cleanup_confirmed'",
         trace=True,
@@ -7378,21 +7379,25 @@ def _withdraw_pc_healing_item_at_current_location() -> Iterator[object]:
 
 
 FAINTED_POKEMON_BOX = 13
+# Box 13: living members above the level cap, waiting for the cap to rise (owner, 2026-11-30). They are NOT dead: unlike the record box above, this
+# one is a source of readiness candidates and of withdrawals once the cap allows them.
+BENCHED_POKEMON_BOX = 12
+_RECORD_BOXES = frozenset({FAINTED_POKEMON_BOX, BENCHED_POKEMON_BOX})
 
 
 def _safe_capture_box_index(storage) -> int | None:
-    """Return a non-graveyard box with room for a full-party capture."""
+    """Return a box with room for a full-party capture that is neither the graveyard nor the bench box."""
     boxes = tuple(getattr(storage, "boxes", ()) or ())
     active_box = getattr(storage, "active_box_index", None)
     if (
         isinstance(active_box, int)
-        and active_box != FAINTED_POKEMON_BOX
+        and active_box not in _RECORD_BOXES
         and 0 <= active_box < len(boxes)
         and boxes[active_box].first_empty_slot_index is not None
     ):
         return active_box
     for box_index, box in enumerate(boxes):
-        if box_index != FAINTED_POKEMON_BOX and box.first_empty_slot_index is not None:
+        if box_index not in _RECORD_BOXES and box.first_empty_slot_index is not None:
             return box_index
     return None
 
@@ -7548,9 +7553,124 @@ def _deposit_fainted_party_at_current_location() -> Iterator[object]:
     _finalize_fainted_party_cleanup(fainted)
 
 
-def _living_storage_pokemon(storage) -> tuple[object, ...]:
-    """Return readable living PC Pokémon, excluding the graveyard box."""
+PARTY_LIMIT = 6
 
+
+def members_to_bench(party, cap, *, is_dead=lambda pokemon: False) -> list:
+    """Living party members above ``cap`` that may be boxed now.
+
+    Nothing is boxed unless a usable member (alive, not dead, at or under the cap, not an egg) stays in the party: the party is never emptied and
+    the game refuses to deposit the last Pokémon.
+    """
+
+    from modules.nuzlocke.benching import is_over_cap
+
+    members = [pokemon for pokemon in party or () if not getattr(pokemon, "is_egg", False)]
+    staying = [
+        pokemon
+        for pokemon in members
+        if not is_over_cap(pokemon, cap) and getattr(pokemon, "current_hp", 0) > 0 and not is_dead(pokemon)
+    ]
+    if not staying:
+        return []
+    return [
+        pokemon
+        for pokemon in members
+        if is_over_cap(pokemon, cap) and getattr(pokemon, "current_hp", 0) > 0 and not is_dead(pokemon)
+    ]
+
+
+def members_to_unbench(boxed, party_size: int, cap, *, is_dead=lambda pokemon: False) -> list:
+    """Boxed members the cap now allows, highest level first, as many as the party has room for.
+
+    A boxed Pokémon reads back at full health, so only the level and the death record decide. With no cap (no boss active) every one is allowed.
+    """
+
+    from modules.nuzlocke.benching import is_over_cap
+
+    room = max(0, PARTY_LIMIT - int(party_size))
+    allowed = [
+        pokemon
+        for pokemon in boxed or ()
+        if not getattr(pokemon, "is_egg", False) and not is_over_cap(pokemon, cap) and not is_dead(pokemon)
+    ]
+    allowed.sort(key=lambda pokemon: (-int(getattr(pokemon, "level", 0) or 0), int(getattr(pokemon, "total_exp", 0) or 0) * -1))
+    return allowed[:room]
+
+
+def _benched_box_members(storage) -> list:
+    boxes = tuple(getattr(storage, "boxes", ()) or ())
+    if BENCHED_POKEMON_BOX >= len(boxes):
+        return []
+    return [
+        slot.pokemon
+        for slot in getattr(boxes[BENCHED_POKEMON_BOX], "slots", ()) or ()
+        if getattr(slot, "pokemon", None) is not None
+    ]
+
+
+def _bench_party_at_current_location() -> Iterator[object]:
+    """Box the members above the level cap and take back the ones the cap now allows, in one PC visit.
+
+    Owner, 2026-11-30: an over-cap member the boss plan does not need is benched, boxed in its own box (it is not dead) and withdrawn when
+    beating the boss raises the cap. Anything that cannot be done safely (no storage, a full box, nobody usable to keep in the party) is skipped
+    and logged: the planners keep a benched member out of battle whether or not it is boxed, so a skipped box visit costs nothing but its room.
+    """
+
+    from modules.nuzlocke.benching import active_level_cap, nuzlocke_dead
+
+    storage = get_pokemon_storage()
+    if storage is None or BENCHED_POKEMON_BOX >= len(getattr(storage, "boxes", ()) or ()):
+        return
+    cap = active_level_cap()
+    party = tuple(pokemon for pokemon in get_party() if not getattr(pokemon, "is_empty", False))
+    deposit = members_to_bench(party, cap, is_dead=nuzlocke_dead)
+    bench_box = storage.boxes[BENCHED_POKEMON_BOX]
+    free = sum(1 for slot in getattr(bench_box, "slots", ()) or () if getattr(slot, "pokemon", None) is None)
+    if len(deposit) > free:
+        diagnostic_print(
+            lambda: f"CAMPAIGN_BENCH_BOX_FULL: wanted={len(deposit)!r} free={free!r} box={BENCHED_POKEMON_BOX + 1}",
+            trace=False,
+            prefix="CAMPAIGN_BENCH_BOX_FULL",
+        )
+        deposit = deposit[:free]
+    withdraw = members_to_unbench(_benched_box_members(storage), len(party) - len(deposit), cap, is_dead=nuzlocke_dead)
+    if not deposit and not withdraw:
+        return
+    actions = [PCAction.deposit_pokemon_to_box(pokemon, target_box=BENCHED_POKEMON_BOX) for pokemon in deposit]
+    actions.extend(PCAction.withdraw_pokemon_from_box(pokemon) for pokemon in withdraw)
+    # Depositing views the bench box; leave the PC on a box that is safe for the next capture, as the graveyard routine does.
+    safe_capture_box = _safe_capture_box_index(storage)
+    if safe_capture_box is not None and (deposit or safe_capture_box != getattr(storage, "active_box_index", None)):
+        actions.append(PCAction.select_active_box(safe_capture_box))
+    print_always(
+        lambda: (
+            "CAMPAIGN_BENCH_PC: "
+            f"cap={cap!r} deposit={[getattr(pokemon, 'name', None) for pokemon in deposit]!r} "
+            f"withdraw={[getattr(pokemon, 'name', None) for pokemon in withdraw]!r} box={BENCHED_POKEMON_BOX + 1}"
+        )
+    )
+    yield from _reach_center_pc_for_action(purpose="bench members above the level cap")
+    yield from interact_with_pc(actions)
+    identities_in_party = {PokemonIdentity.from_pokemon(pokemon) for pokemon in get_party()}
+    missing = [pokemon for pokemon in withdraw if PokemonIdentity.from_pokemon(pokemon) not in identities_in_party]
+    still_there = [pokemon for pokemon in deposit if PokemonIdentity.from_pokemon(pokemon) in identities_in_party]
+    if missing or still_there:
+        print_always(
+            lambda: (
+                "CAMPAIGN_BENCH_PC_UNVERIFIED: "
+                f"not_withdrawn={[getattr(pokemon, 'name', None) for pokemon in missing]!r} "
+                f"still_in_party={[getattr(pokemon, 'name', None) for pokemon in still_there]!r}"
+            )
+        )
+
+
+def _living_storage_pokemon(storage) -> tuple[object, ...]:
+    """Return readable living PC Pokémon, excluding the graveyard box and members above the level cap."""
+
+    from modules.nuzlocke.benching import active_level_cap, is_over_cap
+
+    cap = active_level_cap()
     result = []
     for box in getattr(storage, "boxes", ()) or ():
         if getattr(box, "number", None) == FAINTED_POKEMON_BOX:
@@ -7561,6 +7681,7 @@ def _living_storage_pokemon(storage) -> tuple[object, ...]:
                 pokemon is not None
                 and not getattr(pokemon, "is_egg", False)
                 and getattr(pokemon, "current_hp", 0) > 0
+                and not is_over_cap(pokemon, cap)
             ):
                 result.append(pokemon)
     return tuple(result)

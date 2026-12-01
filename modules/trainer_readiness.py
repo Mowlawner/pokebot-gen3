@@ -431,6 +431,9 @@ def live_storage_readiness_members(storage, *, excluded_box_numbers=frozenset())
     emulator I/O on its own.
     """
 
+    from modules.nuzlocke.benching import active_level_cap
+
+    cap = active_level_cap()  # a boxed member above the level cap is benched (owner, 2026-11-30): not a candidate until the cap allows it
     result = []
     for box in getattr(storage, "boxes", ()) or ():
         # A boxed Pokémon has no battle HP: it reads back at full health, so a dead Pokémon in the record box looks like a healthy
@@ -447,6 +450,8 @@ def live_storage_readiness_members(storage, *, excluded_box_numbers=frozenset())
                     -(int(box.number) * 30 + int(slot.slot_index) + 1),
                 )
             except (AttributeError, RuntimeError, TypeError, ValueError):
+                continue
+            if cap is not None and member.level > cap:
                 continue
             if member.current_hp > 0 and member.moves:
                 result.append(member)
