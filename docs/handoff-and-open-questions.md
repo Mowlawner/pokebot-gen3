@@ -2242,3 +2242,13 @@ The bot looped for about 25 minutes between Route 104 (11, 29), the Woods door (
 **Stall detector.** `campaign_controller._ConfinementWatchdog`: 300 game seconds (and 60 s of real time) inside at most 12 distinct tiles with the same experience total and objective reports `CAMPAIGN_NO_PROGRESS` and captures state with reason `confined_loop`. The supervisor already stops on that kind.
 
 Not validated live. The warp step itself (a MOVE onto a warp tile invalidates the cached route as `non_overworld_interaction` because no pending transition exists yet) is unchanged; it only matters now that the replan keeps the right goal.
+
+## Route 104 north half: preparation corridor and decline loop (2026-12-01, run `supervised_1201_110558`)
+
+The run stalled on `prepare_roxanne` at Route 104 (28, 16), the north half, for about 17 game minutes (frames 230691 to 299633). The new confinement watchdog did not fire; the ordinary no-progress watchdog did (the player was standing still), captured `profiles/supervised_1201_110558/states/2026-12-01_11-28-13_at_stall_no_progress.ss1`, and the supervisor stopped the run.
+
+**Cause 1 (reproduced offline from that state).** `_preparation_map_route` took the map-level shortest corridor from Route 104 to the training map: Route 104 to Petalburg to Route 102. From the north half the Petalburg door is not reachable except through Petalburg Woods, so every training map (Routes 101, 102, 103) came back "preferred map route is currently unreachable" and the staged fallback failed on its first stage the same way. Fix: `_rom_backed_encounter_route` takes the player's tile and asks `graph.route(check_ports=True, from_coordinate=...)` first (still executable edge by edge), used by the three callers. Offline, `_travel_to_training_map((0, 17))` from the stall state now walks Woods, Route 104 south, Petalburg and reaches Route 102 in 2,232 frames.
+
+**Cause 2 (from the code and the log; not reproduced).** After the setup failures, `CAMPAIGN_TRAINER_ENGAGEMENT_DECLINED` fired 10,569 times, one per frame, with identical text. The decline branch never cleared `_trainer_preparation_setup_failed_objective`, so every refresh that saw PREPARE with a trainer owner declined again. The decline now clears the failure state and invalidates the readiness cache. I did not reproduce the per-frame repeat offline, so whether re-selection now moves on is untested.
+
+**Not understood.** Why the `_ConfinementWatchdog` did not fire is expected (the avatar was still); the earlier 17 minutes (frames 230691 to 285230) were route failures with walking in between, which the confinement window of 12 tiles should have caught only if the avatar stayed in a small area. I have not checked how far it actually moved.

@@ -4961,6 +4961,14 @@ class CampaignController:
                     self._trainer_preparation_checkpoint_key = None
                     self._trainer_preparation_last_target = None
                     self._trainer_preparation_stalled_rounds = 0
+                    # The decline consumes the failed-setup state that forced it. Left set, the next refresh declined the same trainer again,
+                    # every frame, for 10,569 frames (live run supervised_1201_110558), and re-selection never moved on.
+                    self._trainer_preparation_setup_failed_objective = None
+                    self._trainer_preparation_failure_signature = None
+                    self._trainer_preparation_failure_count = 0
+                    invalidate = getattr(getattr(self._readiness_provider, "__self__", None), "invalidate", None)
+                    if callable(invalidate):
+                        invalidate("trainer_engagement_declined")
                     self._refresh_required = True
                     self._refresh_required_reason = "trainer_engagement_declined"
                     self.transition_reason = "trainer engagement declined; re-selecting the objective"

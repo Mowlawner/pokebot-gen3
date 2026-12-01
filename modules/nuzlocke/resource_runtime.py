@@ -731,8 +731,9 @@ def _approach_training_map_for(training_map, rejected=frozenset()):
         if not living:
             return training_map
         graph = get_world_map_graph()
-        current_map = get_player_location()[0]
-        route = _rom_backed_encounter_route(graph, current_map, planned)
+        current_location = get_player_location()
+        current_map = current_location[0]
+        route = _rom_backed_encounter_route(graph, current_map, planned, current_location[1])
         route_maps = tuple(route.maps)
         if len(route_maps) < 2 or route_maps[-1] != planned:
             return training_map
@@ -3531,7 +3532,7 @@ def _issue_encounter_roll_input(direction: Direction) -> None:
     emulator.press_button(direction.button_name)
 
 
-def _rom_backed_encounter_route(graph, source_map, target_map) -> WorldRoute:
+def _rom_backed_encounter_route(graph, source_map, target_map, from_coordinate=None) -> WorldRoute:
     """Return a map route whose edges have executable ROM transitions.
 
     The coarse graph is useful for ranking, but a stale or incomplete map
@@ -3578,6 +3579,17 @@ def _rom_backed_encounter_route(graph, source_map, target_map) -> WorldRoute:
             )
         return allowed
 
+    if from_coordinate is not None and getattr(graph, "reachability", None) is not None:
+        # The map-level shortest route ignores which part of a map the player is in: from Route 104's north half it goes straight to Petalburg,
+        # a door that half cannot reach without crossing Petalburg Woods (live run supervised_1201_110558 sat there 17 minutes, every training
+        # map "unreachable"). The tile-checked route starts from the player's own walking area; it still has to be executable edge by edge.
+        try:
+            walked = graph.route(source_map, target_map, check_ports=True, from_coordinate=from_coordinate)
+            if all(edge_is_executable(edge) for edge in walked.edges):
+                return walked
+        except Exception as error:
+            if isinstance(error, BotModeError):
+                raise
     try:
         return route_with_edge_filter(graph, source_map, target_map, filtered_edge)
     except Exception as error:
@@ -3599,7 +3611,7 @@ def _preparation_map_route(training_map):
     try:
         current_location = get_player_location()
         current_map = current_location[0]
-        route = _rom_backed_encounter_route(get_world_map_graph(), current_map, training_map)
+        route = _rom_backed_encounter_route(get_world_map_graph(), current_map, training_map, current_location[1])
     except (AttributeError, BotModeError, RuntimeError, TypeError, ValueError):
         diagnostic_print(
             lambda: (
@@ -3773,7 +3785,7 @@ def _travel_to_map_staged(map_id, graph) -> Iterator[object]:
         if current_map == map_id:
             return True
 
-        route = _rom_backed_encounter_route(graph, current_map, map_id)
+        route = _rom_backed_encounter_route(graph, current_map, map_id, getattr(overworld, "player_coordinates", None))
         if len(route.maps) < 2:
             raise BotModeError(f"no next map while routing from {current_map!r} to {map_id!r}")
         next_map = route.maps[1]
