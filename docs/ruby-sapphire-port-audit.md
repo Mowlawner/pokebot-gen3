@@ -69,10 +69,32 @@ explicit and make it **fail closed**: no profile for the game, no campaign.
 5. **Source-derived data per game.** Pin a pret revision for pokeruby and pokesapphire, generalise `tools/derive_*.py` and the scanner to take a profile,
    store the fingerprints per game, and give each test a fixture tree per game instead of one hard-coded path.
 
+## 5b. Verified against the ROMs (2026-12-01)
+
+The `roms` directory holds Emerald (BPEE v0), **FireRed Rev 1** (BPRE v1) and **Ruby Rev 2** (AXVE v2); there is no Sapphire. Checked offline with
+throwaway probe profiles (a folder with a `metadata.yml` naming the ROM; nothing was saved):
+
+* **Both boot.** Ruby reaches its title screen with `is_rs` and `is_rse` true and `is_emerald` false; FireRed boots with `is_frlg`. English Ruby
+  Rev 2 loads the `pokeruby_rev1.sym` symbols and the shared `rs.txt` flag list (upstream's own rule), so Rev 2 is covered by upstream.
+* **Symbol names.** Of the 133 Emerald names the observation and opening code quotes, **60 are named event scripts and 57 of those do not exist in
+  Ruby's symbol table** (the pret Ruby and FireRed tables do not name map event scripts, so `Route101_EventScript_BirchsBag`, the Mart clerks and
+  Center nurses cannot be found by name). Of the other 73 (tasks, functions, variables) **48 are missing**: the starter choice, naming screen, set-clock,
+  shop-menu and Birch-speech tasks, `gPartyMenu`, `gSaveBlock2Ptr`. 25 exist in both, among them the truck tasks, the Options-menu tasks, the start-menu symbols
+  and `IsFieldMessageBoxHidden`. So the symbol-alias step is real work, and the script identities need another mechanism: derive a script-address table
+  per game from the pret source and the ROM's map data.
+* **The trainer catalog misparses Ruby silently.** The comment says the 40-byte record layout holds for R/S/E; the 40-byte record does (694 trainers
+  parse, names are right), but the *party entries* do not. Roxanne's record in Ruby has flags 1 (custom moves), 2 Pokémon, and **16-byte** entries
+  (`96 00 0e 00 4a 00 | 21 00 6f 00 58 00 3d 01 | 00 00`: iv, level, species, four moves, padding); Emerald's custom-moves entry is 14. The parser tries
+  14 first and accepts it because every number is non-zero, so Ruby's Roxanne came out as Geodude 14 and a **Level 200** Beedrill. With a 16-byte entry
+  size for flag 1 she parses correctly. The fix is a per-game entry-size table plus a stricter validity check (levels up to 100, valid species) and a
+  cross-check against the spacing of consecutive party pointers; it must fail closed instead of guessing.
+* **Ruby's first-badge slice is not Emerald's.** Roxanne is **Geodude 14 and Nosepass 15** (two Pokémon, no Geodude 12 pair). The gym trainers differ:
+  Josh has three Geodude (10, 8, 6), Tommy is a single Geodude 11 (no double battle in the gym). The Gym Leader class id is 25 in Ruby and 32 in Emerald,
+  so `BOSS_TRAINER_CLASSES` in `chronicle.py` (Emerald ids) is wrong for Ruby. The level cap is still 15, which is the highest level in her party.
+
 ## 6. To verify on a Ruby or Sapphire ROM before trusting any of this
 
-* Roxanne's roster and level cap (the Emerald table is Geodude 12, Geodude 12, Nosepass 15; Ruby and Sapphire are believed to match, *verify*).
-* The trainer party layout and how `trainer_catalog` parses it.
+* Sapphire's roster (Ruby's is verified above; Sapphire is expected to match but there is no ROM).
 * Event flag and variable ids for every milestone the registry reads (`modules/data/event_flags` exist per game, the registry's choices do not).
 * The task and script names behind every state the Emerald observation modules read, and the Options-menu layout (the Battle Scene bit is byte `0x15`
   bit 2 in all three, which I believe but have not checked on RS).
