@@ -28,6 +28,7 @@ class StaticPortReachability:
         self._worlds: dict[tuple, tuple | None] = {}
         self._distance_cache: dict[tuple, dict | None] = {}
         self._source_cache: dict[tuple, frozenset | None] = {}
+        self._regions: dict[tuple, dict | None] = {}
 
     # -- static world per map ---------------------------------------------------------------------------------------------
 
@@ -101,6 +102,95 @@ class StaticPortReachability:
             built = None
         self._worlds[key] = built
         return built
+
+    # -- regions ---------------------------------------------------------------------------------------------------------
+
+    def _build_regions(self, map_id: MapId, capabilities: frozenset) -> dict | None:
+        """``{tile: canonical tile}`` over the map's strongly connected walking areas (Tarjan), or ``None`` when the map is not readable.
+
+        Two tiles of one strongly connected area reach exactly the same tiles (a ledge makes walking one-way, so plain connected components
+        would not do), so every reachability answer measured from either is the same. Only tiles that can start a walk are mapped.
+        """
+
+        built = self._world(map_id, capabilities)
+        if built is None:
+            return None
+        world = built[0]
+
+        def can_start(location) -> bool:
+            tile = world.tiles.get(location)
+            return location[0] == map_id and tile is not None and not tile.blocked
+
+        def successors(location) -> list:
+            return [
+                destination
+                for _direction, destination, is_transition in world.neighbors(location)
+                if not is_transition and destination[0] == map_id
+            ]
+
+        index: dict = {}
+        low: dict = {}
+        on_stack: set = set()
+        stack: list = []
+        regions: dict = {}
+        counter = 0
+        for root in [location for location in world.tiles if can_start(location)]:
+            if root in index:
+                continue
+            index[root] = low[root] = counter
+            counter += 1
+            stack.append(root)
+            on_stack.add(root)
+            work = [(root, iter(successors(root)))]
+            while work:
+                node, pending = work[-1]
+                descended = False
+                for destination in pending:
+                    if destination not in index:
+                        index[destination] = low[destination] = counter
+                        counter += 1
+                        stack.append(destination)
+                        on_stack.add(destination)
+                        work.append((destination, iter(successors(destination))))
+                        descended = True
+                        break
+                    if destination in on_stack:
+                        low[node] = min(low[node], index[destination])
+                if descended:
+                    continue
+                work.pop()
+                if work:
+                    parent = work[-1][0]
+                    low[parent] = min(low[parent], low[node])
+                if low[node] == index[node]:
+                    members = []
+                    while True:
+                        member = stack.pop()
+                        on_stack.discard(member)
+                        members.append(member)
+                        if member == node:
+                            break
+                    starts = [member for member in members if can_start(member)]
+                    if starts:
+                        representative = min(member[1] for member in starts)
+                        for member in starts:
+                            regions[member[1]] = representative
+        return regions
+
+    def region_representative(self, map_id: MapId, coordinate: Coordinate, capabilities: frozenset = frozenset()) -> Coordinate:
+        """A canonical tile of the walking area ``coordinate`` belongs to (``coordinate`` itself when the map or tile is not known).
+
+        Every query here depends on a start tile only through what it can reach, so a cache keyed on this tile instead of the exact one gives
+        identical answers and survives the player taking a step.
+        """
+
+        key = (map_id, "surf" in capabilities)
+        if key not in self._regions:
+            self._regions[key] = self._build_regions(map_id, capabilities)
+        regions = self._regions[key]
+        if regions is None:
+            return coordinate
+        return regions.get(coordinate, coordinate)
 
     # -- queries ---------------------------------------------------------------------------------------------------------
 

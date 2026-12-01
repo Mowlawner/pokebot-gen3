@@ -174,10 +174,12 @@ class WorldMapGraph:
     # Pairs the port check may reject before the search gives up and keeps the last route (each rejection re-runs one small
     # search; real routes need one or two).
     _MAX_PORT_REJECTIONS = 32
+    _ROUTE_FAILURE_LIMIT = 8192
 
     def __init__(self, edges: tuple[WorldEdge, ...] = (), reachability: PortReachability | None = None):
         self.edges = edges
         self.reachability = reachability
+        self._route_failures: dict = {}  # route arguments -> the message of the WorldNavigationError they raise
         self._outgoing: dict[MapId, tuple[WorldEdge, ...]] = {}
         self._incoming: dict[MapId, tuple[WorldEdge, ...]] = {}
         for edge in edges:
@@ -323,9 +325,58 @@ class WorldMapGraph:
                 heapq.heappush(queue, (next_distance, order, next_map))
         return tuple(sorted(distances.items()))
 
+    def route(
+        self,
+        source_map: MapId,
+        target_map: MapId,
+        *,
+        prefer_interior: bool = False,
+        check_ports: bool = False,
+        from_coordinate: Coordinate | None = None,
+        to_coordinate: Coordinate | None = None,
+        capabilities: frozenset = frozenset(),
+    ) -> WorldRoute:
+        """``_route`` with the starting tile replaced by a canonical tile of the walking area it is in, so the route cache is shared by every tile
+        of that area (a port-checked route depends on the start only through what it can reach).
+
+        Run 73 blocked the frame loop for 651 s (78% of all its stalls) recomputing identical routes for about 25 candidate encounter areas at
+        every campaign refresh: the cache was keyed on the exact tile and the player moves. Providers without ``region_representative`` (test
+        doubles) keep the exact tile.
+        """
+
+        capabilities = frozenset(capabilities)
+        if check_ports and from_coordinate is not None and self.reachability is not None:
+            representative = getattr(self.reachability, "region_representative", None)
+            if callable(representative):
+                try:
+                    from_coordinate = representative(source_map, from_coordinate, capabilities)
+                except Exception:  # an unreadable map keeps the exact tile
+                    pass
+        # ``lru_cache`` does not remember an exception, and most candidate areas have NO walkable route: every refresh redid those searches in
+        # full (up to 32 rejection rounds each). A failure is as pure a function of the arguments as a route, so it is remembered too.
+        failure_key = (source_map, target_map, prefer_interior, check_ports, from_coordinate, to_coordinate, capabilities, id(self.reachability))
+        failure = self._route_failures.get(failure_key)
+        if failure is not None:
+            raise WorldNavigationError(failure)
+        try:
+            return self._route(
+                source_map,
+                target_map,
+                prefer_interior=prefer_interior,
+                check_ports=check_ports,
+                from_coordinate=from_coordinate,
+                to_coordinate=to_coordinate,
+                capabilities=capabilities,
+            )
+        except WorldNavigationError as error:
+            if len(self._route_failures) >= self._ROUTE_FAILURE_LIMIT:
+                self._route_failures.clear()
+            self._route_failures[failure_key] = str(error)
+            raise
+
     @lru_cache(maxsize=8192)
     @traced("world_map_route_calculation")
-    def route(
+    def _route(
         self,
         source_map: MapId,
         target_map: MapId,

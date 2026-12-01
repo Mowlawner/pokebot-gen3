@@ -228,3 +228,97 @@ class TestFundingCatalogUsesTileCosts:
     def test_a_graph_that_cannot_judge_keeps_the_old_estimate(self):
         found, _ = self.candidates(None)  # Mock result is not a WalkingCost: legacy estimate (12) applies
         assert [c.estimated_route_cost for c in found] == [12]
+
+
+# -- the route cache: shared by a whole walking area, and it remembers failures ------------------------------------------------------
+
+
+class RegionReachability(FakeReachability):
+    """Like ``FakeReachability`` but with a ``region_representative``: tiles x <= 5 are one walking area, the rest another."""
+
+    def region_representative(self, map_id, coordinate, capabilities=frozenset()):
+        return (0, 0) if coordinate[0] <= 5 else (9, 9)
+
+
+def test_every_tile_of_one_walking_area_shares_one_route_search():
+    fake = RegionReachability()
+    world = graph(fake)
+    first = world.route(HUB, TOWN, check_ports=True, from_coordinate=(1, 1))
+    asked = len(fake.asked)
+    for tile in ((2, 3), (4, 4), (5, 0)):  # the player takes steps inside the same area
+        assert world.route(HUB, TOWN, check_ports=True, from_coordinate=tile) is first
+    assert len(fake.asked) == asked  # nothing was asked of the provider again
+    world.route(HUB, TOWN, check_ports=True, from_coordinate=(8, 8))  # another area is a new question
+    assert len(fake.asked) > asked
+
+
+def test_a_provider_without_regions_keeps_the_exact_tile():
+    fake = FakeReachability()
+    world = graph(fake)
+    world.route(HUB, TOWN, check_ports=True, from_coordinate=(1, 1))
+    asked = len(fake.asked)
+    world.route(HUB, TOWN, check_ports=True, from_coordinate=(2, 3))
+    assert len(fake.asked) > asked
+
+
+def test_a_route_that_does_not_exist_is_searched_once_and_raises_every_time():
+    """``lru_cache`` does not remember exceptions, so every refresh redid the failing searches of the ~25 unreachable areas."""
+
+    fake = RegionReachability(answer=lambda map_id, arrivals, edge: False)
+    world = graph(fake)
+    with pytest.raises(WorldNavigationError) as first:
+        world.route(HUB, TOWN, check_ports=True, from_coordinate=(1, 1))
+    asked = len(fake.asked)
+    assert asked > 0
+    for tile in ((1, 1), (3, 2), (5, 5)):
+        with pytest.raises(WorldNavigationError) as again:
+            world.route(HUB, TOWN, check_ports=True, from_coordinate=tile)
+        assert str(again.value) == str(first.value)
+    assert len(fake.asked) == asked
+
+
+def test_a_different_capability_set_is_a_different_question_for_a_failure_too():
+    fake = RegionReachability(answer=lambda map_id, arrivals, edge: False)
+    world = graph(fake)
+    with pytest.raises(WorldNavigationError):
+        world.route(HUB, TOWN, check_ports=True, from_coordinate=(1, 1))
+    asked = len(fake.asked)
+    with pytest.raises(WorldNavigationError):
+        world.route(HUB, TOWN, check_ports=True, from_coordinate=(1, 1), capabilities=frozenset({"surf"}))
+    assert len(fake.asked) > asked
+
+
+# -- the real provider's walking areas ----------------------------------------------------------------------------------------------
+
+
+class _Tile:
+    def __init__(self, blocked=False):
+        self.blocked = blocked
+
+
+class _World:
+    """Tiles on a line with explicit one-way steps: 1<->2 (one area), 2->3 (a ledge: one-way), 3<->4 (another area), 5 is blocked."""
+
+    def __init__(self, map_id):
+        self.map_id = map_id
+        self.tiles = {(map_id, (x, 0)): _Tile(blocked=(x == 5)) for x in range(1, 6)}
+        self._steps = {1: [2], 2: [1, 3], 3: [4], 4: [3], 5: [4]}
+
+    def neighbors(self, location):
+        for target in self._steps[location[1][0]]:
+            yield "East", (self.map_id, (target, 0)), False
+        yield "Warp", (9, (0, 0)), True  # transitions never join areas
+
+
+def test_the_real_providers_walking_areas_respect_one_way_steps_and_unknown_tiles():
+    from modules.map_connectivity import StaticPortReachability
+
+    provider = StaticPortReachability()
+    map_id = (4, 4)
+    provider._worlds[(map_id, False)] = (_World(map_id), {})
+    rep = lambda x: provider.region_representative(map_id, (x, 0))  # noqa: E731
+    assert rep(1) == rep(2) == (1, 0)  # a cycle is one area, named by its smallest tile
+    assert rep(3) == rep(4) == (3, 0)
+    assert rep(2) != rep(3)  # the ledge makes them different areas: 2 reaches 3 but 3 cannot come back
+    assert rep(5) == (5, 0)  # a blocked tile cannot start a walk, so it keeps its own key
+    assert provider.region_representative((7, 7), (2, 2)) == (2, 2)  # a map that is not readable keeps the exact tile
