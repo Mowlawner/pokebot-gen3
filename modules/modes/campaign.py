@@ -3823,6 +3823,9 @@ class CampaignProgressionMode(BotMode):
     def on_battle_started(self, encounter) -> BattleAction | BattleStrategy:
         """Choose campaign battle policy, leaving execution to the listener."""
         game_clock.battle_started()  # watchdogs pause while a battle runs (see modules/game_clock.py)
+        from modules.nuzlocke.benching import begin_battle_roster
+
+        begin_battle_roster()  # who is over the level cap is decided as the battle begins, not by levels gained during it
         self._active_battle_wild = encounter is not None
         self._active_trainer_checkpoints = ()
         context.campaign_wild_battle_intent = None
@@ -4140,6 +4143,9 @@ class CampaignProgressionMode(BotMode):
         """Invalidate readiness after a battle changes party or route state."""
 
         game_clock.battle_ended()
+        from modules.nuzlocke.benching import end_battle_roster
+
+        end_battle_roster()
         if outcome is BattleOutcome.Won and getattr(self, "_active_battle_wild", None) is not True:
             checkpoints = tuple(getattr(self, "_active_trainer_checkpoints", ()) or ())
             if not checkpoints:

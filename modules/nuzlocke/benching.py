@@ -59,11 +59,23 @@ class RosterFacts:
     forced: bool  # nobody usable is left, active included: only benched members remain
 
 
-def roster_facts(party: Iterable, active_index: int | None, cap: int | None, *, is_dead=lambda pokemon: False) -> RosterFacts:
+def roster_facts(
+    party: Iterable,
+    active_index: int | None,
+    cap: int | None,
+    *,
+    is_dead=lambda pokemon: False,
+    benched_identities=None,
+    identity_of=lambda pokemon: None,
+) -> RosterFacts:
     """The roster facts for a battle whose active member sits at ``active_index``.
 
     A member counts as usable when it is a living, non-egg, not-dead member at or under the cap. ``is_dead`` lets the caller exclude Nuzlocke-dead
     members that the ROM still lists (a Center heals them).
+
+    ``benched_identities`` fixes who is benched for the whole battle: the level cap exists so the party ENTERS the fight under it (owner,
+    2026-11-30), so a member that levels up mid-fight stays usable, and one that entered over the cap stays benched. Without it the current
+    levels decide.
     """
 
     benched = set()
@@ -72,7 +84,11 @@ def roster_facts(party: Iterable, active_index: int | None, cap: int | None, *, 
     for position, pokemon in enumerate(party or ()):
         if _is_egg(pokemon):
             continue
-        over = is_over_cap(pokemon, cap)
+        if benched_identities is not None:
+            identity = identity_of(pokemon)
+            over = identity is not None and identity in benched_identities
+        else:
+            over = is_over_cap(pokemon, cap)
         if over:
             benched.add(position)
         alive = getattr(pokemon, "current_hp", 0) > 0 and not is_dead(pokemon)
@@ -139,9 +155,47 @@ def nuzlocke_dead(pokemon) -> bool:
         return False
 
 
-def live_roster_facts(party: Iterable, active_index: int | None) -> RosterFacts:
-    """``roster_facts`` with the live cap and the live dead record."""
+def begin_battle_roster() -> None:
+    """Record who is over the cap as a battle begins; the planners then bench exactly those members until it ends.
 
+    Run 73: Arturo reached L16 by knocking out Roxanne's first Geodude, was benched on the spot by the live level, and the fight went on without
+    him. The cap is about who ENTERS the fight (owner, 2026-11-30); a level gained during it changes nothing.
+    """
+
+    from modules.context import context
+
+    try:
+        from modules.nuzlocke.identity import PokemonIdentity
+        from modules.pokemon_party import get_party
+
+        cap = active_level_cap()
+        context.battle_benched_identities = frozenset(
+            identity
+            for pokemon in get_party()
+            if is_over_cap(pokemon, cap) and (identity := PokemonIdentity.from_pokemon(pokemon)) is not None
+        )
+    except Exception:
+        context.battle_benched_identities = None  # unreadable: fall back to the live levels
+
+
+def end_battle_roster() -> None:
+    from modules.context import context
+
+    context.battle_benched_identities = None
+
+
+def live_roster_facts(party: Iterable, active_index: int | None) -> RosterFacts:
+    """``roster_facts`` with the live cap and dead record, and the members benched when this battle began (if one is in progress)."""
+
+    from modules.context import context
+
+    frozen = getattr(context, "battle_benched_identities", None)
+    if frozen is not None:
+        from modules.nuzlocke.identity import PokemonIdentity
+
+        return roster_facts(
+            party, active_index, None, is_dead=nuzlocke_dead, benched_identities=frozen, identity_of=PokemonIdentity.from_pokemon
+        )
     return roster_facts(party, active_index, active_level_cap(), is_dead=nuzlocke_dead)
 
 

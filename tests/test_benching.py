@@ -243,3 +243,45 @@ def test_the_double_planner_overshoot_predicate_compares_cap_room_with_half_the_
         assert risky(SimpleNamespace(room=29)) is True and risky(SimpleNamespace(room=30)) is False  # share = 60 // 2
     with patch.object(nlb, "_active_level_cap", return_value=None):
         assert Strategy._cap_overshoot_predicate(SimpleNamespace(), foes) is None  # no cap: no preference
+
+
+# -- the cap is about who ENTERS a fight (owner, 2026-11-30) --------------------------------------------------------------------
+
+
+def test_a_member_that_levels_up_mid_fight_stays_usable_and_one_that_entered_over_the_cap_stays_benched():
+    """Run 73: Arturo reached L16 by knocking out Roxanne's first Geodude and was benched for the rest of her fight."""
+
+    entered_over, leveled_mid_fight, other = mon(16), mon(16), mon(12)  # levels as they are NOW, after the level-up
+    party = [leveled_mid_fight, other, entered_over]
+    ids = {id(leveled_mid_fight): "arturo", id(other): "other", id(entered_over): "dennis"}
+    facts = roster_facts(
+        party, active_index=0, cap=15, benched_identities=frozenset({"dennis"}), identity_of=lambda pokemon: ids[id(pokemon)]
+    )
+    assert facts.benched == frozenset({2})  # only the one that entered over the cap
+    assert not facts.active_benched and facts.usable_bench and not facts.forced
+    # Without the snapshot the live levels would have benched the member that just leveled up (the old behaviour).
+    assert roster_facts(party, 0, 15).active_benched
+
+
+def test_the_battle_roster_is_taken_when_a_battle_begins_and_dropped_when_it_ends():
+    from unittest.mock import patch
+
+    from modules.context import context
+    from modules.nuzlocke import benching
+
+    a, b = mon(16), mon(12)
+    with (
+        patch("modules.pokemon_party.get_party", return_value=[a, b]),
+        patch("modules.nuzlocke.identity.PokemonIdentity.from_pokemon", side_effect=lambda pokemon: "A" if pokemon is a else "B"),
+        patch.object(benching, "active_level_cap", return_value=15),
+        patch.object(benching, "nuzlocke_dead", return_value=False),
+    ):
+        benching.begin_battle_roster()
+        assert context.battle_benched_identities == frozenset({"A"})
+        a.level = 17  # keeps its place in the snapshot however its level changes
+        b.level = 16  # levels up mid-fight: not benched
+        facts = benching.live_roster_facts([a, b], active_index=1)
+        assert facts.benched == frozenset({0}) and not facts.active_benched
+        benching.end_battle_roster()
+        assert context.battle_benched_identities is None
+        assert benching.live_roster_facts([a, b], active_index=1).benched == frozenset({0, 1})  # outside a battle the live levels decide
