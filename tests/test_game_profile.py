@@ -1,0 +1,153 @@
+"""GameProfile: what is known per game, verified against the ROMs when they are present (``roms/`` is git-ignored, so those tests skip without them)."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from modules.game_profile import (
+    EMERALD,
+    PROFILES,
+    RUBY,
+    SAPPHIRE,
+    GameProfile,
+    UnsupportedGameError,
+    UnverifiedLayoutError,
+    profile_for_game_code,
+    profile_for_rom,
+    require_campaign_profile,
+)
+
+ROMS = Path(__file__).resolve().parent.parent / "roms"
+SYMBOLS = Path(__file__).resolve().parent.parent / "modules" / "data" / "symbols"
+BASE = 0x08000000
+
+
+def test_a_profile_is_found_by_the_roms_game_code_and_unknown_games_have_none():
+    assert profile_for_game_code("BPE") is EMERALD and profile_for_game_code("bpe") is EMERALD
+    assert profile_for_game_code("AXV") is RUBY and profile_for_game_code("AXP") is SAPPHIRE
+    assert profile_for_game_code("BPEE") is EMERALD  # the full four-letter code works too
+    assert profile_for_game_code("XXX") is None and profile_for_game_code(None) is None and profile_for_game_code("") is None
+    assert profile_for_rom(SimpleNamespace(game_code="BPE")) is EMERALD
+
+
+def test_every_game_code_belongs_to_exactly_one_profile():
+    codes = [code for profile in PROFILES for code in profile.game_codes]
+    assert len(codes) == len(set(codes))
+
+
+def test_only_emerald_can_run_the_campaign_and_everything_else_fails_closed():
+    assert [profile.profile_id for profile in PROFILES if profile.campaign_supported] == ["emerald"]
+    assert require_campaign_profile(SimpleNamespace(game_code="BPE")) is EMERALD
+    with pytest.raises(UnsupportedGameError, match="Ruby"):
+        require_campaign_profile(SimpleNamespace(game_code="AXV"))
+    with pytest.raises(UnsupportedGameError, match="no game profile"):
+        require_campaign_profile(SimpleNamespace(game_code="ZZZ"))
+
+
+def test_an_unverified_layout_raises_instead_of_guessing():
+    assert EMERALD.party_entry_size(0) == 8 and EMERALD.party_entry_size(1) == 16 and EMERALD.party_entry_size(3 | 4) == 16  # only the low two bits count
+    with pytest.raises(UnverifiedLayoutError):
+        SAPPHIRE.party_entry_size(0)
+    assert GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False).trainer_party_entry_sizes == (None, None, None, None)
+
+
+# -- against the ROMs ------------------------------------------------------------------------------------------------------------
+
+
+def _rom(code: str, version: int):
+    if not ROMS.is_dir():
+        return None
+    for path in sorted(ROMS.glob("*.gba")):
+        with path.open("rb") as handle:
+            header = handle.read(0xC0)
+        if header[0xAC:0xAF].decode("ascii", "replace") == code and header[0xBC] == version:
+            return path.read_bytes()
+    return None
+
+
+def _symbol(symbol_file: str, name: str):
+    for line in (SYMBOLS / symbol_file).read_text(errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[3] == name:
+            return int(parts[0], 16), int(parts[2], 16)
+    raise AssertionError(f"{name} not in {symbol_file}")
+
+
+def _u16(data, offset):
+    return int.from_bytes(data[offset : offset + 2], "little")
+
+
+def _u32(data, offset):
+    return int.from_bytes(data[offset : offset + 4], "little")
+
+
+def _table(rom, symbol_file):
+    address, size = _symbol(symbol_file, "gTrainers")
+    return rom[address - BASE : address - BASE + size]
+
+
+def _clean(rom, pointer, count, entry_size):
+    blob = rom[pointer - BASE : pointer - BASE + count * entry_size]
+    if len(blob) != count * entry_size:
+        return False
+    return all(1 <= _u16(blob, i * entry_size + 2) <= 100 and 1 <= _u16(blob, i * entry_size + 4) <= 439 for i in range(count))
+
+
+GAMES = [
+    pytest.param(EMERALD, "BPE", 0, "pokeemerald.sym", 855, id="emerald"),
+    pytest.param(RUBY, "AXV", 2, "pokeruby_rev1.sym", 694, id="ruby-rev2"),
+]
+
+
+@pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
+def test_the_profiles_party_layout_parses_every_trainer_in_the_rom_and_the_other_sizes_do_not(profile, code, version, symbol_file, trainers):
+    rom = _rom(code, version)
+    if rom is None:
+        pytest.skip(f"no {profile.display_name} ROM in roms/")
+    table = _table(rom, symbol_file)
+    assert len(table) % profile.trainer_record_size == 0 and len(table) // profile.trainer_record_size == trainers
+    seen = {0: 0, 1: 0, 2: 0, 3: 0}
+    wrong_somewhere = {flags: False for flags in seen}
+    for index in range(trainers):
+        record = table[index * 40 : (index + 1) * 40]
+        flags, count, pointer = record[0] & 3, _u32(record, 32), _u32(record, 36)
+        if count == 0 or count > 6 or not (BASE <= pointer < 0x0A000000):
+            continue
+        seen[flags] += 1
+        assert _clean(rom, pointer, count, profile.party_entry_size(flags)), f"{profile.display_name} trainer {index} (flags {flags}) does not parse"
+        if flags == 1 and not _clean(rom, pointer, count, 14):
+            wrong_somewhere[1] = True
+    assert all(seen.values()), "the ROM should use all four party layouts"
+    assert wrong_somewhere[1], "the 14-byte size the trainer catalog used for custom moves must fail for some trainer"
+
+
+@pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
+def test_the_gym_leader_class_is_what_the_rom_says_for_roxanne_and_norman(profile, code, version, symbol_file, trainers):
+    rom = _rom(code, version)
+    if rom is None:
+        pytest.skip(f"no {profile.display_name} ROM in roms/")
+    table = _table(rom, symbol_file)
+    assert [table[trainer * 40 + 1] for trainer in (265, 269)] == [profile.gym_leader_class_id] * 2
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="trainer_catalog still sizes a custom-moves party entry at 14 bytes and accepts any non-zero level and species, so it misreads every custom-moves trainer "
+    "with non-zero IVs (51 in Emerald, 49 in Ruby). Wire GameProfile.party_entry_size into it (after the run that was going on 2026-12-01), then delete this marker.",
+)
+def test_the_trainer_catalog_agrees_with_the_profile_layout_on_an_emerald_custom_moves_trainer():
+    from modules.trainer_catalog import parse_trainer_catalog
+
+    rom = _rom("BPE", 0)
+    if rom is None:
+        pytest.skip("no Emerald ROM in roms/")
+    table = _table(rom, "pokeemerald.sym")
+    catalog = parse_trainer_catalog(table, party_reader=lambda address, size: rom[address - BASE : address - BASE + size])
+    chip = catalog[45]  # CHIP: flags 1, three Pokémon, non-zero IVs
+    record = table[45 * 40 : 46 * 40]
+    count, pointer = _u32(record, 32), _u32(record, 36)
+    size = EMERALD.party_entry_size(record[0])
+    blob = rom[pointer - BASE : pointer - BASE + count * size]
+    expected = tuple((_u16(blob, i * size + 4), _u16(blob, i * size + 2)) for i in range(count))
+    assert tuple((p.species_index, p.level) for p in chip.party) == expected

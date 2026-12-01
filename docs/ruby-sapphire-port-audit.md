@@ -82,12 +82,16 @@ throwaway probe profiles (a folder with a `metadata.yml` naming the ROM; nothing
   shop-menu and Birch-speech tasks, `gPartyMenu`, `gSaveBlock2Ptr`. 25 exist in both, among them the truck tasks, the Options-menu tasks, the start-menu symbols
   and `IsFieldMessageBoxHidden`. So the symbol-alias step is real work, and the script identities need another mechanism: derive a script-address table
   per game from the pret source and the ROM's map data.
-* **The trainer catalog misparses Ruby silently.** The comment says the 40-byte record layout holds for R/S/E; the 40-byte record does (694 trainers
-  parse, names are right), but the *party entries* do not. Roxanne's record in Ruby has flags 1 (custom moves), 2 Pokémon, and **16-byte** entries
-  (`96 00 0e 00 4a 00 | 21 00 6f 00 58 00 3d 01 | 00 00`: iv, level, species, four moves, padding); Emerald's custom-moves entry is 14. The parser tries
-  14 first and accepts it because every number is non-zero, so Ruby's Roxanne came out as Geodude 14 and a **Level 200** Beedrill. With a 16-byte entry
-  size for flag 1 she parses correctly. The fix is a per-game entry-size table plus a stricter validity check (levels up to 100, valid species) and a
-  cross-check against the spacing of consecutive party pointers; it must fail closed instead of guessing.
+* **The trainer catalog misreads custom-moves trainers, in Emerald too (corrected the same day).** The 40-byte trainer record is shared (855 records
+  in Emerald, 694 in Ruby). The party entries are also the same in both games: **8 bytes for party flags 0 and 2, 16 bytes for flags 1 and 3**, which is
+  the only size at which every trainer in each ROM parses cleanly (levels 1-100, valid species). `trainer_catalog` sizes flags 1 at **14**, so it
+  misreads every custom-moves trainer whose IVs are non-zero: **51 of Emerald's 854 trainers with a party and 49 of Ruby's 693** (Emerald's Chip, for
+  example, comes out as a Pokémon 246 at Level 201 where the ROM has species 27 at Level 27). Zero-IV trainers survive by accident: the misaligned second
+  entry reads level 0, is rejected, and the parser retries other sizes. The first-badge slice is unaffected (its logged rosters match the ROM, for example
+  Gina & Mia's Seedot 6 and Lotad 6), but later Emerald bosses and everything in Ruby are not. Ruby's Roxanne looked wrong (Geodude 14 and a Level 200
+  Beedrill) only because of this; at 16 bytes she is Geodude 14 and Nosepass 15. The fix is `GameProfile.party_entry_size` plus a stricter check
+  (levels up to 100, valid species) and a cross-check against the spacing of consecutive party pointers, failing closed. `tests/test_game_profile.py` carries a
+  strict xfail that flips when the catalog is fixed, so it cannot be forgotten.
 * **Ruby's first-badge slice is not Emerald's.** Roxanne is **Geodude 14 and Nosepass 15** (two Pokémon, no Geodude 12 pair). The gym trainers differ:
   Josh has three Geodude (10, 8, 6), Tommy is a single Geodude 11 (no double battle in the gym). The Gym Leader class id is 25 in Ruby and 32 in Emerald,
   so `BOSS_TRAINER_CLASSES` in `chronicle.py` (Emerald ids) is wrong for Ruby. The level cap is still 15, which is the highest level in her party.
@@ -102,6 +106,9 @@ throwaway probe profiles (a folder with a `metadata.yml` naming the ROM; nothing
 * The save block layout (Ruby and Sapphire use `gSaveBlock2` directly, not a pointer; `memory.get_save_block` already handles both).
 
 ## 7. Suggested first slice for the port
+
+**Status 2026-12-01:** `modules/game_profile.py` exists (Emerald verified and supported, Ruby partly verified and unsupported, the rest empty) with tests against the ROMs, but nothing imports it yet.
+Wiring it in (steps 2 onward, and the trainer catalog fix) waits for the end of the run that was going when it was written, because the bot imports modules lazily.
 
 Step 1 (the profile skeleton with Emerald only) and step 2, with a failing-closed test for an unsupported ROM. They need no Ruby or Sapphire data, change
 no behaviour, and remove the one risk in section 4. Everything after that needs a ROM to read.
