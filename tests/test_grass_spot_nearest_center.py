@@ -45,7 +45,7 @@ def run(table, reachable_doors, tiles):
         patch.object(rr, "get_world_map_graph", return_value=Graph(table)),
         patch.object(rr, "pokemon_center_candidates", return_value=(PETALBURG, RUSTBORO)),
         patch("modules.map_data.get_map_enum", side_effect=lambda value: value),
-        patch.object(rr, "emerald_healing_source_for_destination", side_effect=lambda value: sources[value]),
+        patch.object(rr, "healing_source_for_destination", side_effect=lambda value: sources[value]),
         patch.object(rr, "plan_with_world_navigation", side_effect=plan),
     ):
         return rr._walking_cost_to_nearest_center(object(), (MAP, (1, 1)), MAP, tiles)
@@ -83,7 +83,7 @@ def test_a_search_that_could_not_run_is_not_a_judgement():
         patch.object(rr, "get_world_map_graph", return_value=Graph(TABLE)),
         patch.object(rr, "pokemon_center_candidates", return_value=(PETALBURG, RUSTBORO)),
         patch("modules.map_data.get_map_enum", side_effect=lambda value: value),
-        patch.object(rr, "emerald_healing_source_for_destination", side_effect=lambda value: sources[value]),
+        patch.object(rr, "healing_source_for_destination", side_effect=lambda value: sources[value]),
         patch.object(rr, "plan_with_world_navigation", side_effect=broken),
     ):
         assert rr._walking_cost_to_nearest_center(object(), (MAP, (1, 1)), MAP, [(9, 8)]) is None

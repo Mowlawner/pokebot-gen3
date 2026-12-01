@@ -68,7 +68,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
             ),
             patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location),
             patch("modules.nuzlocke.resource_runtime.pokemon_center_candidates", return_value=(PokemonCenter.OldaleTown,)),
-            patch("modules.nuzlocke.resource_runtime.emerald_healing_sources", return_value=(source,)),
+            patch("modules.nuzlocke.resource_runtime.healing_sources", return_value=(source,)),
             patch("modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()),
             patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
             patch("modules.nuzlocke.resource_runtime.get_world_map_graph", return_value=graph),
@@ -323,7 +323,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
             "modules.nuzlocke.resource_runtime.find_closest_pokemon_center",
             side_effect=BotModeError("no legacy entry"),
         ), patch(
-            "modules.nuzlocke.resource_runtime.emerald_healing_sources",
+            "modules.nuzlocke.resource_runtime.healing_sources",
             return_value=(HealingSourceRSE.PETALBURG_POKEMON_CENTER,),
         ), patch(
             "modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()
@@ -392,7 +392,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
             "modules.nuzlocke.resource_runtime.context",
             SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
         ), patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location), patch(
-            "modules.nuzlocke.resource_runtime.emerald_healing_sources", return_value=sources
+            "modules.nuzlocke.resource_runtime.healing_sources", return_value=sources
         ), patch("modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()), patch(
             "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
         ), patch("modules.nuzlocke.resource_runtime.get_world_map_graph", return_value=graph), patch(

@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import Iterable, TYPE_CHECKING
 
 from .campaign_state import CampaignFacts, FactStatus
-from .emerald_campaign_registry import EMERALD_BOSSES, EmeraldBossDefinition, active_emerald_boss
+from . import game_data
+from .emerald_campaign_registry import EmeraldBossDefinition
 from .rule_config import CampaignRuleId
 from .rule_config import CampaignRulesConfig
 
@@ -39,7 +40,7 @@ def assess_level_cap(
     objective_id: str | None = None,
 ) -> LevelCapAssessment:
     """Assess only the active leader objective; never infer a cap from levels."""
-    progression = active_emerald_boss(facts)
+    progression = game_data.active_boss(facts)
     if progression.status is not FactStatus.KNOWN:
         return LevelCapAssessment(
             CampaignRuleId.LEVEL_CAP, progression.status, None, None, reason="boss completion is unavailable"
@@ -212,10 +213,10 @@ def next_boss_level_cap(facts: CampaignFacts) -> int | None:
     While the cap-setting boss is being fought its own cap constrains nothing; experience is then judged against the next boss's cap.
     """
 
-    progression = active_emerald_boss(facts)
+    progression = game_data.active_boss(facts)
     if progression.status is not FactStatus.KNOWN or progression.active_boss is None:
         return None
-    bosses = list(EMERALD_BOSSES)
+    bosses = list(game_data.bosses())
     try:
         position = bosses.index(progression.active_boss)
     except ValueError:

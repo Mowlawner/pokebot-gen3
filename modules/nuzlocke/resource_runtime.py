@@ -87,10 +87,7 @@ from .trainer_policy import TrainerPolicyInput, choose_trainer_mode
 from modules.trainer_checkpoints import KNOWN_TRAINER_CHECKPOINTS, trainer_checkpoint_for_source
 from modules.trainer_readiness import assess_live_trainer_checkpoint
 from .identity import PokemonIdentity
-from .emerald_healing_catalog import (
-    emerald_healing_source_for_destination,
-    emerald_healing_sources,
-)
+from .game_data import healing_source_for_destination, healing_sources
 
 from .resource_policy import (
     HealingResource,
@@ -202,7 +199,7 @@ def _cataloged_healing_warp(destination, source=None) -> WorldTransition | None:
     warp on the destination map.
     """
 
-    source = source or emerald_healing_source_for_destination(destination)
+    source = source or healing_source_for_destination(destination)
     interior_map = getattr(source, "interior_map", None)
     if interior_map is None:
         return None
@@ -250,7 +247,7 @@ def _recovery_navigation_goal(
     critical: bool = False,
 ):
     """Return the executable goal for a cataloged healing destination."""
-    source = source or emerald_healing_source_for_destination(destination)
+    source = source or healing_source_for_destination(destination)
     interior_map = getattr(source, "interior_map", None)
     if interior_map is None:
         # Preserve compatibility for non-Emerald providers that expose only a
@@ -2660,7 +2657,7 @@ def _walking_cost_to_nearest_center(world, start, training_map, candidates) -> d
         doors = []
         checked = searched_and_failed = 0
         for center in pokemon_center_candidates(get_map_enum(map_id)):
-            source = emerald_healing_source_for_destination(center.value)
+            source = healing_source_for_destination(center.value)
             if source is None:
                 continue
             checked += 1
@@ -4095,7 +4092,7 @@ def _execute_preparation_recovery(center: PokemonCenter) -> Iterator[object]:
     """
 
     yield from execute_planned_recovery(center.value)
-    source = emerald_healing_source_for_destination(center.value)
+    source = healing_source_for_destination(center.value)
     if source is None:
         return
     while True:
@@ -4322,9 +4319,9 @@ def _boss_checkpoint(objective_id):
     from modules.trainer_checkpoints import trainer_checkpoint_for_source
     from modules.trigger_bindings import get_trigger_binding
 
-    from .emerald_campaign_registry import emerald_capability_definition
+    from .game_data import capability_definition as game_capability_definition
 
-    definition = emerald_capability_definition(objective_id)
+    definition = game_capability_definition(objective_id)
     interaction = getattr(getattr(definition, "semantic_target", None), "interaction_id", None)
     binding = get_trigger_binding(interaction) if interaction else None
     if binding is None or not binding.script_symbol:
@@ -5331,7 +5328,7 @@ def execute_planned_recovery(
         if not snapshot.pc_healing_items and not _remembered_fainted_party_members():
             return
     center = next((candidate for candidate in PokemonCenter if candidate.value == destination), None)
-    catalog_source = planned_source or emerald_healing_source_for_destination(destination)
+    catalog_source = planned_source or healing_source_for_destination(destination)
     interior_map = getattr(catalog_source, "interior_map", None)
     if interior_map is None:
         raise RuntimeError(f"No healing-location interior is defined for {destination!r}")
@@ -6119,7 +6116,7 @@ def prepare_route_recovery(
             map_centers = pokemon_center_candidates(location)
             sources = tuple(
                 source
-                for source in emerald_healing_sources()
+                for source in healing_sources()
                 if any(
                     _normalized_location(source.outdoor_location) == _normalized_location(candidate.value)
                     for candidate in map_centers
@@ -6133,22 +6130,22 @@ def prepare_route_recovery(
                 source_map = _map_id_value(location[0])
                 sources = tuple(
                     source
-                    for source in emerald_healing_sources()
+                    for source in healing_sources()
                     if _normalized_location(source.outdoor_location)[0] == source_map
                     or _map_id_value(source.interior_map) == source_map
                 )
                 if not sources:
-                    source = emerald_healing_source_for_destination(_normalized_location(center_location))
+                    source = healing_source_for_destination(_normalized_location(center_location))
                     sources = (source,) if source is not None else ()
         else:
-            source = emerald_healing_source_for_destination(center_location)
+            source = healing_source_for_destination(center_location)
             sources = (source,) if source is not None else (None,)
     elif is_rse:
         source_map = location[0]
         map_centers = pokemon_center_candidates(location)
         mapped_sources = tuple(
             source
-            for source in emerald_healing_sources()
+            for source in healing_sources()
             if any(
                 _normalized_location(source.outdoor_location) == _normalized_location(candidate.value)
                 for candidate in map_centers
@@ -6156,13 +6153,13 @@ def prepare_route_recovery(
         )
         local_sources = tuple(
             source
-            for source in emerald_healing_sources()
+            for source in healing_sources()
             if _normalized_location(source.outdoor_location)[0] == _map_id_value(source_map)
             or _map_id_value(source.interior_map) == _map_id_value(source_map)
         )
         # A map absent from the legacy center table still gets its local
         # catalog source first, then the bounded global catalog fallback.
-        sources = local_sources or mapped_sources or emerald_healing_sources()
+        sources = local_sources or mapped_sources or healing_sources()
     else:
         sources = ()
 
@@ -6613,7 +6610,7 @@ def recover_at_nearest_center(current_location=None, selected_center=None) -> It
     """
     center = selected_center or find_closest_pokemon_center(current_location or get_player_location())
     destination = getattr(center, "value", center)
-    source = emerald_healing_source_for_destination(destination)
+    source = healing_source_for_destination(destination)
     if source is None:
         raise RuntimeError(f"No cataloged healing source is available for {destination!r}")
     yield from execute_planned_recovery(destination, source)
@@ -7174,7 +7171,7 @@ def _known_center_pc_approach(observation):
 
     map_id = _map_id_value(getattr(getattr(observation, "overworld", None), "map_id", None))
     catalog_approach = None
-    for source in emerald_healing_sources():
+    for source in healing_sources():
         approach = getattr(source, "center_pc_approach", None)
         if approach is not None and approach[0][0] == map_id:
             catalog_approach = approach
@@ -8001,7 +7998,7 @@ def _execute_campaign_recovery_impl(planned_stop=None) -> Iterator[object]:
             raise RuntimeError("mandatory Center recovery has no executable route")
         selected_destination = getattr(planned_stop, "destination", None)
         selected_source = getattr(planned_stop, "healing_source", None) or (
-            emerald_healing_source_for_destination(selected_destination) if selected_destination is not None else None
+            healing_source_for_destination(selected_destination) if selected_destination is not None else None
         )
         if selected_destination is not None and selected_source is not None and getattr(planned_stop, "route", None) is not None:
             yield from execute_planned_recovery(
@@ -8033,7 +8030,7 @@ def _execute_campaign_recovery_impl(planned_stop=None) -> Iterator[object]:
     if route.center_available and route.safe_to_reach_center:
         selected_destination = getattr(route, "center_location", None)
         selected_source = getattr(route, "healing_source", None) or (
-            emerald_healing_source_for_destination(selected_destination) if selected_destination is not None else None
+            healing_source_for_destination(selected_destination) if selected_destination is not None else None
         )
         if selected_destination is None or selected_source is None:
             raise RuntimeError("selected recovery route has no executable healing source")

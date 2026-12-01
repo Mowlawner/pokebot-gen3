@@ -49,8 +49,7 @@ from modules.nuzlocke.resource_runtime import (
     plan_route_recovery,
     prepare_route_recovery,
 )
-from modules.nuzlocke.emerald_healing_catalog import emerald_healing_sources_for_map
-from modules.nuzlocke.emerald_healing_catalog import emerald_healing_source_for_destination
+from modules.nuzlocke.game_data import healing_sources_for_map
 from modules.nuzlocke.level_cap import evaluate_battle_entry
 from modules.modes._interface import BotModeError
 from modules.nuzlocke.readiness_diagnostics import (
@@ -2838,7 +2837,7 @@ class CampaignProgressionMode(BotMode):
             # will execute.
             return (selected_goal,)
         if is_rse:
-            local_sources = emerald_healing_sources_for_map(current_location[0])
+            local_sources = healing_sources_for_map(current_location[0])
             if local_sources:
                 return tuple(ReachLocation(source.outdoor_location) for source in local_sources)
             selected = getattr(recovery, "center_location", None)

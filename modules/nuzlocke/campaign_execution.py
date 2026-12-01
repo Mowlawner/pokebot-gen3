@@ -14,7 +14,7 @@ from typing import Callable, Iterator
 from modules.goals import ActivateTrigger, EngageTrainer, Goal, NavigationGoal, EARLY_POKEBALL_TRIGGER_ID
 
 from .campaign_objectives import CampaignObjective, ObjectiveSelection, ObjectiveStatus
-from .emerald_campaign_registry import emerald_capability_definition
+from .game_data import campaign_capability, capability_definition as game_capability_definition
 from .capture_policy import EncounterMethod
 
 
@@ -25,10 +25,9 @@ class _EmeraldCampaignDelegate:
     objective_id: str
 
     def __call__(self, _objective: Goal) -> Iterator[object]:
-        """Run the Emerald observation owner for this campaign milestone."""
-        from .emerald_capabilities import emerald_campaign_capability
+        """Run the active game's observation owner for this campaign milestone."""
 
-        yield from emerald_campaign_capability(self.objective_id)
+        yield from campaign_capability(self.objective_id)
 
 
 class CampaignExecutionStatus(Enum):
@@ -166,7 +165,7 @@ class CampaignExecutionAdapter:
             )
 
         if objective.objective_id == "prepare_roxanne":
-            capability_definition = emerald_capability_definition(objective.objective_id)
+            capability_definition = game_capability_definition(objective.objective_id)
             if (
                 capability_definition is None
                 or capability_definition.semantic_target is None
@@ -178,16 +177,16 @@ class CampaignExecutionAdapter:
                     "prepare_roxanne has no registered Emerald preparation capability",
                     objective.execution_id,
                 )
-            from .emerald_campaign_registry import EMERALD_BOSSES
+            from .game_data import bosses as game_bosses
             from .resource_runtime import boss_guaranteed_check, boss_ready_check, execute_campaign_preparation
 
             def emerald_bosses_minimum_level(boss_objective_id: str) -> int:
-                return next((boss.minimum_level for boss in EMERALD_BOSSES if boss.objective_id == boss_objective_id), 0)
+                return next((boss.minimum_level for boss in game_bosses() if boss.objective_id == boss_objective_id), 0)
 
             def _boss_gym_maps(boss_objective_id: str) -> tuple:
                 """The map holding the boss (her gym): its other trainers are preparation's first choice for EXP."""
 
-                boss = emerald_capability_definition(boss_objective_id)
+                boss = game_capability_definition(boss_objective_id)
                 target = getattr(getattr(boss, "semantic_target", None), "target_map", None)
                 return (target,) if target is not None else ()
 
@@ -221,18 +220,16 @@ class CampaignExecutionAdapter:
                 objective.tactical_target,
             )
 
-        capability_definition = emerald_capability_definition(objective.objective_id)
+        capability_definition = game_capability_definition(objective.objective_id)
         if capability_definition is not None:
             # Keep the selector ROM-neutral and import emulator code only when
             # a live Emerald objective is actually mounted.
-            from .emerald_capabilities import emerald_campaign_capability
-
             return CampaignExecutionResult(
                 objective,
                 CampaignExecutionStatus.READY,
                 f"mounted {capability_definition.capability_id} for {objective.objective_id}",
                 objective.execution_id,
-                capability=lambda: emerald_campaign_capability(capability_definition.objective_id),
+                capability=lambda: campaign_capability(capability_definition.objective_id),
                 tactical_goal=capability_definition.readiness_goal,
             )
 

@@ -422,13 +422,13 @@ def _is_restock_interior_map(map_id: Any) -> bool:
     """Return whether ``map_id`` is a cataloged ordinary purchase interior."""
 
     try:
-        from .emerald_pokeball_catalog import emerald_pokeball_sources
+        from .game_data import pokeball_sources
 
         normalized_map_id = getattr(map_id, "value", map_id)
         return any(
             source.source_type == "pokemart"
             and source.interior_map.value == normalized_map_id
-            for source in emerald_pokeball_sources()
+            for source in pokeball_sources()
         )
     except (AttributeError, ImportError, TypeError, ValueError):
         return False

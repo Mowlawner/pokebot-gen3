@@ -212,7 +212,7 @@ def live_outlook(map_id) -> EncounterOutlook | None:
 
     from modules.context import context
     from modules.nuzlocke.campaign_controller import runtime_campaign_state
-    from modules.nuzlocke.emerald_campaign_registry import active_emerald_boss
+    from modules.nuzlocke.game_data import active_boss
     from modules.nuzlocke.rules import species_clause_availability
     from modules.nuzlocke.rule_config import CampaignRuleId
     from modules.nuzlocke.wild_threat import land_encounters_for_map
@@ -253,10 +253,10 @@ def active_boss_roster() -> tuple[str | None, tuple]:
     """The next boss's display name and one tuple of types per roster member; ``(None, ())`` when unknown."""
 
     from modules.nuzlocke.campaign_controller import runtime_campaign_state
-    from modules.nuzlocke.emerald_campaign_registry import active_emerald_boss
+    from modules.nuzlocke.game_data import active_boss
 
     try:
-        definition = active_emerald_boss(runtime_campaign_state().campaign_facts).active_boss
+        definition = active_boss(runtime_campaign_state().campaign_facts).active_boss
         if definition is not None:
             return definition.display_name, _boss_roster_types(definition.display_name)
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):

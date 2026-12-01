@@ -188,13 +188,13 @@ def test_the_cap_that_matters_in_a_boss_fight_is_the_next_bosss():
     roxanne = EmeraldBossDefinition("roxanne", "defeat_roxanne", "Roxanne", 15, "first_badge_obtained", 15, minimum_level=12)
     brawly = EmeraldBossDefinition("brawly", "defeat_brawly", "Brawly", 19, "second_badge_obtained", 19, minimum_level=16)
     progression = SimpleNamespace(status=level_cap.FactStatus.KNOWN, active_boss=roxanne)
-    with patch.object(level_cap, "active_emerald_boss", return_value=progression):
-        with patch.object(level_cap, "EMERALD_BOSSES", (roxanne, brawly)):
+    with patch.object(level_cap.game_data, "active_boss", return_value=progression):
+        with patch.object(level_cap.game_data, "bosses", return_value=(roxanne, brawly)):
             assert level_cap.next_boss_level_cap(SimpleNamespace()) == 19
-        with patch.object(level_cap, "EMERALD_BOSSES", (roxanne,)):
+        with patch.object(level_cap.game_data, "bosses", return_value=(roxanne,)):
             assert level_cap.next_boss_level_cap(SimpleNamespace()) is None  # none registered yet: no cap constrains the experience
     unknown = SimpleNamespace(status=level_cap.FactStatus.UNKNOWN, active_boss=None)
-    with patch.object(level_cap, "active_emerald_boss", return_value=unknown):
+    with patch.object(level_cap.game_data, "active_boss", return_value=unknown):
         assert level_cap.next_boss_level_cap(SimpleNamespace()) is None
 
 

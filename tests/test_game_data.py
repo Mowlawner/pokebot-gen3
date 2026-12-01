@@ -1,0 +1,59 @@
+"""The seam between the campaign layer and a game's data: Emerald by default, nothing else's data for any other game."""
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from modules.game_profile import EMERALD, UnsupportedGameError
+from modules.nuzlocke import game_data
+
+
+def _with_rom(rom):
+    return patch("modules.context.context", SimpleNamespace(rom=rom))
+
+
+def test_with_no_rom_loaded_the_emerald_data_is_the_default():
+    with _with_rom(None):
+        assert game_data.active_profile() is EMERALD
+        assert game_data.bosses()[0].objective_id == "defeat_roxanne"
+
+
+def test_an_emerald_rom_gets_the_emerald_boss_table_and_registry():
+    from modules.nuzlocke.emerald_campaign_registry import emerald_bosses, emerald_capability_definition
+
+    with _with_rom(SimpleNamespace(game_code="BPE")):
+        assert game_data.bosses() == emerald_bosses()
+        assert game_data.capability_definition("defeat_roxanne") == emerald_capability_definition("defeat_roxanne")
+        assert game_data.healing_sources()
+
+
+@pytest.mark.parametrize("code", ["AXV", "AXP", "BPR", "ZZZ"])
+def test_every_other_game_raises_instead_of_receiving_emerald_data(code):
+    with _with_rom(SimpleNamespace(game_code=code)):
+        for call in (game_data.bosses, game_data.healing_sources, game_data.pokeball_sources, game_data.map_access_requirements):
+            with pytest.raises(UnsupportedGameError):
+                call()
+        with pytest.raises(UnsupportedGameError):
+            game_data.capability_definition("defeat_roxanne")
+
+
+def test_the_generic_campaign_modules_no_longer_import_the_emerald_catalogs_directly():
+    """Only ``game_data`` (and the package's public exports) may import the Emerald registry, catalogs and scene executors.
+
+    ``EmeraldBossDefinition`` is a data type used in annotations, so importing just that name is allowed.
+    """
+
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "modules"
+    pattern = re.compile(r"^\s*from\s+[.\w]*emerald_(?:campaign_registry|healing_catalog|pokeball_catalog|capabilities)\s+import\s+(.+)$", re.MULTILINE)
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        if path.name.startswith("emerald_") or path.name in {"game_data.py", "__init__.py"}:
+            continue
+        for match in pattern.finditer(path.read_text()):
+            if match.group(1).strip() != "EmeraldBossDefinition":
+                offenders.append(f"{path.relative_to(root)}: {match.group(0).strip()}")
+    assert offenders == []

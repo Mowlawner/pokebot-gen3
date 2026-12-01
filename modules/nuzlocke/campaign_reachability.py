@@ -163,9 +163,9 @@ def _default_access_requirements() -> tuple[CampaignAccessRequirement, ...]:
         rom = getattr(context, "rom", None)
         if rom is not None and campaign_profile_for(rom) is not EMERALD:
             return ()
-        from .emerald_campaign_registry import emerald_map_access_requirements
+        from .game_data import map_access_requirements
 
-        return emerald_map_access_requirements()
+        return map_access_requirements()
     except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
         return ()
 

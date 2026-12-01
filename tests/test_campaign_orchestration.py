@@ -921,7 +921,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
 
         with (
             patch(
-                "modules.modes.campaign.emerald_healing_sources_for_map",
+                "modules.modes.campaign.healing_sources_for_map",
                 return_value=(),
             ),
             patch(
@@ -1151,7 +1151,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
                 return_value=recovery,
             ),
             patch(
-                "modules.modes.campaign.emerald_healing_sources_for_map",
+                "modules.modes.campaign.healing_sources_for_map",
                 return_value=(),
             ),
             patch(

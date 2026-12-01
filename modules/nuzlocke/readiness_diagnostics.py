@@ -457,9 +457,9 @@ def _is_boss_objective(objective_id) -> bool:
     """Whether ``objective_id`` is a registered boss fight (a story battle entered at full health)."""
 
     try:
-        from .emerald_campaign_registry import EMERALD_BOSSES
+        from .game_data import bosses
 
-        return any(boss.objective_id == objective_id for boss in EMERALD_BOSSES)
+        return any(boss.objective_id == objective_id for boss in bosses())
     except (ImportError, AttributeError):
         return False
 

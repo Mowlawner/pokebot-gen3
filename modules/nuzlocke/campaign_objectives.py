@@ -57,7 +57,7 @@ from .capture_policy import (
     score_portfolio_candidate,
 )
 from .trainer_policy import TrainerPolicyInput, choose_trainer_mode
-from .emerald_campaign_registry import emerald_bosses, evaluate_emerald_fact
+from .game_data import bosses as game_bosses, evaluate_fact as evaluate_game_fact
 from .snapshots import CampaignObservationLifecycle
 from .campaign_reachability import (
     CampaignReachabilityStatus,
@@ -397,7 +397,7 @@ def party_meets_level_target(
         """Evaluate the target level against the living observed party."""
 
         if satisfied_by_fact is not None:
-            milestone = evaluate_emerald_fact(state, satisfied_by_fact)
+            milestone = evaluate_game_fact(state, satisfied_by_fact)
             if milestone.status is FactStatus.KNOWN and milestone.value:
                 return Fact.known(True)
         if accepted_objective is not None and state.party.is_known:
@@ -449,7 +449,7 @@ def campaign_fact(name: str) -> CampaignPredicate:
     return CampaignPredicate(
         f"campaign_fact:{name}",
         name.replace("_", " "),
-        lambda state: evaluate_emerald_fact(state, name),
+        lambda state: evaluate_game_fact(state, name),
     )
 
 
@@ -588,7 +588,7 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             # The Devon Goods theft is a consequence of the badge, not a step toward it (see ``complete_rustboro_goods_stolen``).
             prerequisites=(campaign_fact("petalburg_woods_scene_complete"),),
             completion=party_meets_level_target(
-                emerald_bosses()[0].preparation_level,
+                game_bosses()[0].preparation_level,
                 satisfied_by_fact="first_badge_obtained",
                 accepted_objective="prepare_roxanne",
             ),
@@ -604,7 +604,7 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             # live party is below the registered target, while allowing this
             # prerequisite to pass directly once the target is met.
             prerequisites=(
-                party_meets_level_target(emerald_bosses()[0].preparation_level, accepted_objective="prepare_roxanne"),
+                party_meets_level_target(game_bosses()[0].preparation_level, accepted_objective="prepare_roxanne"),
                 campaign_fact("petalburg_woods_scene_complete"),
             ),
             completion=campaign_fact("first_badge_obtained"),

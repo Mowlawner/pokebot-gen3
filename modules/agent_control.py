@@ -1196,9 +1196,9 @@ def _publish_recovery_handoff_observation(observation: AgentObservation) -> None
         )
         return
     try:
-        from modules.nuzlocke.emerald_healing_catalog import emerald_healing_source_for_destination
+        from modules.nuzlocke.game_data import healing_source_for_destination
 
-        source = emerald_healing_source_for_destination(destination)
+        source = healing_source_for_destination(destination)
         interior_map = source.interior_map if source is not None else None
     except (AttributeError, RuntimeError, TypeError, ValueError):
         interior_map = None

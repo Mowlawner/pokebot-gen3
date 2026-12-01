@@ -1,0 +1,144 @@
+"""The one seam between the campaign layer and a game's own data (Ruby/Sapphire port, step 2).
+
+The generic campaign code used to import the ``emerald_*`` modules directly (the boss table, the objective registry, the Center and Mart catalogs, the
+scene executors), so a second game could only be added by copying them. It now asks this module, which resolves the active game's profile and returns
+that game's data. Emerald is the only implementation today; a game without one raises ``UnsupportedGameError`` (the fail-closed rule from
+``modules.game_profile``), never another game's data.
+
+With no ROM loaded (offline analysis, fixtures) the Emerald data is the default, as the access-requirement lookup always did.
+
+Every function imports lazily: the ``emerald_*`` modules are large, and the capability module pulls in the emulator-facing code.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from modules.game_profile import EMERALD, GameProfile, UnsupportedGameError, require_campaign_profile
+
+
+def active_profile() -> GameProfile:
+    """The profile whose campaign data applies now (Emerald when no ROM is loaded); raises for an unsupported game."""
+
+    from modules.context import context
+
+    rom = getattr(context, "rom", None)
+    if rom is None:
+        return EMERALD
+    return require_campaign_profile(rom)
+
+
+def _emerald_registry():
+    from . import emerald_campaign_registry
+
+    return emerald_campaign_registry
+
+
+def _emerald_healing():
+    from . import emerald_healing_catalog
+
+    return emerald_healing_catalog
+
+
+def _emerald_pokeball():
+    from . import emerald_pokeball_catalog
+
+    return emerald_pokeball_catalog
+
+
+def _emerald_capabilities():
+    from . import emerald_capabilities
+
+    return emerald_capabilities
+
+
+# profile id -> loaders of the module that implements each kind of data for that game
+_IMPLEMENTATIONS: dict[str, dict[str, Callable[[], object]]] = {
+    "emerald": {
+        "registry": _emerald_registry,
+        "healing": _emerald_healing,
+        "pokeball": _emerald_pokeball,
+        "capabilities": _emerald_capabilities,
+    },
+}
+
+
+def _implementation(kind: str):
+    profile = active_profile()
+    try:
+        return _IMPLEMENTATIONS[profile.profile_id][kind]()
+    except KeyError as error:
+        raise UnsupportedGameError(f"{profile.display_name} has no {kind} data for the campaign") from error
+
+
+# -- the story: bosses, level caps, objectives, scene capabilities -------------------------------------------------------------------
+
+
+def bosses():
+    """The ordered boss definitions (level caps, preparation levels, objective ids)."""
+
+    return _implementation("registry").emerald_bosses()
+
+
+def active_boss(facts):
+    """The boss progression (current boss and the next) for the given campaign facts."""
+
+    return _implementation("registry").active_emerald_boss(facts)
+
+
+def evaluate_fact(state, name):
+    """Evaluate one registry milestone fact against a campaign state."""
+
+    return _implementation("registry").evaluate_emerald_fact(state, name)
+
+
+def map_access_requirements():
+    """The gates on entering maps (badges, story flags) for the active game."""
+
+    return _implementation("registry").emerald_map_access_requirements()
+
+
+def capability_definition(objective_id: str):
+    """The capability definition that executes ``objective_id``, or ``None``."""
+
+    return _implementation("registry").emerald_capability_definition(objective_id)
+
+
+def campaign_capability(objective_id: str):
+    """Mount the scene executor of ``objective_id`` (the observation-driven generator)."""
+
+    return _implementation("capabilities").emerald_campaign_capability(objective_id)
+
+
+# -- the world: Pokémon Centers and Marts ---------------------------------------------------------------------------------------------
+
+
+def healing_sources():
+    return _implementation("healing").emerald_healing_sources()
+
+
+def healing_sources_for_map(map_id):
+    return _implementation("healing").emerald_healing_sources_for_map(map_id)
+
+
+def healing_source_for_destination(destination):
+    return _implementation("healing").emerald_healing_source_for_destination(destination)
+
+
+def pokeball_sources():
+    return _implementation("pokeball").emerald_pokeball_sources()
+
+
+__all__ = [
+    "active_boss",
+    "active_profile",
+    "bosses",
+    "campaign_capability",
+    "capability_definition",
+    "evaluate_fact",
+    "healing_source_for_destination",
+    "healing_sources",
+    "healing_sources_for_map",
+    "map_access_requirements",
+    "pokeball_sources",
+]

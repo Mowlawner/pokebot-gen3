@@ -908,7 +908,7 @@ class CampaignCapabilityTests(unittest.TestCase):
             SimpleNamespace(local_position=(10, 2), tile_type="Normal", collision=0),
         ]
         with (
-            patch.object(runtime, "emerald_healing_sources", return_value=(source,)),
+            patch.object(runtime, "healing_sources", return_value=(source,)),
             patch.object(runtime, "get_map_data", return_value=object()),
             patch.object(runtime, "get_map_all_tiles", return_value=tiles),
         ):
