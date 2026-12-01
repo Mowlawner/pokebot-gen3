@@ -6070,7 +6070,10 @@ def prepare_route_recovery(
 
     center = None
     center_lookup_error = None
-    is_rse = bool(getattr(getattr(context, "rom", None), "is_rse", False))
+    from modules.game_profile import EMERALD, campaign_profile_for
+
+    # The Emerald Center catalog is the candidate set only for Emerald; ``rom.is_rse`` is also true for Ruby and Sapphire.
+    is_rse = campaign_profile_for(getattr(context, "rom", None)) is EMERALD
     if is_rse:
         # The legacy helper performs two synchronous full-map path searches
         # per candidate. That work used to happen before the background

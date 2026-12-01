@@ -133,6 +133,17 @@ def profile_for_rom(rom) -> GameProfile | None:
     return profile_for_game_code(getattr(rom, "game_code", None))
 
 
+def campaign_profile_for(rom) -> GameProfile | None:
+    """The profile whose campaign data applies to ``rom``, or ``None`` (an unknown game or one the campaign does not support yet).
+
+    The non-raising form of ``require_campaign_profile``: a caller that must choose Emerald data asks this instead of ``rom.is_rse``, which is
+    also true for Ruby and Sapphire and would quietly apply Emerald's registry and Center catalog to them.
+    """
+
+    profile = profile_for_rom(rom)
+    return profile if profile is not None and profile.campaign_supported else None
+
+
 def require_campaign_profile(rom) -> GameProfile:
     """The profile of a game the campaign can run on; raises ``UnsupportedGameError`` otherwise (the fail-closed rule)."""
 

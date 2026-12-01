@@ -187,3 +187,47 @@ def test_adjacent_party_arrays_are_exactly_count_times_size_apart(profile, code,
          for i in range(trainers) if _u32(table[i * 40 : i * 40 + 40], 32)}
     )
     assert all(following - pointer == size for (pointer, size), (following, _) in zip(arrays, arrays[1:]))
+
+
+# -- the campaign refuses a game it has no profile for ------------------------------------------------------------------------------
+
+
+def test_campaign_profile_for_is_none_for_a_game_without_a_supported_campaign():
+    from modules.game_profile import campaign_profile_for
+
+    assert campaign_profile_for(SimpleNamespace(game_code="BPE")) is EMERALD
+    assert campaign_profile_for(SimpleNamespace(game_code="AXV")) is None  # Ruby: a profile, but no campaign yet
+    assert campaign_profile_for(SimpleNamespace(game_code="ZZZ")) is None
+    assert campaign_profile_for(None) is None
+
+
+def test_emerald_data_is_never_selected_for_a_rom_that_is_merely_rse():
+    from modules.nuzlocke.campaign_reachability import _default_access_requirements
+    from modules.modes import campaign as campaign_mode
+
+    ruby = SimpleNamespace(game_code="AXV", is_rse=True, is_rs=True, is_emerald=False)
+    emerald = SimpleNamespace(game_code="BPE", is_rse=True, is_rs=False, is_emerald=True)
+    from unittest.mock import patch
+
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
+        assert campaign_mode._emerald_campaign_data_applies() is False
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=emerald)):
+        assert campaign_mode._emerald_campaign_data_applies() is True
+    with patch("modules.context.context", SimpleNamespace(rom=ruby)):
+        assert _default_access_requirements() == ()
+    with patch("modules.context.context", SimpleNamespace(rom=emerald)):
+        assert len(_default_access_requirements()) > 0
+
+
+def test_the_campaign_mode_refuses_to_run_without_a_supported_profile():
+    from unittest.mock import patch
+
+    from modules.modes import campaign as campaign_mode
+
+    mode = campaign_mode.CampaignProgressionMode.__new__(campaign_mode.CampaignProgressionMode)
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=SimpleNamespace(game_code="AXV"))):
+        with pytest.raises(UnsupportedGameError, match="Ruby"):
+            next(mode.run())
+        assert campaign_mode.CampaignProgressionMode.is_selectable() is False
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=SimpleNamespace(game_code="BPE"))):
+        assert campaign_mode.CampaignProgressionMode.is_selectable() is True

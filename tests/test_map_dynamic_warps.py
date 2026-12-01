@@ -11,6 +11,8 @@ class TestMapWarpDynamicDestination(unittest.TestCase):
         from modules.profiles import Profile
         from modules.roms import ROM, ROMLanguage
 
+        previous_profile = context.profile
+        self.addCleanup(setattr, context, "profile", previous_profile)  # a leaked synthetic ROM changes what later tests see
         context.profile = Profile(
             ROM("", "", "POKEMON EMER", "", ROMLanguage.English, "", 0),
             "",

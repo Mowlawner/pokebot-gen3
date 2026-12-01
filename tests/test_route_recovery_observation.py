@@ -64,7 +64,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         with (
             patch(
                 "modules.nuzlocke.resource_runtime.context",
-                SimpleNamespace(rom=SimpleNamespace(is_rse=True), stutter_trace=None),
+                SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
             ),
             patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location),
             patch("modules.nuzlocke.resource_runtime.pokemon_center_candidates", return_value=(PokemonCenter.OldaleTown,)),
@@ -88,7 +88,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         graph = SimpleNamespace(route=lambda _source, _target: SimpleNamespace(estimated_cost=10))
         with patch(
             "modules.nuzlocke.resource_runtime.context",
-            SimpleNamespace(rom=SimpleNamespace(is_rse=True), stutter_trace=None),
+            SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
         ), patch(
             "modules.nuzlocke.resource_runtime.get_player_location", return_value=location
         ), patch(
@@ -119,7 +119,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         )
         with patch(
             "modules.nuzlocke.resource_runtime.context",
-            SimpleNamespace(rom=SimpleNamespace(is_rse=True), stutter_trace=None),
+            SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
         ), patch(
             "modules.nuzlocke.resource_runtime.get_player_location", return_value=location
         ), patch(
@@ -176,7 +176,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         with patch(
             "modules.nuzlocke.resource_runtime.context",
             SimpleNamespace(
-                rom=SimpleNamespace(is_rse=True),
+                rom=SimpleNamespace(is_rse=True, game_code="BPE"),
                 testing=False,
                 stutter_trace=None,
             ),
@@ -318,7 +318,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         )
         with patch(
             "modules.nuzlocke.resource_runtime.context",
-            SimpleNamespace(rom=SimpleNamespace(is_rse=True), stutter_trace=None),
+            SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
         ), patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location), patch(
             "modules.nuzlocke.resource_runtime.find_closest_pokemon_center",
             side_effect=BotModeError("no legacy entry"),
@@ -390,7 +390,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
 
         with patch(
             "modules.nuzlocke.resource_runtime.context",
-            SimpleNamespace(rom=SimpleNamespace(is_rse=True), stutter_trace=None),
+            SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
         ), patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location), patch(
             "modules.nuzlocke.resource_runtime.emerald_healing_sources", return_value=sources
         ), patch("modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()), patch(

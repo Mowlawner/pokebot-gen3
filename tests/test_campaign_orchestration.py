@@ -1688,6 +1688,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
 
         self.assertEqual(refresh_reasons, ["pokeball_inventory_changed"])
 
+    @patch("modules.game_profile.require_campaign_profile", lambda rom: None)  # these tests run the loop without a ROM
     def test_run_delegates_startup_observation_to_controller(self):
         mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
         fake_controller = SimpleNamespace(
@@ -1704,6 +1705,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
         next(loop)
         self.assertEqual(mode.controller, fake_controller)
 
+    @patch("modules.game_profile.require_campaign_profile", lambda rom: None)  # these tests run the loop without a ROM
     def test_run_retries_transient_boot_observation_without_releasing_controller(self):
         mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
         statuses = iter(("unknown", "ready"))
@@ -1727,6 +1729,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
         self.assertEqual(steps, ["unknown", "ready"])
         self.assertIs(mode.controller, controller)
 
+    @patch("modules.game_profile.require_campaign_profile", lambda rom: None)  # these tests run the loop without a ROM
     def test_run_requests_readiness_refresh_on_map_boundary(self):
         refresh_reasons = []
         controller = SimpleNamespace(

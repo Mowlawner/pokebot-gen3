@@ -601,6 +601,14 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
     return None
 
 
+def _emerald_campaign_data_applies() -> bool:
+    """Whether the active game is the one the Emerald registry and catalogs describe (the profile decides, not ``rom.is_rse``)."""
+
+    from modules.game_profile import EMERALD, campaign_profile_for
+
+    return campaign_profile_for(getattr(context, "rom", None)) is EMERALD
+
+
 _last_reported_trainer_goal: tuple | None = None
 
 
@@ -1871,7 +1879,9 @@ class CampaignProgressionMode(BotMode):
     def is_selectable() -> bool:
         """Return whether the active ROM supports Emerald campaign execution."""
 
-        return context.rom is not None and context.rom.is_emerald
+        from modules.game_profile import campaign_profile_for
+
+        return campaign_profile_for(context.rom) is not None
 
     def owns_evolution_policy(self) -> bool:
         """Let campaign strategy decide evolution independently of the profile."""
@@ -3325,18 +3335,12 @@ class CampaignProgressionMode(BotMode):
                 operation = "NavigationWorld.from_overworld"
                 world = NavigationWorld.from_overworld(overworld)
                 operation = "candidate enumeration"
-                if context.rom.is_rse:
-                    candidates = self._recovery_candidate_goals(
-                        current_location,
-                        recovery,
-                        is_rse=True,
-                    )
-                else:
-                    candidates = self._recovery_candidate_goals(
-                        current_location,
-                        recovery,
-                        is_rse=False,
-                    )
+                # ``is_rse=True`` selects the Emerald Center catalog: only for a game with an Emerald campaign profile.
+                candidates = self._recovery_candidate_goals(
+                    current_location,
+                    recovery,
+                    is_rse=_emerald_campaign_data_applies(),
+                )
                 candidate_goals = candidates
                 operation = "WorldMapGraph acquisition"
                 graph = get_world_map_graph()
@@ -4318,6 +4322,10 @@ class CampaignProgressionMode(BotMode):
         previous = None
         previous_phase = None
         from modules.battle_scene_option import apply_battle_scene_preference
+        from modules.game_profile import require_campaign_profile
+
+        # Fail closed: no verified campaign profile for this game, no campaign (raises UnsupportedGameError).
+        require_campaign_profile(context.rom)
 
         while True:
             apply_battle_scene_preference()  # a no-op unless battle animations are switched off for development

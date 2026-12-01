@@ -156,8 +156,12 @@ def _default_access_requirements() -> tuple[CampaignAccessRequirement, ...]:
     try:
         from modules.context import context
 
+        from modules.game_profile import EMERALD, campaign_profile_for
+
+        # The Emerald registry applies to Emerald only: ``is_rse`` is also true for Ruby and Sapphire, which have no profile yet. With no ROM
+        # at all (offline analysis, fixtures) the registry stays the default, as before; a loaded ROM must have the Emerald profile.
         rom = getattr(context, "rom", None)
-        if rom is not None and not getattr(rom, "is_rse", False):
+        if rom is not None and campaign_profile_for(rom) is not EMERALD:
             return ()
         from .emerald_campaign_registry import emerald_map_access_requirements
 
