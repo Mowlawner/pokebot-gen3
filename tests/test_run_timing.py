@@ -1,8 +1,8 @@
 from tools.run_timing import battle_report, blocking_report, summarize, waiting_report
 
 
-def ev(kind, frame=0, mono=0.0, text="", **fields):
-    return {"kind": kind, "frame": frame, "mono": mono, "text": text, "fields": {k: str(v) for k, v in fields.items()}}
+def ev(event_kind, frame=0, mono=0.0, text="", **fields):
+    return {"kind": event_kind, "frame": frame, "mono": mono, "text": text, "fields": {k: str(v) for k, v in fields.items()}}
 
 
 def nuz(kind, frame):
