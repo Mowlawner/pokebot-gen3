@@ -532,6 +532,7 @@ def test_the_stall_records_carry_the_largest_gap_between_controller_steps():
 class FakeFailureController:
     _note_tactical_failure = cc.CampaignController._note_tactical_failure
     _observe_no_progress = cc.CampaignController._observe_no_progress
+    _observe_confinement = cc.CampaignController._observe_confinement
 
     def __init__(self):
         self.current_objective_id = "complete_petalburg_woods"
@@ -673,3 +674,81 @@ def test_only_the_introductory_rival_is_marked_losable():
         if getattr(getattr(objective, "resource_policy", None), "losing_is_acceptable", False)
     }
     assert flagged == {"complete_intro_rival"}
+
+
+# --- the confinement watchdog: moving, but never leaving a few tiles (run supervised_1201_092427, Route 104 and the Woods door) ---
+
+
+def _confined(clock, **kwargs):
+    return cc._ConfinementWatchdog(window=300.0, max_tiles=4, clock=lambda: clock[0], **kwargs)
+
+
+def test_a_bounce_between_a_few_tiles_is_reported_after_the_window():
+    clock = [0.0]
+    watchdog = _confined(clock)
+    tiles = [("r104", (11, 29)), ("r104", (11, 30)), ("woods", (15, 5))]
+    reports = []
+    for step in range(0, 700, 10):
+        clock[0] = float(step)
+        seconds = watchdog.observe(tiles[(step // 10) % 3], (500, "objective"))
+        if seconds is not None:
+            reports.append((step, seconds))
+    assert reports and reports[0][0] == 300 and reports[0][1] == 300.0
+    assert len(reports) == 2  # and again one window later while it continues
+
+
+def test_leaving_the_area_gaining_experience_or_changing_objective_restarts_the_window():
+    clock = [0.0]
+    watchdog = _confined(clock)
+    for step in range(0, 280, 10):  # 280 s inside two tiles
+        clock[0] = float(step)
+        assert watchdog.observe(("m", (step // 10 % 2, 0)), (500, "o")) is None
+    clock[0] = 290.0
+    assert watchdog.observe(("m", (0, 0)), (520, "o")) is None  # experience gained: a restart
+    clock[0] = 580.0
+    assert watchdog.observe(("m", (1, 0)), (520, "o")) is None  # 290 s since the restart: still inside the window
+    clock[0] = 600.0
+    assert watchdog.observe(("m", (1, 0)), (520, "o")) == 310.0  # 310 s since the restart at 290
+    clock2 = [0.0]
+    walk = _confined(clock2)
+    for step in range(0, 1000, 10):  # a walk across many tiles never reports
+        clock2[0] = float(step)
+        assert walk.observe(("m", (step // 10, 0)), (500, "o")) is None
+
+
+def test_the_confinement_report_needs_real_time_too():
+    clock = [0.0]
+    wall = [0.0]
+    watchdog = _confined(clock, min_wall_seconds=60.0, wall_clock=lambda: wall[0])
+    watchdog.observe(("m", (0, 0)), (1, "o"))
+    clock[0] = 400.0  # an unthrottled run: lots of game time, no wall time
+    assert watchdog.observe(("m", (1, 0)), (1, "o")) is None
+    wall[0] = 61.0
+    clock[0] = 410.0
+    assert watchdog.observe(("m", (0, 0)), (1, "o")) is not None
+
+
+def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state():
+    controller = FakeFailureController()
+    clock = [0.0]
+    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
+    controller._confinement_sample_at = None
+    controller._progress_sample_age = 10_000
+    controller._progress_sample = None
+    position = [(11, 29)]
+    printed, captured = [], []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "_sample_player_location", lambda: ("r104", position[0])),
+        patch.object(cc, "_sample_party_exp", lambda: 500),
+        patch.object(cc, "_live_game_state", lambda: "OVERWORLD"),
+        patch("modules.state_capture.capture_stall_state", lambda reason: captured.append(reason)),
+    ):
+        for step in range(0, 400, 10):
+            clock[0] = float(step)
+            position[0] = (11, 29 + (step // 10) % 2)  # the sample changes every time, so the exact-sample watchdog never fires
+            controller._progress_sample_age = 10_000
+            controller._observe_no_progress()
+    assert captured == ["confined_loop"]
+    assert any("CAMPAIGN_NO_PROGRESS" in line and "never left" in line for line in printed)

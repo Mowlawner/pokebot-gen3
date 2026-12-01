@@ -2954,6 +2954,21 @@ def _plan_through_other_walking_area(
 
     destination_map = start[0] if target_map is None else target_map
     coordinates = _goal_target_coordinates(world, navigation_goal, destination_map)
+    if not coordinates and destination_map != start[0] and isinstance(navigation_goal.target, EngageTrainer):
+        # The player's own perception holds no trigger for a trainer on another map (from Petalburg Woods, Route 104's Cindy). Its ROM
+        # template does; without it the plan below fell back to the map-level route, which enters Route 104 by the nearest door and
+        # sent the bot back out of the Woods it had just crossed (live run supervised_1201_092427 looped there for 25 minutes).
+        try:
+            probe_graph = graph or get_world_map_graph()
+            probe = _global_navigation_world(
+                world,
+                probe_graph,
+                enrich_maps=(destination_map,),
+                allow_pokemon_center_destination=_goal_allows_pokemon_center_destination(navigation_goal),
+            )
+            coordinates = _goal_target_coordinates(probe, navigation_goal, destination_map)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            coordinates = ()
     if not coordinates:
         return None
     try:
@@ -3118,7 +3133,7 @@ def plan_with_world_navigation(
                 raise
             return around
 
-    if isinstance(navigation_goal.target, ReachLocation) and target_map is not None:
+    if isinstance(navigation_goal.target, (ReachLocation, EngageTrainer)) and target_map is not None:
         # A concrete tile on another map: the map-level route below only reaches that map, through its nearest door. When the tile-checked
         # walking cost can judge the tile, plan to the tile itself so the door is the one that leads to its walking area.
         exact = _plan_through_other_walking_area(

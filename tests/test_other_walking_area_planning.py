@@ -170,3 +170,32 @@ def test_a_tile_on_another_map_is_reached_through_the_door_that_leads_to_its_wal
     assert plan.destination == (ROAD, (6, 0))
     arrivals = [action.destination for action in plan.actions if action.destination[0] == ROAD]
     assert arrivals[0] == (ROAD, (4, 0))  # the east door, not the nearer west one
+
+
+def test_a_trainer_on_another_map_is_reached_through_the_door_that_leads_to_its_walking_area(monkeypatch):
+    """Petalburg Woods -> Cindy on Route 104's south half: perception holds no trigger for her, her ROM template does.
+
+    Without the template the plan fell back to the map-level route (nearest door = back where the bot came from) and the bot looped for
+    25 minutes (live run supervised_1201_092427).
+    """
+
+    transitions = (
+        WorldTransition((START_MAP, (0, 0)), (ROAD, (0, 0))),
+        WorldTransition((START_MAP, (2, 0)), (ROAD, (4, 0))),
+    )
+    trigger = TriggerObservation(
+        trigger_id="t",
+        locations=frozenset({(ROAD, (6, 0))}),
+        activation_locations=frozenset({(ROAD, (5, 0))}),
+        hazard_locations=frozenset({(ROAD, (5, 0))}),
+        engagement_locations=frozenset({(ROAD, (5, 0))}),
+        affordance_id="trainer:(900, 0):7",
+        kind="trainer",
+    )
+    tiles = two_door_world(transitions).tiles
+    full = NavigationWorld(tiles=tiles, transitions=transitions, facing=Direction.East, static_metadata_frozen=True, triggers=(trigger,))
+    monkeypatch.setattr("modules.navigation._global_navigation_world", lambda *args, **kwargs: full)
+    goal = NavigationGoal(EngageTrainer("trainer:(900, 0):7"), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE))
+    plan, route = plan_with_world_navigation(two_door_world(transitions), (START_MAP, (0, 0)), goal, two_door_graph())
+    arrivals = [action.destination for action in plan.actions if action.destination[0] == ROAD]
+    assert arrivals[0] == (ROAD, (4, 0))  # the east door, not the nearer west one
