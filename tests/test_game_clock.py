@@ -214,3 +214,70 @@ def test_a_change_restarts_both_clocks():
 
 def test_the_controller_watchdogs_carry_the_real_time_floor():
     assert cc._WATCHDOG_MIN_WALL_SECONDS >= 30.0
+
+
+# -- worker waits are shown at real-time speed (owner, 2026-11-30) ---------------------------------------------------------------
+
+
+class _PacingEmulator:
+    def __init__(self):
+        self.calls = []
+
+    def set_wait_pacing(self, enabled):
+        self.calls.append(enabled)
+
+
+def _with_emulator(emulator):
+    from modules.context import context
+
+    previous = context.emulator
+    context.emulator = emulator
+    return context, previous
+
+
+def test_a_worker_wait_paces_the_emulator_for_its_whole_length_and_nesting_is_counted():
+    from modules import game_clock
+
+    game_clock.reset()
+    emulator = _PacingEmulator()
+    context, previous = _with_emulator(emulator)
+    try:
+        game_clock.worker_wait_started()
+        game_clock.worker_wait_started()  # a second capability waits at the same time
+        game_clock.worker_wait_ended()
+        assert emulator.calls == [True]  # still waiting: pacing stays on
+        game_clock.worker_wait_ended()
+        assert emulator.calls == [True, False]
+        game_clock.worker_wait_ended()  # an unmatched end is a no-op
+        assert emulator.calls == [True, False]
+    finally:
+        context.emulator = previous
+        game_clock.reset()
+
+
+def test_reset_drops_a_wait_that_never_ended():
+    from modules import game_clock
+
+    game_clock.reset()
+    emulator = _PacingEmulator()
+    context, previous = _with_emulator(emulator)
+    try:
+        game_clock.worker_wait_started()
+        game_clock.reset()
+        assert emulator.calls == [True, False]
+    finally:
+        context.emulator = previous
+        game_clock.reset()
+
+
+def test_a_missing_emulator_never_breaks_the_clock():
+    from modules import game_clock
+
+    game_clock.reset()
+    context, previous = _with_emulator(None)
+    try:
+        game_clock.worker_wait_started()
+        game_clock.worker_wait_ended()
+    finally:
+        context.emulator = previous
+        game_clock.reset()

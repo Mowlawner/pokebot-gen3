@@ -78,6 +78,22 @@ def battle_ended() -> None:
     _close_pause("battle")
 
 
+_worker_wait_depth = 0
+
+
+def _set_wait_pacing(enabled: bool) -> None:
+    """Ask the emulator to show worker waits at real-time speed (a no-op without an emulator, or when it already runs at 1x)."""
+
+    try:
+        from modules.context import context
+
+        setter = getattr(context.emulator, "set_wait_pacing", None)
+        if callable(setter):
+            setter(enabled)
+    except Exception:  # a clock must never raise
+        pass
+
+
 def worker_wait_started() -> None:
     """A capability began waiting on a background worker (a trainer assessment, a source evaluation).
 
@@ -86,13 +102,22 @@ def worker_wait_started() -> None:
     was working. Time spent waiting is excluded from ``active_game_seconds`` like battle time, until ``worker_wait_ended``.
     """
 
+    global _worker_wait_depth
     _open_pause("worker")
+    _worker_wait_depth += 1
+    if _worker_wait_depth == 1:
+        _set_wait_pacing(True)
 
 
 def worker_wait_ended() -> None:
     """The wait that ``worker_wait_started`` opened ended (a no-op if none is open)."""
 
+    global _worker_wait_depth
     _close_pause("worker")
+    if _worker_wait_depth > 0:
+        _worker_wait_depth -= 1
+        if _worker_wait_depth == 0:
+            _set_wait_pacing(False)
 
 
 def _paused_frame_total() -> float:
@@ -120,10 +145,13 @@ def battle_wall_seconds() -> float:
 def reset() -> None:
     """Forget all battle time (a fresh run or a test)."""
 
-    global _paused_frames, _paused_wall, _open_since_frame, _open_since_wall
+    global _paused_frames, _paused_wall, _open_since_frame, _open_since_wall, _worker_wait_depth
     _paused_frames = _paused_wall = 0.0
     _open_since_frame = _open_since_wall = None
     _open_reasons.clear()
+    if _worker_wait_depth:
+        _worker_wait_depth = 0
+        _set_wait_pacing(False)
 
 
 __all__ = [

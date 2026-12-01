@@ -104,6 +104,8 @@ class LibmgbaEmulator:
     _video_enabled: bool = True
     _audio_enabled: bool = False
     _throttled: bool = True
+    _wait_pacing: bool = False
+    _pace_deadline: float | None = None
     _speed_factor: float = 1
     # How often a frame should be drawn to the screen (can be less frequent than the emulation rate)
     _target_seconds_per_render = 1 / 60
@@ -367,6 +369,17 @@ class LibmgbaEmulator:
 
     def set_audio_enabled(self, audio_enabled) -> None:
         self._audio_enabled = audio_enabled
+
+    def set_wait_pacing(self, enabled: bool) -> None:
+        """While ``True`` and the emulator is otherwise unthrottled, hold each frame to 1/60 s.
+
+        The campaign waits for a worker (a trainer assessment, a source evaluation) with the avatar standing still. Unthrottled, a 6 s wait is
+        thousands of frames of standing; at real-time speed it is 6 s, which is what a viewer would see and what game time should count. It
+        needs no audio stream, so switching it on and off is free (``set_throttle`` re-creates the audio device).
+        """
+
+        self._wait_pacing = bool(enabled)
+        self._pace_deadline = None
 
     def get_throttle(self) -> bool:
         """
@@ -894,6 +907,15 @@ class LibmgbaEmulator:
                 time_since_last_frame = self._performance_tracker.time_since_last_frame() / 1_000_000_000
                 if time_since_last_frame < target_frame_duration:
                     time.sleep(target_frame_duration - time_since_last_frame)
+        elif self._wait_pacing:
+            # Unthrottled, but the bot is waiting on a worker: show the wait at real-time speed (see ``set_wait_pacing``). A running deadline,
+            # not "sleep the remainder of this frame", keeps the average at 60 frames per second despite coarse sleeps.
+            pace_now = time.monotonic()
+            if self._pace_deadline is None or self._pace_deadline < pace_now - 0.1:
+                self._pace_deadline = pace_now
+            self._pace_deadline += 1 / 60
+            if self._pace_deadline > pace_now:
+                time.sleep(self._pace_deadline - pace_now)
 
         if trace is not None:
             trace.duration("emulator_throttle_duration_ms", trace_throttle_start)
