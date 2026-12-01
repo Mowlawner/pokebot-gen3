@@ -83,6 +83,7 @@ from modules.start_game import resolve_start_game_initialization
 from .emerald_clock import (
     _current_map_id,
     active_clock_task as _active_clock_task,
+    native_clock_task as _native_clock_task,
     clock_input_direction as _clock_input_direction,
     clock_time_mode as _clock_time_mode,
     emerald_clock_time as _emerald_clock_time,
@@ -2650,7 +2651,7 @@ def _emerald_observation(
     if live_context:
         try:
             task_name = _active_clock_task()
-            task = get_task(task_name) if task_name is not None else None
+            task = get_task(_native_clock_task(task_name)) if task_name is not None else None
             if task is not None:
                 clock_interaction = (
                     task_name,

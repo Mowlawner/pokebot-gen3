@@ -135,3 +135,47 @@ def test_the_emerald_executor_drives_the_ruby_opening_from_the_title_screen_to_l
     assert get_game_state() is GameState.OVERWORLD
     assert decode_string(read_symbol("gSaveBlock2", size=8)).strip()
     assert "LITTLEROOT" in str(get_player_location()[0])
+
+
+@pytest.mark.emulator
+def test_the_ruby_wall_clock_is_set_in_the_players_bedroom():
+    """After the truck, the shared executor walks the Ruby house to the clock upstairs, finds it by its aliased script name (Ruby's own label is a hex
+    address), sets the time through the Ruby clock tasks and answers its yes/no, which raises ``SET_WALL_CLOCK``."""
+
+    rom = next((path for path in sorted((ROOT / "roms").glob("*Ruby*.gba"))), None)
+    if rom is None:
+        pytest.skip("no Ruby ROM in roms/")
+    try:
+        from tools.profile_map_build import boot
+
+        boot("_probe_ruby")
+    except Exception as error:
+        pytest.skip(f"Ruby boot unavailable: {error}")
+
+    from unittest.mock import patch
+
+    from modules.context import context
+    from modules.game_profile import RUBY
+    from modules.memory import get_event_flag
+    from modules.nuzlocke import emerald_capabilities, game_data
+    from modules.player import get_player_location
+
+    context.emulation_speed = 0
+    emulator = context.emulator
+    with patch.object(game_data, "active_profile", lambda: RUBY):
+        executor = emerald_capabilities.observation_driven_emerald_campaign("complete_new_game_setup")
+        for frame in range(9000):
+            if frame > 3000 and str(get_player_location()[0]).endswith("HOUSE_1F"):
+                executor = emerald_capabilities.observation_driven_emerald_campaign("set_wall_clock")
+                break
+            next(executor)
+            emulator.run_single_frame()
+        else:
+            pytest.fail("never reached the player's house")
+        assert not get_event_flag("SET_WALL_CLOCK")
+        for _ in range(9000):
+            next(executor)
+            emulator.run_single_frame()
+            if get_event_flag("SET_WALL_CLOCK"):
+                break
+    assert get_event_flag("SET_WALL_CLOCK")

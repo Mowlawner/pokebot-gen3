@@ -12,6 +12,7 @@ from datetime import datetime
 import random
 
 from modules.config.schemas_v1 import WallClockTimeMode
+from modules.game_symbols import native_symbol
 from modules.context import context
 from modules.map import get_map_data_for_current_position
 from modules.map_data import MapRSE
@@ -101,11 +102,17 @@ def rival_house_map(floor: int, player_gender: object | None = None) -> MapRSE:
 
 
 def active_clock_task() -> str | None:
-    """Return the active Emerald wall-clock task, if one exists."""
+    """Return the active wall-clock task by its logical (Emerald) name, if one exists; ``native_clock_task`` gives the name to look the task up by."""
     try:
-        return next((task for task in _CLOCK_TASKS if task_is_active(task)), None)
+        return next((task for task in _CLOCK_TASKS if task_is_active(native_symbol(task))), None)
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         return None
+
+
+def native_clock_task(logical_name: str) -> str:
+    """The name of a wall-clock task in the loaded game for its logical (Emerald) name."""
+
+    return native_symbol(logical_name)
 
 
 def clock_input_direction(
@@ -200,6 +207,7 @@ def wall_clock_interaction(
 
 __all__ = [
     "active_clock_task",
+    "native_clock_task",
     "clock_input_direction",
     "clock_time_mode",
     "emerald_clock_time",

@@ -65,7 +65,7 @@ _PLAYER_NAME_TASKS = {
     "Task_NewGameBirchSpeech_CreateNameYesNo",
     "Task_NewGameBirchSpeech_ProcessNameYesNoMenu",
 }
-_CLOCK_CONFIRM_TASKS = {"Task_SetClock_HandleConfirmInput"}
+_CLOCK_CONFIRM_TASKS = {"Task_SetClock_HandleConfirmInput"}  # Emerald's name; Ruby's task is reported by ``ruby_opening_observation``
 _READY_TASKS = {
     "Task_NewGameBirchSpeech_ProcessNameYesNoMenu",
     "Task_HandleYesNoInput",
@@ -96,6 +96,35 @@ def _active_confirmation_task() -> str | None:
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         return None
     return None
+
+
+def clock_confirmation_fields() -> tuple[str, str, tuple[ChoiceConsequence, ...]]:
+    """The script identity, the question and the two known consequences of the wall clock's "Is this the correct time?" menu (both games).
+
+    This is ROM metadata, not policy: the script's two continuations have been verified against the live ROM. Policy still chooses by desired fact,
+    and remains conservative for unknown scripts.
+    """
+
+    return (
+        "PlayersHouse_2F_EventScript_SetWallClock",
+        "Is this the correct time?",
+        (
+            ChoiceConsequence(
+                "YES",
+                ConsequenceKnowledge.KNOWN,
+                {"wall_clock_set": True},
+                True,
+                "accept displayed time and finish clock initialization",
+            ),
+            ChoiceConsequence(
+                "NO",
+                ConsequenceKnowledge.KNOWN,
+                {"wall_clock_set": False},
+                False,
+                "return to clock configuration",
+            ),
+        ),
+    )
 
 
 def observe_emerald_confirmation() -> EmeraldConfirmationObservation | None:
@@ -138,27 +167,7 @@ def observe_emerald_confirmation() -> EmeraldConfirmationObservation | None:
     question_text = None
     consequences = ()
     if task_name in _CLOCK_CONFIRM_TASKS:
-        # This is ROM metadata, not policy: the script's two continuations
-        # have been verified against the live ROM.  Policy still chooses by
-        # desired fact, and remains conservative for unknown scripts.
-        script_identity = "PlayersHouse_2F_EventScript_SetWallClock"
-        question_text = "Is this the correct time?"
-        consequences = (
-            ChoiceConsequence(
-                "YES",
-                ConsequenceKnowledge.KNOWN,
-                {"wall_clock_set": True},
-                True,
-                "accept displayed time and finish clock initialization",
-            ),
-            ChoiceConsequence(
-                "NO",
-                ConsequenceKnowledge.KNOWN,
-                {"wall_clock_set": False},
-                False,
-                "return to clock configuration",
-            ),
-        )
+        script_identity, question_text, consequences = clock_confirmation_fields()
     elif context is EmeraldConfirmationContext.GO_SEE_RIVAL:
         script_identity = _GO_SEE_RIVAL_SCRIPT
         question_text = "Go see your rival?"
@@ -179,5 +188,6 @@ __all__ = [
     "EmeraldConfirmationChoice",
     "EmeraldConfirmationContext",
     "EmeraldConfirmationObservation",
+    "clock_confirmation_fields",
     "observe_emerald_confirmation",
 ]

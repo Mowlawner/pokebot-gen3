@@ -322,3 +322,32 @@ def test_the_real_providers_walking_areas_respect_one_way_steps_and_unknown_tile
     assert rep(2) != rep(3)  # the ledge makes them different areas: 2 reaches 3 but 3 cannot come back
     assert rep(5) == (5, 0)  # a blocked tile cannot start a walk, so it keeps its own key
     assert provider.region_representative((7, 7), (2, 2)) == (2, 2)  # a map that is not readable keeps the exact tile
+
+
+def test_a_warp_to_a_map_the_rom_does_not_describe_is_no_edge_and_does_not_stop_the_graph():
+    """Ruby's Lilycove department store has warps to map (13, 23), which the shared map table lacks: the graph must still build, without that edge."""
+
+    from types import SimpleNamespace
+
+    from modules.world_navigation import WorldMapGraph
+
+    def good(destination_map):
+        return SimpleNamespace(
+            local_coordinates=(1, 1),
+            destination_location=SimpleNamespace(map_group_and_number=destination_map, local_position=(2, 2)),
+        )
+
+    class Bad:
+        local_coordinates = (3, 3)
+
+        @property
+        def destination_location(self):
+            raise ValueError("Tried to access invalid map: ((13, 23))")
+
+    maps = {
+        (0, 0): SimpleNamespace(warps=[good((0, 1)), Bad()], connections=[], map_size=(10, 10)),
+        (0, 1): SimpleNamespace(warps=[good((0, 0))], connections=[], map_size=(10, 10)),
+    }
+    graph = WorldMapGraph.from_map_data(maps)
+    assert [(edge.source_map, edge.destination_map) for edge in graph.edges] == [((0, 0), (0, 1)), ((0, 1), (0, 0))]
+    assert [(source, index) for source, index, _ in graph.unresolved_warps] == [((0, 0), 1)]

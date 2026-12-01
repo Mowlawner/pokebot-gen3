@@ -77,6 +77,13 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_NewGameBirchSpeech_StartNamingScreen": _ruby("Task_NewGameSpeech22", "opens the naming screen (DoNamingScreen template 0)"),
         "Task_NewGameBirchSpeech_CreateNameYesNo": _ruby("Task_NewGameSpeech24", "draws the name confirmation yes/no"),
         "Task_NewGameBirchSpeech_ProcessNameYesNoMenu": _ruby("Task_NewGameSpeech25", "handles the name confirmation yes/no"),
+        # The wall clock (src/wallclock.c): numbered tasks with the same task data layout as Emerald's (angle, hour angle, hours, minutes, direction, ...).
+        "Task_SetClock_WaitFadeIn": _ruby("Task_SetClock1", "waits for the fade-in"),
+        "Task_SetClock_HandleInput": _ruby("Task_SetClock2", "handles the D-pad and A while setting the time"),
+        "Task_SetClock_AskConfirm": _ruby("Task_SetClock3", "asks \"Is this the correct time?\""),
+        "Task_SetClock_HandleConfirmInput": _ruby("Task_SetClock4", "handles the YES/NO menu"),
+        "Task_SetClock_Confirmed": _ruby("Task_SetClock5", "stores the time offset and fades out"),
+        "Task_SetClock_Exit": _ruby("Task_SetClock6", "returns to the saved callback"),
         # The field message box task: same role and priority (0x50) in both games.
         "Task_DrawFieldMessage": _ruby("Task_FieldMessageBox", "prints the field message box (field_message_box.c)"),
     },

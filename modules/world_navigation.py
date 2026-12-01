@@ -179,6 +179,7 @@ class WorldMapGraph:
     def __init__(self, edges: tuple[WorldEdge, ...] = (), reachability: PortReachability | None = None):
         self.edges = edges
         self.reachability = reachability
+        self.unresolved_warps: tuple[tuple[MapId, int, str], ...] = ()  # (source map, warp index, reason) of warps with no describable destination
         self._route_failures: dict = {}  # route arguments -> the message of the WorldNavigationError they raise
         self._outgoing: dict[MapId, tuple[WorldEdge, ...]] = {}
         self._incoming: dict[MapId, tuple[WorldEdge, ...]] = {}
@@ -191,10 +192,18 @@ class WorldMapGraph:
     @classmethod
     def from_map_data(cls, maps: Mapping[MapId, object]) -> "WorldMapGraph":
         edges: list[WorldEdge] = []
+        unresolved: list[tuple[MapId, int, str]] = []
         for source_map, map_data in maps.items():
             for warp_index, warp in enumerate(map_data.warps):
-                destination = warp.destination_location
-                destination_map = destination.map_group_and_number
+                try:
+                    destination = warp.destination_location
+                    destination_map = destination.map_group_and_number
+                except (ValueError, IndexError, KeyError) as error:
+                    # A warp whose destination the ROM does not describe (Ruby's Lilycove department store points at map (13, 23), which the shared
+                    # map table has no entry for) is no edge: unknown is never an open route. It is kept for diagnostics, and one such warp must not
+                    # stop the whole world graph from being built.
+                    unresolved.append((source_map, warp_index, str(error)))
+                    continue
                 edges.append(
                     WorldEdge(
                         source_map=source_map,
@@ -228,7 +237,9 @@ class WorldMapGraph:
                         connection_direction=connection.direction,
                     )
                 )
-        return cls(tuple(edges))
+        graph = cls(tuple(edges))
+        graph.unresolved_warps = tuple(unresolved)
+        return graph
 
     def outgoing(self, map_id: MapId) -> tuple[WorldEdge, ...]:
         return self._outgoing.get(map_id, ())

@@ -170,6 +170,33 @@ def _prepare_character_tables() -> None:
     _character_table_international[0xA0] = "re"
 
 
+def _apply_script_aliases() -> None:
+    """Rename Ruby/Sapphire event scripts to the Emerald names the campaign code identifies them by.
+
+    ``modules/data/rs_script_aliases.json`` (written by ``tools/derive_script_aliases.py``, with the map, tile and ROM address behind every row) says which
+    Ruby script is Emerald's ``Route101_EventScript_BirchsBag`` and so on. Doing it in the symbol table means every reader of a script's name sees one
+    spelling. A Ruby symbol absent from the loaded table is skipped, and a Ruby symbol claimed by two Emerald names is left alone (ambiguous).
+    """
+
+    path = get_data_path() / "rs_script_aliases.json"
+    if not path.exists():
+        return
+    import json
+
+    claims: dict[str, list[str]] = {}
+    aliases = json.loads(path.read_text()).get("aliases", {})
+    for logical, symbols in aliases.items():
+        for symbol in symbols:
+            claims.setdefault(symbol.upper(), []).append(logical)
+    for logical, symbols in aliases.items():
+        for symbol in symbols:
+            if len(claims[symbol.upper()]) != 1 or symbol.upper() not in _symbols:
+                continue
+            address, length = _symbols[symbol.upper()]
+            _reverse_symbols[address] = (logical.upper(), logical, length)
+            _symbols.setdefault(logical.upper(), (address, length))
+
+
 def set_rom(rom: ROM) -> None:
     global _symbols, _current_character_table
 
@@ -182,6 +209,7 @@ def set_rom(rom: ROM) -> None:
             else:
                 _load_symbols("pokeruby_rev1.sym", rom.language)
             _load_event_flags_and_vars("rs.txt")
+            _apply_script_aliases()
 
         case "AXP":
             if rom.language is ROMLanguage.Japanese or (rom.language is ROMLanguage.English and rom.revision == 0):
@@ -191,6 +219,7 @@ def set_rom(rom: ROM) -> None:
             else:
                 _load_symbols("pokesapphire_rev1.sym", rom.language)
             _load_event_flags_and_vars("rs.txt")
+            _apply_script_aliases()
 
         case "BPE":
             _load_symbols("pokeemerald.sym", rom.language)

@@ -20,7 +20,12 @@ from modules.game_symbols import UnverifiedSymbolError, native_symbol
 from modules.memory import read_symbol, unpack_uint16, unpack_uint32
 from modules.tasks import get_tasks
 
-from .emerald_confirmation import EmeraldConfirmationChoice, EmeraldConfirmationContext, EmeraldConfirmationObservation
+from .emerald_confirmation import (
+    EmeraldConfirmationChoice,
+    EmeraldConfirmationContext,
+    EmeraldConfirmationObservation,
+    clock_confirmation_fields,
+)
 from .emerald_menu_observation import (
     EmeraldMainMenuItem,
     EmeraldMenuObservation,
@@ -144,12 +149,27 @@ def observe_ruby_confirmation() -> EmeraldConfirmationObservation | None:
     """
 
     active = _active_symbols()
+    cursor = _menu_cursor()
+    selected = (EmeraldConfirmationChoice.YES, EmeraldConfirmationChoice.NO)[cursor] if cursor in (0, 1) else None
+    clock_confirm = native_symbol("Task_SetClock_HandleConfirmInput")
+    if clock_confirm in active:
+        # The wall clock's "Is this the correct time?" (wallclock.c ``Task_SetClock4``), the same menu and consequences as Emerald's.
+        identity, question, consequences = clock_confirmation_fields()
+        return EmeraldConfirmationObservation(
+            active=True,
+            selected=selected,
+            input_ready=True,
+            context=EmeraldConfirmationContext.UNKNOWN,
+            task_name=clock_confirm,
+            question_text=question,
+            source_affordance=identity,
+            script_identity=identity,
+            consequences=consequences,
+        )
     draw, process = native_symbol("Task_NewGameBirchSpeech_CreateNameYesNo"), native_symbol("Task_NewGameBirchSpeech_ProcessNameYesNoMenu")
     task_name = process if process in active else draw if draw in active else None
     if task_name is None:
         return None
-    cursor = _menu_cursor()
-    selected = (EmeraldConfirmationChoice.YES, EmeraldConfirmationChoice.NO)[cursor] if cursor in (0, 1) else None
     return EmeraldConfirmationObservation(
         active=True,
         selected=selected,

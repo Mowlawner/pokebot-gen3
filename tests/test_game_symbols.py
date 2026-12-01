@@ -34,7 +34,7 @@ def test_an_unknown_alias_raises_instead_of_borrowing_another_games_name():
     with pytest.raises(UnverifiedSymbolError):
         native_symbol("Task_FieldItemContextMenuHandleInput", rom("BPE"))  # Emerald's flow does not use it
     with pytest.raises(UnverifiedSymbolError):
-        native_symbol("Task_SetClock_HandleInput", rom("AXV"))  # not researched for Ruby yet
+        native_symbol("Task_BuyMenu", rom("AXV"))  # not researched for Ruby yet
 
 
 def test_the_default_rom_is_the_loaded_one():
