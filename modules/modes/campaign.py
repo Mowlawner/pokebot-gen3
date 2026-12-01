@@ -4282,7 +4282,10 @@ class CampaignProgressionMode(BotMode):
         # The selected objective's executor owns frame-local emulator details.
         previous = None
         previous_phase = None
+        from modules.battle_scene_option import apply_battle_scene_preference
+
         while True:
+            apply_battle_scene_preference()  # a no-op unless battle animations are switched off for development
             if getattr(self, "_whiteout_continuation_pending", False):
                 self._whiteout_continuation_pending = False
                 diagnostic_print(

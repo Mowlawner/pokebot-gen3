@@ -36,7 +36,15 @@ MIN_RATE_RATIO = 0.25
 
 
 def build_command(
-    profile: str, *, speed: int, headless: bool, event_log: Path, on_top: bool = False, capture_state_at: str | None = None, trace: bool = False
+    profile: str,
+    *,
+    speed: int,
+    headless: bool,
+    event_log: Path,
+    on_top: bool = False,
+    capture_state_at: str | None = None,
+    trace: bool = False,
+    battle_animations: bool = True,
 ) -> tuple[list[str], dict]:
     command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "-s", str(speed)]
     if trace:
@@ -53,6 +61,8 @@ def build_command(
     )
     if capture_state_at:
         env["POKEBOT_CAPTURE_STATE_AT"] = capture_state_at
+    if not battle_animations:
+        env["POKEBOT_BATTLE_ANIMATIONS"] = "0"
     return command, env
 
 
@@ -165,6 +175,11 @@ def main(argv=None) -> int:
         metavar="OBJECTIVE[,OBJECTIVE]",
         help="end the run once the campaign reports each of these objectives complete (e.g. defeat_roxanne, the end of the first-badge slice)",
     )
+    parser.add_argument(
+        "--no-battle-animations",
+        action="store_true",
+        help="turn the game's Battle Scene option off for this run (battles ~30%% shorter; for development, not for streaming)",
+    )
     parser.add_argument("--silent-seconds", type=float, default=180.0)
     parser.add_argument("--trace", action="store_true", help="start the bot with --trace (high-volume diagnostic records; for diagnostic runs, not routine ones)")
     parser.add_argument("--check-only", help="judge an existing events.jsonl without starting a run")
@@ -183,7 +198,8 @@ def main(argv=None) -> int:
     event_log = root / f"{profile}.events.jsonl"
     console_log = root / f"{profile}.stdout"
     command, env = build_command(
-        profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at, trace=args.trace
+        profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at, trace=args.trace,
+        battle_animations=not args.no_battle_animations,
     )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
     stop_after = frozenset(part.strip() for part in (args.stop_after or "").split(",") if part.strip())

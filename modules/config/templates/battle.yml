@@ -17,6 +17,8 @@ lead_cannot_battle_action: flee # `stop`, `flee`, `rotate`
 faint_action: flee # `stop`, `flee`, `rotate`
 new_move: learn_best # `stop`, `cancel`, `learn_best`
 stop_evolution: true
+# `true` keeps the game's battle animations (for streaming); `false` turns the in-game Battle Scene option off, which makes battles ~30% shorter
+battle_scene_animations: true
 switch_strategy: first_available # `first_available`, `lowest_level`
 banned_moves:
   - None

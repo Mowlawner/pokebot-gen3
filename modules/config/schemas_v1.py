@@ -24,6 +24,9 @@ class Battle(BaseConfig):
     faint_action: Literal["stop", "flee", "rotate"] = "flee"
     new_move: Literal["stop", "cancel", "learn_best"] = "learn_best"
     stop_evolution: bool = True
+    # Keep the game's battle animations on (the default, for streaming). ``false`` turns the in-game Battle Scene option off, which makes battles about
+    # 30% shorter; the POKEBOT_BATTLE_ANIMATIONS=0 environment variable does the same without editing this file.
+    battle_scene_animations: bool = True
     switch_strategy: Literal["first_available", "lowest_level"] = "first_available"
     banned_moves: list[str] = [
         "None",
