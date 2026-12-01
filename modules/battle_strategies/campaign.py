@@ -759,6 +759,35 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         )
         return TurnAction.switch_to_manual()
 
+    @staticmethod
+    def _cap_overshoot_predicate(battle_state: BattleState, foes: dict):
+        """``risky(pokemon)``: whether a switch-in's share of the foes' experience would pass the level cap (it would be benched).
+
+        The share is half the largest foe reward: the switch-in and one other participant split it. It is only a preference for the double
+        planner (a switch-in with room ranks above an equally safe one without), never a veto: run 71's gym trainer fight put a Lv15 member
+        at the cap over it because the planner knew nothing of the cap.
+        """
+
+        try:
+            from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap, _encounter_experience_reward
+            from modules.nuzlocke.level_cap import experience_remaining_in_cap
+
+            cap = _active_level_cap()
+            if cap is None:
+                return None
+            reward = max((_encounter_experience_reward(battle_state, opponent=foe) or 0 for foe in foes.values()), default=0)
+            share = reward // 2
+            if share <= 0:
+                return None
+
+            def risky(pokemon) -> bool:
+                room = experience_remaining_in_cap(pokemon, cap)
+                return room is not None and room < share
+
+            return risky
+        except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+            return None
+
     def _double_battle_plan(self, battle_state: BattleState):
         from modules.battle_double_planner import plan_double_battle
 
@@ -799,6 +828,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 bench=bench,
                 damage=util.calculate_move_damage_range,
                 banned_moves=getattr(context.config.battle, "banned_moves", ()),
+                risky=self._cap_overshoot_predicate(battle_state, foes),
             )
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
             return None

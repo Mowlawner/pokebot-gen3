@@ -195,3 +195,51 @@ def test_a_boxed_member_above_the_cap_is_not_a_readiness_candidate_but_one_at_th
         assert [member.level for member in tr.live_storage_readiness_members(storage)] == [14]
     with patch.object(tr, "_party_member_from_live", fake), patch("modules.nuzlocke.benching.active_level_cap", return_value=None):
         assert [member.level for member in tr.live_storage_readiness_members(storage)] == [14, 16]  # no cap: nobody is benched
+
+
+def test_a_double_battle_switch_in_that_would_pass_the_cap_ranks_below_an_equally_safe_one_that_would_not():
+    from modules.battle_double_planner import DoubleSwitch, plan_double_battle
+    from tests.test_battle_double_planner import TACKLE, POUND, SCRATCH, _mon, _table
+
+    left = _mon("Left", 6, 50, [TACKLE])
+    right = _mon("Right", 40, 45, [POUND])
+    foe_a = _mon("A", 60, 60, [SCRATCH])
+    foe_b = _mon("B", 60, 60, [SCRATCH])
+    near_cap = _mon("NearCap", 40, 20, [TACKLE])
+    roomy = _mon("Roomy", 40, 20, [TACKLE])
+    entries = {
+        (foe, "Scratch", target): (5, 6) for foe in ("A", "B") for target in ("Left", "Right", "NearCap", "Roomy")
+    }
+    entries.update({(mine, move, foe): (3, 4) for mine, move in (("Left", "Tackle"), ("Right", "Pound")) for foe in ("A", "B")})
+
+    def plan(risky):
+        return plan_double_battle(
+            {0: left, 1: right}, {"left": foe_a, "right": foe_b}, bench=[(2, near_cap), (3, roomy)], damage=_table(entries), risky=risky
+        )
+
+    without = plan(None)
+    assert isinstance(without.actions[0], DoubleSwitch) and without.actions[0].party_index == 2  # the ordinary tie-break: the lower slot
+    with_cost = plan(lambda pokemon: pokemon.name == "NearCap")
+    assert isinstance(with_cost.actions[0], DoubleSwitch) and with_cost.actions[0].party_index == 3  # the member with room takes the hit
+    only_risky = plan_double_battle(
+        {0: left, 1: right}, {"left": foe_a, "right": foe_b}, bench=[(2, near_cap)], damage=_table(entries), risky=lambda pokemon: True
+    )
+    assert only_risky.ok and only_risky.actions[0].party_index == 2  # a preference, not a veto: with no alternative the switch still happens
+
+
+def test_the_double_planner_overshoot_predicate_compares_cap_room_with_half_the_largest_reward():
+    from unittest.mock import patch
+
+    from modules.battle_strategies.campaign import CampaignExpectiminimaxStrategy as Strategy
+    from modules.battle_strategies import nuzlocke_level_balancing as nlb
+
+    foes = {"left": object(), "right": object()}
+    with (
+        patch.object(nlb, "_active_level_cap", return_value=15),
+        patch.object(nlb, "_encounter_experience_reward", side_effect=[40, 60]),
+        patch("modules.nuzlocke.level_cap.experience_remaining_in_cap", side_effect=lambda pokemon, cap: pokemon.room),
+    ):
+        risky = Strategy._cap_overshoot_predicate(SimpleNamespace(), foes)
+        assert risky(SimpleNamespace(room=29)) is True and risky(SimpleNamespace(room=30)) is False  # share = 60 // 2
+    with patch.object(nlb, "_active_level_cap", return_value=None):
+        assert Strategy._cap_overshoot_predicate(SimpleNamespace(), foes) is None  # no cap: no preference

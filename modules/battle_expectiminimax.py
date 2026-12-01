@@ -237,6 +237,9 @@ class SearchState:
     # faints is a new boundary). Run 62: Nosepass's Block held Lotad while the search ranked a switch to Beautifly at 95% and kept
     # believing it could leave.
     player_trapped: bool = False
+    # EXP each member can still receive before passing the active level cap, from ``experience_cap_rooms`` in the planner context. Unlike
+    # ``experience_values`` (0 at a planned target too) this is the cap alone: a participant whose share exceeds it is benched (owner, 2026-11-30).
+    experience_cap_rooms: tuple[tuple[int, float], ...] = ()
     # The stages the supplied damage ranges were already computed at. The live damage calculation includes the stat stages in force on the
     # field, so only the CHANGE from these may scale a range (live run 66: a foe at +4 Attack after Howls showed 63 damage where the live
     # figure was 21, 3x too high, and every line looked lethal). A replacement taking the field starts from no stage and from no baseline.
@@ -346,6 +349,10 @@ class SearchConfig:
     # would be wasted on a member that cannot use it (at its cap or its planned target). Only this many participants earn
     # the incentive: the member that began the fight plus ONE voluntary experience switch. A third participant only dilutes.
     experience_participant_limit: int = 2
+    # Cost of a participant whose share of a foe's experience would pass the level cap, in units of that foe's whole reward: it is benched until
+    # the boss is beaten, so it is a loss of availability, not of progress. A preference among safe lines, never a veto (owner, 2026-11-30:
+    # "preferable to preserve party members as contingencies than overshoot, but it shouldn't be the end of the world").
+    experience_overshoot_factor: float = 1.0
     # The highest chance of losing the ACTIVE member a root may carry and still rank by completeness (``None``: off). Campaign fights only.
     maximum_acceptable_active_faint: float | None = None
     # Every member beyond the second that has taken part against the current foe multiplies the cost of one more voluntary switch by
@@ -2769,7 +2776,10 @@ class Expectiminimax:
             gains = sorted(
                 ((min(share, float(values.get(index, 0.0))), index) for index in participants), key=lambda item: (-item[0], item[1])
             )
-            return sum(gain for gain, _ in gains[: max(1, int(self.config.experience_participant_limit))])
+            benefit = sum(gain for gain, _ in gains[: max(1, int(self.config.experience_participant_limit))])
+            rooms = dict(state.experience_cap_rooms)
+            overshooting = sum(1 for index in participants if index in rooms and share > rooms[index])
+            return benefit - max(0.0, float(self.config.experience_overshoot_factor)) * reward * overshooting
         return float(state.experience_reward)
 
     def _ordinary_switch_penalty(self, state: SearchState) -> float:
@@ -4679,6 +4689,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         opponent_bide_turns=max(0, int(getattr(planner_context, "opponent_bide_turns", 0) or 0)),
         opponent_bide_damage=max(0, int(getattr(planner_context, "opponent_bide_damage", 0) or 0)),
         player_trapped=bool(getattr(planner_context, "switch_blocked", False)),
+        experience_cap_rooms=tuple(getattr(planner_context, "experience_cap_rooms", ()) or ()),
     )
     if config is None:
         config = SearchConfig()

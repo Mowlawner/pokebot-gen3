@@ -2725,10 +2725,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 else None
             )
             values = []
+            cap_rooms = []
             for index, pokemon in enumerate(party_now):
                 if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
                     continue
                 headroom = _experience_headroom(index, cap)
+                if headroom is not None and cap_applies:
+                    cap_rooms.append((index, float(max(0, headroom))))
                 if headroom is not None:
                     # What the member can still usefully receive: its room under the level cap, and nothing once the
                     # no-overleveling plan has it at (or above) its target, so the search never pulls experience onto it.
@@ -2740,6 +2743,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     values.append((index, usable))
             context.battle_experience_reward = int(reward or 0)
             context.battle_experience_values = tuple(values)
+            context.battle_cap_rooms = tuple(cap_rooms)
             context.battle_experience_participants = NuzlockeLevelBalancingBattleStrategy._read_sent_pokes_to_opponent()
             # Whether winning THIS fight, with everyone who has taken part so far plus the active member, would push a recipient past the
             # cap. Winning gives the active member and every earlier participant a share whoever lands the last hit (run 70: a capped
@@ -2767,6 +2771,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
             context.battle_experience_reward = 0
             context.battle_experience_values = ()
+            context.battle_cap_rooms = ()
             context.battle_experience_participants = ()
             context.battle_cap_illegal_win = False
 

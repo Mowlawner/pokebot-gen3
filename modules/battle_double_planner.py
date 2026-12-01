@@ -137,11 +137,15 @@ class DoubleRating:
     minimum_margin: int
     effective_damage: int
     accuracy: float
+    # Switch-ins whose share of the foes' experience would pass the level cap (they would be benched): a preference below survival and above
+    # progress, never a veto (owner, 2026-11-30).
+    overshoot: int = 0
 
     def key(self) -> tuple:
         return (
             -self.normal_lethal,
             -self.critical_lethal,
+            -self.overshoot,
             # Progress comes before damage taken: ranking by incoming damage first would let a type
             # resistance alone send a healthy slot out and back every turn without ever attacking.
             self.removed_foes,
@@ -231,9 +235,11 @@ class _PlanBuilder:
         bench: Sequence[tuple[int, object]],
         damage: DamageFunction,
         banned_moves: Iterable[str] = (),
+        risky: Callable[[object], bool] | None = None,
     ):
         self.own = own
         self.damage = damage
+        self.risky = risky or (lambda pokemon: False)
         self.banned = frozenset(banned_moves)
         self.bench = tuple(bench)
         self.foes: list[_Foe] = []
@@ -401,6 +407,7 @@ class _PlanBuilder:
             min(margins, default=0),
             sum(dealt.values()),
             sum(attack.accuracy for attack in attacks),
+            sum(1 for action in assignment.values() if isinstance(action, DoubleSwitch) and self.risky(action.defender)),
         )
 
     def choose(self) -> DoublePlan:
@@ -456,12 +463,14 @@ def plan_double_battle(
     bench: Sequence[tuple[int, object]],
     damage: DamageFunction,
     banned_moves: Iterable[str] = (),
+    risky: Callable[[object], bool] | None = None,
 ) -> DoublePlan:
     """Choose a joint action for every live player slot.
 
     ``own`` maps a logical slot (0 left, 1 right) to a live battler, ``foes``
     maps ``"left"``/``"right"`` to a live opponent, and ``bench`` lists
-    ``(party_index, pokemon)`` for each healthy member that may be switched in.
+    ``(party_index, pokemon)`` for each healthy member that may be switched in. ``risky(pokemon)`` says a switch-in's share of the foes'
+    experience would pass the level cap: such a switch ranks below an equally safe one that does not (it is a preference, not a veto).
     """
 
-    return _PlanBuilder(own, foes, bench, damage, banned_moves).choose()
+    return _PlanBuilder(own, foes, bench, damage, banned_moves, risky).choose()

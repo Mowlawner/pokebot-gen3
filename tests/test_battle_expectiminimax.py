@@ -2560,3 +2560,29 @@ def test_campaign_fights_count_four_participants_and_the_generic_default_stays_a
 
     assert battle_planner._CAMPAIGN_SEARCH_CONFIG.experience_participant_limit == 4
     assert battle_planner._LIVE_SEARCH_CONFIG.experience_participant_limit == SearchConfig().experience_participant_limit == 2
+
+
+def test_a_participant_whose_share_would_pass_the_level_cap_costs_a_whole_reward_but_never_vetoes():
+    """Owner, 2026-11-30: overshooting the cap benches a member, so it is a cost worth about the foe's reward, not a ban."""
+
+    config = SearchConfig(max_turns=3, experience_weight=1.0)
+    search = Expectiminimax(config)
+    both = frozenset({0, 1})
+    roomy = search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 500.0), (1, 500.0))))
+    one_over = search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 500.0), (1, 1.0))))
+    both_over = search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 1.0), (1, 1.0))))
+    unknown = search._experience_utility(_participation_state(experience_participants=both))
+    assert roomy == unknown == 11.0  # the cost is absent when every share fits, and when no cap room is known
+    assert one_over == roomy - 20  # one participant over: minus the foe's reward of 20
+    assert both_over == roomy - 40
+    # A share that exactly fits is not an overshoot: reward 20 over two participants is 10 each.
+    assert search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 10.0), (1, 10.0)))) == roomy
+
+
+def test_the_overshoot_cost_can_be_turned_off_and_stays_a_preference_among_safe_lines():
+    off = Expectiminimax(SearchConfig(max_turns=3, experience_weight=1.0, experience_overshoot_factor=0.0))
+    state = _participation_state(experience_participants=frozenset({0, 1}), experience_cap_rooms=((0, 1.0), (1, 1.0)))
+    assert off._experience_utility(state) == 11.0
+    # The search still plays the winning move when every line overshoots: the cost reorders safe lines, it does not remove them.
+    on = Expectiminimax(SearchConfig(max_turns=3, experience_weight=1.0)).evaluate(_participation_state(experience_cap_rooms=((0, 1.0), (1, 1.0))))
+    assert on.action_kind == "move" and on.win_probability > 0

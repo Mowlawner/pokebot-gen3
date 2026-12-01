@@ -565,6 +565,8 @@ class PlannerContext:
     # Party slots that have already taken part in this fight against the current foe (from the game's participant mask).
     # A member that took part gains nothing from switching in again, so the search must not reward it.
     experience_participants: tuple[int, ...] = ()
+    # EXP each member can still receive before passing the active level cap (party slot, room); empty when no cap applies to this fight.
+    experience_cap_rooms: tuple[tuple[int, float], ...] = ()
     free_switch: bool = False
     # Battle stat stages are live facts, not hypothetical planner state.  The
     # move ranges in ``PlannerMove`` already include these stages, so the
@@ -3491,6 +3493,7 @@ def plan_battle_state(
         experience_reward=int(getattr(context, "battle_experience_reward", 0) or 0),
         experience_values=tuple(getattr(context, "battle_experience_values", ()) or ()),
         experience_participants=tuple(getattr(context, "battle_experience_participants", ()) or ()),
+        experience_cap_rooms=tuple(getattr(context, "battle_cap_rooms", ()) or ()),
         active_stat_stages=_planner_stat_stages(active),
         opponent_stat_stages=_planner_stat_stages(opponent),
         capture_ball_count=capture_ball_count if capture_target else 0,
