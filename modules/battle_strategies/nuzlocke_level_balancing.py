@@ -222,7 +222,12 @@ def _is_eligible_pokemon(pokemon) -> bool:
     if getattr(context, "nuzlocke_runtime", None) is None:
         return True
     identity = PokemonIdentity.from_pokemon(pokemon)
-    return identity is None or identity not in _nuzlocke_dead_identities()
+    if identity is not None and identity in _nuzlocke_dead_identities():
+        return False
+    # A member above the level cap is benched (owner, 2026-11-30): never a tag partner, finisher, trainee or rotation target.
+    from modules.nuzlocke.benching import active_level_cap, is_over_cap
+
+    return not is_over_cap(pokemon, active_level_cap())
 
 
 def _eligible_indices(*, only_non_fainted: bool = False) -> tuple[int, ...]:

@@ -1396,11 +1396,20 @@ def _assess_in_background(key, checkpoint, members, expected_exp, required_hp_ra
 
 
 def live_members_with_exact_stats(party) -> list[TrainerReadinessMember]:
-    """Living party members as search inputs, carrying each Pokémon's exact stats."""
+    """Living party members as search inputs, carrying each Pokémon's exact stats.
 
+    Members above the level cap are benched (owner, 2026-11-30) and are not search inputs, so every readiness answer, source evaluation and boss
+    assessment describes only the members that may actually fight.
+    """
+
+    from modules.nuzlocke.benching import active_level_cap, is_over_cap
+
+    cap = active_level_cap()
     members = []
     for index, pokemon in enumerate(party or ()):
         if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
+            continue
+        if is_over_cap(pokemon, cap):
             continue
         member = _party_member_from_live(pokemon, index)
         members.append(

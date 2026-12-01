@@ -48,10 +48,15 @@ def training_partners(trainee, party, targets: Mapping | None, *, identity_of: C
     each built their own and disagreed.
     """
 
+    from modules.nuzlocke.benching import active_level_cap, is_over_cap
+
+    cap = active_level_cap()  # a member above the level cap is benched (owner, 2026-11-30): never a partner
     members = [
         pokemon
         for pokemon in party or ()
-        if not getattr(pokemon, "is_egg", False) and (not living_only or int(getattr(pokemon, "current_hp", 0) or 0) > 0)
+        if not getattr(pokemon, "is_egg", False)
+        and (not living_only or int(getattr(pokemon, "current_hp", 0) or 0) > 0)
+        and not is_over_cap(pokemon, cap)
     ]
     try:
         trainee_identity = identity_of(trainee)

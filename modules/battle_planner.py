@@ -632,6 +632,9 @@ class PlannerContext:
     # Winning this fight would give a participant (the active member or one that already took part) enough experience to pass the active
     # level cap. Published by the campaign strategy; only a wild training fight acts on it (it is optional, so it is abandoned).
     cap_illegal_win: bool = False
+    # The member on the field is above the level cap (benched, owner 2026-11-30), and whether every member left is: see ``nuzlocke.benching``.
+    active_benched: bool = False
+    roster_forced: bool = False
 
 
 class BattlePlanner:
@@ -1199,6 +1202,9 @@ class BattlePlanner:
         if context.active_max_hp <= 0 or context.opponent_hp <= 0:
             return self._abort("Active or opponent HP is unavailable.")
 
+        roster_decision = self._benched_roster_decision(context)
+        if roster_decision is not None:
+            return roster_decision
         usable = [move for move in context.moves if self._is_candidate(move)]
         # A wild capture is a single-agent problem with chance, not an
         # adversarial game: answer it with the dedicated bounded solver and
@@ -1222,6 +1228,66 @@ class BattlePlanner:
             if training_decision is not None:
                 return training_decision
         return self._expectiminimax_decision(context, usable)
+
+    @staticmethod
+    def _benched_roster_decision(context: PlannerContext) -> PlannerDecision | None:
+        """Keep members above the level cap out of the fight, within what the fight allows (owner, 2026-11-30).
+
+        * Everyone left is benched and the fight is wild: flee every turn while escape is possible; only when escape is prevented does the
+          ordinary decision (moves) run.
+        * Everyone left is benched and it is a trainer fight (or nothing can be fled): the benched member fights, because a fight that cannot
+          be left must be fought; the ordinary decision runs.
+        * The member on the field is benched but a usable member is on the bench: switch to the safest one. (Benched members were already
+          dropped from ``switches``, so every switch listed is usable.)
+        """
+
+        if context.roster_forced:
+            if context.is_wild and not context.is_trainer and context.can_run:
+                return PlannerDecision(
+                    PlannerAction.RunAway,
+                    None,
+                    context.escape_confidence,
+                    "level cap: every member left is above the cap and this is a wild battle, so it is fled while escape is possible",
+                    PlannerSafety.SAFE,
+                    (
+                        PlannerEvidence(
+                            PlannerEvidenceKind.DERIVED,
+                            "no party member at or under the cap can fight; a wild battle can be left",
+                        ),
+                    ),
+                    classification=PlannerDecisionClass.SAFE,
+                    risk=PlannerRisk.LOW,
+                    evaluation_method="benched_roster",
+                )
+            return None
+        if context.active_benched and context.can_switch:
+            candidates = [switch for switch in context.switches if switch.hp > 0]
+            if candidates:
+                best = min(
+                    candidates,
+                    key=lambda switch: (
+                        switch.incoming_damage_max if switch.incoming_damage_max is not None else 0,
+                        -switch.hp,
+                        switch.party_index,
+                    ),
+                )
+                return PlannerDecision(
+                    PlannerAction.SwitchPokemon,
+                    best.party_index,
+                    PlannerConfidence.HIGH,
+                    f"level cap: {context.active_name} is above the cap and must not fight, so {best.name} takes over",
+                    PlannerSafety.SAFE,
+                    (
+                        PlannerEvidence(
+                            PlannerEvidenceKind.DERIVED,
+                            f"{context.active_name} is benched; {best.name} is the safest usable member on the bench",
+                        ),
+                    ),
+                    classification=PlannerDecisionClass.SAFE,
+                    risk=PlannerRisk.LOW,
+                    evaluation_method="benched_roster",
+                )
+        return None
 
     @staticmethod
     def _cap_illegal_training_decision(context: PlannerContext) -> PlannerDecision | None:
@@ -3200,9 +3266,14 @@ def plan_battle_state(
             continue
 
     switches = []
+    from modules.nuzlocke.benching import live_roster_facts
+
+    roster = live_roster_facts(player_party, active.party_index)
     for party_index, pokemon in enumerate(player_party):
         if party_index == active.party_index or pokemon.is_egg or pokemon.current_hp <= 0:
             continue
+        if party_index in roster.benched and not roster.forced:
+            continue  # above the level cap while someone usable remains: not a candidate (benched, owner 2026-11-30)
         incoming = [
             value
             for opponent_move in opponent_moves
@@ -3456,6 +3527,8 @@ def plan_battle_state(
         swap_out_hazard=swap_out_hazard,
         ceiling_blocked_indices=_training_ceiling_blocked_indices(),
         cap_illegal_win=bool(getattr(context, "battle_cap_illegal_win", False)),
+        active_benched=roster.active_benched,
+        roster_forced=roster.forced,
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (

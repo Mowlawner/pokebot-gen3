@@ -1662,3 +1662,52 @@ def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_ca
     assert "level cap" in decision.rationale
     # No legal escape: nothing to decide here, the ordinary training decision stands.
     assert BattlePlanner._cap_illegal_training_decision(PlannerContext(**{**base, "can_run": False}, cap_illegal_win=True)) is None
+
+
+# -- members above the level cap are benched (owner, 2026-11-30) --------------------------------------------------------------
+
+
+def _roster_context(**overrides):
+    from modules.battle_planner import PlannerContext
+
+    base = dict(active_name="Poochyena", active_hp=40, active_max_hp=40, opponent_name="Wurmple", opponent_hp=20, is_wild=True, can_run=True, can_switch=True)
+    base.update(overrides)
+    return PlannerContext(**base)
+
+
+def test_a_wild_battle_is_fled_when_every_member_left_is_above_the_cap():
+    from modules.battle_planner import BattlePlanner, PlannerAction
+
+    decision = BattlePlanner._benched_roster_decision(_roster_context(roster_forced=True, active_benched=True))
+    assert decision is not None and decision.action is PlannerAction.RunAway and "above the cap" in decision.rationale
+
+
+def test_when_escape_is_prevented_the_benched_member_fights_a_wild_battle():
+    from modules.battle_planner import BattlePlanner
+
+    assert BattlePlanner._benched_roster_decision(_roster_context(roster_forced=True, active_benched=True, can_run=False)) is None
+
+
+def test_a_trainer_battle_is_fought_by_the_benched_member_because_it_cannot_be_left():
+    from modules.battle_planner import BattlePlanner
+
+    assert BattlePlanner._benched_roster_decision(_roster_context(roster_forced=True, active_benched=True, is_wild=False, is_trainer=True)) is None
+
+
+def test_a_benched_active_member_is_switched_for_the_safest_usable_one():
+    from modules.battle_planner import BattlePlanner, PlannerAction, PlannerSwitch
+
+    switches = (
+        PlannerSwitch(1, "Zigzagoon", 28, 28, incoming_damage_max=14),
+        PlannerSwitch(3, "Shroomish", 39, 39, incoming_damage_max=6),
+        PlannerSwitch(4, "Dustox", 33, 33, incoming_damage_max=6),
+    )
+    decision = BattlePlanner._benched_roster_decision(_roster_context(active_benched=True, switches=switches, is_wild=False, is_trainer=True))
+    assert decision.action is PlannerAction.SwitchPokemon and decision.target == 3  # equal damage: the healthier member, then the lower slot
+
+
+def test_an_ordinary_roster_is_left_to_the_ordinary_decision():
+    from modules.battle_planner import BattlePlanner
+
+    assert BattlePlanner._benched_roster_decision(_roster_context()) is None
+    assert BattlePlanner._benched_roster_decision(_roster_context(active_benched=True, can_switch=False)) is None

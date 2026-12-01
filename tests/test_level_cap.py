@@ -35,7 +35,10 @@ class LevelCapTests(unittest.TestCase):
             objective_id="complete_rustboro_goods_stolen",
         )
 
-        self.assertFalse(decision.allowed)
+        # A member above the cap is benched, not a violation (owner, 2026-11-30): entry is allowed and the member is named.
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.benched_party_indices, (0,))
+        self.assertIn("benched", decision.reason)
         self.assertEqual(decision.assessment.status, FactStatus.KNOWN)
 
     def test_unknown_completion_is_conservative(self):

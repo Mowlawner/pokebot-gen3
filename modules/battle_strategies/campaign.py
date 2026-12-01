@@ -259,9 +259,15 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             for battler in getattr(battle_state.own_side, "active_battlers", ())
             if battler is not None
         }
-        for index, pokemon in enumerate(get_party()):
+        from modules.nuzlocke.benching import live_roster_facts
+
+        party = get_party()
+        roster = live_roster_facts(party, None)
+        for index, pokemon in enumerate(party):
             if index in active_indices:
                 continue
+            if index in roster.benched and not roster.forced:
+                continue  # above the level cap: benched unless nobody else is left (owner, 2026-11-30)
             if not pokemon.is_egg and pokemon.current_hp > 0 and pokemon.current_hp > new_lead_current_hp:
                 new_lead = index
                 new_lead_current_hp = pokemon.current_hp
@@ -775,10 +781,16 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 if battler is not None
             }
             party = get_party()
+            from modules.nuzlocke.benching import live_roster_facts
+
+            roster = live_roster_facts(party, None)
             bench = [
                 (index, pokemon)
                 for index, pokemon in enumerate(party)
-                if index not in active and self.pokemon_can_battle(pokemon)
+                if index not in active
+                and self.pokemon_can_battle(pokemon)
+                # Members above the level cap are benched (owner, 2026-11-30), unless nobody else is left.
+                and (index not in roster.benched or roster.forced)
             ]
             util = BattleStrategyUtil(battle_state)
             plan = plan_double_battle(

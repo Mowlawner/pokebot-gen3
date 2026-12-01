@@ -954,6 +954,10 @@ def _await_boss_assessment_for_lead(objective):
 
         if not _is_boss_objective(objective_id):
             return
+        from modules.nuzlocke.benching import declare_run_lost_if_boss_unusable
+
+        if declare_run_lost_if_boss_unusable(objective_id):
+            return  # nobody under the cap can fight the boss: the run is restarted, so there is no lead to choose
         from modules.nuzlocke.resource_runtime import _boss_checkpoint
 
         checkpoint = _boss_checkpoint(objective_id)
@@ -3873,6 +3877,12 @@ class CampaignProgressionMode(BotMode):
             )
             if not legality.allowed:
                 raise BotModeError(f"Campaign battle entry rejected: {legality.reason}")
+            if getattr(legality, "benched_party_indices", ()):
+                # Members above the cap are benched, not a violation: they stay out of the fight (the planners honour ``benching``) and are
+                # boxed at the next Center. A boss with nobody left under the cap loses the run (owner, 2026-11-30).
+                from modules.nuzlocke.benching import declare_run_lost_if_boss_unusable
+
+                declare_run_lost_if_boss_unusable(objective.objective_id)
 
             # A known unavoidable trainer must have a legal EXP recipient plan
             # before the battle can begin.  This is separate from the current

@@ -144,11 +144,16 @@ class LevelCapRule:
 
 @dataclass(frozen=True, slots=True)
 class BattleEntryDecision:
-    """Conservative allow/deny result for entering a campaign battle."""
+    """Allow/deny result for entering a campaign battle.
+
+    ``benched_party_indices`` names the members above the cap: they do not deny entry (owner, 2026-11-30) but must not be used; see
+    ``modules/nuzlocke/benching.py``.
+    """
 
     allowed: bool
     reason: str
     assessment: LevelCapAssessment
+    benched_party_indices: tuple[int, ...] = ()
 
 
 def evaluate_battle_entry(
@@ -168,7 +173,14 @@ def evaluate_battle_entry(
     if assessment.status is not FactStatus.KNOWN:
         return BattleEntryDecision(False, f"level-cap legality is {assessment.status.value}", assessment)
     if assessment.illegal_party_indices:
-        return BattleEntryDecision(False, assessment.reason, assessment)
+        # Members above the cap are benched, not a violation: the planners keep them out of the fight and the PC routine boxes them. Whether
+        # anyone usable is left (a boss with nobody under the cap loses the run) is decided where the party and the dead record are known.
+        return BattleEntryDecision(
+            True,
+            f"{len(assessment.illegal_party_indices)} member(s) above the cap are benched",
+            assessment,
+            tuple(assessment.illegal_party_indices),
+        )
     return BattleEntryDecision(True, assessment.reason or "no active level-cap constraint", assessment)
 
 
