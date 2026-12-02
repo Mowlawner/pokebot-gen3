@@ -133,11 +133,13 @@ def test_the_heal_check_uses_the_exact_planner_math_so_it_fires_only_when_healin
     assert capture_party_unsafe([member("Torchic", 12, 40, 40)], wurmple) is False
 
 
-def test_a_heal_that_cannot_buy_coverage_is_not_requested():
-    # Even healed, a Lv12 Torchic has a 7% faint risk against a Lv3 Wingull (Water Gun is super
-    # effective), so there is nothing a Pokémon Center can fix; do not cycle through it.
+def test_a_heal_that_buys_coverage_is_requested_even_against_a_super_effective_hitter():
+    # Open-loop, a Lv12 Torchic kept a 7% faint risk against a Lv3 Wingull (Water Gun is super effective) even healed, so no heal could help. With certain
+    # escape the capture is judged turn by turn: healed (40/40) the Torchic captures at about 65% with no risk of fainting, at 12/40 it cannot
+    # (a critical Water Gun could faint it), so a heal does buy coverage.
     wingull = table(("Wingull", 3))
-    assert capture_party_unsafe([member("Torchic", 12, 12, 40)], wingull) is False
+    assert capture_party_unsafe([member("Torchic", 12, 12, 40)], wingull) is True
+    assert capture_party_unsafe([member("Torchic", 12, 40, 40)], wingull) is False
 
 
 _UNSET = object()

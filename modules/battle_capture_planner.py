@@ -431,6 +431,9 @@ def _evaluate_plan_with_abort(
     damage: tuple[DamageOutcome, ...],
     move: Any | None,
     weaken_turns: int,
+    *,
+    truant: bool = False,
+    loafing: bool = False,
 ) -> CapturePlan:
     """Evaluate one plan for a bot that may abort between turns (escape certain).
 
@@ -450,7 +453,16 @@ def _evaluate_plan_with_abort(
     )
     false_swipe = move is not None and getattr(move, "effect", None) == "FALSE_SWIPE"
 
-    def next_action_faint_probability(hp: int) -> float:
+    def attacks_on(turn: int) -> bool:
+        """Whether the opponent attacks on its action in ``turn``: a Truant one only every other action (first, unless it is loafing now)."""
+
+        if not truant:
+            return True
+        return turn % 2 == 0 if loafing else turn % 2 == 1
+
+    def next_action_faint_probability(hp: int, turn: int) -> float:
+        if not attacks_on(turn):
+            return 0.0
         return sum(outcome.probability for outcome in damage if outcome.damage >= hp)
 
     throw_cache: dict[int, list[float]] = {}
@@ -463,7 +475,10 @@ def _evaluate_plan_with_abort(
     state: dict[tuple[int, int], float] = {(int(context.active_hp), int(context.opponent_hp)): 1.0}
     capture = faint = target_ko = expected_balls = 0.0
 
-    def opponent_acts(own: int, target: int, weight: float, into: dict) -> float:
+    def opponent_acts(own: int, target: int, weight: float, into: dict, turn: int) -> float:
+        if not attacks_on(turn):
+            into[(own, target)] = into.get((own, target), 0.0) + weight
+            return 0.0
         fainted = 0.0
         for hit in damage:
             share = weight * hit.probability
@@ -480,7 +495,7 @@ def _evaluate_plan_with_abort(
         for (own, target), probability in state.items():
             if probability < 1e-12:
                 continue
-            if turn > 1 and next_action_faint_probability(own) > config.abort_step_faint_probability:
+            if turn > 1 and next_action_faint_probability(own, turn) > config.abort_step_faint_probability:
                 continue  # the bot runs here: no further exposure, no capture
             if not throwing:
                 for roll in outcomes_for_move:
@@ -490,7 +505,7 @@ def _evaluate_plan_with_abort(
                     if left <= 0:
                         target_ko += weight
                     else:
-                        faint += opponent_acts(own, left, weight, following)
+                        faint += opponent_acts(own, left, weight, following, turn)
             else:
                 throws = throws_at(target)
                 index = turn - weaken_turns - 1
@@ -500,7 +515,7 @@ def _evaluate_plan_with_abort(
                 capture += probability * throws[index]
                 failed = probability * (1.0 - throws[index])
                 if failed > 0.0:
-                    faint += opponent_acts(own, target, failed, following)
+                    faint += opponent_acts(own, target, failed, following, turn)
         state = following
 
     return CapturePlan(
@@ -550,15 +565,16 @@ def evaluate_capture_plans(context: Any, config: CaptureConfig = CaptureConfig()
     opening = _bide_opening(context, own_hit=_best_own_hit(getattr(context, "moves", ())))
     truant = bool(getattr(context, "opponent_truant", False))
     loafing = bool(getattr(context, "opponent_loafing", False))
-    # Bide and Truant change the opponent's action pattern turn by turn; those keep the open-loop model.
-    abortable = _escape_is_certain(context) and not opening and not truant and not loafing
+    # A running Bide changes the opponent's damage turn by turn and keeps the open-loop model; Truant is an action pattern the abort model follows.
+    abortable = _escape_is_certain(context) and not opening
     if abortable:
-        plans = [_evaluate_plan_with_abort(context, config, balls, damage, None, 0)]
+        kwargs = dict(truant=truant, loafing=loafing)
+        plans = [_evaluate_plan_with_abort(context, config, balls, damage, None, 0, **kwargs)]
         for move in getattr(context, "moves", ()):
             if not _is_plain_damaging_move(move):
                 continue
             for turns in range(1, config.max_weaken_turns + 1):
-                plans.append(_evaluate_plan_with_abort(context, config, balls, damage, move, turns))
+                plans.append(_evaluate_plan_with_abort(context, config, balls, damage, move, turns, **kwargs))
         return plans, balls
 
     faint = _faint_table(

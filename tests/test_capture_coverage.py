@@ -82,11 +82,51 @@ def test_slakoth_is_a_much_weaker_threat_than_its_raw_damage_suggests(monkeypatc
 
     slakoth = get_species_by_name("Slakoth")
     member = mon("Zigzagoon", 9, ["Tackle"])
+    # Open-loop model (no certain escape): acting every other turn roughly halves the damage it deals over a capture sequence.
+    monkeypatch.setattr(capture_coverage, "_escape_is_certain", lambda *args: False)
     with_truant, _ = best_capture_faint(member, slakoth, 6)
     monkeypatch.setattr(capture_coverage, "_only_ability_is_truant", lambda species: False)
     without_truant, _ = best_capture_faint(member, slakoth, 6)
-    # Acting every other turn roughly halves the damage it deals over a capture sequence.
     assert with_truant < without_truant * 0.7
+
+
+def test_with_certain_escape_a_truant_opponent_lets_the_capture_run_longer(monkeypatch):
+    """The abort model stops before an attack that could faint the lead; a Truant opponent attacks every other action, so the bot gets more throws."""
+
+    from modules.nuzlocke import capture_coverage
+
+    slakoth = get_species_by_name("Slakoth")
+    member = mon("Zigzagoon", 9, ["Tackle"])
+    monkeypatch.setattr(capture_coverage, "_escape_is_certain", lambda *args: True)
+    faint_with, capture_with = best_capture_faint(member, slakoth, 6)
+    monkeypatch.setattr(capture_coverage, "_only_ability_is_truant", lambda species: False)
+    faint_without, capture_without = best_capture_faint(member, slakoth, 6)
+    assert faint_with <= 0.03 and faint_without <= 0.03
+    assert capture_with > capture_without
+
+
+def test_a_species_is_carried_only_with_decent_capture_odds_inside_the_faint_bound():
+    from modules.nuzlocke.capture_coverage import MIN_CARRIED_CAPTURE, is_carried
+
+    assert is_carried(0.0, 0.9)
+    assert is_carried(0.03, MIN_CARRIED_CAPTURE)
+    assert not is_carried(0.0, 0.26)  # one safe ball at 26% is a burned encounter three times in four
+    assert not is_carried(0.05, 0.9)
+    assert not is_carried(None, 0.9)
+
+
+def test_certain_escape_needs_a_strictly_faster_member_and_no_trapping_ability():
+    from types import SimpleNamespace
+
+    from modules.nuzlocke.capture_coverage import _escape_is_certain
+
+    fast = SimpleNamespace(stats=SimpleNamespace(speed=30))
+    wild = SimpleNamespace(abilities=[SimpleNamespace(name="Keen Eye")])
+    assert _escape_is_certain(fast, wild, 20)
+    assert not _escape_is_certain(fast, wild, 29)  # a helpful nature (+10%) would tie or beat 30
+    assert not _escape_is_certain(SimpleNamespace(stats=SimpleNamespace(speed=20)), wild, 20)
+    assert not _escape_is_certain(fast, SimpleNamespace(abilities=[SimpleNamespace(name="Shadow Tag")]), 5)
+    assert not _escape_is_certain(fast, SimpleNamespace(abilities=[SimpleNamespace(name="Arena Trap")]), 5)
 
 
 def _with_growth(member):
@@ -203,3 +243,20 @@ def test_the_coverage_fraction_is_validated_and_defaults_to_ninety_percent():
     for bad in (1.5, -0.1, True):
         with pytest.raises(ValueError):
             CampaignRulesConfig(capture_coverage_required_fraction=bad)
+
+
+def test_the_description_says_when_a_safe_species_is_not_carried_for_its_capture_odds():
+    from modules.nuzlocke.capture_coverage import CaptureCoverage, SpeciesCoverage
+
+    coverage = CaptureCoverage(
+        (
+            SpeciesCoverage("Taillow", 5, 1, "Joseph", 0.0, 0.26, False),
+            SpeciesCoverage("Wingull", 5, 1, "Shane", 0.08, 0.9, False),
+        ),
+        0.0,
+        0.75,
+    )
+
+    text = coverage.describe()
+    assert "Taillow Lv5: best Joseph is safe (0.0% faint) but captures only 26% of the time" in text
+    assert "Wingull Lv5: best Shane still 8.0% faint" in text

@@ -82,9 +82,16 @@ def full_table(rows):
     )
 
 
-def _plans(monkeypatch, treecko_level):
+def _plans(monkeypatch, treecko_level, *, escape_aware=False):
+    """The training plan on run 9's tables. Coverage is pinned to the open-loop model (no certain escape) unless ``escape_aware`` asks for the live one:
+    these tests are about how the training planner assigns partners and independence for a given coverage, and the escape-aware coverage finds that a
+    faster Lv8 Treecko already carries the Woods, which leaves nothing to assign."""
+
     from modules.nuzlocke import capture_coverage
     from modules.nuzlocke.training_plan_runtime import plan_capture_training
+
+    if not escape_aware:
+        monkeypatch.setattr(capture_coverage, "_escape_is_certain", lambda *args: False)
 
     def at_level(member, level):
         stats = _neutral_stats(member.species, level)
@@ -135,3 +142,11 @@ def test_when_the_carry_is_already_at_its_level_nobody_flees_alone_and_the_overs
     assert not new.first.independent and new.first.partner == "Treecko"
     assert new.plan.target_of("Treecko") == 10  # the carry is given the room to assist
     assert new.plan.exceeds_trainer_level  # flagged: it passes the next trainer's level, on purpose and visibly
+
+
+def test_with_certain_escape_a_faster_lv8_treecko_already_carries_the_woods_and_nothing_needs_training(monkeypatch):
+    """Run 121421: the capture planner now judges a capture turn by turn when the bot can always run, so readiness agrees and asks for no capture training."""
+
+    outcome = _plans(monkeypatch, 8, escape_aware=True)(assess_trainee)
+
+    assert outcome is not None and outcome.first is None

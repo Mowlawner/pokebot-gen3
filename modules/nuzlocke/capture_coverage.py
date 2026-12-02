@@ -22,6 +22,7 @@ from types import SimpleNamespace
 
 from modules.battle_capture_planner import CaptureConfig, evaluate_capture_plans
 from modules.battle_planner import (
+    PlannerConfidence,
     PlannerContext,
     PlannerMove,
     PlannerOpponentMove,
@@ -31,6 +32,10 @@ from modules.nuzlocke.wild_threat import _conservative_wild_stats, wild_moveset
 from modules.trainer_readiness import _damage_range
 
 DEFAULT_FAINT_BOUND = 0.03
+# A species is carried only when the lead can also capture it with at least these odds inside the faint bound. With certain escape the planner can
+# show a tiny faint risk by throwing one ball and running (26% for a Taillow at full HP), which says nothing about a first encounter that is burned
+# three times in four; with the open-loop model a plan inside the bound was always a real capture plan, so this changes nothing there.
+MIN_CARRIED_CAPTURE = 0.5
 DEFAULT_REQUIRED_FRACTION = 0.75
 _BALLS = 5
 
@@ -93,6 +98,12 @@ class CaptureCoverage:
                 parts.append(f"{item.species} Lv{item.level}: {item.best_member} ({item.faint_probability:.1%} faint)")
             elif item.best_member is None:
                 parts.append(f"{item.species} Lv{item.level}: no estimate")
+            elif item.faint_probability is not None and item.faint_probability <= DEFAULT_FAINT_BOUND:
+                # Safe, but not a capture worth a first encounter (see MIN_CARRIED_CAPTURE).
+                parts.append(
+                    f"{item.species} Lv{item.level}: best {item.best_member} is safe ({item.faint_probability:.1%} faint) "
+                    f"but captures only {item.capture_probability or 0.0:.0%} of the time"
+                )
             else:
                 parts.append(
                     f"{item.species} Lv{item.level}: best {item.best_member} still {item.faint_probability:.1%} faint"
@@ -106,6 +117,35 @@ class CaptureCoverage:
 def _only_ability_is_truant(species) -> bool:
     abilities = [getattr(a, 'name', a) for a in (getattr(species, 'abilities', ()) or ())]
     return bool(abilities) and all(name == 'Truant' for name in abilities)
+
+
+# Wild abilities that stop a run (Arena Trap and Magnet Pull have exceptions for Flying/Levitate and Steel; the estimate does not rely on them).
+_TRAPPING_ABILITIES = frozenset({"Shadow Tag", "Arena Trap", "Magnet Pull"})
+# A helpful nature raises the wild's speed by 10%; the estimate assumes it.
+_WILD_SPEED_NATURE_MARGIN = 1.1
+
+
+def _escape_is_certain(member, wild_species, wild_speed: int) -> bool:
+    """Whether running from this wild species always works for the member (Gen III: the runner is strictly faster and nothing traps it).
+
+    The capture planner judges a capture turn by turn, with the option to run, only when escape is certain; the live battle reads the same fact from the
+    battle state (``BattleStrategyUtil.get_escape_chance`` is exactly 1). This is its estimate for a battle that has not started, against the conservative
+    wild speed, and it is deliberately stricter: ties and trapping abilities do not count.
+    """
+
+    abilities = {getattr(ability, "name", ability) for ability in (getattr(wild_species, "abilities", ()) or ())}
+    if abilities & _TRAPPING_ABILITIES:
+        return False
+    try:
+        return int(member.stats.speed) > int(wild_speed * _WILD_SPEED_NATURE_MARGIN)
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def is_carried(faint, capture, bound: float = DEFAULT_FAINT_BOUND) -> bool:
+    """Whether a (faint, capture) estimate counts as carrying the capture: inside the faint bound with at least ``MIN_CARRIED_CAPTURE`` odds."""
+
+    return faint is not None and faint <= bound and (capture or 0.0) >= MIN_CARRIED_CAPTURE
 
 
 def _member_name(member) -> str:
@@ -166,6 +206,11 @@ def best_capture_faint(
         capture_probability_for_state=lambda state, item: _catch_probability(state.opponent_hp, wild.total_hp, rate),
         # A species whose only ability is Truant (Slakoth) acts every other turn.
         opponent_truant=_only_ability_is_truant(wild_species),
+        # With certain escape the planner judges the capture turn by turn instead of charging every ball to the first action.
+        can_run=_escape_is_certain(member, wild_species, int(wild_stats.speed)),
+        escape_confidence=(
+            PlannerConfidence.HIGH if _escape_is_certain(member, wild_species, int(wild_stats.speed)) else PlannerConfidence.INSUFFICIENT
+        ),
     )
     evaluated = evaluate_capture_plans(context, config)
     if evaluated is None:
@@ -173,8 +218,21 @@ def best_capture_faint(
     plans, _ = evaluated
     if not plans:
         return None
-    best = min(plans, key=lambda plan: (plan.active_faint_probability, -plan.capture_probability))
+    # The plan the planner would act on: the best capture inside the faint bound, else the least risky one.
+    within = [plan for plan in plans if plan.active_faint_probability <= config.max_active_faint_probability]
+    if within:
+        best = max(within, key=lambda plan: (plan.capture_probability, -plan.active_faint_probability))
+    else:
+        best = min(plans, key=lambda plan: (plan.active_faint_probability, -plan.capture_probability))
     return best.active_faint_probability, best.capture_probability
+
+
+def _member_rank(faint: float, capture: float | None, bound: float) -> tuple:
+    """Order members: one that carries the capture first (the better capture, then the lower risk), then by how little risk the rest take."""
+
+    if is_carried(faint, capture, bound):
+        return (0, -(capture or 0.0), faint)
+    return (1, faint, -(capture or 0.0))
 
 
 def assess_capture_coverage(
@@ -222,9 +280,9 @@ def assess_capture_coverage(
             if outcome is None:
                 continue
             faint, capture = outcome
-            if best_faint is None or (faint, -capture) < (best_faint, -(best_capture or 0.0)):
+            if best_faint is None or _member_rank(faint, capture, bound) < _member_rank(best_faint, best_capture, bound):
                 best_member, best_faint, best_capture = _member_name(member), faint, capture
-        covered = best_faint is not None and best_faint <= bound
+        covered = is_carried(best_faint, best_capture, bound)
         if covered:
             covered_weight += weights[name]
         results.append(SpeciesCoverage(name, levels[name], weights[name], best_member, best_faint, best_capture, covered))
@@ -281,7 +339,7 @@ def covering_levels(party, coverage: CaptureCoverage | None, encounters, *, boun
                     )
                 except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
                     break
-                if outcome is not None and outcome[0] <= bound:
+                if outcome is not None and is_carried(outcome[0], outcome[1], bound):
                     needed = level
                     break
             per_member[_member_name(member)] = needed
@@ -316,7 +374,7 @@ def coverage_steps(member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, sp
                 outcome = best_capture_faint(projected, species, wild_levels[name])
             except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
                 continue
-            if outcome is not None and outcome[0] <= bound:
+            if outcome is not None and is_carried(outcome[0], outcome[1], bound):
                 covered.add(name)
         frozen = frozenset(covered)
         if frozen != previous:
