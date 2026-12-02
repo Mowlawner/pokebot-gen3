@@ -763,6 +763,17 @@ def _stop_if_battle_never_ends(started_frame: int | None) -> None:
     )
 
 
+def _capture_battle_start_state() -> None:
+    """Save the state at a battle's first action menu when ``POKEBOT_CAPTURE_BATTLES`` asks for it; never raises."""
+
+    try:
+        from modules.state_capture import capture_battle_state
+
+        capture_battle_state("trainer" if getattr(get_battle_state(), "is_trainer_battle", False) else "wild")
+    except Exception:
+        pass
+
+
 @debug.track
 def handle_battle(
     strategy: BattleStrategy,
@@ -786,6 +797,7 @@ def handle_battle(
     setup_transition_state = None
     setup_transition_frames = 0
     battle_start_printed = False
+    battle_state_captured = False
     battle_event_count = 0
     context.battle_pending_switches = []
     context.battle_switch_transaction_sequence = 0
@@ -810,6 +822,9 @@ def handle_battle(
         if battle_action_selection_is_ready():
             setup_transition_state = None
             setup_transition_frames = 0
+            if not battle_state_captured:
+                battle_state_captured = True
+                _capture_battle_start_state()
             yield from handle_battle_action_selection(strategy)
         elif get_current_battle_script_instruction() == "BattleScript_ItemSteal":
             setup_transition_state = None

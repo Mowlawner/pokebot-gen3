@@ -175,6 +175,20 @@ The 70-minute Ruby run spent about seven game hours in one battle (see the hando
 * **Names, from source order and sizes** (`CompleteOnInactiveTextPrinter` is `sub_802D90C`, `CompleteOnInactiveTextPrinter2` `sub_802DF18`, `OpenPartyMenuToChooseMon` `sub_802DF30`, `WaitForMonSelection` `sub_802DF88`, `HandleInputChooseTarget` `sub_802C2EC`; the action and move callbacks `sub_802C098` and `HandleAction_ChooseMove` were already known to upstream): now aliases, and `battle_action_selection` reads them through `game_symbols` (Ruby has no callback for the two yes/no names, so the set is empty there).
 * **Two guards so this can never again last hours:** the action loop stops after 1,800 frames at a controller callback it does not recognize (state captured as `battle_unrecognized_controller`), and `handle_battle` stops after 120,000 frames in one battle (`battle_too_long`).
 
+### 5k. The party menu on Ruby, checked offline (2026-12-02)
+
+Method: the captured Ruby Birch-battle state in the offline harness, a second party member written into `gPlayerParty`, the real `handle_battle` with a stub strategy. No run was started.
+
+* **Verified:** the cursor. `get_current_party_menu_index()` reads `0x0202002F + party_size * 136 + 3`; with three members that is `0x020201CA`, and it went 0, 1, 2 on two Down presses (found by diffing EWRAM, not assumed). A switch through the action menu then works end to end: action menu, `sub_802DF30`/`sub_802DF88`, PARTY_MENU, scroll, A, the SHIFT submenu, back to battle with `gBattlerPartyIndexes` 0100.
+* **A false alarm worth remembering:** the first reproduction "failed" because the second member was a byte-for-byte copy of the first. `get_index_for_pokemon` returned slot 0, so the bot confirmed the active Pokémon and the game refused the shift. Not a Ruby defect; a harness with duplicated party members must patch the identity lookup.
+* **Verified on real captured Ruby battles (2026-12-02, run `supervised_1202_101833`, states saved by `POKEBOT_CAPTURE_BATTLES`):** state 2 is a wild Zigzagoon, state 5 the rival's trainer fight. In the harness (second party member added, HP and stats edited, the real `handle_battle`):
+  * forced replacement after our lead faints, wild: party menu opens, slot 1 chosen, `gBattlerPartyIndexes` 0100, battle continues;
+  * forced replacement after our lead faints, trainer battle: same, and the fight is won;
+  * the optional trainer replacement prompt (a faked second opposing Pokémon): answered Yes (switch to slot 1 lands, 0100) and answered No (fight continues, a later faint is replaced correctly);
+  * item on a party member (Potion on the active Treecko): bag, party menu, A, back to battle; the bag goes 5 to 4 and HP rises. Pressing B too early in the party menu cancels the item; the existing resolution loop never does that when the target is valid.
+* **Harness artifacts, not Ruby defects (three of them):** a duplicated party member makes `get_index_for_pokemon` return the wrong slot; the default strategy's `faint_action` can choose to run (`RanAway`); raising the opponent's max HP mid-battle freezes the health bar animation. A harness has to patch or avoid each.
+* The overworld party menu (`modules/modes/util/items.py`) reads the same address; not exercised.
+
 ## 6. To verify on a Ruby or Sapphire ROM before trusting any of this
 
 * Sapphire's roster (Ruby's is verified above; Sapphire is expected to match but there is no ROM).

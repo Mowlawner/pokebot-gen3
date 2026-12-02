@@ -83,9 +83,41 @@ def capture_stall_state(reason: str) -> bool:
         return False
 
 
+BATTLE_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_BATTLES"
+_battle_captures = 0
+
+
+def capture_battle_state(kind: str) -> bool:
+    """Save the state at the first action menu of a battle, for the first ``POKEBOT_CAPTURE_BATTLES`` battles of the process (off when unset). Never raises.
+
+    Stall captures only exist for failures. A battle state from a game still being ported (Ruby) lets the faint, replacement and item-target paths be
+    forced offline, with no RNG manipulation: load the state, edit HP, replay the handler.
+    """
+
+    global _battle_captures
+    try:
+        limit = int(os.environ.get(BATTLE_ENVIRONMENT_VARIABLE, "0") or 0)
+    except ValueError:
+        return False
+    if _battle_captures >= limit:
+        return False
+    _battle_captures += 1
+    try:
+        from modules.console import print_always
+        from modules.context import context
+
+        slug = "".join(ch if ch.isalnum() else "_" for ch in str(kind))[:20] or "battle"
+        context.emulator.create_save_state(suffix=f"at_battle_{_battle_captures}_{slug}")
+        print_always(lambda: f"CAMPAIGN_BATTLE_STATE_CAPTURED: kind={kind!r} number={_battle_captures} frame={getattr(context, 'frame', None)!r}")
+        return True
+    except Exception:
+        return False
+
+
 def reset() -> None:
     """Forget what was captured (a test)."""
 
-    global _stall_captures
+    global _stall_captures, _battle_captures
     _captured.clear()
     _stall_captures = 0
+    _battle_captures = 0

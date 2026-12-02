@@ -98,3 +98,38 @@ def test_the_replay_tool_prefers_the_newest_stall_state(tmp_path):
     stall.unlink()
     assert replay_state.newest_state(tmp_path).name == "a_at_defeat_roxanne.ss1"
     assert replay_state.newest_state(tmp_path / "missing") is None
+
+
+def test_battle_capture_is_off_unless_asked_and_bounded(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from modules import state_capture
+    from modules.context import context
+
+    state_capture.reset()
+    saved = MagicMock()
+    monkeypatch.setattr(context, "emulator", saved, raising=False)
+    monkeypatch.delenv(state_capture.BATTLE_ENVIRONMENT_VARIABLE, raising=False)
+    assert state_capture.capture_battle_state("wild") is False
+    monkeypatch.setenv(state_capture.BATTLE_ENVIRONMENT_VARIABLE, "2")
+    assert [state_capture.capture_battle_state(kind) for kind in ("wild", "trainer", "wild")] == [True, True, False]
+    assert [call.kwargs["suffix"] for call in saved.create_save_state.call_args_list] == ["at_battle_1_wild", "at_battle_2_trainer"]
+    state_capture.reset()
+
+
+def test_battle_start_hook_reaches_the_capture(monkeypatch):
+    """The hook once sat between ``@debug.track`` and ``handle_battle``, so the decorator wrapped it and it never ran in a real run."""
+
+    import inspect
+    from unittest.mock import MagicMock
+
+    from modules import battle_handler, state_capture
+
+    calls = []
+    monkeypatch.setattr(state_capture, "capture_battle_state", lambda kind: calls.append(kind))
+    monkeypatch.setattr(battle_handler, "get_battle_state", lambda: MagicMock(is_trainer_battle=True))
+    battle_handler._capture_battle_start_state()
+    assert calls == ["trainer"]
+    assert not inspect.isgeneratorfunction(battle_handler._capture_battle_start_state)
+    assert inspect.getsourcefile(battle_handler._capture_battle_start_state).endswith("battle_handler.py")
+    assert inspect.getsourcefile(battle_handler.handle_battle.__wrapped__).endswith("battle_handler.py")
