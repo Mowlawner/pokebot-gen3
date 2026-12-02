@@ -827,7 +827,30 @@ def _remember_defeated_trainer(checkpoint) -> None:
     )
 
 
-def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis):
+def _stage_proven_gate_trainer(overworld, readiness_goal, route_analysis):
+    """Return the ROM-derived gate trainer that a blocked encounter stage has also proven to be on its route cut, else ``None``.
+
+    An encounter objective owns its movement only while a trainer-free route exists, so the campaign does not promote a gate trainer for it on
+    geometry alone (Emerald's Route 104 has derived gates the live search walks around). When the live stage has searched every exit under AVOID, found none,
+    and listed the trainer among the hazards its permissive routes cross, the encounter route cannot proceed without that fight. Two independent
+    signals must agree: the stage's list is the intersection of what the cheapest permissive route happens to cross (it listed all four Route 102
+    trainers), so it is not a minimal cut by itself; the derived gate is the minimal cut from the ROM geometry but says nothing about the live search.
+    Supervised run 095333 idled 1,072 s on Route 102: the stage was blocked on ``trainer_exposure_readiness_unknown`` with Calvin in the cut and nothing
+    promoted him, while a non-encounter objective (``complete_petalburg_wally``) promoted and fought him.
+    """
+
+    evidence = getattr(context, "campaign_encounter_stage", None)
+    if evidence is None or not getattr(evidence, "blocked", False):
+        return None
+    if getattr(evidence, "current_map", None) != getattr(overworld, "map_id", None):
+        return None
+    proven = tuple(getattr(evidence, "mandatory_hazard_ids", ()) or ())
+    if not proven:
+        return None
+    return _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis, only_ids=proven)
+
+
+def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis, only_ids=None):
     """Return a live mandatory checkpoint when route evidence is incomplete.
 
     Route analysis is the preferred source because it knows whether the
@@ -908,6 +931,8 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
         if _checkpoint_is_cleared(campaign_facts, checkpoint):
             continue
         trainer_id = checkpoint.trainer_affordance_id
+        if only_ids is not None and not any(trainer_ids_match(trainer_id, wanted) for wanted in only_ids):
+            continue
         trainer = objects_by_id.get(trainer_id)
         if trainer is not None and getattr(trainer, "trainer_defeated", None) is True:
             continue
@@ -3625,7 +3650,11 @@ class CampaignProgressionMode(BotMode):
         # before mounting the encounter capability. Cheaply avoidable Cindy
         # style sight lines remain encounter-owned and are routed around.
         if encounter_objective:
-            selected_route_trainer_id = promoted_risk_trainer_id
+            selected_route_trainer_id = promoted_risk_trainer_id or _stage_proven_gate_trainer(
+                overworld,
+                readiness_goal,
+                route_analysis,
+            )
         elif scripted_objective:
             # Bystanders first; the objective's own trainer follows once they are cleared.
             selected_route_trainer_id = promoted_risk_trainer_id or route_trainer_id

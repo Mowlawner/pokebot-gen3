@@ -1128,6 +1128,62 @@ class _ConfinementWatchdog:
         self._next_report = now + self._window
 
 
+# A loop that walks the same short path over and over (supervised run 101833: Petalburg City's row 12 to the Gym Boy's trigger and back to the gym door,
+# 1.3 million frames) covers more than ``_CONFINED_MAX_TILES`` distinct tiles, so the confinement watchdog restarts at every lap. What marks it is the
+# ratio: far more samples than distinct tiles over a long window, with the same experience and objective.
+_REVISIT_MAX_TILES = 80
+_REVISIT_MIN_RATIO = 6.0
+
+
+class _RevisitWatchdog:
+    """Report when the avatar keeps re-walking a bounded set of tiles: many samples, few distinct tiles, no experience, one objective.
+
+    Straight travel has about one sample per tile and never reaches the ratio; a loop reaches it after a handful of laps whatever its length, up to
+    ``max_tiles``. The window and the minimum wall time are those of ``_ConfinementWatchdog``.
+    """
+
+    def __init__(self, *, window: float, max_tiles: int = _REVISIT_MAX_TILES, min_ratio: float = _REVISIT_MIN_RATIO, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic) -> None:
+        self._window = window
+        self._max_tiles = max_tiles
+        self._min_ratio = min_ratio
+        self._clock = clock
+        self._min_wall = min_wall_seconds
+        self._wall_clock = wall_clock
+        self._tiles: set = set()
+        self._samples = 0
+        self._context: object = None
+        self._since: float | None = None
+        self._since_wall: float | None = None
+        self._next_report = 0.0
+
+    def observe(self, location: object, context_signature: object) -> float | None:
+        now = self._clock()
+        if location is None:
+            return None
+        if self._since is None or context_signature != self._context:
+            self._restart(now, location, context_signature)
+            return None
+        self._tiles.add(location)
+        self._samples += 1
+        if len(self._tiles) > self._max_tiles:
+            self._restart(now, location, context_signature)
+            return None
+        if now < self._next_report or self._samples < self._min_ratio * len(self._tiles):
+            return None
+        if self._since_wall is not None and self._wall_clock() - self._since_wall < self._min_wall:
+            return None
+        self._next_report = now + self._window
+        return now - self._since
+
+    def _restart(self, now: float, location: object, context_signature: object) -> None:
+        self._tiles = {location}
+        self._samples = 1
+        self._context = context_signature
+        self._since = now
+        self._since_wall = self._wall_clock()
+        self._next_report = now + self._window
+
+
 def _sample_party_exp():
     """Total experience of the party, or ``None`` when unreadable: training progress for the stall watchdog."""
 
@@ -5877,11 +5933,16 @@ class CampaignController:
             )
         seconds = watchdog.observe(self._progress_sample, active=True)
         confined = False
+        revisiting = False
         if seconds is None:
             seconds = self._observe_confinement()
             if seconds is None:
-                return
-            confined = True
+                seconds = self._observe_revisit()
+                if seconds is None:
+                    return
+                revisiting = True
+            else:
+                confined = True
         pending_age = background_assessment_age()
         if pending_age is not None and pending_age < BACKGROUND_ASSESSMENT_SECONDS + _PENDING_ASSESSMENT_GRACE_SECONDS:
             # Waiting on wall-clock-bound work that is still inside its budget is not a stall, however many frames
@@ -5893,13 +5954,15 @@ class CampaignController:
             return
         from modules.state_capture import capture_stall_state
 
-        capture_stall_state("confined_loop" if confined else "no_progress")
+        capture_stall_state("confined_loop" if confined else "revisit_loop" if revisiting else "no_progress")
         print_always(
             lambda: (
                 "CAMPAIGN_NO_PROGRESS: "
                 + (
                     f"the player kept moving but never left {_CONFINED_MAX_TILES} tiles, gained no experience and kept one objective "
                     if confined
+                    else f"the player kept re-walking the same {len(self._revisit_watchdog._tiles)} tiles ({self._revisit_watchdog._samples} samples), gained no experience and kept one objective "
+                    if revisiting
                     else "nothing the game shows has changed "
                 )
                 + f"for {seconds:.0f} seconds sample={self._progress_sample!r} phase={self._execution_phase!r} "
@@ -5909,6 +5972,24 @@ class CampaignController:
                 f"{_stall_context(self)}"
             )
         )
+
+    def _observe_revisit(self) -> float | None:
+        """Feed the revisit watchdog from the same sample as the confinement watchdog (once per sample)."""
+
+        watchdog = getattr(self, "_revisit_watchdog", None)
+        if watchdog is None:
+            watchdog = self._revisit_watchdog = _RevisitWatchdog(
+                window=_CONFINED_WINDOW_SECONDS,
+                clock=active_game_seconds,
+                min_wall_seconds=_WATCHDOG_MIN_WALL_SECONDS,
+            )
+            self._revisit_sample_at = None
+        sample = self._progress_sample
+        if sample is None or self._revisit_sample_at is sample:
+            return None
+        self._revisit_sample_at = sample
+        location, exp, _state, objective = sample
+        return watchdog.observe(location, (exp, objective))
 
     def _observe_confinement(self) -> float | None:
         """Feed the confinement watchdog from the sample ``_observe_no_progress`` just took (once per sample, not per frame)."""

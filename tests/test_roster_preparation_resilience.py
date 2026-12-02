@@ -533,6 +533,7 @@ class FakeFailureController:
     _note_tactical_failure = cc.CampaignController._note_tactical_failure
     _observe_no_progress = cc.CampaignController._observe_no_progress
     _observe_confinement = cc.CampaignController._observe_confinement
+    _observe_revisit = cc.CampaignController._observe_revisit
 
     def __init__(self):
         self.current_objective_id = "complete_petalburg_woods"
@@ -752,3 +753,84 @@ def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state()
             controller._observe_no_progress()
     assert captured == ["confined_loop"]
     assert any("CAMPAIGN_NO_PROGRESS" in line and "never left" in line for line in printed)
+
+
+# --- the revisit watchdog: a loop longer than the confinement area (run supervised_1201 101833: Petalburg City, 1.3 million frames) ---
+
+
+def _revisit(clock, **kwargs):
+    return cc._RevisitWatchdog(window=300.0, clock=lambda: clock[0], **kwargs)
+
+
+def test_a_lap_longer_than_the_confinement_area_is_reported():
+    clock = [0.0]
+    watchdog = _revisit(clock)
+    lap = [("petalburg", (x, 12)) for x in range(15, 7, -1)] + [("petalburg", (15, y)) for y in (11, 10)]  # ten distinct tiles, walked again and again
+    assert len(lap) > 4
+    reports = []
+    for step in range(0, 1200, 10):
+        clock[0] = float(step)
+        seconds = watchdog.observe(lap[(step // 10) % len(lap)], (500, "obtain_encounter"))
+        if seconds is not None:
+            reports.append(step)
+    assert reports and reports[0] >= 300
+
+
+def test_a_long_confined_loop_of_twenty_five_tiles_is_reported_where_the_confinement_watchdog_is_not():
+    clock = [0.0]
+    revisit = _revisit(clock)
+    confined = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
+    lap = [("m", (x, 0)) for x in range(25)]
+    revisit_reports = confined_reports = 0
+    for step in range(0, 2000, 10):
+        clock[0] = float(step)
+        tile = lap[(step // 10) % len(lap)]
+        revisit_reports += revisit.observe(tile, (1, "o")) is not None
+        confined_reports += confined.observe(tile, (1, "o")) is not None
+    assert revisit_reports >= 1
+    assert confined_reports == 0
+
+
+def test_straight_travel_experience_and_a_new_objective_never_trip_the_revisit_watchdog():
+    clock = [0.0]
+    walk = _revisit(clock)
+    for step in range(0, 3000, 10):  # a long walk: one sample per tile, never a ratio
+        clock[0] = float(step)
+        assert walk.observe(("m", (step // 10, 0)), (1, "o")) is None
+    clock2 = [0.0]
+    watchdog = _revisit(clock2)
+    lap = [("m", (x, 0)) for x in range(10)]
+    exp = 100
+    for step in range(0, 1500, 10):
+        clock2[0] = float(step)
+        if step % 200 == 0:
+            exp += 5  # training: experience keeps arriving, the window keeps restarting
+        assert watchdog.observe(lap[(step // 10) % 10], (exp, "o")) is None
+
+
+def test_the_controller_captures_and_reports_a_long_loop_as_a_revisit():
+    controller = FakeFailureController()
+    clock = [0.0]
+    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
+    controller._confinement_sample_at = None
+    controller._revisit_watchdog = cc._RevisitWatchdog(window=300.0, clock=lambda: clock[0])
+    controller._revisit_sample_at = None
+    controller._progress_sample_age = 10_000
+    controller._progress_sample = None
+    position = [(0, 12)]
+    printed, captured = [], []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "_sample_player_location", lambda: ("petalburg", position[0])),
+        patch.object(cc, "_sample_party_exp", lambda: 500),
+        patch.object(cc, "_live_game_state", lambda: "OVERWORLD"),
+        patch("modules.state_capture.capture_stall_state", lambda reason: captured.append(reason)),
+    ):
+        for step in range(0, 2000, 10):
+            clock[0] = float(step)
+            position[0] = ((step // 10) % 25, 12)  # twenty-five tiles, walked again and again
+            controller._progress_sample_age = 10_000
+            controller._observe_no_progress()
+    assert captured and set(captured) == {"revisit_loop"}
+    assert any("CAMPAIGN_NO_PROGRESS" in line and "re-walking" in line for line in printed)
