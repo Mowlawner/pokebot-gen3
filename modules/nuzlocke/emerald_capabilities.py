@@ -655,6 +655,7 @@ def _observed_exit_goal(
     route_graph = None
     planned_next_maps: frozenset | None = None
     planned_next_edges: tuple = ()
+    planned_route_maps: tuple = ()
     route_aligned: frozenset = frozenset()
     if semantic_target is not None and semantic_target.target_map is not None:
         # Use the world route as a direction-of-travel constraint, not merely
@@ -671,6 +672,7 @@ def _observed_exit_goal(
                 check_ports=True,
                 from_coordinate=world.player_coordinates,
             )
+            planned_route_maps = tuple(getattr(world_route, "maps", ()) or ())
             if world_route.edges:
                 planned_next_edges = tuple(edge for edge in world_route.edges if edge.source_map == world.map_id)
                 planned_next_maps = frozenset(edge.destination_map for edge in planned_next_edges)
@@ -792,6 +794,11 @@ def _observed_exit_goal(
         )
         if progressing:
             candidates = progressing
+        if len(planned_route_maps) >= 3:
+            # An exit into a half of the next map with no road onward is not progress, however cheap it is (run 154658).
+            from modules.exit_continuation import continuing_exits
+
+            candidates = list(continuing_exits(candidates, planned_route_maps[1], planned_route_maps[2]))
     if planned_next_edges:
         # A map can have multiple transitions to the same next map. Prefer
         # the concrete edge chosen by the world route, especially after a

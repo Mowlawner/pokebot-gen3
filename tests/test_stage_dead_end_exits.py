@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from modules import exit_continuation as ec
 from modules.nuzlocke import resource_runtime as rr
 
 WOODS, ROUTE, RUSTBORO, GYM = (24, 11), (0, 19), (0, 3), (11, 3)
@@ -29,9 +30,9 @@ def components(map_id, start):
 def keep(transitions, final_map=GYM):
     route = SimpleNamespace(maps=(ROUTE, RUSTBORO, GYM))
     with patch.object(rr, "_rom_backed_encounter_route", return_value=route), patch.object(
-        rr, "static_map_transitions", return_value=(TOWARD_RUSTBORO,)
-    ), patch.object(rr, "_static_walkable_component", side_effect=components), patch.object(
-        rr, "transition_approach_position", side_effect=lambda t: t.entry
+        ec, "static_map_transitions", return_value=(TOWARD_RUSTBORO,)
+    ), patch.object(ec, "static_walkable_component", side_effect=components), patch.object(
+        ec, "transition_approach_position", side_effect=lambda t: t.entry
     ):
         return rr._stage_candidates_that_continue(transitions, ROUTE, final_map, graph=object())
 

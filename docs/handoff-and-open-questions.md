@@ -2441,3 +2441,9 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
 - **Still open.** The first stage (Route 104 south -> Woods) is taken without knowing the Woods onward route is blocked, so the bot can
   still walk in once before the stage gives up. The underlying blocker is the undefeated Woods trainer whose sight line cuts the corridor:
   that trainer should be assessed and promoted as a bystander on the way to Rustboro; the readiness verdict for it is not computed here.
+- **One shared check (follow-up).** The dead-end-exit test now lives in `modules/exit_continuation.py` (`continuing_exits`,
+  `static_walkable_component`) and both exit selectors use it: the encounter stage chooser (`_stage_candidates_that_continue`, via
+  `_encounter_stage_trainer_mode`) and the tactical `_observed_exit_goal` (applied to its candidate exits when the world route has a map
+  after the next one). `_encounter_stage_lookahead_candidate` stays: it ranks exits by a full safe route, which is a different question
+  (it needs a trainer-safe route to exist; the continuation test needs only geometry). Checked with the emulator-tier
+  `tests/test_woods_exit_selection.py` (12 passed) and the saved loop state (keeps (14, 5) and (15, 5)).
