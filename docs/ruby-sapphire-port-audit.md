@@ -147,6 +147,16 @@ Next: the policy's later steps on Ruby (Birch's lab rescue and starter, the riva
 
 **Where it stops: the battle handler.** Birch's Poochyena starts a battle and the campaign raises "unhandled battle state; the legacy fallback input was disabled". On the captured state the battle shows Ruby's undecompiled names: main callbacks `bc_8012FAC`, `bc_801333C`, `sub_8011970`, controller callbacks `PlayerBufferRunCommand` and `sub_802DF18`, and an empty current battle-script name (Ruby's table has no names for battle script pointers). `battle_handler` and its strategies branch on Emerald's `BattleScript_*` names, the main callback and `Task_HandleChooseMonInput`. That is the next unit.
 
+### 5h. Through the first battles, the rival's fight and the Pokédex (2026-12-01)
+
+Fixes that took the real campaign on Ruby (`POKEBOT_EXPERIMENTAL_GAME_PROFILES=ruby`) from the first Poochyena to the Pokédex:
+
+* **Battle main callbacks.** The handler classified Emerald's names as ROM-owned. Ruby's `battle_main.c` assigns `bc_8012FAC`, `bc_801333C`, `bc_battle_begin_message`, `bc_8013568`, `bc_801362C`, `bc_8013B1C`, `sub_8010800`, `sub_8011384`, `sub_8011800`, `sub_8011834`, `sub_8011970`, `sub_80119B4` and the named ones (`BattleBeginFirstTurn`, `RunTurnActionsFunctions`, `SetActionsAndBanksTurnOrder` and so on); `battle_handler._RS_ROM_OWNED_BATTLE_SETUP_CALLBACKS` lists them from the source, and any `bc_` callback counts. The action-selection callback `sub_8012324` was already known; the battle planner, the move choice and the BattleScript names (present in Ruby's table) worked unchanged: Birch's Poochyena, a wild flee and May's Torchic were fought and won.
+* **Called scripts.** `derive_script_aliases` gained a second match for labels that are not events: a label of the same name in pokeruby, found in the symbol table by the address its source comments (`GiveStarterEvent:: @ 8152CBE` is the symbol `..._EventScript_152CBE`). 21 of the 26 labels the code quotes now resolve; the five left are the two `RivalsPokeBall` labels (the rival is a person in Ruby), `SetWallClock`, `Common_EventScript_PkmnCenterNurse` and `SSTidalRooms_EventScript_Bed`.
+* **Yes/no boxes raised by field scripts** (`Task_HandleYesNoInput` in both games, owned by the script on the stack) reuse Emerald's observer with Ruby's `gMenu`; the starter's nickname prompt and "go see your rival" are recognized.
+
+Result (supervised run from the Birch bag, frames 1 to 16,538): `obtain_starter`, `complete_intro_rival` and `receive_pokedex` complete; the next objective, `restock_recovery_items`, stands in Oldale's Mart for 1,000 seconds. The shop screens are the next unit.
+
 ## 6. To verify on a Ruby or Sapphire ROM before trusting any of this
 
 * Sapphire's roster (Ruby's is verified above; Sapphire is expected to match but there is no ROM).

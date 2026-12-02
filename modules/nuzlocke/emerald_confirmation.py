@@ -127,15 +127,18 @@ def clock_confirmation_fields() -> tuple[str, str, tuple[ChoiceConsequence, ...]
     )
 
 
-def observe_emerald_confirmation() -> EmeraldConfirmationObservation | None:
-    """Observe an active Emerald yes/no task, or ``None`` outside one."""
+def observe_emerald_confirmation(menu_symbol: str = "sMenu") -> EmeraldConfirmationObservation | None:
+    """Observe an active yes/no task, or ``None`` outside one.
+
+    ``menu_symbol`` names the plain-menu state whose byte at offset 2 is the row: Emerald's ``sMenu``, Ruby and Sapphire's ``gMenu`` (both are ``struct Menu``).
+    """
     task_name = _active_confirmation_task()
     if task_name is None:
         return None
 
     selected = None
     try:
-        cursor = read_symbol("sMenu", offset=0x02, size=1)[0]
+        cursor = read_symbol(menu_symbol, offset=0x02, size=1)[0]
         selected = (EmeraldConfirmationChoice.YES, EmeraldConfirmationChoice.NO)[cursor]
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
         pass

@@ -110,11 +110,55 @@ def _battle_setup_transition_timeout() -> int:
     )
 
 
+# Ruby and Sapphire: every callback pokeruby's ``battle_main.c`` assigns to ``gBattleMainFunc`` except the action-selection one (``sub_8012324``, which
+# ``battle_action_selection`` owns). The intro chain is undecompiled there (``bc_8012FAC``, ``bc_801333C`` ... ``sub_8011970``, ``sub_80119B4``), and
+# "banks" is the older word for Emerald's "battlers".
+_RS_ROM_OWNED_BATTLE_SETUP_CALLBACKS = frozenset(
+    {
+        "bc_8012FAC",
+        "bc_801333C",
+        "bc_battle_begin_message",
+        "bc_8013568",
+        "bc_801362C",
+        "sub_8010800",
+        "sub_8011384",
+        "sub_8011800",
+        "sub_8011834",
+        "sub_8011970",
+        "sub_80119B4",
+        "BattlePrepIntroSlide",
+        "BattleBeginFirstTurn",
+        "BattleTurnPassed",
+        "CheckFocusPunch_ClearVarsBeforeTurnStarts",
+        "FreeResetData_ReturnToOvOrDoEvolutions",
+        "RunTurnActionsFunctions",
+        "SetActionsAndBanksTurnOrder",
+        "ReturnFromBattleToOverworld",
+        "TryEvolvePokemon",
+        "WaitForEvoSceneToFinish",
+        "HandleEndTurn_FinishBattle",
+    }
+)
+# pokeruby's undecompiled battle-main callbacks are all named ``bc_<address>`` (``bc_8013B1C`` hands over to ``BattleTurnPassed`` once the controllers are idle).
+_RS_ROM_OWNED_BATTLE_CALLBACK_PREFIXES = ("bc_",)
+
+
+def _rom_owned_battle_setup_callbacks() -> frozenset:
+    try:
+        if context.rom.is_rs:
+            return _RS_ROM_OWNED_BATTLE_SETUP_CALLBACKS
+    except AttributeError:
+        pass
+    return _ROM_OWNED_BATTLE_SETUP_CALLBACKS
+
+
 def _battle_setup_transition_is_active() -> bool:
     """Return whether the ROM is still preparing the battle's first turn."""
 
     callback = get_main_battle_callback()
-    return callback in _ROM_OWNED_BATTLE_SETUP_CALLBACKS or callback.startswith(
+    if _rom_owned_battle_setup_callbacks() is _RS_ROM_OWNED_BATTLE_SETUP_CALLBACKS and callback.startswith(_RS_ROM_OWNED_BATTLE_CALLBACK_PREFIXES):
+        return True
+    return callback in _rom_owned_battle_setup_callbacks() or callback.startswith(
         (
             "BattleIntro",
             "BattleScript",

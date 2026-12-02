@@ -74,3 +74,16 @@ def test_the_derivation_can_read_the_symbol_tables_own_names(symbols, monkeypatc
         game.set_script_aliases_enabled(True)
     game._apply_script_aliases()
     assert game.get_symbol_name(0x100, pretty_name=True) == "Emerald_Label"
+
+
+def test_scripts_other_scripts_call_are_aliased_by_the_same_label_in_both_sources():
+    """``GiveStarterEvent`` and ``GoSeeRival`` are not events but scripts the lab's frame script calls; pokeruby has labels of the same names, commented with their addresses."""
+
+    table = json.loads(DATA.read_text())
+    for label in (
+        "LittlerootTown_ProfessorBirchsLab_EventScript_GiveStarterEvent",
+        "LittlerootTown_ProfessorBirchsLab_EventScript_GoSeeRival",
+        "PetalburgCity_Gym_EventScript_ReturnFromWallyTutorial",
+    ):
+        assert label in table["aliases"], label
+    assert table["aliases"]["LittlerootTown_ProfessorBirchsLab_EventScript_GiveStarterEvent"] == ["LittlerootTown_ProfessorBirchsLab_EventScript_152CBE"]

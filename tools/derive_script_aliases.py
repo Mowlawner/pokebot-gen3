@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -103,6 +104,52 @@ def _enum_name(map_name: str) -> str:
     return re.sub(r"(?<=[a-z])(?=[A-Z])", "_", map_name).upper()
 
 
+LABEL = re.compile(r"^(\w+)::?(?:\s*@\s*([0-9A-Fa-f]{7}))?", re.MULTILINE)
+
+
+def labels_with_addresses(tree: Path) -> dict[str, str | None]:
+    """``{label: address hex without the leading 8 (six digits), or None}`` for every script label in a pret tree's ``data`` (pokeruby comments each with its address)."""
+
+    labels: dict[str, str | None] = {}
+    for path in sorted((tree / "data").rglob("*.inc")):
+        for match in LABEL.finditer(path.read_text(errors="replace")):
+            address = match.group(2)
+            labels.setdefault(match.group(1), address[-6:].upper() if address else None)
+    return labels
+
+
+def symbols_by_address_suffix() -> dict[str, list[str]]:
+    """``{six hex digits: [symbol names]}`` for the loaded symbol table's synthetic ``<Map>_EventScript_<hex>`` names (pretty spelling)."""
+
+    from modules import game
+
+    result: dict[str, list[str]] = {}
+    for upper, (address, _length) in game._symbols.items():
+        match = re.search(r"_([0-9A-F]{6})$", upper)
+        if match:
+            result.setdefault(match.group(1), []).append(game._reverse_symbols.get(address, (upper, upper, 0))[1])
+    return result
+
+
+def match_by_label_name(unresolved: set[str], emerald_labels: set[str], ruby_labels: dict[str, str | None]) -> dict[str, dict]:
+    """Aliases for Emerald labels the event matching could not place: a label of the SAME NAME in pokeruby, found in the symbol table by the address its source comments.
+
+    This covers the scripts other scripts call (``..._EventScript_GiveStarterEvent``, ``..._EventScript_GoSeeRival``). Only an exact name match with one symbol at that
+    address counts.
+    """
+
+    by_suffix = symbols_by_address_suffix()
+    found: dict[str, dict] = {}
+    for label in sorted(unresolved & emerald_labels):
+        suffix = ruby_labels.get(label)
+        if suffix is None:
+            continue
+        names = by_suffix.get(suffix, [])
+        if len(names) == 1:
+            found[label] = {"symbols": names, "evidence": [{"matched_by": "label", "ruby_source_label": label, "source_address": "0x8" + suffix, "ruby_symbol": names[0]}]}
+    return found
+
+
 def derive(emerald_tree: Path, ruby_tree: Path, labels: set[str] | None = None) -> dict:
     emerald = load_events(emerald_tree)
     ruby = load_events(ruby_tree)
@@ -138,6 +185,11 @@ def derive(emerald_tree: Path, ruby_tree: Path, labels: set[str] | None = None) 
             unresolved[label] = f"{len(uses)} Emerald event(s), none with a same-kind event on the same tile of the same-named Ruby map"
             continue
         aliases[label] = {"symbols": sorted({row["ruby_symbol"] for row in evidence}), "evidence": evidence}
+    still = set(unresolved) | (set(labels_with_addresses(emerald_tree)) - set(aliases) - set(unresolved))
+    aliases.update(match_by_label_name(still, set(labels_with_addresses(emerald_tree)), labels_with_addresses(ruby_tree)))
+    for label in list(unresolved):
+        if label in aliases:
+            del unresolved[label]
     return {"aliases": aliases, "unresolved": unresolved}
 
 

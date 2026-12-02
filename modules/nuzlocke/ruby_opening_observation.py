@@ -25,6 +25,7 @@ from .emerald_confirmation import (
     EmeraldConfirmationContext,
     EmeraldConfirmationObservation,
     clock_confirmation_fields,
+    observe_emerald_confirmation,
 )
 from .emerald_menu_observation import (
     EmeraldMainMenuItem,
@@ -169,7 +170,8 @@ def observe_ruby_confirmation() -> EmeraldConfirmationObservation | None:
     draw, process = native_symbol("Task_NewGameBirchSpeech_CreateNameYesNo"), native_symbol("Task_NewGameBirchSpeech_ProcessNameYesNoMenu")
     task_name = process if process in active else draw if draw in active else None
     if task_name is None:
-        return None
+        # A yes/no a field script raises (the starter's nickname, "go see your rival"): ``Task_HandleYesNoInput`` in both games, owned by the script on the stack.
+        return observe_emerald_confirmation(menu_symbol="gMenu")
     return EmeraldConfirmationObservation(
         active=True,
         selected=selected,
