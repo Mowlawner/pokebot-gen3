@@ -2423,3 +2423,21 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   `CAMPAIGN_ROUTE_BYSTANDER_READINESS`), so preparation names the trainer that actually failed. Limits: each assessment starts from current HP,
   not HP after the earlier fight (re-assessed once that fight ends); the navigation fallback itself is still silent; offline tests only
   (`tests/test_route_bystander_gate.py`), no live validation, no forced-bystander case known on Route 116.
+
+## Run 154658: the Route 104 <-> Petalburg Woods revisit loop
+
+- **Cause (reproduced offline from `states/*at_stall_revisit_loop*`).** `prepare_roxanne` travels to the Rustboro Gym (11, 3) with
+  `TrainerMode.AVOID`. The global route is unreachable, so `_travel_to_map_staged` stages it. In the Woods the next map is Route 104, and
+  the Woods has six exits to it: two north (14/15, 5) and four south. The world graph models Route 104 as one map, but its halves are not
+  connected. Under AVOID the north exits were `not_found` from (17, 38) (an undefeated Woods trainer's sight line cuts the Woods; IGNORE
+  reaches them), while the south exits were `found`, so `_best_encounter_stage_probe` chose the south warp (2 actions) and "arrived" on
+  Route 104's south half. The next stage walked back into the Woods. About 137 frames per lap, 253k frames in all, until the new revisit
+  watchdog fired. The `MOVEMENT_BLOCKED` at (11, 39) -> (11, 38) was only the turn-in-place before stepping onto the warp tile.
+- **Fix.** `_stage_candidates_that_continue` drops exits whose landing component (static walkable tiles of the next map, no warps or
+  trainers) cannot reach an exit toward the map after it. On the saved state it keeps (14, 5) and (15, 5); the stage then returns
+  `stage_unavailable:trainer_exposure_readiness_unknown`, `_travel_to_map_staged` returns False, and the preparation wrapper raises
+  `TrainingMapUnreachable` instead of looping. Falls back to every candidate when none continues or the topology cannot be read.
+  Tests: `tests/test_stage_dead_end_exits.py`.
+- **Still open.** The first stage (Route 104 south -> Woods) is taken without knowing the Woods onward route is blocked, so the bot can
+  still walk in once before the stage gives up. The underlying blocker is the undefeated Woods trainer whose sight line cuts the corridor:
+  that trainer should be assessed and promoted as a bystander on the way to Rustboro; the readiness verdict for it is not computed here.

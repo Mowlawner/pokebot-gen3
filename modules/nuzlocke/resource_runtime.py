@@ -1684,6 +1684,98 @@ def _encounter_stage_lookahead_candidate(
     )
 
 
+def _static_walkable_component(map_id, start) -> frozenset:
+    """The tiles of ``map_id`` walkable from ``start`` on the map's own geometry (no warps, no trainers), or empty when unknown."""
+
+    try:
+        from modules.map_path import Direction
+        from modules.overworld import OverworldObservation, _static_map_observations
+
+        prewarm_static_map_observation(map_id)
+        static = _static_map_observations[map_id]
+        world = NavigationWorld.from_overworld(
+            OverworldObservation(
+                map_id=map_id,
+                player_coordinates=start,
+                facing=Direction.South,
+                controllable=True,
+                tiles=static.tiles,
+                warps=static.warps,
+                objects=(),
+                triggers=(),
+                transitions=(),
+                dynamic_blocked_coordinates=frozenset(),
+                player_elevation=3,
+                player_current_elevation=3,
+            )
+        )
+        seen = {(map_id, start)}
+        frontier = [(map_id, start)]
+        while frontier:
+            current = frontier.pop()
+            for _direction, neighbour, is_warp in world.neighbors(current):
+                if not is_warp and neighbour not in seen:
+                    seen.add(neighbour)
+                    frontier.append(neighbour)
+        return frozenset(seen)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return frozenset()
+
+
+def _stage_candidates_that_continue(transitions, next_map, final_map, graph):
+    """Drop exits whose landing tile cannot walk on toward the stage after ``next_map``.
+
+    The world graph models a map such as Route 104 as ONE node, but its halves are not connected: the Woods' south exits land in a half
+    with no road to Rustboro. Probing those exits "finds" the next map and the stage ping-pongs between the two maps (supervised run
+    154658: 253k frames between Route 104 and Petalburg Woods) whenever the exit that really continues is blocked by a trainer. Only exits
+    whose landing component reaches an exit toward the following map are real progress; when the topology says none does, or it cannot
+    be read, every candidate is kept.
+    """
+
+    if final_map is None or final_map == next_map or graph is None:
+        return transitions
+    try:
+        route = _rom_backed_encounter_route(graph, next_map, final_map, None)
+        after_map = route.maps[1] if len(route.maps) > 1 else None
+        if after_map is None:
+            return transitions
+        onward = tuple(
+            transition
+            for transition in static_map_transitions(next_map)
+            if transition.destination is not None and transition.destination[0] == after_map
+        )
+    except (AttributeError, BotModeError, KeyError, RuntimeError, TypeError, ValueError, WorldNavigationError):
+        return transitions
+    if not onward:
+        return transitions
+
+    def continues(transition) -> bool:
+        destination = transition.destination
+        if destination is None or destination[0] != next_map:
+            return True
+        component = _static_walkable_component(next_map, destination[1])
+        if not component:
+            return True
+        for exit_ in onward:
+            places = {exit_.entry, transition_approach_position(exit_), *getattr(exit_, "activation_locations", ())}
+            if any(place in component for place in places if place is not None):
+                return True
+        return False
+
+    kept = tuple(transition for transition in transitions if continues(transition))
+    if kept and len(kept) < len(transitions):
+        diagnostic_print(
+            lambda: (
+                "CAMPAIGN_ENCOUNTER_STAGE: event=dead_end_exits_dropped "
+                f"next_map={next_map!r} final_map={final_map!r} "
+                f"dropped={[t.entry for t in transitions if t not in kept]!r}"
+            ),
+            trace=True,
+            prefix="CAMPAIGN_ENCOUNTER_STAGE",
+        )
+    return kept or transitions
+
+
 def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map=None, graph=None):
     """Choose the trainer policy for one cross-map encounter stage.
 
@@ -1702,6 +1794,7 @@ def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map
     current_coordinates = getattr(overworld, "player_coordinates", None)
     if current_map is None or current_coordinates is None:
         return transitions[0], choose_trainer_mode(TrainerPolicyInput(seeking_encounter=True)), "position_unavailable"
+    transitions = _stage_candidates_that_continue(transitions, next_map, final_map, graph)
 
     request_id = next(_encounter_stage_request_ids)
     safe_signature = _encounter_stage_world_signature(overworld, transitions, next_map)
