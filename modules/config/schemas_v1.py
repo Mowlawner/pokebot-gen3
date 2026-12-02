@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Literal
 
 from confz import BaseConfig
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 from pydantic.types import Annotated, ClassVar, NonNegativeInt, PositiveInt
 
 
@@ -118,9 +118,19 @@ class NuzlockeRules(BaseConfig):
     # Share of an area's wild table the party must be able to carry (within the faint bound) before a first-encounter
     # capture; below it the campaign trains first. A burned first encounter is permanent, so this is high by default.
     capture_coverage_required_fraction: Annotated[float, Field(ge=0.0, le=1.0)] = 0.9
+    # How good a capture the lead must be able to make (inside the faint bound) for a species to count as carried: a number from 0.5 to 0.99, "run"
+    # (one random draw when the run starts, kept for the run) or "encounter" (a random draw for each capture encounter).
+    capture_min_odds: float | Literal["run", "encounter"] = 0.5
     # "branch": Wurmple's personality-chosen branch is its own line (Silcoon-line and Cascoon-line may both be owned,
     # never two Wurmple, never two of one branch). "family": the standard clause, one slot for the whole family.
     wurmple_clause: Literal["branch", "family"] = "branch"
+
+    @field_validator("capture_min_odds")
+    @classmethod
+    def validate_capture_min_odds(cls, value):
+        from modules.nuzlocke.capture_odds_policy import validate_setting
+
+        return validate_setting(value)
 
     @model_validator(mode="after")
     def validate_pokeball_thresholds(self):

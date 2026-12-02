@@ -83,6 +83,8 @@ class CampaignRulesConfig:
     # before a first-encounter capture is attempted; below it the campaign trains first.
     capture_coverage_required_fraction: float = 0.9
     wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH
+    # The capture odds a species needs to count as carried: a number from 0.5 to 0.99, ``"run"`` or ``"encounter"`` (see ``capture_odds_policy``).
+    capture_min_odds: float | str = 0.5
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -98,6 +100,9 @@ class CampaignRulesConfig:
             raise ValueError("gift_encounter_policy must be a GiftEncounterPolicy")
         if not isinstance(self.wurmple_clause, WurmpleClausePolicy):
             raise ValueError("wurmple_clause must be a WurmpleClausePolicy")
+        from .capture_odds_policy import validate_setting
+
+        object.__setattr__(self, "capture_min_odds", validate_setting(self.capture_min_odds))
         cap = self.species_clause_max_duplicates_per_area
         if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
             raise ValueError("species_clause_max_duplicates_per_area must be a positive integer or None")
@@ -118,6 +123,7 @@ class CampaignRulesConfig:
         gift_encounter_policy: str | GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT,
         capture_coverage_required_fraction: float = 0.9,
         wurmple_clause: str | WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
+        capture_min_odds: float | str = 0.5,
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 
@@ -135,6 +141,7 @@ class CampaignRulesConfig:
             GiftEncounterPolicy(gift_encounter_policy),
             capture_coverage_required_fraction,
             WurmpleClausePolicy(wurmple_clause),
+            capture_min_odds,
         )
 
     @classmethod

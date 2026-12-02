@@ -110,6 +110,7 @@ def main_loop() -> None:
             gift_encounter_policy=context.config.nuzlocke_rules.gift_encounter_policy,
             capture_coverage_required_fraction=context.config.nuzlocke_rules.capture_coverage_required_fraction,
             wurmple_clause=context.config.nuzlocke_rules.wurmple_clause,
+            capture_min_odds=context.config.nuzlocke_rules.capture_min_odds,
         )
         context.nuzlocke_runtime = NuzlockeRuntime(
             event_sink=nuzlocke_event_store,

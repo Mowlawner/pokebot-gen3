@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 
 from modules.battle_capture_planner import CaptureConfig, evaluate_capture_plans
@@ -48,6 +49,57 @@ def _catch_probability(hp: int, max_hp: int, rate: int) -> float:
         return 1.0
     b = 1048560 / math.sqrt(math.sqrt(16711680 / a))
     return (b / 65536) ** 4
+
+
+_odds_stores: dict = {}
+
+
+def _odds_store():
+    """The persisted capture-odds draws of this run (in the profile folder; in memory only when no profile is loaded)."""
+
+    from modules.nuzlocke.capture_odds_policy import FILE_NAME, OddsStore
+
+    try:
+        from modules.context import context
+
+        profile = getattr(context, "profile", None)
+        path = None if profile is None else Path(profile.path) / FILE_NAME
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        path = None
+    key = str(path)
+    if key not in _odds_stores:
+        _odds_stores[key] = OddsStore(path)
+    return _odds_stores[key]
+
+
+def _announce_draw(scope: str, value: float) -> None:
+    try:
+        from modules.console import print_always
+
+        print_always(lambda: f"CAPTURE_ODDS_DRAWN: scope={scope!r} min_capture={value:.2f}")
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        pass
+
+
+def configured_min_capture(encounters=None, *, rng=None) -> float:
+    """The capture odds a species needs to count as carried in the area whose wild table is ``encounters``.
+
+    Comes from the run's rule configuration (``capture_min_odds``: a number, ``run`` or ``encounter``, see ``capture_odds_policy``); a pure call with no
+    runtime keeps ``MIN_CARRIED_CAPTURE``.
+    """
+
+    from modules.nuzlocke.capture_odds_policy import resolve
+
+    try:
+        from modules.context import context
+
+        config = getattr(getattr(context, "nuzlocke_runtime", None), "_rule_config", None)
+        setting = getattr(config, "capture_min_odds", None)
+        if setting is None:
+            return MIN_CARRIED_CAPTURE
+        return resolve(setting, encounters, _odds_store(), rng, _announce_draw)
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
+        return MIN_CARRIED_CAPTURE
 
 
 def configured_required_fraction() -> float:
@@ -86,6 +138,8 @@ class CaptureCoverage:
     species: tuple[SpeciesCoverage, ...]
     covered_fraction: float
     required_fraction: float
+    # The capture odds a species needed to count as carried in this assessment.
+    min_capture: float = MIN_CARRIED_CAPTURE
 
     @property
     def ready(self) -> bool:
@@ -109,7 +163,7 @@ class CaptureCoverage:
                     f"{item.species} Lv{item.level}: best {item.best_member} still {item.faint_probability:.1%} faint"
                 )
         return (
-            f"{self.covered_fraction:.0%} of encounters coverable (need {self.required_fraction:.0%}); "
+            f"{self.covered_fraction:.0%} of encounters coverable (need {self.required_fraction:.0%}, capture odds {self.min_capture:.0%}+); "
             + "; ".join(parts)
         )
 
@@ -142,10 +196,10 @@ def _escape_is_certain(member, wild_species, wild_speed: int) -> bool:
         return False
 
 
-def is_carried(faint, capture, bound: float = DEFAULT_FAINT_BOUND) -> bool:
-    """Whether a (faint, capture) estimate counts as carrying the capture: inside the faint bound with at least ``MIN_CARRIED_CAPTURE`` odds."""
+def is_carried(faint, capture, bound: float = DEFAULT_FAINT_BOUND, min_capture: float = MIN_CARRIED_CAPTURE) -> bool:
+    """Whether a (faint, capture) estimate counts as carrying the capture: inside the faint bound with at least ``min_capture`` odds."""
 
-    return faint is not None and faint <= bound and (capture or 0.0) >= MIN_CARRIED_CAPTURE
+    return faint is not None and faint <= bound and (capture or 0.0) >= min_capture
 
 
 def _member_name(member) -> str:
@@ -227,10 +281,10 @@ def best_capture_faint(
     return best.active_faint_probability, best.capture_probability
 
 
-def _member_rank(faint: float, capture: float | None, bound: float) -> tuple:
+def _member_rank(faint: float, capture: float | None, bound: float, min_capture: float = MIN_CARRIED_CAPTURE) -> tuple:
     """Order members: one that carries the capture first (the better capture, then the lower risk), then by how little risk the rest take."""
 
-    if is_carried(faint, capture, bound):
+    if is_carried(faint, capture, bound, min_capture):
         return (0, -(capture or 0.0), faint)
     return (1, faint, -(capture or 0.0))
 
@@ -255,6 +309,7 @@ def assess_capture_coverage(
     ]
     if not members or not encounters:
         return None
+    min_capture = configured_min_capture(encounters)
     weights: dict[str, int] = {}
     levels: dict[str, int] = {}
     species_by_name: dict[str, object] = {}
@@ -280,15 +335,15 @@ def assess_capture_coverage(
             if outcome is None:
                 continue
             faint, capture = outcome
-            if best_faint is None or _member_rank(faint, capture, bound) < _member_rank(best_faint, best_capture, bound):
+            if best_faint is None or _member_rank(faint, capture, bound, min_capture) < _member_rank(best_faint, best_capture, bound, min_capture):
                 best_member, best_faint, best_capture = _member_name(member), faint, capture
-        covered = is_carried(best_faint, best_capture, bound)
+        covered = is_carried(best_faint, best_capture, bound, min_capture)
         if covered:
             covered_weight += weights[name]
         results.append(SpeciesCoverage(name, levels[name], weights[name], best_member, best_faint, best_capture, covered))
     if required_fraction is None:
         required_fraction = configured_required_fraction()
-    return CaptureCoverage(tuple(results), covered_weight / total_weight, required_fraction)
+    return CaptureCoverage(tuple(results), covered_weight / total_weight, required_fraction, min_capture)
 
 
 _COVERING_LEVEL_SEARCH_SPAN = 15
@@ -321,6 +376,7 @@ def covering_levels(party, coverage: CaptureCoverage | None, encounters, *, boun
     if coverage is None:
         return {}
     species_by_name = {encounter.species.name: encounter.species for encounter in encounters}
+    min_capture = getattr(coverage, "min_capture", MIN_CARRIED_CAPTURE)
     members = [
         member for member in (party or ())
         if not getattr(member, "is_egg", False) and int(getattr(member, "current_hp", 0)) > 0
@@ -339,7 +395,7 @@ def covering_levels(party, coverage: CaptureCoverage | None, encounters, *, boun
                     )
                 except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
                     break
-                if outcome is not None and is_carried(outcome[0], outcome[1], bound):
+                if outcome is not None and is_carried(outcome[0], outcome[1], bound, min_capture):
                     needed = level
                     break
             per_member[_member_name(member)] = needed
@@ -357,6 +413,7 @@ def coverage_steps(member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, sp
 
     species_by_name: dict = {}
     wild_levels: dict = {}
+    min_capture = configured_min_capture(encounters)
     for encounter in encounters or ():
         name = encounter.species.name
         species_by_name[name] = encounter.species
@@ -374,7 +431,7 @@ def coverage_steps(member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, sp
                 outcome = best_capture_faint(projected, species, wild_levels[name])
             except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
                 continue
-            if outcome is not None and is_carried(outcome[0], outcome[1], bound):
+            if outcome is not None and is_carried(outcome[0], outcome[1], bound, min_capture):
                 covered.add(name)
         frozen = frozenset(covered)
         if frozen != previous:

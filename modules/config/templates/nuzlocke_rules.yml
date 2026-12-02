@@ -40,3 +40,11 @@ gift_encounter_policy: exempt
 # bot attempts the area's first encounter. Below it the campaign trains first (preparation). Higher means more
 # training and fewer burned first encounters; 0 never trains for captures.
 capture_coverage_required_fraction: 0.9
+
+# How good a capture the lead must be able to make, inside the faint bound, for a wild species to count as carried
+# (a lead that can only throw one ball and run is safe but burns the encounter most of the time). One of:
+#   a number from 0.5 to 0.99: that capture probability is required (default 0.5);
+#   run:       the bot draws a number from 0.5 to 0.99 once when the run starts and keeps it (capture_odds.json in the profile);
+#   encounter: the bot draws a new number for each capture encounter (each area's wild table) and keeps it for that area.
+# The draw uses the operating system's random source, not the game's, and is announced in the log (CAPTURE_ODDS_DRAWN).
+capture_min_odds: 0.5
