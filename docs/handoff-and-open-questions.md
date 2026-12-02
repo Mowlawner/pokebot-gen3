@@ -2475,3 +2475,12 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   recovery. Offline, `tools/replay_state.py --recovery` finds a Center route from the stall state (before and after the Gina/Mia fix), but the
   strict search hit `NavigationSearchLimitExceeded` first and only the encounter-risk fallback succeeded; why the live gate read
   RECOVERY_CAPABILITY_UNKNOWN is not explained.
+- **Why recovery was UNKNOWN in run 170031 (reproduced).** `tools/replay_state.py`-style replay of `states/*at_stall_no_progress*` with the code the run
+  used (before the static-trigger fix): opportunistic (non-critical) recovery raised `RecoveryPlanningError: no safe cataloged healing route`
+  (both Centers `NavigationSearchLimitExceeded`, 4000 expansions): the Gina/Mia fail-closed tiles forced the strict search to exhaust its budget,
+  and non-critical recovery deliberately has no emergency retry (`test_noncritical_recovery_does_not_use_emergency_search_after_budget_exhaustion`).
+  Critical recovery succeeded there only through the emergency retry (route cost 169). With the static-trigger fix the strict search finds the
+  Rustboro Center in 0.6 s (route cost 91, 393/1275 expansions). So the missing heal and the stalled stage had ONE root cause (Gina/Mia), and the
+  controller's inability to release the parked optional objective was the second. I tried giving non-critical recovery the emergency retry; two
+  tests encode the opposite as a deliberate bound on speculative route work, so I reverted it. Open design question: should a failed
+  opportunistic recovery plan on a party whose worst member is below 0.5 escalate instead of waiting?
