@@ -2322,3 +2322,23 @@ Read from the source and the ROM (audit section 5j): Ruby's trainer "Will you ch
 **Watchdog gap, fixed.** The confinement watchdog counts distinct tiles (12); this loop walks about 25, so its window restarted every lap and nothing ever fired. `_RevisitWatchdog` reports when samples exceed 6 times the distinct tiles (at most 80) with the same experience and objective for the 300 s window; the state is captured as `revisit_loop`. Tests in `tests/test_roster_preparation_resilience.py`.
 
 Environment note: the pret/pokeemerald scan tree under `/private/tmp` was purged again; re-cloned at 9103e529 (the old one is `pokeemerald_scan.purged-20261202`). The suite is green: 3931 passed, 71 skipped.
+
+## Ruby run 121421: the story through Petalburg Woods, and the PC deposit that left the box open (2026-12-02)
+
+**What the run showed (owner's observation plus the log).** From the Birch battle on Ruby the campaign healed, won the rival battle, caught and healed a Zigzagoon, Poochyena and Wurmple, restocked, trained without overleveling the starter, avoided trainers to Petalburg, went into the gym, met Norman, ran the Wally tutorial, reached Route 104, caught a Shroomish at the Woods, used the free switch and EXP tag logic, completed `complete_petalburg_woods`, and lost the Shroomish to the Magma grunt's Poochyena (a `pokemon_fainted` chronicle record). So the access-requirement fix and the variable aliases (previous section) took the campaign through the Wally scene and the Woods. The party-menu paths, the battle-state hook and the first-badge catalogs all ran live.
+
+**The defect it exposed.** Back at the Petalburg Center the cleanup that boxes a dead Pokémon (`_execute_recovery_pc_cleanup`) failed with `BotModeError: Option 'STORE' is not available in this menu.` The recovery logged "will replan", the PC box screen stayed open, and the controller mounted the Route 104 trainer loop, which only yields while the avatar is uncontrollable. Nothing moved for 529 s (the stall watchdogs fired and saved states); the stdout showed the traceback.
+
+Three separate causes, each reproduced offline from the saved stall state and fixed in `modules/modes/util/pc_interaction.py`:
+
+1. On Ruby the storage `state` byte is 1 both while the cursor is still animating to its slot and while the slot menu is open. The deposit loop (`press A until state is 1`) saw 1 the frame the cursor arrived, skipped the press, read an empty menu and raised. `_wait_for_storage_ready()` waits for state 0 first (the box helpers already did).
+2. The deposit's confirming A lands a frame or two after the slot menu opens, when the menu ignores input; the loop then pressed the box chooser's direction keys at the menu. `_confirm_deposit_option_rs()` settles, presses, and checks the chooser byte.
+3. `_get_storage_state()` returned `selected_target_box = 0` for Ruby, so a deposit into any other box (the fainted record box is 13, the bench box 12) would spin forever. The highlighted box is the byte at storage struct + 0x25AC on Ruby (0 to 13 in the chooser, 34 outside it; the offset was already in a dead branch of the old code).
+
+Also, `interact_with_pc` now closes the PC screens (B until the avatar is controllable and no script runs, bounded to 1200 frames) when an action raises, then re-raises, so a failed PC action can no longer leave the box open under the campaign.
+
+Verified offline on the real Ruby screens: the deposit of the Shroomish into box 14, a second deposit in the same session (the chooser byte can be stale), the real `interact_with_pc` end to end (deposit, then withdraw, avatar controllable at the end), and a forced mid-action failure (screens closed, error propagated). Not exercised: benching or release on Ruby, and the PC item screens. Tests: `tests/test_pc_storage_ruby.py`.
+
+**Still open from this run.**
+* The controller can still idle behind any other orphaned UI; only an orphaned Mart script is released in `_trainer_exposure_tactical_loop`. The PC case is closed at its source, not generically.
+* Taillow at the Woods (`kind='wild_capture'`): the capture planner found no plan within its faint bound (the least risky, Pound x3 then throw, was 10.6% active faint and 89.4% target KO for 0.0% capture), so the root was `run_away`. Survival was not the limit; why no plan reaches a throw before a knockout (Treecko knows Pound, Leer, Absorb; the Taillow has 19 HP) is worth a look at the capture planner and the move set it considers, offline from `at_battle_*_wild` states.

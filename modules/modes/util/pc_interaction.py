@@ -214,7 +214,9 @@ def _get_storage_state() -> StorageState:
         if context.rom.is_rs:
             state = context.emulator.read_bytes(ptr + 4, length=1)[0]
             active_box = read_symbol("gPokemonStorage", size=1)[0]
-            selected_target_box = 0
+            # The box the "deposit to which box" chooser highlights: it goes 0, 1, 2 on successive Right presses (found by diffing the storage
+            # struct on a Ruby ROM). It was a constant 0 here, so depositing into any other box looped forever.
+            selected_target_box = context.emulator.read_bytes(ptr + 0x25AC, length=1)[0]
         else:
             state = context.emulator.read_bytes(ptr, length=1)[0]
             active_box = context.emulator.read_bytes(ptr + 0x6FA, length=1)[0]
@@ -464,6 +466,63 @@ def _select_box_slot(slot_index: int) -> Generator:
             yield
 
 
+def _wait_for_storage_ready() -> Generator:
+    """Wait until the storage screen is idle (state 0) after the cursor moved.
+
+    The box navigation helpers already do this. On Ruby/Sapphire the state byte is 1 while the cursor is still animating to its new slot, and 1 is also the
+    value that later means "the slot menu is open", so a loop that presses A until the state is 1 skips the press when the cursor has just arrived, reads an
+    empty menu, and fails with ``Option `STORE` is not available`` (supervised run 121421: the shroomish's deposit, the PC left open). Idle first, then A.
+    """
+
+    for _ in range(_POKEMON_STORAGE_TRANSITION_TIMEOUT):
+        if _get_storage_state().state == 0:
+            return
+        yield
+    raise BotModeError("The PC storage screen did not become ready after the cursor moved.")
+
+
+# On Ruby/Sapphire the box chooser's highlighted box is the byte at storage struct + 0x25AC: a box index (0 to 13) while the chooser is up and 34 while it is not
+# (found by pressing DEPOSIT on a Ruby ROM and diffing). Anything above 13 means the chooser is not open.
+_RS_BOX_CHOOSER_MAX_INDEX = 13
+
+
+def _confirm_deposit_option_rs() -> Generator:
+    """Press A on the highlighted DEPOSIT option and wait until the box chooser is up (Ruby/Sapphire).
+
+    The slot menu ignores input for its first frames (an A one or two frames after it opened did nothing, and the loop then pressed the chooser's direction
+    keys at the menu), so settle first, press, give the screen time, and check the chooser's box index instead of assuming the press landed.
+    """
+
+    for _ in range(8):
+        yield from wait_for_n_frames(12)
+        context.emulator.press_button("A")
+        yield from wait_for_n_frames(12)
+        if _get_storage_state().selected_target_box <= _RS_BOX_CHOOSER_MAX_INDEX:
+            return
+    raise BotModeError("The PC box chooser did not open after confirming the deposit option.")
+
+
+_PC_ABANDON_FRAMES = 1200
+
+
+def _abandon_pc_screens() -> Generator:
+    """After a failed PC action, press B until the PC screens are closed and the player can walk again (bounded; never raises).
+
+    The caller's failure handling replans from the overworld; a box screen left open leaves the avatar uncontrollable and the campaign waits behind it.
+    """
+
+    for _ in range(_PC_ABANDON_FRAMES):
+        try:
+            done = player_avatar_is_controllable() and not get_global_script_context().is_active
+        except Exception:  # an unreadable state is not "done"; keep closing
+            done = False
+        if done:
+            return
+        context.emulator.press_button("B")
+        yield
+        yield
+
+
 @debug.track
 def _select_menu_option(option_to_select: str) -> Generator:
     menu_option_map = [
@@ -558,13 +617,13 @@ def _do_deposit_actions(actions: list[PCAction]) -> Generator:
             while _get_storage_state().cursor_position != target_index:
                 context.emulator.press_button(direction)
                 yield
+            yield from _wait_for_storage_ready()
             while _get_storage_state().state != (2 if not context.rom.is_rs else 1):
                 context.emulator.press_button("A")
                 yield
             yield from _select_menu_option("STORE")
             if context.rom.is_rs:
-                context.emulator.press_button("A")
-                yield
+                yield from _confirm_deposit_option_rs()
             while _get_storage_state().state != 1:
                 context.emulator.press_button("A")
                 yield
@@ -849,36 +908,40 @@ def interact_with_pc(actions: list[PCAction]) -> Generator:
     if context.rom.is_frlg and any([action.section is PCStorageSection.TossItem for action in actions]):
         raise BotModeError("Tossing items from the PC is not supported in FR/LG.")
 
-    yield from _open_pc_menu()
+    try:
+        yield from _open_pc_menu()
 
-    # Run the actions
-    actions_for_deposit_menu = [action for action in actions if action.section is PCStorageSection.DepositPokemon]
-    if len(actions_for_deposit_menu) > 0:
-        yield from _do_deposit_actions(actions_for_deposit_menu)
+        # Run the actions
+        actions_for_deposit_menu = [action for action in actions if action.section is PCStorageSection.DepositPokemon]
+        if len(actions_for_deposit_menu) > 0:
+            yield from _do_deposit_actions(actions_for_deposit_menu)
 
-    actions_for_move_pokemon_menu = [action for action in actions if action.section is PCStorageSection.MovePokemon]
-    if len(actions_for_move_pokemon_menu) > 0:
-        yield from _do_move_pokemon_actions(actions_for_move_pokemon_menu)
+        actions_for_move_pokemon_menu = [action for action in actions if action.section is PCStorageSection.MovePokemon]
+        if len(actions_for_move_pokemon_menu) > 0:
+            yield from _do_move_pokemon_actions(actions_for_move_pokemon_menu)
 
-    actions_for_select_box_menu = [action for action in actions if action.section is PCStorageSection.SelectBox]
-    if len(actions_for_select_box_menu) > 0:
-        yield from _do_select_box_actions(actions_for_select_box_menu)
+        actions_for_select_box_menu = [action for action in actions if action.section is PCStorageSection.SelectBox]
+        if len(actions_for_select_box_menu) > 0:
+            yield from _do_select_box_actions(actions_for_select_box_menu)
 
-    actions_for_withdraw_menu = [action for action in actions if action.section is PCStorageSection.WithdrawPokemon]
-    if len(actions_for_withdraw_menu) > 0:
-        yield from _do_withdraw_actions(actions_for_withdraw_menu)
+        actions_for_withdraw_menu = [action for action in actions if action.section is PCStorageSection.WithdrawPokemon]
+        if len(actions_for_withdraw_menu) > 0:
+            yield from _do_withdraw_actions(actions_for_withdraw_menu)
 
-    actions_for_toss_items_menu = [action for action in actions if action.section is PCStorageSection.TossItem]
-    if len(actions_for_toss_items_menu) > 0:
-        yield from _do_toss_items_actions(actions_for_toss_items_menu)
+        actions_for_toss_items_menu = [action for action in actions if action.section is PCStorageSection.TossItem]
+        if len(actions_for_toss_items_menu) > 0:
+            yield from _do_toss_items_actions(actions_for_toss_items_menu)
 
-    actions_for_deposit_items_menu = [action for action in actions if action.section is PCStorageSection.DepositItem]
-    if len(actions_for_deposit_items_menu) > 0:
-        yield from _do_deposit_items_actions(actions_for_deposit_items_menu)
+        actions_for_deposit_items_menu = [action for action in actions if action.section is PCStorageSection.DepositItem]
+        if len(actions_for_deposit_items_menu) > 0:
+            yield from _do_deposit_items_actions(actions_for_deposit_items_menu)
 
-    actions_for_withdraw_items_menu = [action for action in actions if action.section is PCStorageSection.WithdrawItem]
-    if len(actions_for_withdraw_items_menu) > 0:
-        yield from _do_withdraw_items_actions(actions_for_withdraw_items_menu)
+        actions_for_withdraw_items_menu = [action for action in actions if action.section is PCStorageSection.WithdrawItem]
+        if len(actions_for_withdraw_items_menu) > 0:
+            yield from _do_withdraw_items_actions(actions_for_withdraw_items_menu)
+    except Exception:
+        yield from _abandon_pc_screens()
+        raise
 
     yield from _close_pc_menu()
     yield from wait_for_no_script_to_run("B")
