@@ -2484,3 +2484,15 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   controller's inability to release the parked optional objective was the second. I tried giving non-critical recovery the emergency retry; two
   tests encode the opposite as a deliberate bound on speculative route work, so I reverted it. Open design question: should a failed
   opportunistic recovery plan on a party whose worst member is below 0.5 escalate instead of waiting?
+
+## Design direction (owner, 2026-12-02): healing necessity before the next battle
+
+Escalate a failing or waiting non-critical recovery by how necessary healing is before the NEXT battle (wild or trainer), so critical healing
+is reached at higher HP when the path is not safe. Sketch, not implemented: `healing_necessity(party, exposures)` where `exposures` are the
+battles the route to the objective can trigger (forced/unavoidable trainers from route analysis, the wild table of the grass it must cross);
+for each, ask the existing readiness/capture machinery for the faint or loss probability of the best available lead AT CURRENT HP and AT
+FULL HP. Healing is necessary when the current-HP answer breaches the safety bound and the full-HP answer does not, i.e. healing changes the
+verdict. A safe path (no forced exposure) keeps today's thresholds; an unsafe one makes the recovery critical (mandatory, top priority) and
+may use the critical emergency retry. Replaces the fixed `critical_hp_ratio` / `boss_preparation_hp_ratio` / `high_risk_area_hp_ratios` as the
+trigger rather than adding another constant. Needs: where `critical_hp_ratio_for` and `heal_benefit` are consulted (readiness_diagnostics,
+campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (cache by party signature, as the capture readiness does).
