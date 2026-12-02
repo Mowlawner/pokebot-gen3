@@ -1385,6 +1385,105 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(controller._tactical_loop_objective_id, recovery.objective_id)
         self.assertEqual(advanced, ["recovery"])
 
+    def test_a_deferred_restock_is_not_retained_over_the_planner_pick(self):
+        """Run 143050: with no fundable trainer left, the restock set its deferral marker and returned every two frames, 7,608 times in 15,000 frames.
+
+        The planner dropped the deferred restock, but the controller kept the active objective across the capability boundary (an incomplete objective
+        whose order allows retention), so it remounted the same restock until the watchdog stopped the run.
+        """
+
+        from modules.nuzlocke import campaign_objectives
+
+        context = campaign_objectives.context  # the one the deferral check reads (other tests replace it with a stub)
+        recovery = CampaignObjective(
+            "restock_recovery_items",
+            "Restock recovery items",
+            (),
+            CampaignPredicate("recovery_complete", "recovery restock is complete", lambda _: Fact.known(False)),
+        )
+        woods = self.fixture.objective("complete_petalburg_woods", self.fixture.predicate("woods_complete", False))
+        calls = []
+
+        def selector(_state):
+            calls.append(1)
+            if len(calls) == 1:
+                return ObjectiveSelection(recovery, ObjectiveStatus.READY, "recovery restock")
+            return ObjectiveSelection(woods, ObjectiveStatus.READY, "progression resumed")
+
+        def restock_capability():
+            # as live: no payout and no fundable trainer, so it sets the deferral marker and returns at once
+            return
+            yield
+
+        def woods_capability():
+            while True:
+                yield
+
+        def adapter(selection):
+            capability = restock_capability if selection.objective.objective_id == recovery.objective_id else woods_capability
+            return CampaignExecutionResult(selection.objective, CampaignExecutionStatus.READY, "test capability", capability=capability)
+
+        controller = CampaignController(lambda: self.current, selector=selector, adapter=adapter)
+        from modules.nuzlocke import campaign_controller as controller_module
+
+        previous = getattr(context, "campaign_restock_deferral", None)
+        context.campaign_restock_deferral = ("restock_recovery_items", self.current.raw_map.value)
+        # no restock transaction in flight: other tests leave a phase behind on the shared context, and the controller reads it
+        with patch.object(controller_module.context, "campaign_restock_phase", None, create=True), patch.object(
+            controller_module.context, "campaign_restock_owner", None, create=True
+        ):
+            try:
+                controller.step()
+                result = controller.step()
+            finally:
+                context.campaign_restock_deferral = previous
+
+        self.assertEqual(result.objective_id, "complete_petalburg_woods")
+
+    def test_an_undeferred_restock_is_still_retained_at_a_capability_boundary(self):
+        from modules.nuzlocke import campaign_objectives
+
+        context = campaign_objectives.context
+
+        recovery = CampaignObjective(
+            "restock_recovery_items",
+            "Restock recovery items",
+            (),
+            CampaignPredicate("recovery_complete", "recovery restock is complete", lambda _: Fact.known(False)),
+        )
+        woods = self.fixture.objective("complete_petalburg_woods", self.fixture.predicate("woods_complete", False))
+        calls = []
+
+        def selector(_state):
+            calls.append(1)
+            if len(calls) == 1:
+                return ObjectiveSelection(recovery, ObjectiveStatus.READY, "recovery restock")
+            return ObjectiveSelection(woods, ObjectiveStatus.READY, "progression resumed")
+
+        def capability():
+            return
+            yield
+
+        controller = CampaignController(
+            lambda: self.current,
+            selector=selector,
+            adapter=lambda selection: CampaignExecutionResult(selection.objective, CampaignExecutionStatus.READY, "test", capability=capability),
+        )
+        from modules.nuzlocke import campaign_controller as controller_module
+
+        previous = getattr(context, "campaign_restock_deferral", None)
+        context.campaign_restock_deferral = None
+        with patch.object(controller_module.context, "campaign_restock_phase", None, create=True), patch.object(
+            controller_module.context, "campaign_restock_owner", None, create=True
+        ):
+            try:
+                controller.step()
+                result = controller.step()
+            finally:
+                context.campaign_restock_deferral = previous
+
+        self.assertEqual(result.objective_id, "restock_recovery_items")
+
     def test_mart_restock_finishes_before_opportunistic_recovery(self):
         objective = restock_recovery_items_objective()
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "recovery restock")

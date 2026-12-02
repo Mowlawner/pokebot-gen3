@@ -3553,6 +3553,23 @@ class CampaignController:
                         trace=True,
                         prefix="CAMPAIGN_STORY_OWNERSHIP",
                     )
+                if retention_order_allows and active_objective.objective_id in _RESTOCK_OBJECTIVE_IDS:
+                    from .campaign_objectives import _restock_is_deferred_on_current_map
+
+                    if _restock_is_deferred_on_current_map(observed_state, active_objective.objective_id):
+                        # The restock gave itself up on this map (no fundable trainer, no payout), and the planner dropped it. An unaffordable
+                        # restock is never complete, so retaining it as the active objective would remount it at every capability boundary:
+                        # supervised run 143050 did that 7,608 times in 15,000 frames until the no-progress watchdog stopped the run.
+                        retention_order_allows = False
+                        diagnostic_print(
+                            lambda: (
+                                "CAMPAIGN_OBJECTIVE_OWNERSHIP: "
+                                f"released={active_objective.objective_id!r} planner_selected={selection.objective.objective_id!r} "
+                                "reason='restock deferred on this map'"
+                            ),
+                            trace=True,
+                            prefix="CAMPAIGN_OBJECTIVE_OWNERSHIP",
+                        )
                 diagnostic_print(
                     lambda: (
                         "CAMPAIGN_OBJECTIVE_OWNERSHIP_CHECK: "
