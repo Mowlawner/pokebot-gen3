@@ -1,0 +1,175 @@
+{
+ "aliases": {
+  "LITTLEROOT_HOUSES_STATE_MAY": "LITTLEROOT_HOUSES_STATE",
+  "OLDALE_RIVAL_STATE": "OLDALE_STATE",
+  "PETALBURG_CITY_STATE": "PETALBURG_STATE",
+  "TRICK_HOUSE_FOUND_TRICK_MASTER": "TRICK_HOUSE_ENTRANCE_STATE_2"
+ },
+ "conflicts": {
+  "DEX_UPGRADE_JOHTO_STARTER_STATE": "VAR_LITTLEROOT_INTRO_STATE but a condition value differs: [('LittlerootTown', '1', '7')]",
+  "ICE_STEP_COUNT": "VAR_ICE_STEP_COUNT but a condition value differs: [('SootopolisCity_Gym_1F', '67', '69')]",
+  "LITTLEROOT_TOWN_STATE": "VAR_LITTLEROOT_STATE but a condition value differs: [('LittlerootTown', '0', '1'), ('LittlerootTown', '1', '0')]",
+  "MT_PYRE_STATE": "VAR_MT_PYRE_STATE but a condition value differs: [('MtPyre_Summit', '0', '2'), ('MtPyre_Summit', '0', '2'), ('MtPyre_Summit', '0', '2')]",
+  "RUSTBORO_CITY_STATE": "VAR_RUSTBORO_STATE but a condition value differs: [('RustboroCity', '2', '4'), ('RustboroCity', '2', '4'), ('RustboroCity', '2', '4')]",
+  "STEVENS_HOUSE_STATE": "VAR_STEVENS_HOUSE_STATE but a condition value differs: [('MossdeepCity_StevensHouse', '1', '0')]",
+  "TEMP_0": "VAR_TEMP_0 but a condition value differs: [('FortreeCity_Gym', 'VAR_TEMP_0', '16384'), ('Route110_TrickHousePuzzle6', 'VAR_TEMP_0', '16384')]",
+  "TRICK_HOUSE_ENTRANCE_STATE": "VAR_TRICK_HOUSE_ENTRANCE_STATE_3 but a condition value differs: [('Route110_TrickHouseEntrance', '1', '4'), ('Route110_TrickHouseEntrance', '1', '5'), ('Route110_TrickHouseEntrance', '2', '3')]"
+ },
+ "emerald_source_revision": "9103e529c2fbdd7add4a1ff3350c6c1f92112c42",
+ "evidence": {
+  "LITTLEROOT_HOUSES_STATE_MAY": [
+   {
+    "emerald_script": "LittlerootTown_BrendansHouse_1F_EventScript_YoureNewNeighbor",
+    "emerald_value": "1",
+    "kind": "frame",
+    "map": "LittlerootTown_BrendansHouse_1F",
+    "matched_by": "script label",
+    "ruby_script": "LittlerootTown_BrendansHouse_1F_EventScript_YoureNewNeighbor",
+    "tile": null
+   },
+   {
+    "emerald_script": "PlayersHouse_1F_EventScript_GetSSTicketAndSeeLatiTV",
+    "emerald_value": "3",
+    "kind": "frame",
+    "map": "LittlerootTown_BrendansHouse_1F",
+    "matched_by": "script label",
+    "ruby_script": "PlayersHouse_1F_EventScript_GetSSTicketAndSeeLatiTV",
+    "tile": null
+   },
+   {
+    "emerald_script": "PlayersHouse_1F_EventScript_GetSSTicketAndSeeLatiTV",
+    "emerald_value": "3",
+    "kind": "frame",
+    "map": "LittlerootTown_MaysHouse_1F",
+    "matched_by": "script label",
+    "ruby_script": "PlayersHouse_1F_EventScript_GetSSTicketAndSeeLatiTV",
+    "tile": null
+   }
+  ],
+  "OLDALE_RIVAL_STATE": [
+   {
+    "emerald_script": "OldaleTown_EventScript_RivalTrigger1",
+    "emerald_value": "1",
+    "kind": "coord",
+    "map": "OldaleTown",
+    "matched_by": "tile",
+    "ruby_script": "OldaleTown_EventScript_RivalTrigger1",
+    "tile": [
+     8,
+     19
+    ]
+   },
+   {
+    "emerald_script": "OldaleTown_EventScript_RivalTrigger2",
+    "emerald_value": "1",
+    "kind": "coord",
+    "map": "OldaleTown",
+    "matched_by": "tile",
+    "ruby_script": "OldaleTown_EventScript_RivalTrigger2",
+    "tile": [
+     9,
+     19
+    ]
+   },
+   {
+    "emerald_script": "OldaleTown_EventScript_RivalTrigger3",
+    "emerald_value": "1",
+    "kind": "coord",
+    "map": "OldaleTown",
+    "matched_by": "tile",
+    "ruby_script": "OldaleTown_EventScript_RivalTrigger3",
+    "tile": [
+     10,
+     19
+    ]
+   }
+  ],
+  "PETALBURG_CITY_STATE": [
+   {
+    "emerald_script": "PetalburgCity_EventScript_ShowGymToPlayer0",
+    "emerald_value": "0",
+    "kind": "coord",
+    "map": "PetalburgCity",
+    "matched_by": "tile",
+    "ruby_script": "PetalburgCity_EventScript_ShowGymToPlayer0",
+    "tile": [
+     8,
+     10
+    ]
+   },
+   {
+    "emerald_script": "PetalburgCity_EventScript_ShowGymToPlayer1",
+    "emerald_value": "0",
+    "kind": "coord",
+    "map": "PetalburgCity",
+    "matched_by": "tile",
+    "ruby_script": "PetalburgCity_EventScript_ShowGymToPlayer1",
+    "tile": [
+     8,
+     11
+    ]
+   },
+   {
+    "emerald_script": "PetalburgCity_EventScript_ShowGymToPlayer2",
+    "emerald_value": "0",
+    "kind": "coord",
+    "map": "PetalburgCity",
+    "matched_by": "tile",
+    "ruby_script": "PetalburgCity_EventScript_ShowGymToPlayer2",
+    "tile": [
+     8,
+     12
+    ]
+   },
+   {
+    "emerald_script": "PetalburgCity_EventScript_ShowGymToPlayer3",
+    "emerald_value": "0",
+    "kind": "coord",
+    "map": "PetalburgCity",
+    "matched_by": "tile",
+    "ruby_script": "PetalburgCity_EventScript_ShowGymToPlayer3",
+    "tile": [
+     8,
+     13
+    ]
+   },
+   {
+    "emerald_script": "PetalburgCity_EventScript_WallyTutorial",
+    "emerald_value": "2",
+    "kind": "frame",
+    "map": "PetalburgCity",
+    "matched_by": "script label",
+    "ruby_script": "PetalburgCity_EventScript_WallyTutorial",
+    "tile": null
+   }
+  ],
+  "TRICK_HOUSE_FOUND_TRICK_MASTER": [
+   {
+    "emerald_script": "Route110_TrickHouseEntrance_EventScript_TrickMasterFound",
+    "emerald_value": "1",
+    "kind": "frame",
+    "map": "Route110_TrickHouseEntrance",
+    "matched_by": "script label",
+    "ruby_script": "Route110_TrickHouseEntrance_EventScript_TrickMasterFound",
+    "tile": null
+   },
+   {
+    "emerald_script": "Route110_TrickHouseEntrance_EventScript_BeginChallenge",
+    "emerald_value": "1",
+    "kind": "frame",
+    "map": "Route110_TrickHouseEntrance",
+    "matched_by": "script label",
+    "ruby_script": "Route110_TrickHouseEntrance_EventScript_BeginChallenge",
+    "tile": null
+   }
+  ]
+ },
+ "ruby_source_revision": "5784633ce4ef7ade1a7f2d2d0c288e3d5e6cdd7f",
+ "schema": 1,
+ "weak": {
+  "LAVARIDGE_TOWN_STATE": "LAVARIDGE_RIVAL_STATE on one scene only (('LavaridgeTown', 'LavaridgeTown_EventScript_RivalGiveGoGoggles')); not applied",
+  "LITTLEROOT_HOUSES_STATE_BRENDAN": "LITTLEROOT_HOUSES_STATE_2 on one scene only (('LittlerootTown_MaysHouse_1F', 'LittlerootTown_MaysHouse_1F_EventScript_YoureNewNeighbor')); not applied",
+  "OLDALE_TOWN_STATE": "ROUTE102_ACCESSIBLE on one scene only (('OldaleTown', 'OldaleTown_EventScript_BlockedPath')); not applied",
+  "TRICK_HOUSE_BEING_WATCHED_STATE": "TRICK_HOUSE_ENTRANCE_STATE on one scene only (('Route110_TrickHouseEntrance', 'Route110_TrickHouseEntrance_EventScript_TrickMasterHiding')); not applied"
+ }
+}

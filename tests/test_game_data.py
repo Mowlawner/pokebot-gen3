@@ -103,3 +103,34 @@ def test_the_active_boss_follows_the_games_own_table():
     with patch.object(game_data, "active_profile", lambda: RUBY):
         progression = game_data.active_boss(facts)
     assert progression.active_boss.objective_id == "defeat_roxanne" and progression.active_boss.minimum_level == 14
+
+
+def test_ruby_applies_the_story_gates_while_it_is_experimental(monkeypatch):
+    """On Ruby the requirements were silently empty (``campaign_profile_for(rom) is not EMERALD``), so Route 104 counted as open with Wally's scene unfinished."""
+
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.game_profile import RUBY
+    from modules.nuzlocke import campaign_reachability, game_data
+
+    ruby = SimpleNamespace(game_code="AXV", is_rse=True, is_rs=True, is_emerald=False)
+    monkeypatch.setattr(game_data, "active_profile", lambda: RUBY)
+    with patch("modules.context.context", SimpleNamespace(rom=ruby)):
+        ids = {requirement.requirement_id for requirement in campaign_reachability._default_access_requirements()}
+    assert "route104:petalburg_wally" in ids
+
+
+def test_the_emerald_catalog_gate_follows_the_profile_not_the_game_name(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.modes import campaign as campaign_mode
+
+    ruby = SimpleNamespace(game_code="AXV", is_rse=True, is_rs=True, is_emerald=False)
+    monkeypatch.delenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", raising=False)
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
+        assert campaign_mode._emerald_campaign_data_applies() is False
+    monkeypatch.setenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "ruby")
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
+        assert campaign_mode._emerald_campaign_data_applies() is True

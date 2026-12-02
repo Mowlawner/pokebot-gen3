@@ -151,21 +151,23 @@ def _access_requirement_blockers(
 
 
 def _default_access_requirements() -> tuple[CampaignAccessRequirement, ...]:
-    """Load the active game's registry without creating an import cycle."""
+    """Load the active game's registry without creating an import cycle.
+
+    The requirements come from ``game_data``, which resolves the active profile: Emerald, Ruby while it is being ported (Ruby tells the same story
+    through the first badge and reads Emerald's registry), and with no ROM at all (offline analysis, fixtures) the Emerald registry, as before. A game
+    with no campaign data has no requirements to apply. This used to test ``campaign_profile_for(rom) is not EMERALD`` and return nothing, so on Ruby no
+    gate was ever applied: Route 104 counted as reachable with Wally's scene unfinished and the bot walked into Petalburg's Gym Boy trigger for 1.3 million frames.
+    """
 
     try:
-        from modules.context import context
+        from modules.game_profile import UnsupportedGameError
 
-        from modules.game_profile import EMERALD, campaign_profile_for
-
-        # The Emerald registry applies to Emerald only: ``is_rse`` is also true for Ruby and Sapphire, which have no profile yet. With no ROM
-        # at all (offline analysis, fixtures) the registry stays the default, as before; a loaded ROM must have the Emerald profile.
-        rom = getattr(context, "rom", None)
-        if rom is not None and campaign_profile_for(rom) is not EMERALD:
-            return ()
         from .game_data import map_access_requirements
 
-        return map_access_requirements()
+        try:
+            return map_access_requirements()
+        except UnsupportedGameError:
+            return ()
     except (AttributeError, ImportError, RuntimeError, TypeError, ValueError):
         return ()
 

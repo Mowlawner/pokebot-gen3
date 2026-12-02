@@ -207,6 +207,24 @@ def _apply_script_aliases() -> None:
             _symbols.setdefault(logical.upper(), (address, length))
 
 
+def _apply_event_var_aliases() -> None:
+    """Give Emerald's story variable names the Ruby/Sapphire variable they stand for (``PETALBURG_CITY_STATE`` is Ruby's ``PETALBURG_STATE``).
+
+    ``modules/data/rs_event_var_aliases.json`` is written by ``tools/derive_event_var_aliases.py`` from the conditions both games attach to the same scenes
+    (at least two scenes per name, values equal), with every evidence row. A logical name that is already a native Ruby variable is never replaced, and an
+    alias whose native name is not in the loaded table is skipped, so a stale file cannot invent a variable.
+    """
+
+    path = get_data_path() / "rs_event_var_aliases.json"
+    if not path.exists():
+        return
+    import json
+
+    for logical, native in json.loads(path.read_text()).get("aliases", {}).items():
+        if logical not in _event_vars and native in _event_vars:
+            _event_vars[logical] = _event_vars[native]
+
+
 def set_rom(rom: ROM) -> None:
     global _symbols, _current_character_table
 
@@ -219,6 +237,7 @@ def set_rom(rom: ROM) -> None:
             else:
                 _load_symbols("pokeruby_rev1.sym", rom.language)
             _load_event_flags_and_vars("rs.txt")
+            _apply_event_var_aliases()
             _apply_script_aliases()
 
         case "AXP":
@@ -229,6 +248,7 @@ def set_rom(rom: ROM) -> None:
             else:
                 _load_symbols("pokesapphire_rev1.sym", rom.language)
             _load_event_flags_and_vars("rs.txt")
+            _apply_event_var_aliases()
             _apply_script_aliases()
 
         case "BPE":

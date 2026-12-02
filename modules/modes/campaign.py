@@ -601,11 +601,15 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
 
 
 def _emerald_campaign_data_applies() -> bool:
-    """Whether the active game is the one the Emerald registry and catalogs describe (the profile decides, not ``rom.is_rse``)."""
+    """Whether the active game reads the Emerald registry and catalogs: a game with a campaign profile (the profile decides, not ``rom.is_rse``).
 
-    from modules.game_profile import EMERALD, campaign_profile_for
+    Ruby counts while it is an opted-in experimental profile: it tells the same story through the first badge and its Centers match Emerald's
+    (``tools/verify_ruby_catalogs.py``). Unsupported games and no ROM do not.
+    """
 
-    return campaign_profile_for(getattr(context, "rom", None)) is EMERALD
+    from modules.game_profile import campaign_profile_for
+
+    return campaign_profile_for(getattr(context, "rom", None)) is not None
 
 
 _last_reported_trainer_goal: tuple | None = None
