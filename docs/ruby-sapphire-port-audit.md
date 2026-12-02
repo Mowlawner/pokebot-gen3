@@ -157,6 +157,14 @@ Fixes that took the real campaign on Ruby (`POKEBOT_EXPERIMENTAL_GAME_PROFILES=r
 
 Result (supervised run from the Birch bag, frames 1 to 16,538): `obtain_starter`, `complete_intro_rival` and `receive_pokedex` complete; the next objective, `restock_recovery_items`, stands in Oldale's Mart for 1,000 seconds. The shop screens are the next unit.
 
+### 5i. Centers, Marts and Roxanne checked against the Ruby ROM (2026-12-01)
+
+`tools/verify_ruby_catalogs.py` (read only; boots the ROM in its own process) compares the Emerald healing and Poké Ball catalogs and the boss table with the loaded Ruby Rev 2 ROM.
+
+* **Pokémon Centers:** 16 of 18 healing sources match (the map exists and an object on it carries the catalog's nurse script, as the bot sees it after the script aliases): every Center up to Rustboro (Oldale, Petalburg, Rustboro, Dewford, Mauville, Verdanturf, Lavaridge, Fallarbor, Fortree, Lilycove, Mossdeep, Pacifidlog, Slateport) and the mother and the two rest-stop beds. Not found: Ever Grande's nurse and the S.S. Tidal bed (neither is in the first slice).
+* **Poké Marts:** 9 of 12 match (the clerk script is on the interior map and a warp joins it to its town): Oldale, Petalburg, Mauville, Rustboro, Lavaridge, Fallarbor, Fortree, Mossdeep, Sootopolis. Not matching: Slateport's Mart interior is flagged as not existing on Ruby, **Verdanturf's Mart map id holds a different map's scripts in Ruby** (the Pacifidlog Center's nurse), and the Lilycove Department Store 2F has no clerk scripts under the Emerald names. Together with the Lilycove warp to map (13, 23), that is evidence that the shared `MapRSE` numbering does not hold for every map between Ruby and Emerald; it needs a systematic check (compare each map's name by its pret `map_groups.json` against the table) before any content past Rustboro. None of these is in the first-badge slice.
+* **Roxanne:** the ROM catalog reads trainer 265, class 25 (Ruby's gym leader class), party Geodude 14 and Nosepass 15, highest level 15, so the level cap of 15 and the preparation level of 15 in the boss table are right. **The boss table's minimum level of 12 is Emerald's** (her two Geodude are 12 there; Ruby's lowest is 14): `EMERALD_BOSSES[0].minimum_level` is the floor nobody should enter below, so for Ruby it should be 14. That is a per-profile boss-table value still to be made (a change to `emerald_campaign_registry` / `game_data`).
+
 ## 6. To verify on a Ruby or Sapphire ROM before trusting any of this
 
 * Sapphire's roster (Ruby's is verified above; Sapphire is expected to match but there is no ROM).
