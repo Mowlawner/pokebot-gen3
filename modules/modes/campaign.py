@@ -336,8 +336,17 @@ def _route_difficulty_for_readiness(objective, route_analysis, trainer_engagemen
 
     Derived from observed facts only: the strongest wild level on the maps ahead against the party's median level, the trainers the
     route is known to expose, and the route's length. ``None`` (a middle road) when the facts are unavailable.
+
+    A first-encounter capture hunt is not a road: the encounter is burned if it is fled and the lead is lost if it is lost, so it asks for the
+    most demanding end of the scale (the same one an explicit recovery request uses). Run 143050 hunted Route 104 with a party at 72% HP (10/19,
+    23/23, 11/17, 9/15; worst member 53%): the road's 0.25 difficulty tolerated 29% missing HP, and the Wingull that led had 10 HP when a Taillow came.
     """
 
+    objective_id = getattr(objective, "objective_id", None)
+    if isinstance(objective_id, str) and objective_id.startswith("obtain_encounter:"):
+        from modules.nuzlocke.healing_benefit import PERMISSIVE_DIFFICULTY
+
+        return PERMISSIVE_DIFFICULTY
     try:
         from modules.nuzlocke.healing_benefit import route_difficulty
 

@@ -2586,3 +2586,35 @@ def test_the_overshoot_cost_can_be_turned_off_and_stays_a_preference_among_safe_
     # The search still plays the winning move when every line overshoots: the cost reorders safe lines, it does not remove them.
     on = Expectiminimax(SearchConfig(max_turns=3, experience_weight=1.0)).evaluate(_participation_state(experience_cap_rooms=((0, 1.0), (1, 1.0))))
     assert on.action_kind == "move" and on.win_probability > 0
+
+
+def _potion_state(*, moves):
+    # Run 143050, the Petalburg Woods trainer's Wurmple: Treecko 17/23 against a full-HP Wurmple whose moves are not known yet, a hurt benched
+    # Wingull (6/15), and five Potions (300 each).
+    return SearchState(
+        player_hp=17,
+        player_max_hp=23,
+        opponent_hp=17,
+        opponent_max_hp=17,
+        player_moves=moves,
+        opponent_moves=(),
+        player_speed=15,
+        opponent_speed=7,
+        player_party_index=0,
+        player_switches=(SearchSwitch(1, "Lydia", 6, 15, (SearchMove(0, "Water Gun", 4, 5),), 12, None),),
+        player_items=(SearchItem(0, "Potion", 5, heal_amount=20),),
+    )
+
+
+def test_a_potion_for_a_benched_member_is_not_chosen_while_the_active_can_attack():
+    result = Expectiminimax(SearchConfig(max_turns=2)).evaluate(_potion_state(moves=(SearchMove(0, "Pound", 5, 7),)))
+
+    assert result.action_kind != "item"
+    assert not any(root.action_kind == "item" and root.expected_score > -99999.0 for root in result.root_evaluations)
+
+
+def test_a_potion_for_a_benched_member_is_still_possible_when_the_active_has_no_attack():
+    result = Expectiminimax(SearchConfig(max_turns=2)).evaluate(_potion_state(moves=()))
+
+    potion = next(root for root in result.root_evaluations if root.action_kind == "item")
+    assert potion.target_party_index == 1

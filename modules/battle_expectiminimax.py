@@ -3349,6 +3349,11 @@ class Expectiminimax:
             and healed_hp > response_ceiling
         )
         reserve_target = None
+        # A Potion on a benched member is cash (300) for what the Center restores free, so a benched member is healed for HP only when the active
+        # Pokémon has nothing better to do. While it has a damaging move the item competes unfairly: with the opponent's moves unknown the search
+        # ranks the bench heal above every attack, and run 143050 spent five Potions that way in trainer fights against Wurmple (Treecko 17/23
+        # versus a full-HP Wurmple healed a benched Wingull instead of using Pound), then could not afford its restock. Curing a status stays.
+        active_can_attack = any(move.damage_max > 0 for move in state.player_moves)
         if not active_needs_item and not cured_status:
             reserve_candidates = []
             for switch in state.player_switches:
@@ -3357,6 +3362,8 @@ class Expectiminimax:
                 if switch.hp >= switch.max_hp and not _item_cures_status(item, switch.status):
                     continue
                 status_progress = _item_cures_status(item, switch.status)
+                if active_can_attack and not status_progress:
+                    continue
                 healed_reserve_hp = (
                     switch.max_hp
                     if item.full_heal

@@ -233,3 +233,21 @@ def test_alternating_callers_at_different_difficulties_do_not_make_the_line_flip
             policy.heal_benefit(_diagnostic(party, recovery=near, difficulty=0.0, trainer=False))
             policy.heal_benefit(_diagnostic(party, recovery=near, difficulty=1.0, trainer=False))
     assert len(lines) == 2
+
+
+def test_a_capture_hunt_does_not_tolerate_the_travel_party_of_run_143050():
+    """Route 104, Taillow: 10/19, 23/23, 11/17, 9/15 (72% overall, worst member 53%). The road's difficulty (0.25) called that "close enough to full"."""
+
+    from types import SimpleNamespace
+
+    from modules.modes.campaign import _route_difficulty_for_readiness
+    from modules.nuzlocke.healing_benefit import PERMISSIVE_DIFFICULTY, MemberSupplies, heal_benefit
+
+    party = [MemberSupplies(10, 19), MemberSupplies(23, 23), MemberSupplies(11, 17), MemberSupplies(9, 15)]
+    assert heal_benefit(party, 0.25).should_heal is False  # what the run did
+    hunt = SimpleNamespace(objective_id="obtain_encounter:0:19")
+    difficulty = _route_difficulty_for_readiness(hunt, None, False)
+    assert difficulty == PERMISSIVE_DIFFICULTY
+    assert heal_benefit(party, difficulty).should_heal is True
+    # a party within ten percent of full is not sent to a Center for a scratch
+    assert heal_benefit([MemberSupplies(18, 19), MemberSupplies(23, 23), MemberSupplies(16, 17)], difficulty).should_heal is False
