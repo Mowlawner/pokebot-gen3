@@ -282,6 +282,42 @@ class TestPartyAndProgress:
         assert of(store, "item_used") == []
 
 
+    def test_wallys_tutorial_bag_swap_is_not_using_the_players_items(self, store):
+        """Runs 121421 and 143050: Wally's tutorial saves the Items and Poké Balls pockets, empties them, puts in 1 Potion and 1 Poké Ball, and restores
+        them afterwards (``DoWallyTutorialBagMenu``, pokeruby and pokeemerald alike). The chronicle recorded the difference as 'Potion 2, Antidote 4, Poké Ball
+        3 used in battle': Antidotes the bag still held at the end of the run."""
+
+        rec = recorder(store)
+        real = {"Potion": 3, "Antidote": 4, "Poké Ball": 4}
+        rec.observe(snapshot(1, items=real))
+        for frame in range(2, 2 + 3 * ch.STABLE_FRAMES):  # the swap holds for the whole bag menu and the throw
+            tutorial = snapshot(frame, own=[battler("Zigzagoon", 17, 17)], opponent=[battler("Ralts", 15, 15)], items={"Potion": 1, "Poké Ball": 1})
+            tutorial.battle.battle_type = ("WallyTutorial",)
+            rec.observe(tutorial)
+        for frame in range(200, 200 + 2 * ch.STABLE_FRAMES):  # the real pockets come back
+            rec.observe(snapshot(frame, items=real))
+        assert of(store, "item_used") == []
+        assert rec._inventory == real
+
+    def test_a_real_use_after_the_tutorial_is_still_recorded(self, store):
+        rec = recorder(store)
+        real = {"Potion": 3, "Antidote": 4}
+        rec.observe(snapshot(1, items=real))
+        tutorial = snapshot(2, own=[battler("Zigzagoon", 17, 17)], opponent=[battler("Ralts", 15, 15)], items={"Potion": 1, "Poké Ball": 1})
+        tutorial.battle.battle_type = ("WallyTutorial",)
+        for frame in range(2, 2 + ch.STABLE_FRAMES):
+            rec.observe(tutorial)
+        for frame in range(100, 100 + ch.STABLE_FRAMES):
+            rec.observe(snapshot(frame, items={"Potion": 2, "Antidote": 4}))
+        assert [e["details"] for e in of(store, "item_used")] == [{"item": "Potion", "quantity": 1, "where": "overworld", "ball": False}]
+
+    def test_the_same_drop_in_an_ordinary_battle_is_still_an_item_use(self, store):
+        rec = recorder(store)
+        rec.observe(snapshot(1, items={"Potion": 3}))
+        for frame in range(2, 2 + ch.STABLE_FRAMES):
+            rec.observe(snapshot(frame, own=[battler("Mudkip", 20, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 1}))
+        assert [e["details"]["quantity"] for e in of(store, "item_used")] == [2]
+
     def test_shopping_is_not_using(self, store):
         rec = recorder(store)
         rec.observe(snapshot(1, items={"Potion": 3}, map_name="PETALBURG_CITY_MART"))

@@ -770,6 +770,13 @@ class ChronicleRecorder:
         inventory = getattr(snapshot, "inventory", None)
         if inventory is None:
             return
+        battle = getattr(snapshot, "battle", None)
+        if battle is not None and "WallyTutorial" in tuple(getattr(battle, "battle_type", ()) or ()):
+            # Wally's tutorial battle swaps the real bag: ``DoWallyTutorialBagMenu`` (pokeruby and pokeemerald) saves the Items and Poké Balls pockets,
+            # clears them, adds 1 Potion and 1 Poké Ball, and restores the real pockets afterwards. Runs 121421 and 143050 recorded the difference as
+            # "Potion, Antidote and Poké Ball used in battle", Antidotes the bag still held at the end. Neither side of the swap is a use, and the baseline
+            # stays the real bag so the restore is no change at all.
+            return
         current = {item.name: int(item.quantity) for item in (*inventory.items, *inventory.poke_balls)}
         stable = self._inventory
         if stable is None:
