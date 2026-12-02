@@ -1038,3 +1038,86 @@ class OpponentBideTests(unittest.TestCase):
     def test_without_a_bide_nothing_changes(self):
         plans, _ = evaluate_capture_plans(self.bide_context(opponent_bide_turns=0, opponent_bide_damage=0))
         self.assertTrue(all(plan.active_faint_probability < 0.01 for plan in plans))
+
+
+class AbortAwareCaptureTests(unittest.TestCase):
+    """A capture is judged turn by turn when the bot can always run, not as a committed sequence of every ball (supervised run 121421, Taillow).
+
+    Lv8 Treecko, 25 HP, against a Lv5 Taillow, 19 HP: Peck does 8 to 12 (super effective), 24 on a critical. The open-loop model scored throwing a ball now
+    at about 42% "faint" (it keeps throwing five balls while being pecked) and chose the Pound plan that knocks the target out (0% capture), so the
+    encounter was abandoned. The first ball cannot knock the lead out (24 < 25) and the bot re-plans before the second.
+    """
+
+    @staticmethod
+    def taillow(**changes):
+        values = dict(
+            active_name="Treecko",
+            active_hp=25,
+            active_max_hp=25,
+            opponent_name="Taillow",
+            opponent_hp=19,
+            target_max_hp=19,
+            moves=(PlannerMove(0, "Pound", 6, 8), PlannerMove(2, "Absorb", 3, 4)),
+            items=(ball(5),),
+            capture_ball_count=5,
+            opponent_moves=(PlannerOpponentMove("Peck", 8, 12, accuracy=1.0, critical_damage_max=24),),
+            capture_probability_for_state=lambda state, item: catch_probability(state.opponent_hp, 19, 200),
+            can_run=True,
+            escape_confidence=PlannerConfidence.HIGH,
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_a_ball_at_full_hp_is_thrown_when_the_first_action_cannot_faint_the_lead(self):
+        choice = choose_capture_plan(self.taillow())
+
+        self.assertFalse(choice.risk_accepted)
+        self.assertEqual(choice.plan.weaken_turns, 0)
+        self.assertEqual(choice.plan.active_faint_probability, 0.0)
+        self.assertAlmostEqual(choice.plan.capture_probability, catch_probability(19, 19, 200), places=6)
+        decision = BattlePlanner().plan(self.taillow())
+        self.assertIs(decision.action, PlannerAction.UseItem)
+
+    def test_weakening_first_gains_nothing_because_the_next_action_could_faint_the_lead(self):
+        plans, _ = evaluate_capture_plans(self.taillow())
+
+        for plan in plans:
+            if plan.weaken_turns > 0:
+                # Pound leaves the lead at 13 to 17 HP; a critical Peck (24) could faint it on the throw's turn, so the bot runs instead
+                self.assertEqual(plan.capture_probability, 0.0)
+                self.assertEqual(plan.active_faint_probability, 0.0)
+
+    def test_after_a_peck_the_lead_is_in_critical_range_and_the_encounter_is_given_up(self):
+        decision = BattlePlanner().plan(self.taillow(active_hp=15))
+
+        self.assertIs(decision.action, PlannerAction.RunAway)
+
+    def test_a_lead_already_in_range_gets_no_credit_the_first_action_is_counted_in_full(self):
+        plans, _ = evaluate_capture_plans(self.taillow(active_hp=12))
+        throw_now = next(plan for plan in plans if plan.weaken_turns == 0)
+
+        self.assertGreater(throw_now.active_faint_probability, 0.03)
+
+    def test_without_certain_escape_the_open_loop_model_is_unchanged(self):
+        for changes in (dict(can_run=False), dict(escape_confidence=PlannerConfidence.MEDIUM), dict(escape_confidence=PlannerConfidence.INSUFFICIENT)):
+            plans, _ = evaluate_capture_plans(self.taillow(**changes))
+            throw_now = next(plan for plan in plans if plan.weaken_turns == 0)
+            self.assertGreater(throw_now.active_faint_probability, 0.3, changes)
+
+    def test_a_sturdy_lead_still_weakens_first_and_keeps_its_zero_risk(self):
+        choice = choose_capture_plan(
+            capture_context(can_run=True, escape_confidence=PlannerConfidence.HIGH)
+        )
+
+        self.assertFalse(choice.risk_accepted)
+        self.assertGreater(choice.plan.weaken_turns, 0)
+        self.assertEqual(choice.plan.active_faint_probability, 0.0)
+        self.assertGreater(choice.plan.capture_probability, 0.95)
+
+    def test_a_running_bide_keeps_the_open_loop_model(self):
+        plans, _ = evaluate_capture_plans(
+            self.taillow(opponent_bide_turns=2, opponent_bide_damage=10)
+        )
+        throw_now = next(plan for plan in plans if plan.weaken_turns == 0)
+
+        self.assertGreater(throw_now.active_faint_probability, 0.0)

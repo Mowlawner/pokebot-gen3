@@ -72,6 +72,9 @@ class CaptureConfig:
     training_attempt_max_faint_probability: float = 0.01
     tie_epsilon: float = 0.005
     damage_points: int = 3
+    # When escape is certain the bot can end an attempt before the opponent's next action, so a plan stops as soon as that action could
+    # faint the lead with more than this probability (the first action of a plan is never exempt: its risk is counted in full).
+    abort_step_faint_probability: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,6 +413,107 @@ def _evaluate_plan(
     )
 
 
+def _escape_is_certain(context: Any) -> bool:
+    """Whether the bot can end the encounter before the opponent's next action, every time (a wild battle, legal run, escape certain)."""
+
+    return (
+        bool(getattr(context, "can_run", False))
+        and getattr(getattr(context, "escape_confidence", None), "name", None) == "HIGH"
+        and bool(getattr(context, "is_wild", True))
+        and not getattr(context, "is_trainer", False)
+    )
+
+
+def _evaluate_plan_with_abort(
+    context: Any,
+    config: CaptureConfig,
+    balls: list[Any],
+    damage: tuple[DamageOutcome, ...],
+    move: Any | None,
+    weaken_turns: int,
+) -> CapturePlan:
+    """Evaluate one plan for a bot that may abort between turns (escape certain).
+
+    ``_evaluate_plan`` charges a plan the faint risk of its whole open-loop sequence: every ball thrown and every turn spent, even though the bot re-plans
+    each turn and can run. For a capture that takes several throws against a hard hitter that overstates the risk of the safe first throws enormously
+    (a Lv8 Treecko, 25 HP, against a Taillow whose Peck does at most 12, 24 on a critical: throwing a ball now scored about 42% "faint" and the
+    encounter was abandoned for a plan that knocks the target out). Here the plan is followed turn by turn over the exact joint distribution of the lead's
+    HP and the target's HP, and it stops (the bot runs) before any action that could faint the lead with more than ``abort_step_faint_probability``.
+    The first action is always taken and its risk counted in full, so a lead that is already in range gets no benefit from this model. Aborting ends the
+    attempt with no further risk and no capture.
+    """
+
+    outcomes_for_move = (
+        ()
+        if move is None
+        else move_outcomes(int(move.damage_min), int(move.damage_max), float(move.accuracy), points=config.damage_points)
+    )
+    false_swipe = move is not None and getattr(move, "effect", None) == "FALSE_SWIPE"
+
+    def next_action_faint_probability(hp: int) -> float:
+        return sum(outcome.probability for outcome in damage if outcome.damage >= hp)
+
+    throw_cache: dict[int, list[float]] = {}
+
+    def throws_at(hp: int) -> list[float]:
+        if hp not in throw_cache:
+            throw_cache[hp] = _throw_probabilities(context, balls, hp, config.max_throws)
+        return throw_cache[hp]
+
+    state: dict[tuple[int, int], float] = {(int(context.active_hp), int(context.opponent_hp)): 1.0}
+    capture = faint = target_ko = expected_balls = 0.0
+
+    def opponent_acts(own: int, target: int, weight: float, into: dict) -> float:
+        fainted = 0.0
+        for hit in damage:
+            share = weight * hit.probability
+            remaining = own - hit.damage
+            if remaining <= 0:
+                fainted += share
+            else:
+                into[(remaining, target)] = into.get((remaining, target), 0.0) + share
+        return fainted
+
+    for turn in range(1, weaken_turns + config.max_throws + 1):
+        throwing = turn > weaken_turns
+        following: dict[tuple[int, int], float] = {}
+        for (own, target), probability in state.items():
+            if probability < 1e-12:
+                continue
+            if turn > 1 and next_action_faint_probability(own) > config.abort_step_faint_probability:
+                continue  # the bot runs here: no further exposure, no capture
+            if not throwing:
+                for roll in outcomes_for_move:
+                    dealt = min(roll.damage, target - 1) if false_swipe else roll.damage
+                    left = target - dealt
+                    weight = probability * roll.probability
+                    if left <= 0:
+                        target_ko += weight
+                    else:
+                        faint += opponent_acts(own, left, weight, following)
+            else:
+                throws = throws_at(target)
+                index = turn - weaken_turns - 1
+                if index >= len(throws):
+                    continue  # out of balls
+                expected_balls += probability
+                capture += probability * throws[index]
+                failed = probability * (1.0 - throws[index])
+                if failed > 0.0:
+                    faint += opponent_acts(own, target, failed, following)
+        state = following
+
+    return CapturePlan(
+        move_index=None if move is None else int(move.index),
+        move_name=None if move is None else str(move.name),
+        weaken_turns=weaken_turns,
+        capture_probability=min(1.0, capture),
+        active_faint_probability=min(1.0, faint),
+        target_ko_probability=min(1.0, target_ko),
+        expected_balls=expected_balls,
+    )
+
+
 def _usable_balls(context: Any) -> list[Any]:
     return [
         item
@@ -443,13 +547,27 @@ def evaluate_capture_plans(context: Any, config: CaptureConfig = CaptureConfig()
     if not balls:
         return None
 
+    opening = _bide_opening(context, own_hit=_best_own_hit(getattr(context, "moves", ())))
+    truant = bool(getattr(context, "opponent_truant", False))
+    loafing = bool(getattr(context, "opponent_loafing", False))
+    # Bide and Truant change the opponent's action pattern turn by turn; those keep the open-loop model.
+    abortable = _escape_is_certain(context) and not opening and not truant and not loafing
+    if abortable:
+        plans = [_evaluate_plan_with_abort(context, config, balls, damage, None, 0)]
+        for move in getattr(context, "moves", ()):
+            if not _is_plain_damaging_move(move):
+                continue
+            for turns in range(1, config.max_weaken_turns + 1):
+                plans.append(_evaluate_plan_with_abort(context, config, balls, damage, move, turns))
+        return plans, balls
+
     faint = _faint_table(
         int(context.active_hp),
         damage,
         config.max_weaken_turns + config.max_throws + 1,
-        truant=bool(getattr(context, "opponent_truant", False)),
-        loafing=bool(getattr(context, "opponent_loafing", False)),
-        opening=_bide_opening(context, own_hit=_best_own_hit(getattr(context, "moves", ()))),
+        truant=truant,
+        loafing=loafing,
+        opening=opening,
     )
     plans = [_evaluate_plan(context, config, balls, faint, None, 0)]
     for move in getattr(context, "moves", ()):
