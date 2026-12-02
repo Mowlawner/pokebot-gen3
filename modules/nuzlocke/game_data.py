@@ -84,16 +84,33 @@ def _implementation(kind: str):
 # -- the story: bosses, level caps, objectives, scene capabilities -------------------------------------------------------------------
 
 
-def bosses():
-    """The ordered boss definitions (level caps, preparation levels, objective ids)."""
+# Where a game's boss differs from the Emerald table. Ruby's Roxanne has Geodude 14 and Nosepass 15, no pair of Geodude 12 (the ROM trainer catalog, read by
+# ``tools/verify_ruby_catalogs.py``: trainer 265, class 25, party [(74, 14), (320, 15)]), so nobody should enter below 14 there; her highest level, the cap, is 15 in both.
+_BOSS_OVERRIDES: dict[str, dict[str, dict[str, int]]] = {"ruby": {"roxanne": {"minimum_level": 14}}}
 
-    return _implementation("registry").emerald_bosses()
+
+def bosses():
+    """The ordered boss definitions (level caps, preparation levels, objective ids) of the active game."""
+
+    from dataclasses import replace
+
+    overrides = _BOSS_OVERRIDES.get(active_profile().profile_id, {})
+    return tuple(replace(boss, **overrides[boss.boss_id]) if boss.boss_id in overrides else boss for boss in _implementation("registry").emerald_bosses())
 
 
 def active_boss(facts):
-    """The boss progression (current boss and the next) for the given campaign facts."""
+    """The boss progression (current boss and the next) for the given campaign facts, over the active game's table."""
 
-    return _implementation("registry").active_emerald_boss(facts)
+    from .campaign_state import FactStatus
+
+    registry = _implementation("registry")
+    for boss in bosses():
+        completed = facts[boss.completion_fact]
+        if completed.status is not FactStatus.KNOWN:
+            return registry.EmeraldBossProgression(None, completed.status)
+        if not completed.value:
+            return registry.EmeraldBossProgression(boss, FactStatus.KNOWN)
+    return registry.EmeraldBossProgression(None, FactStatus.KNOWN)
 
 
 def evaluate_fact(state, name):

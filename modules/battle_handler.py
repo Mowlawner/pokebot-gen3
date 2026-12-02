@@ -723,6 +723,46 @@ def _trace_battle_prompt_state(event: str) -> None:
         return
 
 
+# The longest ordinary battle is a few thousand frames (a trainer battle averages about 7,000); this is 33 game minutes. Every no-progress watchdog runs on a clock that
+# excludes battle time, so a battle that can no longer advance would otherwise last for the rest of the run (a Ruby run spent about seven game hours in one).
+_BATTLE_MAXIMUM_FRAMES = 120_000
+
+
+def _battle_frame() -> int | None:
+    """The emulator's frame count, or ``None`` when it cannot be read (a test double)."""
+
+    try:
+        return int(context.emulator.get_frame_count())
+    except (AttributeError, TypeError, ValueError, RuntimeError):
+        return None
+
+
+def _stop_if_battle_never_ends(started_frame: int | None) -> None:
+    """Capture the state and hand over to manual mode when one battle has run longer than any real one."""
+
+    now = _battle_frame()
+    if started_frame is None or now is None:
+        return
+    elapsed = now - started_frame
+    if elapsed < _BATTLE_MAXIMUM_FRAMES:
+        return
+    from modules.state_capture import capture_stall_state
+
+    capture_stall_state("battle_too_long")
+    diagnostic_print(
+        lambda: (
+            "BATTLE_HANDLER_TOO_LONG: "
+            f"frames={elapsed!r} main_callback={get_main_battle_callback()!r} script={get_current_battle_script_instruction()!r} "
+            f"controller_0={get_battle_controller_callback(0)!r} game_state={get_game_state()!r}"
+        ),
+        trace=True,
+        prefix="BATTLE_HANDLER_TOO_LONG:",
+    )
+    raise BotModeError(
+        f"A single battle has run for {elapsed} frames (limit {_BATTLE_MAXIMUM_FRAMES}); it is not advancing, so the bot stops with the state captured."
+    )
+
+
 @debug.track
 def handle_battle(
     strategy: BattleStrategy,
@@ -755,7 +795,9 @@ def handle_battle(
     context.battle_planner_retry_requested = False
     context.battle_planner_retry_count = 0
 
+    battle_started_frame = _battle_frame()
     while battle_is_active() and context.bot_mode != "Manual":
+        _stop_if_battle_never_ends(battle_started_frame)
         # Keep the planner's knowledge current immediately before any battle
         # strategy/action-selection callback.
         knowledge = observe_current_battle()

@@ -82,3 +82,24 @@ def test_the_stories_first_scenes_differ_where_the_games_scripts_do():
     assert ruby.post_clock_script_suffix is None and ruby.rival_meeting_script_suffix == "RivalsHouse_2F_EventScript_Rival"
     with pytest.raises(UnsupportedGameError):
         game_data.story_rules(game_data.GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False))
+
+
+def test_rubys_roxanne_has_her_own_minimum_level_and_the_same_cap():
+    from modules.game_profile import RUBY
+
+    with patch.object(game_data, "active_profile", lambda: RUBY):
+        ruby = game_data.bosses()[0]
+    with patch.object(game_data, "active_profile", lambda: EMERALD):
+        emerald = game_data.bosses()[0]
+    assert (emerald.minimum_level, emerald.level_cap, emerald.preparation_level) == (12, 15, 15)
+    assert (ruby.minimum_level, ruby.level_cap, ruby.preparation_level) == (14, 15, 15)
+
+
+def test_the_active_boss_follows_the_games_own_table():
+    from modules.game_profile import RUBY
+    from modules.nuzlocke.campaign_state import CampaignFacts, Fact
+
+    facts = CampaignFacts(**{name: Fact.known(False) for name in CampaignFacts.__dataclass_fields__})
+    with patch.object(game_data, "active_profile", lambda: RUBY):
+        progression = game_data.active_boss(facts)
+    assert progression.active_boss.objective_id == "defeat_roxanne" and progression.active_boss.minimum_level == 14
