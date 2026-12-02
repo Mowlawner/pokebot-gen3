@@ -34,7 +34,7 @@ def test_an_unknown_alias_raises_instead_of_borrowing_another_games_name():
     with pytest.raises(UnverifiedSymbolError):
         native_symbol("Task_FieldItemContextMenuHandleInput", rom("BPE"))  # Emerald's flow does not use it
     with pytest.raises(UnverifiedSymbolError):
-        native_symbol("Task_BuyMenu", rom("AXV"))  # not researched for Ruby yet
+        native_symbol("Task_SlideSelectedSlotsOnscreen", rom("AXV"))  # not researched for Ruby yet
 
 
 def test_the_default_rom_is_the_loaded_one():
@@ -121,3 +121,14 @@ def test_the_ruby_starter_chooser_tasks_follow_starter_choose_c():
     for logical in ("Task_MoveStarterChooseCursor", "Task_CreateStarterLabel"):
         with pytest.raises(UnverifiedSymbolError):
             native_symbol(logical, ruby)  # Ruby has no such task
+
+
+def test_the_ruby_mart_tasks_are_the_ones_the_upstream_buy_flow_uses():
+    ruby = rom("AXV")
+    assert native_symbol("Task_ShopMenu", ruby) == "Task_DoBuySellMenu"
+    assert native_symbol("Task_ReturnToShopMenu", ruby) == "Task_ReturnToMartMenu"
+    from modules.game_symbols import native_symbols
+
+    # The names that mean "the shop owns the screen": a logical name Ruby has no task for is skipped, not borrowed.
+    names = native_symbols(["Task_ShopMenu", "Task_GoToBuyOrSellMenu", "Task_BuyMenu", "Task_ExitBuyMenu"], ruby)
+    assert names == ("Task_DoBuySellMenu", "Shop_DoCursorAction", "Task_ExitBuyMenu")

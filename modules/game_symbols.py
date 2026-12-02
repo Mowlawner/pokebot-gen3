@@ -93,6 +93,15 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_DeclineStarter": _ruby("Task_StarterChoose6", "returns to choosing after NO"),
         "Task_MoveStarterChooseCursor": SymbolAlias(None, "Ruby has no such task: the cursor moves inside Task_StarterChoose2"),
         "Task_CreateStarterLabel": SymbolAlias(None, "Ruby has no such task: the label is made by CreateStarterPokemonLabel from the input task"),
+        # The Poké Mart (src/shop.c). The names are the ones the upstream bot's tested ``buy_in_shop`` uses on Ruby and Sapphire; the Ruby buy list is a screen run by
+        # a callback with ``Shop_DoCursorAction`` as its task, so some Emerald tasks have no counterpart.
+        "Task_ShopMenu": SymbolAlias("Task_DoBuySellMenu", _UPSTREAM),
+        "Task_BuyMenu": SymbolAlias("Shop_DoCursorAction", _UPSTREAM),
+        "Task_BuyHowManyDialogueHandleInput": SymbolAlias("Shop_PrintPrice", _UPSTREAM),
+        "Task_ReturnToShopMenu": SymbolAlias("Task_ReturnToMartMenu", _UPSTREAM),
+        "Task_ExitBuyMenu": _ruby("Task_ExitBuyMenu", "leaves the buy list (the same name in both games)"),
+        "Task_GoToBuyOrSellMenu": SymbolAlias(None, "Ruby has no such task: Task_HandleShopMenuBuy/Sell hand over through Shop_FadeAndRunBuySellCallback"),
+        "Task_ReturnToItemListAfterItemPurchase": SymbolAlias(None, "Ruby has no such task: Task_UpdatePurchaseHistory and Task_ReturnToBuyMenu do this"),
         # The field message box task: same role and priority (0x50) in both games.
         "Task_DrawFieldMessage": _ruby("Task_FieldMessageBox", "prints the field message box (field_message_box.c)"),
     },
@@ -140,4 +149,16 @@ def native_symbol(logical: str, rom=None) -> str:
     return alias.name
 
 
-__all__ = ["SymbolAlias", "TABLES", "UnverifiedSymbolError", "family_of", "native_symbol"]
+def native_symbols(logical_names, rom=None) -> tuple[str, ...]:
+    """The native names of every logical name that has one in this game (those without are skipped): for a set of tasks that mean "this screen is up"."""
+
+    names = []
+    for logical in logical_names:
+        try:
+            names.append(native_symbol(logical, rom))
+        except UnverifiedSymbolError:
+            continue
+    return tuple(names)
+
+
+__all__ = ["SymbolAlias", "TABLES", "UnverifiedSymbolError", "family_of", "native_symbol", "native_symbols"]

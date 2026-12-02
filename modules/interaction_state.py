@@ -92,7 +92,7 @@ _FIELD_MESSAGE_RENDER_RESCUE_SCRIPTS = frozenset(
 _FIELD_MESSAGE_RENDER_RESCUE_SCRIPT_PREFIX = "EventScript_PkmnCenterNurse_"
 _POKEMON_CENTER_NURSE_SCRIPT_SUFFIX = "_PokemonCenter_1F_EventScript_Nurse"
 _POKEMART_CLERK_SCRIPT_SUFFIX = "_Mart_EventScript_Clerk"
-_POKEMART_TASK_NAMES = frozenset(
+_POKEMART_LOGICAL_TASK_NAMES = frozenset(
     {
         "Task_ShopMenu",
         "Task_GoToBuyOrSellMenu",
@@ -126,8 +126,11 @@ def _pokemart_task_is_active() -> bool:
     """Return whether the ROM has already handed control to a shop task."""
 
     try:
+        from modules.game_symbols import native_symbols
+
+        names = frozenset(native_symbols(sorted(_POKEMART_LOGICAL_TASK_NAMES)))
         return any(
-            isinstance(getattr(task, "symbol", None), str) and getattr(task, "symbol") in _POKEMART_TASK_NAMES
+            isinstance(getattr(task, "symbol", None), str) and getattr(task, "symbol") in names
             for task in (get_tasks() or ())
         )
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):

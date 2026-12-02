@@ -115,7 +115,7 @@ from .emerald_menu_observation import (
 )
 from .emerald_naming import EmeraldNamingObservation, EmeraldNamingTarget, observe_emerald_naming
 from . import game_data
-from modules.game_symbols import native_symbol
+from modules.game_symbols import native_symbol, native_symbols
 from .emerald_confirmation import (
     EmeraldConfirmationChoice,
     EmeraldConfirmationContext,
@@ -3006,7 +3006,7 @@ def _press_confirmation_button(button: str) -> None:
 
 _DEFAULT_POKEBALL_RESTOCK_POLICY = PokeballRestockPolicy()
 _DEFAULT_RECOVERY_SUPPLY_POLICY = RecoverySupplyPolicy()
-_POKEMART_TASK_NAMES = (
+_POKEMART_LOGICAL_TASK_NAMES = (
     "Task_ShopMenu",
     "Task_GoToBuyOrSellMenu",
     "Task_BuyMenu",
@@ -3079,7 +3079,7 @@ def _shop_main_menu_is_active() -> bool:
     """Return whether Emerald is waiting on the Mart Buy/Sell/Leave menu."""
 
     try:
-        return task_is_active("Task_ShopMenu")
+        return task_is_active(native_symbol("Task_ShopMenu"))
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
         return False
 
@@ -3107,7 +3107,7 @@ def _shop_task_is_active() -> bool:
     """Return whether any Emerald Poké Mart task owns the current frame."""
 
     try:
-        return _shop_transition_script_is_active() or any(task_is_active(task_name) for task_name in _POKEMART_TASK_NAMES)
+        return _shop_transition_script_is_active() or any(task_is_active(task_name) for task_name in native_symbols(_POKEMART_LOGICAL_TASK_NAMES))
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return False
 
