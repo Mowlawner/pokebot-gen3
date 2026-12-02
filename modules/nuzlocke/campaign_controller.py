@@ -1657,12 +1657,17 @@ class CampaignController:
         target_map = self._trainer_map_for_goal(goal, trainer_id)
         target_map = getattr(target_map, "value", target_map)
         constraints = getattr(goal, "constraints", GoalConstraints())
-        staging_constraints = replace(
+        # Staging avoids EVERY trainer's sight line, not only the target's: narrowing the boundary to the target let the approach cross a
+        # bystander's (supervised run 170031: JOEY, on the way to JANICE). The narrow boundary stays as the fallback for a bystander that
+        # cannot be avoided; that bystander is then part of the readiness gate (``_gate_on_route_bystanders``).
+        strict_staging_constraints = replace(
             constraints,
             trainer_mode=TrainerMode.AVOID,
-            avoid_trainer_ids=frozenset({trainer_id}),
+            avoid_trainer_ids=frozenset(),
             allow_forced_trainer_exposure=False,
         )
+        narrow_staging_constraints = replace(strict_staging_constraints, avoid_trainer_ids=frozenset({trainer_id}))
+        staging_constraints = strict_staging_constraints
 
         if target_map is None:
             diagnostic_print(
@@ -1724,10 +1729,22 @@ class CampaignController:
                     trace=True,
                     prefix="CAMPAIGN_TRAINER_EXPOSURE",
                 )
-                yield from AgentControlLoop(
-                    lambda: observe_agent(goal=map_goal),
-                    goal=map_goal,
-                ).run()
+                try:
+                    yield from AgentControlLoop(
+                        lambda: observe_agent(goal=map_goal),
+                        goal=map_goal,
+                    ).run()
+                except NavigationError:
+                    if staging_constraints is not strict_staging_constraints:
+                        raise
+                    staging_constraints = narrow_staging_constraints
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_TRAINER_EXPOSURE: "
+                            f"trainer={trainer_id!r} state='bystander_unavoidable' phase='approach_map' "
+                            "action='staging may cross another trainer sight line'"
+                        )
+                    )
                 continue
 
             navigation_world = NavigationWorld.from_overworld(world)
@@ -1765,6 +1782,23 @@ class CampaignController:
                     start=current,
                     constraints=staging_constraints,
                 )
+                if staging_location is None and staging_constraints is strict_staging_constraints:
+                    staging_location = self._trainer_staging_location(
+                        navigation_world,
+                        trainer_id,
+                        engagement_plan,
+                        start=current,
+                        constraints=narrow_staging_constraints,
+                    )
+                    if staging_location is not None:
+                        staging_constraints = narrow_staging_constraints
+                        print_always(
+                            lambda: (
+                                "CAMPAIGN_TRAINER_EXPOSURE: "
+                                f"trainer={trainer_id!r} state='bystander_unavoidable' phase='staging' "
+                                f"staging={staging_location!r} action='staging may cross another trainer sight line'"
+                            )
+                        )
                 if staging_location is not None:
                     self._trainer_staging_memory[trainer_id] = staging_location
             if staging_location is None:
@@ -1807,10 +1841,22 @@ class CampaignController:
                     trace=True,
                     prefix="CAMPAIGN_TRAINER_EXPOSURE",
                 )
-                yield from AgentControlLoop(
-                    lambda: observe_agent(goal=staging_goal),
-                    goal=staging_goal,
-                ).run()
+                try:
+                    yield from AgentControlLoop(
+                        lambda: observe_agent(goal=staging_goal),
+                        goal=staging_goal,
+                    ).run()
+                except NavigationError:
+                    if staging_constraints is not strict_staging_constraints:
+                        raise
+                    staging_constraints = narrow_staging_constraints
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_TRAINER_EXPOSURE: "
+                            f"trainer={trainer_id!r} state='bystander_unavoidable' phase='approach_staging' "
+                            "action='staging may cross another trainer sight line'"
+                        )
+                    )
                 continue
 
             # Readiness is re-examined after EVERY battle (a flee included) before a trainer is exposed: hold here until a completed

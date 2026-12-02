@@ -2447,3 +2447,12 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   after the next one). `_encounter_stage_lookahead_candidate` stays: it ranks exits by a full safe route, which is a different question
   (it needs a trainer-safe route to exist; the continuation test needs only geometry). Checked with the emulator-tier
   `tests/test_woods_exit_selection.py` (12 passed) and the saved loop state (keeps (14, 5) and (15, 5)).
+
+## Run 170031 (2026-12-02, first run with the fixes above): JOEY again, via trainer staging
+
+- The bot was sighted by JOEY at (12, 4) on the way to JANICE (`:16`) and the starter Treecko fainted in that fight. The ENGAGE-scoped route
+  from the earlier fix was not the route in use: `CampaignController._trainer_exposure_tactical_loop` stages the final approach with
+  `TrainerMode.AVOID` and `avoid_trainer_ids={target}`, and the narrowed set means every OTHER trainer is ignored.
+- Offline (static Route 116, (0, 12) -> (21, 15)): narrow staging exposes JOEY (:3) in 40 actions; avoiding every trainer exposes nobody in 38.
+- Fix: staging avoids every trainer first (`strict_staging_constraints`); only when no staging tile or route exists does it fall back to
+  the target-only boundary, logging `CAMPAIGN_TRAINER_EXPOSURE ... state='bystander_unavoidable'`. Not validated live.
