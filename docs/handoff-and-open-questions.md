@@ -2464,3 +2464,14 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   which cut the two-tile land strip. The runtime trigger already leaves `hazard_kind` unset when the envelope is empty; the static one now
   matches (`overworld.py`). Replay after the fix: `safe_route_available:lookahead_candidate=7`. No dedicated test (needs the ROM map build);
   covered by the replay and the existing suite. Open: the parked controller never healed or switched objective while hurt and idle.
+- **Why the run 170031 stall neither healed nor changed objective.** The heal benefit was positive (`hp_missing=0.35`, worst member 0.29), and
+  the gate said `RECOVERY_CAPABILITY_UNKNOWN`. The controller was parked by the encounter-stage block path instead:
+  `encounter stage blocked; awaiting trainer promotion` with `refresh_required=True`. That reason is not in `_LADDER_REASONS`, and the
+  parked-uncertainty ladder only runs when no refresh is pending, so the ladder never ran (no ladder log in the run), and the block path
+  retried the same stage on a backoff forever; only the abandon rule for repeated tactical *exceptions* released optional objectives.
+  Fix: an optional objective whose encounter stage stays blocked for `_OPTIONAL_OBJECTIVE_ABANDON_AFTER` (4) consecutive same-signature
+  retries is blocked through `_block_failing_optional_objective` and the frontier picks other work. Test:
+  `test_an_optional_encounter_whose_stage_stays_blocked_is_released_to_the_frontier`. NOT established: that the frontier then chooses
+  recovery. Offline, `tools/replay_state.py --recovery` finds a Center route from the stall state (before and after the Gina/Mia fix), but the
+  strict search hit `NavigationSearchLimitExceeded` first and only the encounter-risk fallback succeeded; why the live gate read
+  RECOVERY_CAPABILITY_UNKNOWN is not explained.

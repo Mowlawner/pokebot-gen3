@@ -3189,6 +3189,84 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(controller._refresh_required_reason, "encounter_stage_recovery_pending")
         self.assertIsNone(controller._tactical_loop)
 
+    def test_an_optional_encounter_whose_stage_stays_blocked_is_released_to_the_frontier(self):
+        objective = CampaignObjective(
+            "obtain_encounter:0:31",
+            "Obtain the first encounter at Route 116",
+            (),
+            self.fixture.predicate("encounter_done", False),
+            destination=MapRSE.ROUTE104.value,
+            tactical_target=Goal(),
+            task_kind="optional",
+        )
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "Route 116 encounter")
+        execution = CampaignExecutionResult(
+            objective,
+            CampaignExecutionStatus.READY,
+            "encounter capability",
+            tactical_goal=Goal(),
+            capability=lambda: iter(()),
+        )
+        stage = SimpleNamespace(
+            blocked=True,
+            current_map=MapRSE.ROUTE104.value,
+            next_map=MapRSE.PETALBURG_WOODS.value,
+            world_signature=("route104", 1),
+            known_hazard_ids=(),
+            unresolved_hazard_ids=("trainer:route104:23",),
+            reason="stage_unavailable",
+            owner="obtain_encounter:0:31",
+        )
+
+        def diagnostic():
+            return ProgressionReadinessDiagnostic(
+                objective_id=objective.objective_id,
+                objective_status="ready",
+                destination=objective.destination,
+                navigation_goal=Goal(),
+                current_map=MapRSE.ROUTE104.value,
+                current_coordinates=(10, 29),
+                game_state="OVERWORLD",
+                campaign_mode="test",
+                party=(),
+                has_usable_pokemon=True,
+                healing_available=True,
+                recovery=SimpleNamespace(calculation_pending=False),
+                trainers=(),
+                party_availability=Availability.KNOWN,
+                trainer_availability=Availability.KNOWN,
+                recovery_availability=Availability.KNOWN,
+                navigation_availability=Availability.KNOWN,
+                overworld_availability=Availability.KNOWN,
+                resource_availability=Availability.KNOWN,
+                readiness_decision=ReadinessDecision.CONTINUE,
+                readiness_reason=ReadinessReason.PARTY_HEALTHY,
+            )
+
+        controller = CampaignController(
+            lambda: self.current,
+            selector=lambda _: selection,
+            adapter=lambda _: execution,
+            readiness_provider=lambda *_: diagnostic(),
+        )
+        previous_stage = getattr(context, "campaign_encounter_stage", None)
+        previous_blocked = getattr(context, "campaign_blocked_objectives", None)
+        context.campaign_encounter_stage = stage
+        context.campaign_blocked_objectives = {}
+        try:
+            for _ in range(120):  # the retry backoff (2, 4, 8 ... ticks) consumes steps between attempts
+                controller.step()
+                if context.campaign_blocked_objectives:
+                    break
+            blocked = dict(context.campaign_blocked_objectives)
+            reason = controller.transition_reason
+        finally:
+            context.campaign_encounter_stage = previous_stage
+            context.campaign_blocked_objectives = previous_blocked
+
+        self.assertIn("obtain_encounter:0:31", blocked)
+        self.assertIn("returning to the frontier", reason)
+
     def test_blocked_stage_published_by_another_objective_does_not_block_this_capability(self):
         objective = CampaignObjective(
             "obtain_encounter:0:19",

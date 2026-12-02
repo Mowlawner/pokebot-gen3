@@ -4183,6 +4183,19 @@ class CampaignController:
                         self.status = CampaignControllerStatus.READY
                         self.transition_reason = "encounter stage probe failure; travelling to the next map"
                         status_message = "Encounter stage probes failed; travelling to the next map"
+                    elif self._encounter_stage_retry_failures >= _OPTIONAL_OBJECTIVE_ABANDON_AFTER and _block_failing_optional_objective(
+                        self,
+                        RuntimeError(f"encounter stage blocked: {getattr(encounter_stage, 'reason', None)}"),
+                        self._encounter_stage_retry_failures,
+                    ):
+                        # An optional encounter hunt whose stage stays blocked must not park the whole campaign (supervised run 170031:
+                        # 240 s idle with a hurt party while recovery and preparation were available). The frontier picks other work.
+                        self._encounter_stage_retry_signature = None
+                        self._encounter_stage_retry_failures = 0
+                        self._encounter_stage_retry_delay = 0
+                        self._execution_phase = "CAMPAIGN"
+                        self.status = CampaignControllerStatus.READY
+                        status_message = "Encounter stage stayed blocked; returning to the frontier"
                     else:
                         self._execution_phase = "CAMPAIGN"
                         self._refresh_required = True
