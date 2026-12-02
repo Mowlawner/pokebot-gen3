@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 from modules.context import context
+from modules.game_symbols import UnverifiedSymbolError, native_symbol
 from modules.map_data import MapRSE
 from modules.memory import GameState, get_game_state
 from modules.player import get_player_avatar
@@ -73,7 +74,7 @@ def observe_emerald_starter_selection() -> EmeraldStarterSelectionObservation | 
             return None
         if get_player_avatar().map_group_and_number != MapRSE.ROUTE101.value:
             return None
-        for task_name, phase, ready in (
+        for logical_name, phase, ready in (
             ("Task_HandleStarterChooseInput", EmeraldStarterSelectionPhase.CHOOSING, True),
             ("Task_HandleConfirmStarterInput", EmeraldStarterSelectionPhase.CONFIRMING, True),
             ("Task_StarterChoose", EmeraldStarterSelectionPhase.ANIMATING, False),
@@ -82,6 +83,10 @@ def observe_emerald_starter_selection() -> EmeraldStarterSelectionObservation | 
             ("Task_WaitForStarterSprite", EmeraldStarterSelectionPhase.ANIMATING, False),
             ("Task_AskConfirmStarter", EmeraldStarterSelectionPhase.ANIMATING, False),
         ):
+            try:
+                task_name = native_symbol(logical_name)
+            except UnverifiedSymbolError:
+                continue  # this game has no such task
             task = get_task(task_name)
             if task is None:
                 continue

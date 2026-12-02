@@ -152,6 +152,10 @@ def main(argv: list[str] | None = None) -> int:
     from tools.profile_map_build import boot
     from tools.symbol_inventory import kind_of, quoted_symbols
 
+    # Read the Ruby symbol table's own names: with the current aliases applied the derivation would record the Emerald names as the Ruby ones.
+    from modules.game import set_script_aliases_enabled
+
+    set_script_aliases_enabled(False)
     boot(args.profile)
     from modules.context import context
 

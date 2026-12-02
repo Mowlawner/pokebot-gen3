@@ -84,6 +84,15 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_SetClock_HandleConfirmInput": _ruby("Task_SetClock4", "handles the YES/NO menu"),
         "Task_SetClock_Confirmed": _ruby("Task_SetClock5", "stores the time offset and fades out"),
         "Task_SetClock_Exit": _ruby("Task_SetClock6", "returns to the saved callback"),
+        # The starter chooser (src/starter_choose.c): numbered tasks, ``tStarterSelection = data[0]`` as in Emerald; the cursor moves inside the input task.
+        "Task_StarterChoose": _ruby("Task_StarterChoose1", "draws the label and the Birch text, then hands over to the input task"),
+        "Task_HandleStarterChooseInput": _ruby("Task_StarterChoose2", "takes Left, Right and A while choosing"),
+        "Task_WaitForStarterSprite": _ruby("Task_StarterChoose3", "waits for the chosen Pokémon's sprite"),
+        "Task_AskConfirmStarter": _ruby("Task_StarterChoose4", "asks \"Do you choose this POKEMON?\" and draws the yes/no"),
+        "Task_HandleConfirmStarterInput": _ruby("Task_StarterChoose5", "handles the YES/NO menu"),
+        "Task_DeclineStarter": _ruby("Task_StarterChoose6", "returns to choosing after NO"),
+        "Task_MoveStarterChooseCursor": SymbolAlias(None, "Ruby has no such task: the cursor moves inside Task_StarterChoose2"),
+        "Task_CreateStarterLabel": SymbolAlias(None, "Ruby has no such task: the label is made by CreateStarterPokemonLabel from the input task"),
         # The field message box task: same role and priority (0x50) in both games.
         "Task_DrawFieldMessage": _ruby("Task_FieldMessageBox", "prints the field message box (field_message_box.c)"),
     },

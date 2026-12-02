@@ -170,6 +170,16 @@ def _prepare_character_tables() -> None:
     _character_table_international[0xA0] = "re"
 
 
+_script_aliases_enabled = True
+
+
+def set_script_aliases_enabled(enabled: bool) -> None:
+    """Switch the Ruby/Sapphire script renaming off (for ``tools/derive_script_aliases.py``, which must read the table's own names) or back on."""
+
+    global _script_aliases_enabled
+    _script_aliases_enabled = enabled
+
+
 def _apply_script_aliases() -> None:
     """Rename Ruby/Sapphire event scripts to the Emerald names the campaign code identifies them by.
 
@@ -179,7 +189,7 @@ def _apply_script_aliases() -> None:
     """
 
     path = get_data_path() / "rs_script_aliases.json"
-    if not path.exists():
+    if not _script_aliases_enabled or not path.exists():
         return
     import json
 

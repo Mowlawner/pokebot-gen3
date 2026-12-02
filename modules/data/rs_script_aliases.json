@@ -1,10 +1,10 @@
 {
  "aliases": {
   "AbandonedShip_CaptainsOffice_EventScript_CaptSternAide": [
-   "AbandonedShip_CaptainsOffice_EventScript_CaptSternAide"
+   "AbandonedShip_CaptainsOffice_EventScript_15EAF5"
   ],
   "AbandonedShip_CaptainsOffice_EventScript_ItemStorageKey": [
-   "AbandonedShip_CaptainsOffice_EventScript_ItemStorageKey"
+   "AbandonedShip_CaptainsOffice_EventScript_1B18BE"
   ],
   "AbandonedShip_Corridors_1F_EventScript_Charlie": [
    "AbandonedShip_Corridors_1F_EventScript_15E96E"
@@ -34,19 +34,19 @@
    "AbandonedShip_HiddenFloorCorridors_EventScript_Room6Door"
   ],
   "AbandonedShip_HiddenFloorRooms_EventScript_ItemLuxuryBall": [
-   "AbandonedShip_HiddenFloorRooms_EventScript_ItemLuxuryBall"
+   "AbandonedShip_HiddenFloorRooms_EventScript_1B18CB"
   ],
   "AbandonedShip_HiddenFloorRooms_EventScript_ItemScanner": [
-   "AbandonedShip_HiddenFloorRooms_EventScript_ItemScanner"
+   "AbandonedShip_HiddenFloorRooms_EventScript_1B18D8"
   ],
   "AbandonedShip_HiddenFloorRooms_EventScript_ItemTMRainDance": [
-   "AbandonedShip_HiddenFloorRooms_EventScript_ItemTMRainDance"
+   "AbandonedShip_HiddenFloorRooms_EventScript_1B18F2"
   ],
   "AbandonedShip_HiddenFloorRooms_EventScript_ItemWaterStone": [
-   "AbandonedShip_HiddenFloorRooms_EventScript_ItemWaterStone"
+   "AbandonedShip_HiddenFloorRooms_EventScript_1B18E5"
   ],
   "AbandonedShip_HiddenFloorRooms_EventScript_Trash": [
-   "AbandonedShip_HiddenFloorRooms_EventScript_Trash"
+   "AbandonedShip_HiddenFloorRooms_EventScript_15EEAB"
   ],
   "AbandonedShip_Room_B1F_EventScript_ItemTMIceBeam": [
    "AbandonedShip_Room_B1F_EventScript_1B18A4"
@@ -79,13 +79,13 @@
    "AbandonedShip_Rooms_B1F_EventScript_1B188A"
   ],
   "AncientTomb_EventScript_CaveEntranceMiddle": [
-   "AncientTomb_EventScript_CaveEntranceMiddle"
+   "AncientTomb_EventScript_15F021"
   ],
   "AncientTomb_EventScript_CaveEntranceSide": [
-   "AncientTomb_EventScript_CaveEntranceSide"
+   "AncientTomb_EventScript_15F042"
   ],
   "AncientTomb_EventScript_Registeel": [
-   "AncientTomb_EventScript_Registeel"
+   "AncientTomb_EventScript_15F050"
   ],
   "AquaHideout_1F_EventScript_Grunt1": [
    "MagmaHideout_1F_EventScript_15D80C"
@@ -130,7 +130,7 @@
    "MagmaHideout_B2F_EventScript_15D8BD"
   ],
   "BerryTreeScript": [
-   "BerryTreeScript"
+   "S_BerryTree"
   ],
   "Common_EventScript_DirectCornerAttendant": [
    "DewfordTown_PokemonCenter_2F_EventScript_15305F",
@@ -147,100 +147,100 @@
    "SootopolisCity_PokemonCenter_2F_EventScript_15B214"
   ],
   "Common_EventScript_ShowPokemartSign": [
-   "Common_EventScript_ShowPokemartSign"
+   "Common_EventScript_PokemartSign"
   ],
   "Common_EventScript_ShowPokemonCenterSign": [
-   "Common_EventScript_ShowPokemonCenterSign"
+   "Common_EventScript_PokemonCenterSign"
   ],
   "DesertRuins_EventScript_CaveEntranceMiddle": [
-   "DesertRuins_EventScript_CaveEntranceMiddle"
+   "DesertRuins_EventScript_15CB56"
   ],
   "DesertRuins_EventScript_CaveEntranceSide": [
-   "DesertRuins_EventScript_CaveEntranceSide"
+   "DesertRuins_EventScript_15CB77"
   ],
   "DesertRuins_EventScript_Regirock": [
-   "DesertRuins_EventScript_Regirock"
+   "DesertRuins_EventScript_15CB85"
   ],
   "DewfordTown_EventScript_Briney": [
-   "DewfordTown_EventScript_Briney"
+   "DewfordTown_EventScript_14E002"
   ],
   "DewfordTown_EventScript_GymSign": [
-   "DewfordTown_EventScript_GymSign"
+   "DewfordTown_EventScript_14E0B4"
   ],
   "DewfordTown_EventScript_HallSign": [
-   "DewfordTown_EventScript_HallSign"
+   "DewfordTown_EventScript_14E0BD"
   ],
   "DewfordTown_EventScript_OldRodFisherman": [
-   "DewfordTown_EventScript_OldRodFisherman"
+   "DewfordTown_EventScript_14E0C6"
   ],
   "DewfordTown_EventScript_TownSign": [
-   "DewfordTown_EventScript_TownSign"
+   "DewfordTown_EventScript_14E0AB"
   ],
   "DewfordTown_EventScript_TrendyPhraseBoy": [
-   "DewfordTown_EventScript_TrendyPhraseBoy"
+   "DewfordTown_EventScript_14E413"
   ],
   "DewfordTown_EventScript_Woman": [
-   "DewfordTown_EventScript_Woman"
+   "DewfordTown_EventScript_14E0A2"
   ],
   "DewfordTown_Gym_EventScript_Brawly": [
-   "DewfordTown_Gym_EventScript_Brawly"
+   "DewfordTown_Gym_EventScript_153152"
   ],
   "DewfordTown_Gym_EventScript_GymGuide": [
-   "DewfordTown_Gym_EventScript_GymGuide"
+   "DewfordTown_Gym_EventScript_15323F"
   ],
   "DewfordTown_Gym_EventScript_LeftGymStatue": [
-   "DewfordTown_Gym_EventScript_LeftGymStatue"
+   "DewfordTown_Gym_EventScript_15325E"
   ],
   "DewfordTown_Gym_EventScript_RightGymStatue": [
-   "DewfordTown_Gym_EventScript_RightGymStatue"
+   "DewfordTown_Gym_EventScript_15326E"
   ],
   "DewfordTown_Hall_EventScript_Bookshelf": [
-   "DewfordTown_Hall_EventScript_Bookshelf"
+   "DewfordTown_Hall_EventScript_153353"
   ],
   "DewfordTown_Hall_EventScript_ExpertM": [
-   "DewfordTown_Hall_EventScript_ExpertM"
+   "DewfordTown_Hall_EventScript_15330A"
   ],
   "DewfordTown_Hall_EventScript_Girl": [
-   "DewfordTown_Hall_EventScript_Girl"
+   "DewfordTown_Hall_EventScript_153293"
   ],
   "DewfordTown_Hall_EventScript_LittleBoy": [
-   "DewfordTown_Hall_EventScript_LittleBoy"
+   "DewfordTown_Hall_EventScript_153342"
   ],
   "DewfordTown_Hall_EventScript_Man": [
-   "DewfordTown_Hall_EventScript_Man"
+   "DewfordTown_Hall_EventScript_1532CD"
   ],
   "DewfordTown_Hall_EventScript_Painting": [
-   "DewfordTown_Hall_EventScript_Painting"
+   "DewfordTown_Hall_EventScript_153363"
   ],
   "DewfordTown_Hall_EventScript_PsychicM": [
-   "DewfordTown_Hall_EventScript_PsychicM"
+   "DewfordTown_Hall_EventScript_1533FE"
   ],
   "DewfordTown_Hall_EventScript_SchoolKidM": [
-   "DewfordTown_Hall_EventScript_SchoolKidM"
+   "DewfordTown_Hall_EventScript_1533F2"
   ],
   "DewfordTown_Hall_EventScript_SludgeBombMan": [
-   "DewfordTown_Hall_EventScript_SludgeBombMan"
+   "DewfordTown_Hall_EventScript_15359D"
   ],
   "DewfordTown_Hall_EventScript_Twin": [
-   "DewfordTown_Hall_EventScript_Twin"
+   "DewfordTown_Hall_EventScript_153326"
   ],
   "DewfordTown_Hall_EventScript_Woman": [
-   "DewfordTown_Hall_EventScript_Woman"
+   "DewfordTown_Hall_EventScript_1532BC"
   ],
   "DewfordTown_House1_EventScript_Man": [
-   "DewfordTown_House1_EventScript_Man"
+   "DewfordTown_House1_EventScript_152FEF"
   ],
   "DewfordTown_House1_EventScript_Woman": [
-   "DewfordTown_House1_EventScript_Woman"
+   "DewfordTown_House1_EventScript_152FF8"
   ],
   "DewfordTown_House1_EventScript_Zigzagoon": [
-   "DewfordTown_House1_EventScript_Zigzagoon"
+   "DewfordTown_House1_EventScript_153001"
   ],
   "DewfordTown_House2_EventScript_Boy": [
-   "DewfordTown_House2_EventScript_Boy"
+   "DewfordTown_House2_EventScript_15361F"
   ],
   "DewfordTown_House2_EventScript_Man": [
-   "DewfordTown_House2_EventScript_Man"
+   "DewfordTown_House2_EventScript_1535DC"
   ],
   "DewfordTown_PokemonCenter_1F_EventScript_Man": [
    "DewfordTown_PokemonCenter_1F_EventScript_15303A"
@@ -255,49 +255,49 @@
    "S_CuttableTree"
   ],
   "EventScript_RecordCenter_Spot0": [
-   "EventScript_RecordCenter_Spot0"
+   "RecordCorner_EventScript_1A4418"
   ],
   "EventScript_RecordCenter_Spot1": [
-   "EventScript_RecordCenter_Spot1"
+   "RecordCorner_EventScript_1A442D"
   ],
   "EventScript_RecordCenter_Spot2": [
-   "EventScript_RecordCenter_Spot2"
+   "RecordCorner_EventScript_1A4442"
   ],
   "EventScript_RecordCenter_Spot3": [
-   "EventScript_RecordCenter_Spot3"
+   "RecordCorner_EventScript_1A4457"
   ],
   "EventScript_RockSmash": [
-   "EventScript_RockSmash"
+   "S_BreakableRock"
   ],
   "EventScript_StrengthBoulder": [
-   "EventScript_StrengthBoulder"
+   "S_PushableBoulder"
   ],
   "EventScript_TradeCenter_Chair0": [
-   "EventScript_TradeCenter_Chair0"
+   "TradeCenter_EventScript_1A43F0"
   ],
   "EventScript_TradeCenter_Chair1": [
-   "EventScript_TradeCenter_Chair1"
+   "TradeCenter_EventScript_1A43FA"
   ],
   "EverGrandeCity_DrakesRoom_EventScript_Drake": [
-   "EverGrandeCity_DrakesRoom_EventScript_Drake"
+   "EverGrandeCity_DrakesRoom_EventScript_15B764"
   ],
   "EverGrandeCity_EventScript_CitySign": [
-   "EverGrandeCity_EventScript_CitySign"
+   "EverGrandeCity_EventScript_14D4EE"
   ],
   "EverGrandeCity_EventScript_PokemonLeagueSign": [
-   "EverGrandeCity_EventScript_PokemonLeagueSign"
+   "EverGrandeCity_EventScript_14D4F7"
   ],
   "EverGrandeCity_EventScript_SetVisitedEverGrande": [
-   "EverGrandeCity_EventScript_SetVisitedEverGrande"
+   "EverGrandeCity_EventScript_14D500"
   ],
   "EverGrandeCity_EventScript_VictoryRoadSign": [
-   "EverGrandeCity_EventScript_VictoryRoadSign"
+   "EverGrandeCity_EventScript_14D4E5"
   ],
   "EverGrandeCity_GlaciasRoom_EventScript_Glacia": [
-   "EverGrandeCity_GlaciasRoom_EventScript_Glacia"
+   "EverGrandeCity_GlaciasRoom_EventScript_15B6CA"
   ],
   "EverGrandeCity_PhoebesRoom_EventScript_Phoebe": [
-   "EverGrandeCity_PhoebesRoom_EventScript_Phoebe"
+   "EverGrandeCity_PhoebesRoom_EventScript_15B630"
   ],
   "EverGrandeCity_PokemonCenter_1F_EventScript_ExpertM": [
    "EverGrandeCity_PokemonCenter_1F_EventScript_15BC87"
@@ -309,40 +309,40 @@
    "EverGrandeCity_PokemonCenter_1F_EventScript_15BC7E"
   ],
   "EverGrandeCity_SidneysRoom_EventScript_Sidney": [
-   "EverGrandeCity_SidneysRoom_EventScript_Sidney"
+   "EverGrandeCity_SidneysRoom_EventScript_15B596"
   ],
   "FallarborTown_EventScript_Azurill": [
-   "FallarborTown_EventScript_Azurill"
+   "FallarborTown_EventScript_14E826"
   ],
   "FallarborTown_EventScript_BattleTentSign": [
-   "FallarborTown_EventScript_BattleTentSign"
+   "FallarborTown_EventScript_14E839"
   ],
   "FallarborTown_EventScript_ExpertM": [
-   "FallarborTown_EventScript_ExpertM"
+   "FallarborTown_EventScript_14E7F5"
   ],
   "FallarborTown_EventScript_Gentleman": [
-   "FallarborTown_EventScript_Gentleman"
+   "FallarborTown_EventScript_14E81D"
   ],
   "FallarborTown_EventScript_Girl": [
-   "FallarborTown_EventScript_Girl"
+   "FallarborTown_EventScript_14E814"
   ],
   "FallarborTown_EventScript_MoveTutorSign": [
-   "FallarborTown_EventScript_MoveTutorSign"
+   "FallarborTown_EventScript_14E84B"
   ],
   "FallarborTown_EventScript_TownSign": [
-   "FallarborTown_EventScript_TownSign"
+   "MeteorFalls_1F_2R_EventScript_14E842"
   ],
   "FallarborTown_Mart_EventScript_Clerk": [
-   "FallarborTown_Mart_EventScript_Clerk"
+   "FallarborTown_Mart_EventScript_153967"
   ],
   "FallarborTown_Mart_EventScript_PokefanM": [
-   "FallarborTown_Mart_EventScript_PokefanM"
+   "FallarborTown_Mart_EventScript_1539A5"
   ],
   "FallarborTown_Mart_EventScript_Skitty": [
-   "FallarborTown_Mart_EventScript_Skitty"
+   "FallarborTown_Mart_EventScript_1539AE"
   ],
   "FallarborTown_Mart_EventScript_Woman": [
-   "FallarborTown_Mart_EventScript_Woman"
+   "FallarborTown_Mart_EventScript_15399C"
   ],
   "FallarborTown_PokemonCenter_1F_EventScript_Lanette": [
    "FallarborTown_PokemonCenter_2F_EventScript_153BA8"
@@ -351,109 +351,109 @@
    "FallarborTown_PokemonCenter_2F_EventScript_153BA2"
   ],
   "FieryPath_EventScript_ItemFireStone": [
-   "FieryPath_EventScript_ItemFireStone"
+   "FieryPath_EventScript_1B17E1"
   ],
   "FieryPath_EventScript_ItemTMToxic": [
-   "FieryPath_EventScript_ItemTMToxic"
+   "FieryPath_EventScript_1B17EE"
   ],
   "FortreeCity_DecorationShop_EventScript_ClerkChairs": [
-   "FortreeCity_DecorationShop_EventScript_ClerkChairs"
+   "FortreeCity_DecorationShop_EventScript_158298"
   ],
   "FortreeCity_DecorationShop_EventScript_ClerkDesks": [
-   "FortreeCity_DecorationShop_EventScript_ClerkDesks"
+   "FortreeCity_DecorationShop_EventScript_15826A"
   ],
   "FortreeCity_DecorationShop_EventScript_Girl": [
-   "FortreeCity_DecorationShop_EventScript_Girl"
+   "FortreeCity_DecorationShop_EventScript_158261"
   ],
   "FortreeCity_DecorationShop_EventScript_PokefanM": [
-   "FortreeCity_DecorationShop_EventScript_PokefanM"
+   "FortreeCity_DecorationShop_EventScript_158258"
   ],
   "FortreeCity_EventScript_Boy": [
-   "FortreeCity_EventScript_Boy"
+   "FortreeCity_EventScript_14C98F"
   ],
   "FortreeCity_EventScript_CitySign": [
-   "FortreeCity_EventScript_CitySign"
+   "FortreeCity_EventScript_14C9A1"
   ],
   "FortreeCity_EventScript_GameboyKid": [
-   "FortreeCity_EventScript_GameboyKid"
+   "FortreeCity_EventScript_14C998"
   ],
   "FortreeCity_EventScript_Girl": [
-   "FortreeCity_EventScript_Girl"
+   "FortreeCity_EventScript_14C97D"
   ],
   "FortreeCity_EventScript_GymSign": [
-   "FortreeCity_EventScript_GymSign"
+   "FortreeCity_EventScript_14C9AA"
   ],
   "FortreeCity_EventScript_Kecleon": [
-   "FortreeCity_EventScript_Kecleon"
+   "FortreeCity_EventScript_14C9B3"
   ],
   "FortreeCity_EventScript_Man": [
-   "FortreeCity_EventScript_Man"
+   "FortreeCity_EventScript_14C955"
   ],
   "FortreeCity_EventScript_OldMan": [
-   "FortreeCity_EventScript_OldMan"
+   "FortreeCity_EventScript_14C986"
   ],
   "FortreeCity_EventScript_Woman": [
-   "FortreeCity_EventScript_Woman"
+   "FortreeCity_EventScript_14C95E"
   ],
   "FortreeCity_Gym_EventScript_Ashley": [
-   "FortreeCity_Gym_EventScript_Ashley"
+   "FortreeCity_Gym_EventScript_157FA7"
   ],
   "FortreeCity_Gym_EventScript_Flint": [
-   "FortreeCity_Gym_EventScript_Flint"
+   "FortreeCity_Gym_EventScript_157F90"
   ],
   "FortreeCity_Gym_EventScript_GymGuide": [
-   "FortreeCity_Gym_EventScript_GymGuide"
+   "FortreeCity_Gym_EventScript_157FBE"
   ],
   "FortreeCity_Gym_EventScript_Winona": [
-   "FortreeCity_Gym_EventScript_Winona"
+   "FortreeCity_Gym_EventScript_157EF0"
   ],
   "FortreeCity_House1_EventScript_ExpertF": [
-   "FortreeCity_House1_EventScript_ExpertF"
+   "FortreeCity_House1_EventScript_157EB7"
   ],
   "FortreeCity_House1_EventScript_Trader": [
-   "FortreeCity_House1_EventScript_Trader"
+   "FortreeCity_House1_EventScript_157E13"
   ],
   "FortreeCity_House1_EventScript_Zigzagoon": [
-   "FortreeCity_House1_EventScript_Zigzagoon"
+   "FortreeCity_House1_EventScript_157EC0"
   ],
   "FortreeCity_House2_EventScript_HiddenPowerGiver": [
-   "FortreeCity_House2_EventScript_HiddenPowerGiver"
+   "FortreeCity_House2_EventScript_1580B4"
   ],
   "FortreeCity_House3_EventScript_Maniac": [
-   "FortreeCity_House3_EventScript_Maniac"
+   "FortreeCity_House3_EventScript_15816C"
   ],
   "FortreeCity_House3_EventScript_SchoolKidM": [
-   "FortreeCity_House3_EventScript_SchoolKidM"
+   "FortreeCity_House3_EventScript_158175"
   ],
   "FortreeCity_House4_EventScript_Boy": [
-   "FortreeCity_House4_EventScript_Boy"
+   "FortreeCity_House4_EventScript_158188"
   ],
   "FortreeCity_House4_EventScript_Wingull": [
-   "FortreeCity_House4_EventScript_Wingull"
+   "FortreeCity_House4_EventScript_15821E"
   ],
   "FortreeCity_House4_EventScript_Woman": [
-   "FortreeCity_House4_EventScript_Woman"
+   "FortreeCity_House4_EventScript_15817F"
   ],
   "FortreeCity_House5_EventScript_Man": [
-   "FortreeCity_House5_EventScript_Man"
+   "FortreeCity_House5_EventScript_15823B"
   ],
   "FortreeCity_House5_EventScript_PokefanF": [
-   "FortreeCity_House5_EventScript_PokefanF"
+   "FortreeCity_House5_EventScript_158232"
   ],
   "FortreeCity_House5_EventScript_Zigzagoon": [
-   "FortreeCity_House5_EventScript_Zigzagoon"
+   "FortreeCity_House5_EventScript_158244"
   ],
   "FortreeCity_Mart_EventScript_Boy": [
-   "FortreeCity_Mart_EventScript_Boy"
+   "FortreeCity_Mart_EventScript_1580AA"
   ],
   "FortreeCity_Mart_EventScript_Clerk": [
-   "FortreeCity_Mart_EventScript_Clerk"
+   "FortreeCity_Mart_EventScript_158067"
   ],
   "FortreeCity_Mart_EventScript_Girl": [
-   "FortreeCity_Mart_EventScript_Girl"
+   "FortreeCity_Mart_EventScript_1580A1"
   ],
   "FortreeCity_Mart_EventScript_Woman": [
-   "FortreeCity_Mart_EventScript_Woman"
+   "FortreeCity_Mart_EventScript_158098"
   ],
   "FortreeCity_PokemonCenter_1F_EventScript_Boy": [
    "FortreeCity_PokemonCenter_1F_EventScript_15803B"
@@ -523,64 +523,64 @@
    "GraniteCave_B2F_EventScript_1B17BA"
   ],
   "GraniteCave_StevensRoom_EventScript_Steven": [
-   "GraniteCave_StevensRoom_EventScript_Steven"
+   "GraniteCave_StevensRoom_EventScript_15CBFA"
   ],
   "InsideOfTruck_EventScript_MovingBox": [
-   "InsideOfTruck_EventScript_MovingBox"
+   "InsideOfTruck_EventScript_15FC8B"
   ],
   "InsideOfTruck_EventScript_SetIntroFlags": [
-   "InsideOfTruck_EventScript_SetIntroFlags"
+   "InsideOfTruck_EventScript_15FC29"
   ],
   "IslandCave_EventScript_CaveEntranceMiddle": [
-   "IslandCave_EventScript_CaveEntranceMiddle"
+   "IslandCave_EventScript_15EF59"
   ],
   "IslandCave_EventScript_CaveEntranceSide": [
-   "IslandCave_EventScript_CaveEntranceSide"
+   "IslandCave_EventScript_15EF7C"
   ],
   "IslandCave_EventScript_Regice": [
-   "IslandCave_EventScript_Regice"
+   "IslandCave_EventScript_15EF9D"
   ],
   "JaggedPass_EventScript_Eric": [
-   "JaggedPass_EventScript_Eric"
+   "JaggedPass_EventScript_15D285"
   ],
   "JaggedPass_EventScript_Ethan": [
-   "JaggedPass_EventScript_Ethan"
+   "JaggedPass_EventScript_15D2DA"
   ],
   "JaggedPass_EventScript_ItemBurnHeal": [
-   "JaggedPass_EventScript_ItemBurnHeal"
+   "JaggedPass_EventScript_1B17D4"
   ],
   "LavaridgeTown_EventScript_EggWoman": [
-   "LavaridgeTown_EventScript_EggWoman"
+   "LavaridgeTown_EventScript_14E75A"
   ],
   "LavaridgeTown_EventScript_ExpertF": [
-   "LavaridgeTown_EventScript_ExpertF"
+   "LavaridgeTown_EventScript_14E751"
   ],
   "LavaridgeTown_EventScript_ExpertM": [
-   "LavaridgeTown_EventScript_ExpertM"
+   "LavaridgeTown_EventScript_14E724"
   ],
   "LavaridgeTown_EventScript_GymSign": [
-   "LavaridgeTown_EventScript_GymSign"
+   "LavaridgeTown_EventScript_14E7C5"
   ],
   "LavaridgeTown_EventScript_HerbShopSign": [
-   "LavaridgeTown_EventScript_HerbShopSign"
+   "LavaridgeTown_EventScript_14E7D7"
   ],
   "LavaridgeTown_EventScript_HotSpringsOldWoman1": [
-   "LavaridgeTown_EventScript_HotSpringsOldWoman1"
+   "LavaridgeTown_EventScript_14E73F"
   ],
   "LavaridgeTown_EventScript_HotSpringsOldWoman2": [
-   "LavaridgeTown_EventScript_HotSpringsOldWoman2"
+   "LavaridgeTown_EventScript_14E748"
   ],
   "LavaridgeTown_EventScript_HotSpringsTrigger": [
-   "LavaridgeTown_EventScript_HotSpringsTrigger"
+   "LavaridgeTown_EventScript_14E710"
   ],
   "LavaridgeTown_EventScript_OldMan": [
-   "LavaridgeTown_EventScript_OldMan"
+   "LavaridgeTown_EventScript_14E72D"
   ],
   "LavaridgeTown_EventScript_TownSign": [
-   "LavaridgeTown_EventScript_TownSign"
+   "LavaridgeTown_EventScript_14E7BC"
   ],
   "LavaridgeTown_EventScript_Twin": [
-   "LavaridgeTown_EventScript_Twin"
+   "LavaridgeTown_EventScript_14E736"
   ],
   "LavaridgeTown_Gym_1F_EventScript_Danielle": [
    "LavaridgeTown_Gym_1F_EventScript_153823"
@@ -592,28 +592,28 @@
    "LavaridgeTown_Gym_1F_EventScript_153859"
   ],
   "LavaridgeTown_HerbShop_EventScript_Clerk": [
-   "LavaridgeTown_HerbShop_EventScript_Clerk"
+   "LavaridgeTown_HerbShop_EventScript_153629"
   ],
   "LavaridgeTown_HerbShop_EventScript_ExpertM": [
-   "LavaridgeTown_HerbShop_EventScript_ExpertM"
+   "LavaridgeTown_HerbShop_EventScript_15364C"
   ],
   "LavaridgeTown_HerbShop_EventScript_OldMan": [
-   "LavaridgeTown_HerbShop_EventScript_OldMan"
+   "LavaridgeTown_HerbShop_EventScript_153655"
   ],
   "LavaridgeTown_House_EventScript_OldMan": [
-   "LavaridgeTown_House_EventScript_OldMan"
+   "LavaridgeTown_House_EventScript_1538AE"
   ],
   "LavaridgeTown_House_EventScript_Zigzagoon": [
-   "LavaridgeTown_House_EventScript_Zigzagoon"
+   "LavaridgeTown_House_EventScript_1538B7"
   ],
   "LavaridgeTown_Mart_EventScript_Clerk": [
-   "LavaridgeTown_Mart_EventScript_Clerk"
+   "LavaridgeTown_Mart_EventScript_1538CB"
   ],
   "LavaridgeTown_Mart_EventScript_ExpertM": [
-   "LavaridgeTown_Mart_EventScript_ExpertM"
+   "LavaridgeTown_Mart_EventScript_1538FA"
   ],
   "LavaridgeTown_Mart_EventScript_OldWoman": [
-   "LavaridgeTown_Mart_EventScript_OldWoman"
+   "LavaridgeTown_Mart_EventScript_153903"
   ],
   "LavaridgeTown_PokemonCenter_1F_EventScript_Gentleman": [
    "LavaridgeTown_PokemonCenter_1F_EventScript_15393B"
@@ -628,112 +628,112 @@
    "LavaridgeTown_PokemonCenter_1F_EventScript_153929"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestAudience1": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestAudience1"
+   "LilycoveCity_ContestHall_EventScript_159203"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestAudience2": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestAudience2"
+   "LilycoveCity_ContestHall_EventScript_159218"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestAudience3": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestAudience3"
+   "LilycoveCity_ContestHall_EventScript_15922D"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestJudge": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestJudge"
+   "LilycoveCity_ContestHall_EventScript_15919A"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestMC": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestMC"
+   "LilycoveCity_ContestHall_EventScript_159185"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestant1": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestant1"
+   "LilycoveCity_ContestHall_EventScript_1591AF"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestant2": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestant2"
+   "LilycoveCity_ContestHall_EventScript_1591C4"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestant3": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestant3"
+   "LilycoveCity_ContestHall_EventScript_1591D9"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyContestant4": [
-   "LilycoveCity_ContestHall_EventScript_BeautyContestant4"
+   "LilycoveCity_ContestHall_EventScript_1591EE"
   ],
   "LilycoveCity_ContestHall_EventScript_BeautyStageSign": [
-   "LilycoveCity_ContestHall_EventScript_BeautyStageSign"
+   "LilycoveCity_ContestHall_EventScript_15930C"
   ],
   "LilycoveCity_ContestHall_EventScript_Boy1": [
-   "LilycoveCity_ContestHall_EventScript_Boy1"
+   "LilycoveCity_ContestHall_EventScript_15909B"
   ],
   "LilycoveCity_ContestHall_EventScript_Boy2": [
-   "LilycoveCity_ContestHall_EventScript_Boy2"
+   "LilycoveCity_ContestHall_EventScript_1590A4"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestAudience1": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestAudience1"
+   "LilycoveCity_ContestHall_EventScript_1592C0"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestAudience2": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestAudience2"
+   "LilycoveCity_ContestHall_EventScript_1592E2"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestAudience3": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestAudience3"
+   "LilycoveCity_ContestHall_EventScript_1592F7"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestJudge": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestJudge"
+   "LilycoveCity_ContestHall_EventScript_159257"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestMC": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestMC"
+   "LilycoveCity_ContestHall_EventScript_159242"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestant1": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestant1"
+   "LilycoveCity_ContestHall_EventScript_15926C"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestant2": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestant2"
+   "LilycoveCity_ContestHall_EventScript_159281"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestant3": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestant3"
+   "LilycoveCity_ContestHall_EventScript_159296"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteContestant4": [
-   "LilycoveCity_ContestHall_EventScript_CuteContestant4"
+   "LilycoveCity_ContestHall_EventScript_1592AB"
   ],
   "LilycoveCity_ContestHall_EventScript_CuteStageSign": [
-   "LilycoveCity_ContestHall_EventScript_CuteStageSign"
+   "LilycoveCity_ContestHall_EventScript_159315"
   ],
   "LilycoveCity_ContestHall_EventScript_Girl": [
-   "LilycoveCity_ContestHall_EventScript_Girl"
+   "LilycoveCity_ContestHall_EventScript_1590AD"
   ],
   "LilycoveCity_ContestHall_EventScript_Sailor": [
-   "LilycoveCity_ContestHall_EventScript_Sailor"
+   "LilycoveCity_ContestHall_EventScript_1590B6"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestAudience1": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestAudience1"
+   "LilycoveCity_ContestHall_EventScript_15913D"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestAudience2": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestAudience2"
+   "LilycoveCity_ContestHall_EventScript_159146"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestAudience3": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestAudience3"
+   "LilycoveCity_ContestHall_EventScript_15915B"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestAudience4": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestAudience4"
+   "LilycoveCity_ContestHall_EventScript_159170"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestJudge": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestJudge"
+   "LilycoveCity_ContestHall_EventScript_1590D4"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestMC": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestMC"
+   "LilycoveCity_ContestHall_EventScript_1590BF"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestant1": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestant1"
+   "LilycoveCity_ContestHall_EventScript_1590E9"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestant2": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestant2"
+   "LilycoveCity_ContestHall_EventScript_1590FE"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestant3": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestant3"
+   "LilycoveCity_ContestHall_EventScript_159113"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartContestant4": [
-   "LilycoveCity_ContestHall_EventScript_SmartContestant4"
+   "LilycoveCity_ContestHall_EventScript_159128"
   ],
   "LilycoveCity_ContestHall_EventScript_SmartStageSign": [
-   "LilycoveCity_ContestHall_EventScript_SmartStageSign"
+   "LilycoveCity_ContestHall_EventScript_15931E"
   ],
   "LilycoveCity_ContestLobby_EventScript_Artist": [
-   "LilycoveCity_ContestLobby_EventScript_Artist"
+   "LilycoveCity_ContestLobby_EventScript_159042"
   ],
   "LilycoveCity_ContestLobby_EventScript_BlackBelt": [
    "LilycoveCity_ContestLobby_EventScript_15907B"
@@ -742,16 +742,16 @@
    "LilycoveCity_ContestLobby_EventScript_15907B"
   ],
   "LilycoveCity_ContestLobby_EventScript_Blender3Girl": [
-   "LilycoveCity_ContestLobby_EventScript_Blender3Girl"
+   "LilycoveCity_ContestLobby_EventScript_159084"
   ],
   "LilycoveCity_ContestLobby_EventScript_FatMan": [
-   "LilycoveCity_ContestLobby_EventScript_FatMan"
+   "LilycoveCity_ContestLobby_EventScript_15904B"
   ],
   "LilycoveCity_ContestLobby_EventScript_Fisherman": [
    "LilycoveCity_ContestLobby_EventScript_159054"
   ],
   "LilycoveCity_ContestLobby_EventScript_Girl": [
-   "LilycoveCity_ContestLobby_EventScript_Girl"
+   "LilycoveCity_ContestLobby_EventScript_159027"
   ],
   "LilycoveCity_ContestLobby_EventScript_Reporter": [
    "LilycoveCity_ContestLobby_EventScript_159054"
@@ -793,76 +793,76 @@
    "LilycoveCity_DepartmentStore_2F_EventScript_159F21"
   ],
   "LilycoveCity_EventScript_AquaGrunt1": [
-   "LilycoveCity_EventScript_AquaGrunt1"
+   "LilycoveCity_EventScript_14CD22"
   ],
   "LilycoveCity_EventScript_AquaGrunt2": [
-   "LilycoveCity_EventScript_AquaGrunt2"
+   "LilycoveCity_EventScript_14CD2B"
   ],
   "LilycoveCity_EventScript_AquaGrunt3": [
-   "LilycoveCity_EventScript_AquaGrunt3"
+   "LilycoveCity_EventScript_14CD34"
   ],
   "LilycoveCity_EventScript_AquaGrunt4": [
-   "LilycoveCity_EventScript_AquaGrunt4"
+   "LilycoveCity_EventScript_14CD3D"
   ],
   "LilycoveCity_EventScript_BerryGentleman": [
-   "LilycoveCity_EventScript_BerryGentleman"
+   "LilycoveCity_EventScript_14CB74"
   ],
   "LilycoveCity_EventScript_CitySign": [
-   "LilycoveCity_EventScript_CitySign"
+   "LilycoveCity_EventScript_14CC67"
   ],
   "LilycoveCity_EventScript_ContestHallSign": [
-   "LilycoveCity_EventScript_ContestHallSign"
+   "LilycoveCity_EventScript_14CC70"
   ],
   "LilycoveCity_EventScript_DepartmentStoreSign": [
-   "LilycoveCity_EventScript_DepartmentStoreSign"
+   "LilycoveCity_EventScript_14CCD3"
   ],
   "LilycoveCity_EventScript_ExpertF": [
-   "LilycoveCity_EventScript_ExpertF"
+   "LilycoveCity_EventScript_14CC3F"
   ],
   "LilycoveCity_EventScript_ExpertM1": [
-   "LilycoveCity_EventScript_ExpertM1"
+   "LilycoveCity_EventScript_14CC36"
   ],
   "LilycoveCity_EventScript_ExpertM2": [
-   "LilycoveCity_EventScript_ExpertM2"
+   "LilycoveCity_EventScript_14CC48"
   ],
   "LilycoveCity_EventScript_Girl": [
-   "LilycoveCity_EventScript_Girl"
+   "LilycoveCity_EventScript_14CBC7"
   ],
   "LilycoveCity_EventScript_HarborSign": [
-   "LilycoveCity_EventScript_HarborSign"
+   "LilycoveCity_EventScript_14CCAC"
   ],
   "LilycoveCity_EventScript_ItemMaxRepel": [
-   "LilycoveCity_EventScript_ItemMaxRepel"
+   "LilycoveCity_EventScript_1B1738"
   ],
   "LilycoveCity_EventScript_Man2": [
-   "LilycoveCity_EventScript_Man2"
+   "LilycoveCity_EventScript_14CC2D"
   ],
   "LilycoveCity_EventScript_Man3": [
-   "LilycoveCity_EventScript_Man3"
+   "LilycoveCity_EventScript_14CBBE"
   ],
   "LilycoveCity_EventScript_MotelSign": [
-   "LilycoveCity_EventScript_MotelSign"
+   "LilycoveCity_EventScript_14CC79"
   ],
   "LilycoveCity_EventScript_MoveDeletersHouseSign": [
-   "LilycoveCity_EventScript_MoveDeletersHouseSign"
+   "LilycoveCity_EventScript_14CCDC"
   ],
   "LilycoveCity_EventScript_MuseumSign": [
-   "LilycoveCity_EventScript_MuseumSign"
+   "LilycoveCity_EventScript_14CC82"
   ],
   "LilycoveCity_EventScript_RichBoy": [
-   "LilycoveCity_EventScript_RichBoy"
+   "LilycoveCity_EventScript_14CBE6"
   ],
   "LilycoveCity_EventScript_Rival": [
-   "LilycoveCity_EventScript_Rival"
+   "LilycoveCity_EventScript_14CD46"
   ],
   "LilycoveCity_EventScript_Sailor2": [
-   "LilycoveCity_EventScript_Sailor2"
+   "LilycoveCity_EventScript_14CBEF"
   ],
   "LilycoveCity_EventScript_TrainerFanClubSign": [
-   "LilycoveCity_EventScript_TrainerFanClubSign"
+   "LilycoveCity_EventScript_14CCCA"
   ],
   "LilycoveCity_EventScript_WailmerTrainerGrunt": [
-   "LilycoveCity_EventScript_WailmerTrainerGrunt"
+   "LilycoveCity_EventScript_14CCE5"
   ],
   "LilycoveCity_EventScript_Woman1": [
    "LilycoveCity_EventScript_14CC0E"
@@ -871,19 +871,19 @@
    "LilycoveCity_EventScript_14CC0E"
   ],
   "LilycoveCity_Harbor_EventScript_FerryAttendant": [
-   "LilycoveCity_Harbor_EventScript_FerryAttendant"
+   "LilycoveCity_Harbor_EventScript_1598A2"
   ],
   "LilycoveCity_Harbor_EventScript_Sailor": [
-   "LilycoveCity_Harbor_EventScript_Sailor"
+   "LilycoveCity_Harbor_EventScript_159A8D"
   ],
   "LilycoveCity_House1_EventScript_Kecleon": [
-   "LilycoveCity_House1_EventScript_Kecleon"
+   "LilycoveCity_MoveDeletersHouse_EventScript_159AAE"
   ],
   "LilycoveCity_House4_EventScript_Man1": [
-   "LilycoveCity_House4_EventScript_Man1"
+   "LilycoveCity_House3_EventScript_159C7D"
   ],
   "LilycoveCity_House4_EventScript_Man2": [
-   "LilycoveCity_House4_EventScript_Man2"
+   "LilycoveCity_House3_EventScript_159BF3"
   ],
   "LilycoveCity_LilycoveMuseum_1F_EventScript_Artist1": [
    "LilycoveCity_LilycoveMuseum_1F_EventScript_158561"
@@ -979,28 +979,28 @@
    "LilycoveCity_PokemonCenter_1F_EventScript_159331"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_Boy": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_Boy"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_15976D"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_ExpertF": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_ExpertF"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_159831"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_Lass": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_Lass"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_1595A6"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_LittleGirl": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_LittleGirl"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_159694"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_Man": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_Man"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_15952F"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_NinjaBoy": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_NinjaBoy"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_15970B"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_PokefanM": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_PokefanM"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_15961D"
   ],
   "LilycoveCity_PokemonTrainerFanClub_EventScript_Woman": [
-   "LilycoveCity_PokemonTrainerFanClub_EventScript_Woman"
+   "LilycoveCity_PokemonTrainerFanClub_EventScript_1597CF"
   ],
   "LittlerootTown_BrendansHouse_1F_EventScript_GoSeeRoom": [
    "LittlerootTown_BrendansHouse_1F_EventScript_152789"
@@ -1012,55 +1012,55 @@
    "LittlerootTown_BrendansHouse_2F_EventScript_1B69D3"
   ],
   "LittlerootTown_EventScript_BirchsLabSign": [
-   "LittlerootTown_EventScript_BirchsLabSign"
+   "LittlerootTown_EventScript_14D7FF"
   ],
   "LittlerootTown_EventScript_Boy": [
-   "LittlerootTown_EventScript_Boy"
+   "LittlerootTown_EventScript_14D6D6"
   ],
   "LittlerootTown_EventScript_BrendansHouseSign": [
-   "LittlerootTown_EventScript_BrendansHouseSign"
+   "LittlerootTown_EventScript_14D808"
   ],
   "LittlerootTown_EventScript_FatMan": [
-   "LittlerootTown_EventScript_FatMan"
+   "LittlerootTown_EventScript_14D6CD"
   ],
   "LittlerootTown_EventScript_GiveRunningShoesTrigger0": [
-   "LittlerootTown_EventScript_GiveRunningShoesTrigger0"
+   "LittlerootTown_EventScript_14D860"
   ],
   "LittlerootTown_EventScript_GiveRunningShoesTrigger1": [
-   "LittlerootTown_EventScript_GiveRunningShoesTrigger1"
+   "LittlerootTown_EventScript_14D873"
   ],
   "LittlerootTown_EventScript_GiveRunningShoesTrigger2": [
-   "LittlerootTown_EventScript_GiveRunningShoesTrigger2"
+   "LittlerootTown_EventScript_14D886"
   ],
   "LittlerootTown_EventScript_GiveRunningShoesTrigger3": [
-   "LittlerootTown_EventScript_GiveRunningShoesTrigger3"
+   "LittlerootTown_EventScript_14D892"
   ],
   "LittlerootTown_EventScript_GiveRunningShoesTrigger4": [
-   "LittlerootTown_EventScript_GiveRunningShoesTrigger4"
+   "LittlerootTown_EventScript_14D89E"
   ],
   "LittlerootTown_EventScript_GiveRunningShoesTrigger5": [
-   "LittlerootTown_EventScript_GiveRunningShoesTrigger5"
+   "LittlerootTown_EventScript_14D8AA"
   ],
   "LittlerootTown_EventScript_GoSaveBirchTrigger": [
    "LittlerootTown_EventScript_14D797"
   ],
   "LittlerootTown_EventScript_MaysHouseSign": [
-   "LittlerootTown_EventScript_MaysHouseSign"
+   "LittlerootTown_EventScript_14D834"
   ],
   "LittlerootTown_EventScript_Mom": [
-   "LittlerootTown_EventScript_Mom"
+   "LittlerootTown_EventScript_14DCE2"
   ],
   "LittlerootTown_EventScript_NeedPokemonTriggerLeft": [
-   "LittlerootTown_EventScript_NeedPokemonTriggerLeft"
+   "LittlerootTown_EventScript_14D739"
   ],
   "LittlerootTown_EventScript_NeedPokemonTriggerRight": [
    "LittlerootTown_EventScript_14D797"
   ],
   "LittlerootTown_EventScript_TownSign": [
-   "LittlerootTown_EventScript_TownSign"
+   "LittlerootTown_EventScript_14D7F6"
   ],
   "LittlerootTown_EventScript_Twin": [
-   "LittlerootTown_EventScript_Twin"
+   "LittlerootTown_EventScript_14D6DF"
   ],
   "LittlerootTown_MaysHouse_1F_EventScript_GoSeeRoom": [
    "LittlerootTown_MaysHouse_1F_EventScript_152A35"
@@ -1072,184 +1072,184 @@
    "LittlerootTown_MaysHouse_2F_EventScript_1B69DF"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_Aide": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_Aide"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152D63"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_Birch": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_Birch"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152D9A"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_Book": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_Book"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152EE2"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_Bookshelf": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_Bookshelf"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152ED9"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_Machine": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_Machine"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152E9A"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_PC": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_PC"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152ED0"
   ],
   "LittlerootTown_ProfessorBirchsLab_EventScript_Rival": [
-   "LittlerootTown_ProfessorBirchsLab_EventScript_Rival"
+   "LittlerootTown_ProfessorBirchsLab_EventScript_152EA3"
   ],
   "MauvilleCity_BikeShop_EventScript_AcroBikeHandbook": [
-   "MauvilleCity_BikeShop_EventScript_AcroBikeHandbook"
+   "MauvilleCity_BikeShop_EventScript_156988"
   ],
   "MauvilleCity_BikeShop_EventScript_Assistant": [
-   "MauvilleCity_BikeShop_EventScript_Assistant"
+   "MauvilleCity_BikeShop_EventScript_15690B"
   ],
   "MauvilleCity_BikeShop_EventScript_MachBikeHandbook": [
-   "MauvilleCity_BikeShop_EventScript_MachBikeHandbook"
+   "MauvilleCity_BikeShop_EventScript_156914"
   ],
   "MauvilleCity_BikeShop_EventScript_Rydel": [
-   "MauvilleCity_BikeShop_EventScript_Rydel"
+   "MauvilleCity_BikeShop_EventScript_156796"
   ],
   "MauvilleCity_EventScript_BikeShopSign": [
-   "MauvilleCity_EventScript_BikeShopSign"
+   "MauvilleCity_EventScript_14C090"
   ],
   "MauvilleCity_EventScript_Boy": [
-   "MauvilleCity_EventScript_Boy"
+   "MauvilleCity_EventScript_14C05A"
   ],
   "MauvilleCity_EventScript_CitySign": [
-   "MauvilleCity_EventScript_CitySign"
+   "MauvilleCity_EventScript_14C07E"
   ],
   "MauvilleCity_EventScript_GameCornerSign": [
-   "MauvilleCity_EventScript_GameCornerSign"
+   "MauvilleCity_EventScript_14C099"
   ],
   "MauvilleCity_EventScript_GymSign": [
-   "MauvilleCity_EventScript_GymSign"
+   "MauvilleCity_EventScript_14C087"
   ],
   "MauvilleCity_EventScript_ItemXSpeed": [
-   "MauvilleCity_EventScript_ItemXSpeed"
+   "MauvilleCity_EventScript_1B171E"
   ],
   "MauvilleCity_EventScript_Maniac": [
-   "MauvilleCity_EventScript_Maniac"
+   "MauvilleCity_EventScript_14C063"
   ],
   "MauvilleCity_EventScript_RichBoy": [
-   "MauvilleCity_EventScript_RichBoy"
+   "MauvilleCity_EventScript_14C075"
   ],
   "MauvilleCity_EventScript_SchoolKidM": [
-   "MauvilleCity_EventScript_SchoolKidM"
+   "MauvilleCity_EventScript_14C0A2"
   ],
   "MauvilleCity_EventScript_Wally": [
-   "MauvilleCity_EventScript_Wally"
+   "MauvilleCity_EventScript_14C0F9"
   ],
   "MauvilleCity_EventScript_WallysUncle": [
-   "MauvilleCity_EventScript_WallysUncle"
+   "MauvilleCity_EventScript_14C0C4"
   ],
   "MauvilleCity_EventScript_Wattson": [
-   "MauvilleCity_EventScript_Wattson"
+   "MauvilleCity_EventScript_14C2F2"
   ],
   "MauvilleCity_EventScript_Woman": [
-   "MauvilleCity_EventScript_Woman"
+   "MauvilleCity_EventScript_14C06C"
   ],
   "MauvilleCity_GameCorner_EventScript_CoinsClerk": [
-   "MauvilleCity_GameCorner_EventScript_CoinsClerk"
+   "MauvilleCity_GameCorner_EventScript_156A34"
   ],
   "MauvilleCity_GameCorner_EventScript_Cook": [
-   "MauvilleCity_GameCorner_EventScript_Cook"
+   "MauvilleCity_GameCorner_EventScript_1570E8"
   ],
   "MauvilleCity_GameCorner_EventScript_Gentleman": [
-   "MauvilleCity_GameCorner_EventScript_Gentleman"
+   "MauvilleCity_GameCorner_EventScript_156F8D"
   ],
   "MauvilleCity_GameCorner_EventScript_Girl": [
-   "MauvilleCity_GameCorner_EventScript_Girl"
+   "MauvilleCity_GameCorner_EventScript_156F96"
   ],
   "MauvilleCity_GameCorner_EventScript_Man": [
-   "MauvilleCity_GameCorner_EventScript_Man"
+   "MauvilleCity_GameCorner_EventScript_1570F8"
   ],
   "MauvilleCity_GameCorner_EventScript_Maniac": [
-   "MauvilleCity_GameCorner_EventScript_Maniac"
+   "MauvilleCity_GameCorner_EventScript_157115"
   ],
   "MauvilleCity_GameCorner_EventScript_OldMan": [
-   "MauvilleCity_GameCorner_EventScript_OldMan"
+   "MauvilleCity_GameCorner_EventScript_1570D8"
   ],
   "MauvilleCity_GameCorner_EventScript_PokefanM": [
-   "MauvilleCity_GameCorner_EventScript_PokefanM"
+   "MauvilleCity_GameCorner_EventScript_15707C"
   ],
   "MauvilleCity_GameCorner_EventScript_PrizeCornerDolls": [
-   "MauvilleCity_GameCorner_EventScript_PrizeCornerDolls"
+   "MauvilleCity_GameCorner_EventScript_156B6C"
   ],
   "MauvilleCity_GameCorner_EventScript_PrizeCornerTMs": [
-   "MauvilleCity_GameCorner_EventScript_PrizeCornerTMs"
+   "MauvilleCity_GameCorner_EventScript_156D1A"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine0": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine0"
+   "MauvilleCity_GameCorner_EventScript_157135"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine1": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine1"
+   "MauvilleCity_GameCorner_EventScript_157155"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine10": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine10"
+   "MauvilleCity_GameCorner_EventScript_157275"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine11": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine11"
+   "MauvilleCity_GameCorner_EventScript_157295"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine2": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine2"
+   "MauvilleCity_GameCorner_EventScript_157175"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine3": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine3"
+   "MauvilleCity_GameCorner_EventScript_157195"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine4": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine4"
+   "MauvilleCity_GameCorner_EventScript_1571B5"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine5": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine5"
+   "MauvilleCity_GameCorner_EventScript_1571D5"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine6": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine6"
+   "MauvilleCity_GameCorner_EventScript_1571F5"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine7": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine7"
+   "MauvilleCity_GameCorner_EventScript_157215"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine8": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine8"
+   "MauvilleCity_GameCorner_EventScript_157235"
   ],
   "MauvilleCity_GameCorner_EventScript_SlotMachine9": [
-   "MauvilleCity_GameCorner_EventScript_SlotMachine9"
+   "MauvilleCity_GameCorner_EventScript_157255"
   ],
   "MauvilleCity_GameCorner_EventScript_Woman": [
-   "MauvilleCity_GameCorner_EventScript_Woman"
+   "MauvilleCity_GameCorner_EventScript_157125"
   ],
   "MauvilleCity_GameCorner_EventScript_Woman2": [
-   "MauvilleCity_GameCorner_EventScript_Woman2"
+   "MauvilleCity_GameCorner_EventScript_156F84"
   ],
   "MauvilleCity_Gym_EventScript_Ben": [
    "MauvilleCity_Gym_EventScript_156714"
   ],
   "MauvilleCity_Gym_EventScript_GymGuide": [
-   "MauvilleCity_Gym_EventScript_GymGuide"
+   "MauvilleCity_Gym_EventScript_156742"
   ],
   "MauvilleCity_Gym_EventScript_Kirk": [
    "MauvilleCity_Gym_EventScript_156714"
   ],
   "MauvilleCity_Gym_EventScript_LeftGymStatue": [
-   "MauvilleCity_Gym_EventScript_LeftGymStatue"
+   "MauvilleCity_Gym_EventScript_156761"
   ],
   "MauvilleCity_Gym_EventScript_RightGymStatue": [
-   "MauvilleCity_Gym_EventScript_RightGymStatue"
+   "MauvilleCity_Gym_EventScript_156771"
   ],
   "MauvilleCity_Gym_EventScript_Vivian": [
-   "MauvilleCity_Gym_EventScript_Vivian"
+   "MauvilleCity_Gym_EventScript_15672B"
   ],
   "MauvilleCity_Gym_EventScript_Wattson": [
-   "MauvilleCity_Gym_EventScript_Wattson"
+   "MauvilleCity_Gym_EventScript_1565AB"
   ],
   "MauvilleCity_House1_EventScript_RockSmashDude": [
-   "MauvilleCity_House1_EventScript_RockSmashDude"
+   "MauvilleCity_House1_EventScript_1569FD"
   ],
   "MauvilleCity_House2_EventScript_Woman": [
-   "MauvilleCity_House2_EventScript_Woman"
+   "MauvilleCity_House2_EventScript_1572C0"
   ],
   "MauvilleCity_Mart_EventScript_Clerk": [
-   "MauvilleCity_Mart_EventScript_Clerk"
+   "MauvilleCity_Mart_EventScript_1573BE"
   ],
   "MauvilleCity_Mart_EventScript_ExpertM": [
-   "MauvilleCity_Mart_EventScript_ExpertM"
+   "MauvilleCity_Mart_EventScript_1573F4"
   ],
   "MauvilleCity_Mart_EventScript_Man": [
-   "MauvilleCity_Mart_EventScript_Man"
+   "MauvilleCity_Mart_EventScript_1573FD"
   ],
   "MauvilleCity_PokemonCenter_1F_EventScript_MauvilleOldMan": [
    "MauvilleCity_PokemonCenter_1F_EventScript_1AE744"
@@ -1300,88 +1300,88 @@
    "MeteorFalls_B1F_2R_EventScript_1B182F"
   ],
   "MossdeepCity_EventScript_CitySign": [
-   "MossdeepCity_EventScript_CitySign"
+   "MossdeepCity_EventScript_14CFF6"
   ],
   "MossdeepCity_EventScript_ExpertM": [
-   "MossdeepCity_EventScript_ExpertM"
+   "MossdeepCity_EventScript_14CFC9"
   ],
   "MossdeepCity_EventScript_Girl": [
-   "MossdeepCity_EventScript_Girl"
+   "MossdeepCity_EventScript_14CFD2"
   ],
   "MossdeepCity_EventScript_GymSign": [
-   "MossdeepCity_EventScript_GymSign"
+   "MossdeepCity_EventScript_14CFED"
   ],
   "MossdeepCity_EventScript_ItemNetBall": [
-   "MossdeepCity_EventScript_ItemNetBall"
+   "MossdeepCity_EventScript_1B1745"
   ],
   "MossdeepCity_EventScript_KingsRockBoy": [
-   "MossdeepCity_EventScript_KingsRockBoy"
+   "MossdeepCity_EventScript_14D027"
   ],
   "MossdeepCity_EventScript_Man": [
-   "MossdeepCity_EventScript_Man"
+   "MossdeepCity_EventScript_14D011"
   ],
   "MossdeepCity_EventScript_NinjaBoy": [
-   "MossdeepCity_EventScript_NinjaBoy"
+   "MossdeepCity_EventScript_14CFC0"
   ],
   "MossdeepCity_EventScript_PokefanF": [
-   "MossdeepCity_EventScript_PokefanF"
+   "MossdeepCity_EventScript_14CFAE"
   ],
   "MossdeepCity_EventScript_Sailor": [
-   "MossdeepCity_EventScript_Sailor"
+   "MossdeepCity_EventScript_14CFB7"
   ],
   "MossdeepCity_EventScript_VisitedMossdeep": [
-   "MossdeepCity_EventScript_VisitedMossdeep"
+   "MossdeepCity_EventScript_14D008"
   ],
   "MossdeepCity_EventScript_WhiteRock": [
-   "MossdeepCity_EventScript_WhiteRock"
+   "MossdeepCity_EventScript_14CFE4"
   ],
   "MossdeepCity_EventScript_Woman": [
-   "MossdeepCity_EventScript_Woman"
+   "MossdeepCity_EventScript_14CFDB"
   ],
   "MossdeepCity_Gym_EventScript_GymGuide": [
-   "MossdeepCity_Gym_EventScript_GymGuide"
+   "MossdeepCity_Gym_EventScript_15A7D8"
   ],
   "MossdeepCity_Gym_EventScript_TateAndLiza": [
-   "MossdeepCity_Gym_EventScript_TateAndLiza"
+   "MossdeepCity_Gym_EventScript_15A56B"
   ],
   "MossdeepCity_House1_EventScript_BlackBelt": [
-   "MossdeepCity_House1_EventScript_BlackBelt"
+   "MossdeepCity_House1_EventScript_15A82F"
   ],
   "MossdeepCity_House1_EventScript_Woman": [
-   "MossdeepCity_House1_EventScript_Woman"
+   "MossdeepCity_House1_EventScript_15A85F"
   ],
   "MossdeepCity_House2_EventScript_Man": [
-   "MossdeepCity_House2_EventScript_Man"
+   "MossdeepCity_House2_EventScript_15A869"
   ],
   "MossdeepCity_House2_EventScript_Twin": [
-   "MossdeepCity_House2_EventScript_Twin"
+   "MossdeepCity_House2_EventScript_15A872"
   ],
   "MossdeepCity_House2_EventScript_Wingull": [
-   "MossdeepCity_House2_EventScript_Wingull"
+   "MossdeepCity_House2_EventScript_15A87B"
   ],
   "MossdeepCity_House3_EventScript_SuperRodFisherman": [
-   "MossdeepCity_House3_EventScript_SuperRodFisherman"
+   "MossdeepCity_House3_EventScript_15A972"
   ],
   "MossdeepCity_House4_EventScript_NinjaBoy": [
-   "MossdeepCity_House4_EventScript_NinjaBoy"
+   "MossdeepCity_House4_EventScript_15AB50"
   ],
   "MossdeepCity_House4_EventScript_Skitty": [
-   "MossdeepCity_House4_EventScript_Skitty"
+   "MossdeepCity_House4_EventScript_15AB77"
   ],
   "MossdeepCity_House4_EventScript_Woman": [
-   "MossdeepCity_House4_EventScript_Woman"
+   "MossdeepCity_House4_EventScript_15AB31"
   ],
   "MossdeepCity_Mart_EventScript_Boy": [
-   "MossdeepCity_Mart_EventScript_Boy"
+   "MossdeepCity_Mart_EventScript_15A95F"
   ],
   "MossdeepCity_Mart_EventScript_Clerk": [
-   "MossdeepCity_Mart_EventScript_Clerk"
+   "MossdeepCity_Mart_EventScript_15A926"
   ],
   "MossdeepCity_Mart_EventScript_Sailor": [
-   "MossdeepCity_Mart_EventScript_Sailor"
+   "MossdeepCity_Mart_EventScript_15A968"
   ],
   "MossdeepCity_Mart_EventScript_Woman": [
-   "MossdeepCity_Mart_EventScript_Woman"
+   "MossdeepCity_Mart_EventScript_15A956"
   ],
   "MossdeepCity_PokemonCenter_1F_EventScript_Girl": [
    "MossdeepCity_PokemonCenter_1F_EventScript_15A8F1"
@@ -1420,34 +1420,34 @@
    "MossdeepCity_SpaceCenter_2F_EventScript_15AC37"
   ],
   "MossdeepCity_StevensHouse_EventScript_BeldumPokeball": [
-   "MossdeepCity_StevensHouse_EventScript_BeldumPokeball"
+   "MossdeepCity_StevensHouse_EventScript_15AA7C"
   ],
   "MossdeepCity_StevensHouse_EventScript_Letter": [
-   "MossdeepCity_StevensHouse_EventScript_Letter"
+   "MossdeepCity_StevensHouse_EventScript_15AB02"
   ],
   "MossdeepCity_StevensHouse_EventScript_RockDisplay": [
-   "MossdeepCity_StevensHouse_EventScript_RockDisplay"
+   "MossdeepCity_StevensHouse_EventScript_15AAF0"
   ],
   "MossdeepCity_StevensHouse_EventScript_Steven": [
-   "MossdeepCity_StevensHouse_EventScript_Steven"
+   "MossdeepCity_StevensHouse_EventScript_15AAF9"
   ],
   "MtChimney_CableCarStation_EventScript_Attendant": [
-   "MtChimney_CableCarStation_EventScript_Attendant"
+   "MtChimney_CableCarStation_EventScript_15C14B"
   ],
   "MtChimney_EventScript_AquaPoochyena": [
-   "MtChimney_EventScript_AquaPoochyena"
+   "MtChimney_EventScript_15D174"
   ],
   "MtChimney_EventScript_Archie": [
-   "MtChimney_EventScript_Archie"
+   "MtChimney_EventScript_1B2C95"
   ],
   "MtChimney_EventScript_BusyAquaGrunt1": [
-   "MtChimney_EventScript_BusyAquaGrunt1"
+   "MtChimney_EventScript_15D0F5"
   ],
   "MtChimney_EventScript_BusyAquaGrunt2": [
    "MtChimney_EventScript_15D0FE"
   ],
   "MtChimney_EventScript_BusyAquaGrunt3": [
-   "MtChimney_EventScript_BusyAquaGrunt3"
+   "MtChimney_EventScript_15D107"
   ],
   "MtChimney_EventScript_BusyMagmaGrunt1": [
    "MtChimney_EventScript_15D13E"
@@ -1456,10 +1456,10 @@
    "MtChimney_EventScript_15D13E"
   ],
   "MtChimney_EventScript_BusyMagmaGrunt3": [
-   "MtChimney_EventScript_BusyMagmaGrunt3"
+   "MtChimney_EventScript_15D150"
   ],
   "MtChimney_EventScript_BusyMagmaGrunt4": [
-   "MtChimney_EventScript_BusyMagmaGrunt4"
+   "MtChimney_EventScript_15D159"
   ],
   "MtChimney_EventScript_BusyMagmaGrunt5": [
    "MtChimney_EventScript_15D162"
@@ -1471,31 +1471,31 @@
    "MtChimney_EventScript_15D0FE"
   ],
   "MtChimney_EventScript_MagmaPoochyena": [
-   "MtChimney_EventScript_MagmaPoochyena"
+   "MtChimney_EventScript_15D16B"
   ],
   "MtChimney_EventScript_Maxie": [
-   "MtChimney_EventScript_Maxie"
+   "MtChimney_EventScript_1B2CCB"
   ],
   "MtChimney_EventScript_Melissa": [
-   "MtChimney_EventScript_Melissa"
+   "MtChimney_EventScript_15D221"
   ],
   "MtChimney_EventScript_MeteoriteMachine": [
-   "MtChimney_EventScript_MeteoriteMachine"
+   "MtChimney_EventScript_15D17D"
   ],
   "MtChimney_EventScript_RouteSign": [
-   "MtChimney_EventScript_RouteSign"
+   "MtChimney_EventScript_15D1DA"
   ],
   "MtChimney_EventScript_Sheila": [
-   "MtChimney_EventScript_Sheila"
+   "MtChimney_EventScript_15D238"
   ],
   "MtChimney_EventScript_Shelby": [
-   "MtChimney_EventScript_Shelby"
+   "MtChimney_EventScript_15D1E3"
   ],
   "MtChimney_EventScript_Shirley": [
-   "MtChimney_EventScript_Shirley"
+   "MtChimney_EventScript_15D24F"
   ],
   "MtChimney_EventScript_Tabitha": [
-   "MtChimney_EventScript_Tabitha"
+   "MtChimney_EventScript_15D110"
   ],
   "MtPyre_1F_EventScript_CleanseTagWoman": [
    "MtPyre_1F_EventScript_15D323"
@@ -1546,118 +1546,118 @@
    "MtPyre_6F_EventScript_15D448"
   ],
   "MtPyre_Exterior_EventScript_FogTrigger": [
-   "MtPyre_Exterior_EventScript_FogTrigger"
+   "MtPyre_Exterior_EventScript_15D4A7"
   ],
   "MtPyre_Exterior_EventScript_ItemMaxPotion": [
-   "MtPyre_Exterior_EventScript_ItemMaxPotion"
+   "MtPyre_Exterior_EventScript_1B1974"
   ],
   "MtPyre_Exterior_EventScript_ItemTMSkillSwap": [
-   "MtPyre_Exterior_EventScript_ItemTMSkillSwap"
+   "MtPyre_Exterior_EventScript_1B1981"
   ],
   "MtPyre_Exterior_EventScript_SunTrigger": [
-   "MtPyre_Exterior_EventScript_SunTrigger"
+   "MtPyre_Exterior_EventScript_15D4AC"
   ],
   "MtPyre_Summit_EventScript_Grunt3": [
-   "MtPyre_Summit_EventScript_Grunt3"
+   "MtPyre_Summit_EventScript_1B2DD7"
   ],
   "MtPyre_Summit_EventScript_OldLady": [
-   "MtPyre_Summit_EventScript_OldLady"
+   "MtPyre_Summit_EventScript_15D623"
   ],
   "MtPyre_Summit_EventScript_OldMan": [
-   "MtPyre_Summit_EventScript_OldMan"
+   "MtPyre_Summit_EventScript_15D5EF"
   ],
   "MtPyre_Summit_EventScript_TeamAquaTrigger0": [
-   "MtPyre_Summit_EventScript_TeamAquaTrigger0"
+   "MtPyre_Summit_EventScript_15D4BD"
   ],
   "MtPyre_Summit_EventScript_TeamAquaTrigger1": [
-   "MtPyre_Summit_EventScript_TeamAquaTrigger1"
+   "MtPyre_Summit_EventScript_15D4C9"
   ],
   "MtPyre_Summit_EventScript_TeamAquaTrigger2": [
-   "MtPyre_Summit_EventScript_TeamAquaTrigger2"
+   "MtPyre_Summit_EventScript_15D4D5"
   ],
   "NewMauville_Entrance_EventScript_Door": [
-   "NewMauville_Entrance_EventScript_Door"
+   "NewMauville_Entrance_EventScript_15E4DC"
   ],
   "NewMauville_Inside_EventScript_BlueButton": [
-   "NewMauville_Inside_EventScript_BlueButton"
+   "NewMauville_Inside_EventScript_15E5AA"
   ],
   "NewMauville_Inside_EventScript_Generator": [
-   "NewMauville_Inside_EventScript_Generator"
+   "NewMauville_Inside_EventScript_15E8E0"
   ],
   "NewMauville_Inside_EventScript_GreenButton": [
-   "NewMauville_Inside_EventScript_GreenButton"
+   "NewMauville_Inside_EventScript_15E5C2"
   ],
   "NewMauville_Inside_EventScript_ItemEscapeRope": [
-   "NewMauville_Inside_EventScript_ItemEscapeRope"
+   "NewMauville_Inside_EventScript_1B1849"
   ],
   "NewMauville_Inside_EventScript_ItemFullHeal": [
-   "NewMauville_Inside_EventScript_ItemFullHeal"
+   "NewMauville_Inside_EventScript_1B1863"
   ],
   "NewMauville_Inside_EventScript_ItemParalyzeHeal": [
-   "NewMauville_Inside_EventScript_ItemParalyzeHeal"
+   "NewMauville_Inside_EventScript_1B1870"
   ],
   "NewMauville_Inside_EventScript_ItemThunderStone": [
-   "NewMauville_Inside_EventScript_ItemThunderStone"
+   "NewMauville_Inside_EventScript_1B1856"
   ],
   "NewMauville_Inside_EventScript_ItemUltraBall": [
-   "NewMauville_Inside_EventScript_ItemUltraBall"
+   "NewMauville_Inside_EventScript_1B183C"
   ],
   "NewMauville_Inside_EventScript_RedButton": [
-   "NewMauville_Inside_EventScript_RedButton"
+   "NewMauville_Inside_EventScript_15E876"
   ],
   "NewMauville_Inside_EventScript_Voltorb1": [
-   "NewMauville_Inside_EventScript_Voltorb1"
+   "NewMauville_Inside_EventScript_15E900"
   ],
   "NewMauville_Inside_EventScript_Voltorb2": [
-   "NewMauville_Inside_EventScript_Voltorb2"
+   "NewMauville_Inside_EventScript_15E91E"
   ],
   "NewMauville_Inside_EventScript_Voltorb3": [
-   "NewMauville_Inside_EventScript_Voltorb3"
+   "NewMauville_Inside_EventScript_15E93C"
   ],
   "OldaleTown_EventScript_BlockedPath": [
-   "OldaleTown_EventScript_BlockedPath"
+   "OldaleTown_EventScript_14DEFF"
   ],
   "OldaleTown_EventScript_FootprintsMan": [
-   "OldaleTown_EventScript_FootprintsMan"
+   "OldaleTown_EventScript_14DEDF"
   ],
   "OldaleTown_EventScript_Girl": [
-   "OldaleTown_EventScript_Girl"
+   "OldaleTown_EventScript_14DDB3"
   ],
   "OldaleTown_EventScript_MartEmployee": [
-   "OldaleTown_EventScript_MartEmployee"
+   "OldaleTown_EventScript_14DDBC"
   ],
   "OldaleTown_EventScript_Rival": [
-   "OldaleTown_EventScript_Rival"
+   "OldaleTown_EventScript_14DF30"
   ],
   "OldaleTown_EventScript_RivalTrigger1": [
-   "OldaleTown_EventScript_RivalTrigger1"
+   "OldaleTown_EventScript_14DF41"
   ],
   "OldaleTown_EventScript_RivalTrigger2": [
-   "OldaleTown_EventScript_RivalTrigger2"
+   "OldaleTown_EventScript_14DF5C"
   ],
   "OldaleTown_EventScript_RivalTrigger3": [
-   "OldaleTown_EventScript_RivalTrigger3"
+   "OldaleTown_EventScript_14DF77"
   ],
   "OldaleTown_EventScript_TownSign": [
-   "OldaleTown_EventScript_TownSign"
+   "OldaleTown_EventScript_14DDAA"
   ],
   "OldaleTown_House1_EventScript_Woman": [
-   "OldaleTown_House1_EventScript_Woman"
+   "OldaleTown_House1_EventScript_152EEC"
   ],
   "OldaleTown_House2_EventScript_Man": [
-   "OldaleTown_House2_EventScript_Man"
+   "OldaleTown_House2_EventScript_152EFF"
   ],
   "OldaleTown_House2_EventScript_Woman": [
-   "OldaleTown_House2_EventScript_Woman"
+   "OldaleTown_House2_EventScript_152EF6"
   ],
   "OldaleTown_Mart_EventScript_Boy": [
-   "OldaleTown_Mart_EventScript_Boy"
+   "OldaleTown_Mart_EventScript_152FE5"
   ],
   "OldaleTown_Mart_EventScript_Clerk": [
-   "OldaleTown_Mart_EventScript_Clerk"
+   "OldaleTown_Mart_EventScript_152F79"
   ],
   "OldaleTown_Mart_EventScript_Woman": [
-   "OldaleTown_Mart_EventScript_Woman"
+   "OldaleTown_Mart_EventScript_152FC6"
   ],
   "OldaleTown_PokemonCenter_1F_EventScript_Boy": [
    "OldaleTown_PokemonCenter_1F_EventScript_152F2E"
@@ -1672,52 +1672,52 @@
    "OldaleTown_PokemonCenter_1F_EventScript_152F17"
   ],
   "PacifidlogTown_EventScript_Fisherman": [
-   "PacifidlogTown_EventScript_Fisherman"
+   "PacifidlogTown_EventScript_14E912"
   ],
   "PacifidlogTown_EventScript_Girl": [
-   "PacifidlogTown_EventScript_Girl"
+   "PacifidlogTown_EventScript_14E909"
   ],
   "PacifidlogTown_EventScript_NinjaBoy": [
-   "PacifidlogTown_EventScript_NinjaBoy"
+   "PacifidlogTown_EventScript_14E900"
   ],
   "PacifidlogTown_EventScript_TownSign": [
-   "PacifidlogTown_EventScript_TownSign"
+   "PacifidlogTown_EventScript_14E91B"
   ],
   "PacifidlogTown_House1_EventScript_Man": [
-   "PacifidlogTown_House1_EventScript_Man"
+   "PacifidlogTown_House1_EventScript_154155"
   ],
   "PacifidlogTown_House1_EventScript_Woman": [
-   "PacifidlogTown_House1_EventScript_Woman"
+   "PacifidlogTown_House1_EventScript_15415E"
   ],
   "PacifidlogTown_House2_EventScript_FanClubYoungerBrother": [
-   "PacifidlogTown_House2_EventScript_FanClubYoungerBrother"
+   "PacifidlogTown_House2_EventScript_154168"
   ],
   "PacifidlogTown_House2_EventScript_HappyAzurill": [
-   "PacifidlogTown_House2_EventScript_HappyAzurill"
+   "PacifidlogTown_House2_EventScript_154267"
   ],
   "PacifidlogTown_House2_EventScript_UnhappyAzurill": [
-   "PacifidlogTown_House2_EventScript_UnhappyAzurill"
+   "PacifidlogTown_House2_EventScript_154282"
   ],
   "PacifidlogTown_House3_EventScript_Girl": [
-   "PacifidlogTown_House3_EventScript_Girl"
+   "PacifidlogTown_House3_EventScript_154342"
   ],
   "PacifidlogTown_House3_EventScript_Trader": [
-   "PacifidlogTown_House3_EventScript_Trader"
+   "PacifidlogTown_House3_EventScript_15429E"
   ],
   "PacifidlogTown_House4_EventScript_Boy": [
-   "PacifidlogTown_House4_EventScript_Boy"
+   "PacifidlogTown_House4_EventScript_15435E"
   ],
   "PacifidlogTown_House4_EventScript_LittleGirl": [
-   "PacifidlogTown_House4_EventScript_LittleGirl"
+   "PacifidlogTown_House4_EventScript_15434C"
   ],
   "PacifidlogTown_House4_EventScript_Woman": [
-   "PacifidlogTown_House4_EventScript_Woman"
+   "PacifidlogTown_House4_EventScript_154355"
   ],
   "PacifidlogTown_House5_EventScript_Gentleman": [
-   "PacifidlogTown_House5_EventScript_Gentleman"
+   "PacifidlogTown_House5_EventScript_1543BA"
   ],
   "PacifidlogTown_House5_EventScript_MirageIslandWatcher": [
-   "PacifidlogTown_House5_EventScript_MirageIslandWatcher"
+   "PacifidlogTown_House5_EventScript_154394"
   ],
   "PacifidlogTown_PokemonCenter_1F_EventScript_Girl": [
    "PacifidlogTown_PokemonCenter_1F_EventScript_154117"
@@ -1732,136 +1732,136 @@
    "PacifidlogTown_PokemonCenter_1F_EventScript_154120"
   ],
   "PetalburgCity_EventScript_Boy": [
-   "PetalburgCity_EventScript_Boy"
+   "PetalburgCity_EventScript_14B7AC"
   ],
   "PetalburgCity_EventScript_CitySign": [
-   "PetalburgCity_EventScript_CitySign"
+   "PetalburgCity_EventScript_14B81B"
   ],
   "PetalburgCity_EventScript_Gentleman": [
-   "PetalburgCity_EventScript_Gentleman"
+   "PetalburgCity_EventScript_14B824"
   ],
   "PetalburgCity_EventScript_GymBoy": [
-   "PetalburgCity_EventScript_GymBoy"
+   "PetalburgCity_EventScript_14BA2D"
   ],
   "PetalburgCity_EventScript_GymSign": [
-   "PetalburgCity_EventScript_GymSign"
+   "PetalburgCity_EventScript_14B812"
   ],
   "PetalburgCity_EventScript_ItemEther": [
-   "PetalburgCity_EventScript_ItemEther"
+   "PetalburgCity_EventScript_1B1711"
   ],
   "PetalburgCity_EventScript_ItemMaxRevive": [
-   "PetalburgCity_EventScript_ItemMaxRevive"
+   "PetalburgCity_EventScript_1B1704"
   ],
   "PetalburgCity_EventScript_ShowGymToPlayer0": [
-   "PetalburgCity_EventScript_ShowGymToPlayer0"
+   "PetalburgCity_EventScript_14B836"
   ],
   "PetalburgCity_EventScript_ShowGymToPlayer1": [
-   "PetalburgCity_EventScript_ShowGymToPlayer1"
+   "PetalburgCity_EventScript_14B842"
   ],
   "PetalburgCity_EventScript_ShowGymToPlayer2": [
-   "PetalburgCity_EventScript_ShowGymToPlayer2"
+   "PetalburgCity_EventScript_14B84E"
   ],
   "PetalburgCity_EventScript_ShowGymToPlayer3": [
-   "PetalburgCity_EventScript_ShowGymToPlayer3"
+   "PetalburgCity_EventScript_14B85A"
   ],
   "PetalburgCity_EventScript_WallyHouseSign": [
-   "PetalburgCity_EventScript_WallyHouseSign"
+   "PetalburgCity_EventScript_14B82D"
   ],
   "PetalburgCity_EventScript_WallysMom": [
-   "PetalburgCity_EventScript_WallysMom"
+   "PetalburgCity_EventScript_14B7C3"
   ],
   "PetalburgCity_Gym_EventScript_AccuracyRoomDoor": [
-   "PetalburgCity_Gym_EventScript_AccuracyRoomDoor"
+   "PetalburgCity_Gym_EventScript_154BC3"
   ],
   "PetalburgCity_Gym_EventScript_Alexia": [
-   "PetalburgCity_Gym_EventScript_Alexia"
+   "PetalburgCity_Gym_EventScript_154F22"
   ],
   "PetalburgCity_Gym_EventScript_Berke": [
-   "PetalburgCity_Gym_EventScript_Berke"
+   "PetalburgCity_Gym_EventScript_154EAA"
   ],
   "PetalburgCity_Gym_EventScript_ConfusionRoomDoor": [
-   "PetalburgCity_Gym_EventScript_ConfusionRoomDoor"
+   "PetalburgCity_Gym_EventScript_154BF8"
   ],
   "PetalburgCity_Gym_EventScript_George": [
-   "PetalburgCity_Gym_EventScript_George"
+   "PetalburgCity_Gym_EventScript_154E6E"
   ],
   "PetalburgCity_Gym_EventScript_GymGuide": [
-   "PetalburgCity_Gym_EventScript_GymGuide"
+   "PetalburgCity_Gym_EventScript_15518B"
   ],
   "PetalburgCity_Gym_EventScript_Jody": [
-   "PetalburgCity_Gym_EventScript_Jody"
+   "PetalburgCity_Gym_EventScript_154F5E"
   ],
   "PetalburgCity_Gym_EventScript_LeftDefenseRoomDoor": [
-   "PetalburgCity_Gym_EventScript_LeftDefenseRoomDoor"
+   "PetalburgCity_Gym_EventScript_154C2B"
   ],
   "PetalburgCity_Gym_EventScript_LeftGymLeadersRoomDoor": [
-   "PetalburgCity_Gym_EventScript_LeftGymLeadersRoomDoor"
+   "PetalburgCity_Gym_EventScript_154D90"
   ],
   "PetalburgCity_Gym_EventScript_LeftGymStatue": [
-   "PetalburgCity_Gym_EventScript_LeftGymStatue"
+   "PetalburgCity_Gym_EventScript_1551AA"
   ],
   "PetalburgCity_Gym_EventScript_LeftOHKORoomDoor": [
-   "PetalburgCity_Gym_EventScript_LeftOHKORoomDoor"
+   "PetalburgCity_Gym_EventScript_154D2A"
   ],
   "PetalburgCity_Gym_EventScript_LeftStrengthRoomDoor": [
-   "PetalburgCity_Gym_EventScript_LeftStrengthRoomDoor"
+   "PetalburgCity_Gym_EventScript_154CC4"
   ],
   "PetalburgCity_Gym_EventScript_Mary": [
-   "PetalburgCity_Gym_EventScript_Mary"
+   "PetalburgCity_Gym_EventScript_154EE6"
   ],
   "PetalburgCity_Gym_EventScript_Norman": [
-   "PetalburgCity_Gym_EventScript_Norman"
+   "PetalburgCity_Gym_EventScript_1545B9"
   ],
   "PetalburgCity_Gym_EventScript_Parker": [
-   "PetalburgCity_Gym_EventScript_Parker"
+   "PetalburgCity_Gym_EventScript_154E32"
   ],
   "PetalburgCity_Gym_EventScript_Randall": [
-   "PetalburgCity_Gym_EventScript_Randall"
+   "PetalburgCity_Gym_EventScript_154DF6"
   ],
   "PetalburgCity_Gym_EventScript_RecoveryRoomDoor": [
-   "PetalburgCity_Gym_EventScript_RecoveryRoomDoor"
+   "PetalburgCity_Gym_EventScript_154C91"
   ],
   "PetalburgCity_Gym_EventScript_RightDefenseRoomDoor": [
-   "PetalburgCity_Gym_EventScript_RightDefenseRoomDoor"
+   "PetalburgCity_Gym_EventScript_154C5E"
   ],
   "PetalburgCity_Gym_EventScript_RightGymLeadersRoomDoor": [
-   "PetalburgCity_Gym_EventScript_RightGymLeadersRoomDoor"
+   "PetalburgCity_Gym_EventScript_154DC3"
   ],
   "PetalburgCity_Gym_EventScript_RightGymStatue": [
-   "PetalburgCity_Gym_EventScript_RightGymStatue"
+   "PetalburgCity_Gym_EventScript_1551BA"
   ],
   "PetalburgCity_Gym_EventScript_RightOHKORoomDoor": [
-   "PetalburgCity_Gym_EventScript_RightOHKORoomDoor"
+   "PetalburgCity_Gym_EventScript_154D5D"
   ],
   "PetalburgCity_Gym_EventScript_RightStrengthRoomDoor": [
-   "PetalburgCity_Gym_EventScript_RightStrengthRoomDoor"
+   "PetalburgCity_Gym_EventScript_154CF7"
   ],
   "PetalburgCity_Gym_EventScript_SpeedRoomDoor": [
-   "PetalburgCity_Gym_EventScript_SpeedRoomDoor"
+   "PetalburgCity_Gym_EventScript_154B73"
   ],
   "PetalburgCity_House1_EventScript_Man": [
-   "PetalburgCity_House1_EventScript_Man"
+   "PetalburgCity_House1_EventScript_1551DF"
   ],
   "PetalburgCity_House1_EventScript_Woman": [
-   "PetalburgCity_House1_EventScript_Woman"
+   "PetalburgCity_House1_EventScript_1551E8"
   ],
   "PetalburgCity_House2_EventScript_SchoolKid": [
-   "PetalburgCity_House2_EventScript_SchoolKid"
+   "PetalburgCity_House2_EventScript_1551FB"
   ],
   "PetalburgCity_House2_EventScript_Woman": [
-   "PetalburgCity_House2_EventScript_Woman"
+   "PetalburgCity_House2_EventScript_1551F2"
   ],
   "PetalburgCity_Mart_EventScript_Boy": [
-   "PetalburgCity_Mart_EventScript_Boy"
+   "PetalburgCity_Mart_EventScript_155323"
   ],
   "PetalburgCity_Mart_EventScript_Clerk": [
-   "PetalburgCity_Mart_EventScript_Clerk"
+   "PetalburgCity_Mart_EventScript_1552B0"
   ],
   "PetalburgCity_Mart_EventScript_Man": [
-   "PetalburgCity_Mart_EventScript_Man"
+   "PetalburgCity_Mart_EventScript_15532C"
   ],
   "PetalburgCity_Mart_EventScript_Woman": [
-   "PetalburgCity_Mart_EventScript_Woman"
+   "PetalburgCity_Mart_EventScript_15531A"
   ],
   "PetalburgCity_PokemonCenter_1F_EventScript_FatMan": [
    "PetalburgCity_PokemonCenter_1F_EventScript_155221"
@@ -1876,49 +1876,49 @@
    "PetalburgCity_PokemonCenter_1F_EventScript_15522A"
   ],
   "PetalburgCity_WallysHouse_EventScript_WallysDad": [
-   "PetalburgCity_WallysHouse_EventScript_WallysDad"
+   "PetalburgCity_WallysHouse_EventScript_1543C4"
   ],
   "PetalburgCity_WallysHouse_EventScript_WallysMom": [
-   "PetalburgCity_WallysHouse_EventScript_WallysMom"
+   "PetalburgCity_WallysHouse_EventScript_154445"
   ],
   "PetalburgWoods_EventScript_Boy1": [
-   "PetalburgWoods_EventScript_Boy1"
+   "PetalburgWoods_EventScript_15CECA"
   ],
   "PetalburgWoods_EventScript_Boy2": [
-   "PetalburgWoods_EventScript_Boy2"
+   "PetalburgWoods_EventScript_15CED3"
   ],
   "PetalburgWoods_EventScript_DevonResearcherLeft": [
-   "PetalburgWoods_EventScript_DevonResearcherLeft"
+   "PetalburgWoods_EventScript_15CCA8"
   ],
   "PetalburgWoods_EventScript_DevonResearcherRight": [
-   "PetalburgWoods_EventScript_DevonResearcherRight"
+   "PetalburgWoods_EventScript_15CD42"
   ],
   "PetalburgWoods_EventScript_Girl": [
-   "PetalburgWoods_EventScript_Girl"
+   "PetalburgWoods_EventScript_15CEDC"
   ],
   "PetalburgWoods_EventScript_ItemEther": [
-   "PetalburgWoods_EventScript_ItemEther"
+   "PetalburgWoods_EventScript_1B176C"
   ],
   "PetalburgWoods_EventScript_ItemGreatBall": [
-   "PetalburgWoods_EventScript_ItemGreatBall"
+   "PetalburgWoods_EventScript_1B175F"
   ],
   "PetalburgWoods_EventScript_ItemParalyzeHeal": [
-   "PetalburgWoods_EventScript_ItemParalyzeHeal"
+   "PetalburgWoods_EventScript_1B1779"
   ],
   "PetalburgWoods_EventScript_ItemXAttack": [
-   "PetalburgWoods_EventScript_ItemXAttack"
+   "PetalburgWoods_EventScript_1B1752"
   ],
   "PetalburgWoods_EventScript_James": [
-   "PetalburgWoods_EventScript_James"
+   "PetalburgWoods_EventScript_15CF3E"
   ],
   "PetalburgWoods_EventScript_Lyle": [
-   "PetalburgWoods_EventScript_Lyle"
+   "PetalburgWoods_EventScript_15CF27"
   ],
   "PetalburgWoods_EventScript_Sign1": [
-   "PetalburgWoods_EventScript_Sign1"
+   "PetalburgWoods_EventScript_15CF15"
   ],
   "PetalburgWoods_EventScript_Sign2": [
-   "PetalburgWoods_EventScript_Sign2"
+   "PetalburgWoods_EventScript_15CF1E"
   ],
   "PlayersHouse_1F_EventScript_Mom": [
    "LittlerootTown_MaysHouse_1F_EventScript_1B6BE9"
@@ -1936,13 +1936,13 @@
    "LittlerootTown_MaysHouse_2F_EventScript_152867"
   ],
   "ProfBirch_EventScript_RatePokedexOrRegister": [
-   "ProfBirch_EventScript_RatePokedexOrRegister"
+   "ProfBirch_EventScript_AskRatePokedex"
   ],
   "ProfileMan_EventScript_Man": [
    "PetalburgCity_PokemonCenter_1F_EventScript_1B1B14"
   ],
   "RecordCorner_EventScript_Attendant": [
-   "RecordCorner_EventScript_Attendant"
+   "RecordCorner_EventScript_1A44BC"
   ],
   "RivalsHouse_1F_EventScript_RivalMom": [
    "LittlerootTown_MaysHouse_1F_EventScript_1529EB"
@@ -1951,940 +1951,941 @@
    "LittlerootTown_MaysHouse_2F_EventScript_152A9D"
   ],
   "Roulette_EventScript_Table1": [
-   "Roulette_EventScript_Table1"
+   "MauvilleCity_GameCorner_EventScript_1C407E"
   ],
   "Roulette_EventScript_Table2": [
-   "Roulette_EventScript_Table2"
+   "MauvilleCity_GameCorner_EventScript_1C40AC"
   ],
   "Route101_EventScript_BirchsBag": [
-   "Route101_EventScript_BirchsBag"
+   "Route101_EventScript_14EA7F"
   ],
   "Route101_EventScript_Boy": [
-   "Route101_EventScript_Boy"
+   "Route101_EventScript_14EA6D"
   ],
   "Route101_EventScript_PreventExitNorth": [
-   "Route101_EventScript_PreventExitNorth"
+   "Route101_EventScript_14E9E4"
   ],
   "Route101_EventScript_PreventExitSouth": [
-   "Route101_EventScript_PreventExitSouth"
+   "Route101_EventScript_14E9B8"
   ],
   "Route101_EventScript_PreventExitWest": [
-   "Route101_EventScript_PreventExitWest"
+   "Route101_EventScript_14E9CE"
   ],
   "Route101_EventScript_RouteSign": [
-   "Route101_EventScript_RouteSign"
+   "Route101_EventScript_14EA76"
   ],
   "Route101_EventScript_StartBirchRescue": [
-   "Route101_EventScript_StartBirchRescue"
+   "Route101_EventScript_14E948"
   ],
   "Route101_EventScript_Youngster": [
-   "Route101_EventScript_Youngster"
+   "Route101_EventScript_14EA64"
   ],
   "Route102_EventScript_Allen": [
-   "Route102_EventScript_Allen"
+   "Route102_EventScript_14EB6A"
   ],
   "Route102_EventScript_Boy": [
-   "Route102_EventScript_Boy"
+   "Route102_EventScript_14EAF5"
   ],
   "Route102_EventScript_Calvin": [
-   "Route102_EventScript_Calvin"
+   "Route102_EventScript_14EAFE"
   ],
   "Route102_EventScript_ItemPotion": [
-   "Route102_EventScript_ItemPotion"
+   "Route102_EventScript_1B1439"
   ],
   "Route102_EventScript_LittleBoy": [
-   "Route102_EventScript_LittleBoy"
+   "Route102_EventScript_14EADA"
   ],
   "Route102_EventScript_Rick": [
-   "Route102_EventScript_Rick"
+   "Route102_EventScript_14EB3C"
   ],
   "Route102_EventScript_RouteSignOldale": [
-   "Route102_EventScript_RouteSignOldale"
+   "Route102_EventScript_14EAE3"
   ],
   "Route102_EventScript_RouteSignPetalburg": [
-   "Route102_EventScript_RouteSignPetalburg"
+   "Route102_EventScript_14EAEC"
   ],
   "Route102_EventScript_Tiana": [
-   "Route102_EventScript_Tiana"
+   "Route102_EventScript_14EB53"
   ],
   "Route103_EventScript_Andrew": [
-   "Route103_EventScript_Andrew"
+   "Route103_EventScript_14EE37"
   ],
   "Route103_EventScript_Boy": [
-   "Route103_EventScript_Boy"
+   "Route103_EventScript_14ED79"
   ],
   "Route103_EventScript_Man": [
-   "Route103_EventScript_Man"
+   "Route103_EventScript_14ED82"
   ],
   "Route103_EventScript_Rival": [
-   "Route103_EventScript_Rival"
+   "Route103_EventScript_14EB92"
   ],
   "Route103_EventScript_RouteSign": [
-   "Route103_EventScript_RouteSign"
+   "Route103_EventScript_14ED8B"
   ],
   "Route104_EventScript_Billy": [
-   "Route104_EventScript_Billy"
+   "Route104_EventScript_14F189"
   ],
   "Route104_EventScript_Boy1": [
-   "Route104_EventScript_Boy1"
+   "Route104_EventScript_14EF81"
   ],
   "Route104_EventScript_Boy2": [
-   "Route104_EventScript_Boy2"
+   "Route104_EventScript_14EF93"
   ],
   "Route104_EventScript_BrineysCottageSign": [
-   "Route104_EventScript_BrineysCottageSign"
+   "Route104_EventScript_14EF54"
   ],
   "Route104_EventScript_BugCatcher": [
-   "Route104_EventScript_BugCatcher"
+   "Route104_EventScript_14EF4B"
   ],
   "Route104_EventScript_Cindy": [
-   "Route104_EventScript_Cindy"
+   "Route104_EventScript_14F1DE"
   ],
   "Route104_EventScript_ExpertF": [
-   "Route104_EventScript_ExpertF"
+   "Route104_EventScript_14EEC8"
   ],
   "Route104_EventScript_FlowerShopSign": [
-   "Route104_EventScript_FlowerShopSign"
+   "Route104_EventScript_14EF6F"
   ],
   "Route104_EventScript_Gina": [
-   "Route104_EventScript_Gina"
+   "Route104_EventScript_14F25A"
   ],
   "Route104_EventScript_Girl1": [
-   "Route104_EventScript_Girl1"
+   "Route104_EventScript_14EF42"
   ],
   "Route104_EventScript_Girl2": [
-   "Route104_EventScript_Girl2"
+   "Route104_EventScript_14EFCC"
   ],
   "Route104_EventScript_Haley": [
-   "Route104_EventScript_Haley"
+   "Route104_EventScript_14F1A0"
   ],
   "Route104_EventScript_ItemPPUp": [
-   "Route104_EventScript_ItemPPUp"
+   "Route104_EventScript_1B1453"
   ],
   "Route104_EventScript_ItemPokeBall": [
-   "Route104_EventScript_ItemPokeBall"
+   "Route104_EventScript_1B1460"
   ],
   "Route104_EventScript_ItemPotion": [
-   "Route104_EventScript_ItemPotion"
+   "Route104_EventScript_1B147A"
   ],
   "Route104_EventScript_ItemXAccuracy": [
-   "Route104_EventScript_ItemXAccuracy"
+   "Route104_EventScript_1B146D"
   ],
   "Route104_EventScript_Ivan": [
-   "Route104_EventScript_Ivan"
+   "Route104_EventScript_14F172"
   ],
   "Route104_EventScript_Mia": [
-   "Route104_EventScript_Mia"
+   "Route104_EventScript_14F279"
   ],
   "Route104_EventScript_RouteSignPetalburg": [
-   "Route104_EventScript_RouteSignPetalburg"
+   "Route104_EventScript_14EF5D"
   ],
   "Route104_EventScript_RouteSignRustboro": [
-   "Route104_EventScript_RouteSignRustboro"
+   "Route104_EventScript_14EF66"
   ],
   "Route104_EventScript_TrainerTipsDoubleBattles": [
-   "Route104_EventScript_TrainerTipsDoubleBattles"
+   "Route104_EventScript_14EF78"
   ],
   "Route104_EventScript_WhiteHerbFlorist": [
-   "Route104_EventScript_WhiteHerbFlorist"
+   "Route104_EventScript_14EF09"
   ],
   "Route104_EventScript_Woman": [
-   "Route104_EventScript_Woman"
+   "Route104_EventScript_14EF8A"
   ],
   "Route104_MrBrineysHouse_EventScript_Briney": [
-   "Route104_MrBrineysHouse_EventScript_Briney"
+   "Route104_MrBrineysHouse_EventScript_15BCEB"
   ],
   "Route104_MrBrineysHouse_EventScript_Peeko": [
-   "Route104_MrBrineysHouse_EventScript_Peeko"
+   "Route104_MrBrineysHouse_EventScript_15BDD1"
   ],
   "Route104_PrettyPetalFlowerShop_EventScript_RandomBerryGirl": [
-   "Route104_PrettyPetalFlowerShop_EventScript_RandomBerryGirl"
+   "Route104_PrettyPetalFlowerShop_EventScript_15BEDA"
   ],
   "Route104_PrettyPetalFlowerShop_EventScript_ShopOwner": [
-   "Route104_PrettyPetalFlowerShop_EventScript_ShopOwner"
+   "Route104_PrettyPetalFlowerShop_EventScript_15BE0B"
   ],
   "Route104_PrettyPetalFlowerShop_EventScript_WailmerPailGirl": [
-   "Route104_PrettyPetalFlowerShop_EventScript_WailmerPailGirl"
+   "Route104_PrettyPetalFlowerShop_EventScript_15BEA4"
   ],
   "Route105_EventScript_Imani": [
-   "Route105_EventScript_Imani"
+   "Route105_EventScript_14F317"
   ],
   "Route105_EventScript_ItemIron": [
-   "Route105_EventScript_ItemIron"
+   "Route105_EventScript_1B1487"
   ],
   "Route106_EventScript_Douglas": [
    "Route106_EventScript_14F34F"
   ],
   "Route106_EventScript_Elliot": [
-   "Route106_EventScript_Elliot"
+   "Route106_EventScript_14F366"
   ],
   "Route106_EventScript_ItemProtein": [
-   "Route106_EventScript_ItemProtein"
+   "Route106_EventScript_1B1494"
   ],
   "Route106_EventScript_Kyla": [
    "Route106_EventScript_14F34F"
   ],
   "Route106_EventScript_Ned": [
-   "Route106_EventScript_Ned"
+   "Route106_EventScript_14F3A4"
   ],
   "Route106_EventScript_TrainerTipsSign": [
-   "Route106_EventScript_TrainerTipsSign"
+   "Route106_EventScript_14F32F"
   ],
   "Route107_EventScript_Lisa": [
-   "Route107_EventScript_Lisa"
+   "Route107_EventScript_14F43F"
   ],
   "Route107_EventScript_Ray": [
-   "Route107_EventScript_Ray"
+   "Route107_EventScript_14F45A"
   ],
   "Route109_EventScript_Alice": [
-   "Route109_EventScript_Alice"
+   "Route109_EventScript_14F7C4"
   ],
   "Route109_EventScript_Austina": [
-   "Route109_EventScript_Austina"
+   "Route109_EventScript_14F885"
   ],
   "Route109_EventScript_Carter": [
-   "Route109_EventScript_Carter"
+   "Route109_EventScript_14F8B3"
   ],
   "Route109_EventScript_David": [
-   "Route109_EventScript_David"
+   "Route109_EventScript_14F7AD"
   ],
   "Route109_EventScript_Elijah": [
    "Route109_EventScript_14F8CA"
   ],
   "Route109_EventScript_Gwen": [
-   "Route109_EventScript_Gwen"
+   "Route109_EventScript_14F89C"
   ],
   "Route109_EventScript_Mel": [
-   "Route109_EventScript_Mel"
+   "Route109_EventScript_14F8E5"
   ],
   "Route109_EventScript_MrBriney": [
-   "Route109_EventScript_MrBriney"
+   "Route109_EventScript_14F680"
   ],
   "Route109_EventScript_OldMan": [
-   "Route109_EventScript_OldMan"
+   "Route109_EventScript_14F77F"
   ],
   "Route109_EventScript_Paul": [
    "Route109_EventScript_14F8CA"
   ],
   "Route109_EventScript_SeashoreHouseGirl": [
-   "Route109_EventScript_SeashoreHouseGirl"
+   "Route109_EventScript_14F705"
   ],
   "Route109_EventScript_SeashoreHouseSign": [
-   "Route109_EventScript_SeashoreHouseSign"
+   "Route109_EventScript_14F79B"
   ],
   "Route109_EventScript_TrainerTipsSign": [
-   "Route109_EventScript_TrainerTipsSign"
+   "Route109_EventScript_14F7A4"
   ],
   "Route109_EventScript_Woman": [
-   "Route109_EventScript_Woman"
+   "Route109_EventScript_14F776"
   ],
   "Route109_EventScript_Zigzagoon": [
-   "Route109_EventScript_Zigzagoon"
+   "Route109_EventScript_14F788"
   ],
   "Route109_SeashoreHouse_EventScript_Dwayne": [
-   "Route109_SeashoreHouse_EventScript_Dwayne"
+   "Route109_SeashoreHouse_EventScript_160EB8"
   ],
   "Route109_SeashoreHouse_EventScript_Johanna": [
-   "Route109_SeashoreHouse_EventScript_Johanna"
+   "Route109_SeashoreHouse_EventScript_160ED3"
   ],
   "Route109_SeashoreHouse_EventScript_Owner": [
-   "Route109_SeashoreHouse_EventScript_Owner"
+   "Route109_SeashoreHouse_EventScript_160DD4"
   ],
   "Route109_SeashoreHouse_EventScript_Simon": [
-   "Route109_SeashoreHouse_EventScript_Simon"
+   "Route109_SeashoreHouse_EventScript_160EEE"
   ],
   "Route110_EventScript_Abigail": [
-   "Route110_EventScript_Abigail"
+   "Route110_EventScript_14FB94"
   ],
   "Route110_EventScript_Anthony": [
-   "Route110_EventScript_Anthony"
+   "Route110_EventScript_14FB28"
   ],
   "Route110_EventScript_AquaGrunt1": [
-   "Route110_EventScript_AquaGrunt1"
+   "Route110_EventScript_14F946"
   ],
   "Route110_EventScript_AquaGrunt2": [
-   "Route110_EventScript_AquaGrunt2"
+   "Route110_EventScript_14F95C"
   ],
   "Route110_EventScript_AquaGrunt3": [
-   "Route110_EventScript_AquaGrunt3"
+   "Route110_EventScript_14F972"
   ],
   "Route110_EventScript_AquaGrunt4": [
-   "Route110_EventScript_AquaGrunt4"
+   "Route110_EventScript_14F988"
   ],
   "Route110_EventScript_Benjamin": [
-   "Route110_EventScript_Benjamin"
+   "Route110_EventScript_14FB3F"
   ],
   "Route110_EventScript_Boy1": [
-   "Route110_EventScript_Boy1"
+   "Route110_EventScript_14F99E"
   ],
   "Route110_EventScript_Boy2": [
-   "Route110_EventScript_Boy2"
+   "Route110_EventScript_14F9D4"
   ],
   "Route110_EventScript_ChallengeGuy": [
-   "Route110_EventScript_ChallengeGuy"
+   "Route110_EventScript_14FA53"
   ],
   "Route110_EventScript_CyclingChallengeEnd": [
-   "Route110_EventScript_CyclingChallengeEnd"
+   "Route110_EventScript_14FC27"
   ],
   "Route110_EventScript_CyclingGirl1": [
-   "Route110_EventScript_CyclingGirl1"
+   "Route110_EventScript_14F9A7"
   ],
   "Route110_EventScript_CyclingGuy1": [
-   "Route110_EventScript_CyclingGuy1"
+   "Route110_EventScript_14F9B0"
   ],
   "Route110_EventScript_CyclingGuy2": [
-   "Route110_EventScript_CyclingGuy2"
+   "Route110_EventScript_14F9CB"
   ],
   "Route110_EventScript_CyclingRoadResultsSign": [
-   "Route110_EventScript_CyclingRoadResultsSign"
+   "Route110_EventScript_14FA2E"
   ],
   "Route110_EventScript_CyclingRoadSign": [
-   "Route110_EventScript_CyclingRoadSign"
+   "Route110_EventScript_14F9E6"
   ],
   "Route110_EventScript_Dale": [
-   "Route110_EventScript_Dale"
+   "Route110_EventScript_14FAFA"
   ],
   "Route110_EventScript_Edward": [
-   "Route110_EventScript_Edward"
+   "Route110_EventScript_14FA8E"
   ],
   "Route110_EventScript_Edwin": [
-   "Route110_EventScript_Edwin"
+   "Route110_EventScript_14FABC"
   ],
   "Route110_EventScript_ItemDireHit": [
-   "Route110_EventScript_ItemDireHit"
+   "Route110_EventScript_1B14BB"
   ],
   "Route110_EventScript_ItemRareCandy": [
-   "Route110_EventScript_ItemRareCandy"
+   "Route110_EventScript_1B14AE"
   ],
   "Route110_EventScript_Jaclyn": [
-   "Route110_EventScript_Jaclyn"
+   "Route110_EventScript_14FAA5"
   ],
   "Route110_EventScript_Jacob": [
-   "Route110_EventScript_Jacob"
+   "Route110_EventScript_14FB11"
   ],
   "Route110_EventScript_Jasmine": [
-   "Route110_EventScript_Jasmine"
+   "Route110_EventScript_14FB7D"
   ],
   "Route110_EventScript_MauvilleCitySign": [
-   "Route110_EventScript_MauvilleCitySign"
+   "Route110_EventScript_14FA0A"
   ],
   "Route110_EventScript_OldMan": [
-   "Route110_EventScript_OldMan"
+   "Route110_EventScript_14F9B9"
   ],
   "Route110_EventScript_OldWoman": [
-   "Route110_EventScript_OldWoman"
+   "Route110_EventScript_14F9C2"
   ],
   "Route110_EventScript_RivalTrigger1": [
-   "Route110_EventScript_RivalTrigger1"
+   "Route110_EventScript_14FD13"
   ],
   "Route110_EventScript_RivalTrigger2": [
-   "Route110_EventScript_RivalTrigger2"
+   "Route110_EventScript_14FD1E"
   ],
   "Route110_EventScript_RivalTrigger3": [
-   "Route110_EventScript_RivalTrigger3"
+   "Route110_EventScript_14FD29"
   ],
   "Route110_EventScript_SeasideParkingSign": [
-   "Route110_EventScript_SeasideParkingSign"
+   "Route110_EventScript_14FA01"
   ],
   "Route110_EventScript_SlateportCitySign": [
-   "Route110_EventScript_SlateportCitySign"
+   "Route110_EventScript_14F9DD"
   ],
   "Route110_EventScript_Timmy": [
-   "Route110_EventScript_Timmy"
+   "Route110_EventScript_14FC10"
   ],
   "Route110_EventScript_TrainerTipsRegisterItems": [
-   "Route110_EventScript_TrainerTipsRegisterItems"
+   "Route110_EventScript_14FA1C"
   ],
   "Route110_EventScript_TrickHouseSign": [
-   "Route110_EventScript_TrickHouseSign"
+   "Route110_EventScript_14FA25"
   ],
   "Route110_EventScript_VandalizedSign": [
-   "Route110_EventScript_VandalizedSign"
+   "Route110_EventScript_14F9EF"
   ],
   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_BikeCheck": [
-   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_BikeCheck"
+   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_16348B"
   ],
   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_ClearCyclingRoad": [
-   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_ClearCyclingRoad"
+   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_1634BD"
   ],
   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_Clerk": [
-   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_Clerk"
+   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_16347F"
   ],
   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_BikeCheck": [
-   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_BikeCheck"
+   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_1634F7"
   ],
   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_ClearCyclingRoad": [
-   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_ClearCyclingRoad"
+   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_16353A"
   ],
   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_Clerk": [
-   "Route110_SeasideCyclingRoadSouthEntrance_EventScript_Clerk"
+   "Route110_SeasideCyclingRoadNorthEntrance_EventScript_1634EB"
   ],
   "Route110_TrickHouseEnd_EventScript_TrickMaster": [
-   "Route110_TrickHouseEnd_EventScript_TrickMaster"
+   "Route110_TrickHouseEnd_EventScript_16199E"
   ],
   "Route110_TrickHouseEnd_EventScript_TrickMasterExitTrigger": [
-   "Route110_TrickHouseEnd_EventScript_TrickMasterExitTrigger"
+   "Route110_TrickHouseEnd_EventScript_161CA0"
   ],
   "Route110_TrickHouseEntrance_EventScript_Door": [
-   "Route110_TrickHouseEntrance_EventScript_Door"
+   "Route110_TrickHouseEntrance_EventScript_16158A"
   ],
   "Route110_TrickHouseEntrance_EventScript_TrickMaster": [
-   "Route110_TrickHouseEntrance_EventScript_TrickMaster"
+   "Route110_TrickHouseEntrance_EventScript_16121A"
   ],
   "Route110_TrickHouseEntrance_EventScript_TrickMasterHiding": [
-   "Route110_TrickHouseEntrance_EventScript_TrickMasterHiding"
+   "Route110_TrickHouseEntrance_EventScript_1618B0"
   ],
   "Route110_TrickHousePuzzle1_EventScript_Eddie": [
-   "Route110_TrickHousePuzzle1_EventScript_Eddie"
+   "Route110_TrickHousePuzzle1_EventScript_161D48"
   ],
   "Route110_TrickHousePuzzle1_EventScript_ItemOrangeMail": [
-   "Route110_TrickHousePuzzle1_EventScript_ItemOrangeMail"
+   "Route110_TrickHousePuzzle1_EventScript_1B1A51"
   ],
   "Route110_TrickHousePuzzle2_EventScript_Georgia": [
-   "Route110_TrickHousePuzzle2_EventScript_Georgia"
+   "Route110_TrickHousePuzzle2_EventScript_161EA6"
   ],
   "Route110_TrickHousePuzzle3_EventScript_Alan": [
-   "Route110_TrickHousePuzzle3_EventScript_Alan"
+   "Route110_TrickHousePuzzle3_EventScript_162736"
   ],
   "Route110_TrickHousePuzzle3_EventScript_Justin": [
-   "Route110_TrickHousePuzzle3_EventScript_Justin"
+   "Route110_TrickHousePuzzle3_EventScript_162708"
   ],
   "Route110_TrickHousePuzzle3_EventScript_Martha": [
-   "Route110_TrickHousePuzzle3_EventScript_Martha"
+   "Route110_TrickHousePuzzle3_EventScript_16271F"
   ],
   "Route110_TrickHousePuzzle4_EventScript_ItemMechMail": [
-   "Route110_TrickHousePuzzle4_EventScript_ItemMechMail"
+   "Route110_TrickHousePuzzle4_EventScript_1B1A92"
   ],
   "Route110_TrickHousePuzzle4_EventScript_Yuji": [
-   "Route110_TrickHousePuzzle4_EventScript_Yuji"
+   "Route110_TrickHousePuzzle4_EventScript_162782"
   ],
   "Route110_TrickHousePuzzle5_EventScript_Mechadoll3Trigger2": [
-   "Route110_TrickHousePuzzle5_EventScript_Mechadoll3Trigger2"
+   "Route110_TrickHousePuzzle5_EventScript_1628DF"
   ],
   "Route110_TrickHousePuzzle5_EventScript_Mechadoll3Trigger3": [
-   "Route110_TrickHousePuzzle5_EventScript_Mechadoll3Trigger3"
+   "Route110_TrickHousePuzzle5_EventScript_1628EB"
   ],
   "Route110_TrickHousePuzzle5_EventScript_Mechadoll3Trigger4": [
-   "Route110_TrickHousePuzzle5_EventScript_Mechadoll3Trigger4"
+   "Route110_TrickHousePuzzle5_EventScript_1628F7"
   ],
   "Route110_TrickHousePuzzle6_EventScript_ItemGlitterMail": [
-   "Route110_TrickHousePuzzle6_EventScript_ItemGlitterMail"
+   "Route110_TrickHousePuzzle6_EventScript_1B1A9F"
   ],
   "Route110_TrickHousePuzzle6_EventScript_Sebastian": [
-   "Route110_TrickHousePuzzle6_EventScript_Sebastian"
+   "Route110_TrickHousePuzzle6_EventScript_163135"
   ],
   "Route110_TrickHousePuzzle6_EventScript_Sophia": [
-   "Route110_TrickHousePuzzle6_EventScript_Sophia"
+   "Route110_TrickHousePuzzle6_EventScript_163107"
   ],
   "Route110_TrickHousePuzzle7_EventScript_ItemTropicMail": [
-   "Route110_TrickHousePuzzle7_EventScript_ItemTropicMail"
+   "Route110_TrickHousePuzzle7_EventScript_1B1AAC"
   ],
   "Route110_TrickHousePuzzle7_EventScript_Patricia": [
-   "Route110_TrickHousePuzzle7_EventScript_Patricia"
+   "Route110_TrickHousePuzzle7_EventScript_1633ED"
   ],
   "Route110_TrickHousePuzzle8_EventScript_ItemBeadMail": [
-   "Route110_TrickHousePuzzle8_EventScript_ItemBeadMail"
+   "Route110_TrickHousePuzzle8_EventScript_1B1AB9"
   ],
   "Route111_EventScript_Beau": [
-   "Route111_EventScript_Beau"
+   "Route111_EventScript_1503D5"
   ],
   "Route111_EventScript_Daisuke": [
-   "Route111_EventScript_Daisuke"
+   "Route111_EventScript_15046F"
   ],
   "Route111_EventScript_Dusty": [
-   "Route111_EventScript_Dusty"
+   "Route111_EventScript_150403"
   ],
   "Route111_EventScript_Girl": [
-   "Route111_EventScript_Girl"
+   "Route111_EventScript_1500C5"
   ],
   "Route111_EventScript_Hayden": [
    "Route111_EventScript_15039E"
   ],
   "Route111_EventScript_Heidi": [
-   "Route111_EventScript_Heidi"
+   "Route111_EventScript_1503BE"
   ],
   "Route111_EventScript_Irene": [
-   "Route111_EventScript_Irene"
+   "Route111_EventScript_150458"
   ],
   "Route111_EventScript_ItemHPUp": [
-   "Route111_EventScript_ItemHPUp"
+   "Route111_EventScript_1B14E2"
   ],
   "Route111_EventScript_ItemStardust": [
-   "Route111_EventScript_ItemStardust"
+   "Route111_EventScript_1B14D5"
   ],
   "Route111_EventScript_Man1": [
-   "Route111_EventScript_Man1"
+   "Route111_EventScript_150395"
   ],
   "Route111_EventScript_Man2": [
    "Route111_EventScript_15039E"
   ],
   "Route111_EventScript_OldLadysRestStopSign": [
-   "Route111_EventScript_OldLadysRestStopSign"
+   "Route111_EventScript_150383"
   ],
   "Route111_EventScript_RouteSign112": [
-   "Route111_EventScript_RouteSign112"
+   "Route111_EventScript_150371"
   ],
   "Route111_EventScript_RouteSign113": [
-   "Route111_EventScript_RouteSign113"
+   "Route111_EventScript_15037A"
   ],
   "Route111_EventScript_RouteSignMauville": [
-   "Route111_EventScript_RouteSignMauville"
+   "Route111_EventScript_15035F"
   ],
   "Route111_EventScript_SandstormTrigger": [
-   "Route111_EventScript_SandstormTrigger"
+   "Route111_EventScript_1501C9"
   ],
   "Route111_EventScript_SecretPowerMan": [
-   "Route111_EventScript_SecretPowerMan"
+   "Route111_EventScript_1A3858"
   ],
   "Route111_EventScript_SunTrigger": [
-   "Route111_EventScript_SunTrigger"
+   "Route111_EventScript_1501BC"
   ],
   "Route111_EventScript_TrainerTipsSpAtkSpDef": [
-   "Route111_EventScript_TrainerTipsSpAtkSpDef"
+   "Route111_EventScript_15038C"
   ],
   "Route111_EventScript_Travis": [
-   "Route111_EventScript_Travis"
+   "Route111_EventScript_150441"
   ],
   "Route111_EventScript_ViciousSandstormTriggerDown": [
-   "Route111_EventScript_ViciousSandstormTriggerDown"
+   "Route111_EventScript_150116"
   ],
   "Route111_EventScript_ViciousSandstormTriggerLeft": [
-   "Route111_EventScript_ViciousSandstormTriggerLeft"
+   "Route111_EventScript_150122"
   ],
   "Route111_EventScript_Victor": [
-   "Route111_EventScript_Victor"
+   "Route111_EventScript_1501D1"
   ],
   "Route111_EventScript_Wilton": [
-   "Route111_EventScript_Wilton"
+   "Route111_EventScript_150486"
   ],
   "Route111_EventScript_WinstrateHouseSign": [
-   "Route111_EventScript_WinstrateHouseSign"
+   "Route111_EventScript_150368"
   ],
   "Route111_OldLadysRestStop_EventScript_OldLady": [
-   "Route111_OldLadysRestStop_EventScript_OldLady"
+   "Route111_OldLadysRestStop_EventScript_15BFDB"
   ],
   "Route111_WinstrateFamilysHouse_EventScript_Vicky": [
-   "Route111_WinstrateFamilysHouse_EventScript_Vicky"
+   "Route111_WinstrateFamilysHouse_EventScript_15BF95"
   ],
   "Route111_WinstrateFamilysHouse_EventScript_Victor": [
-   "Route111_WinstrateFamilysHouse_EventScript_Victor"
+   "Route111_WinstrateFamilysHouse_EventScript_15BF25"
   ],
   "Route111_WinstrateFamilysHouse_EventScript_Victoria": [
-   "Route111_WinstrateFamilysHouse_EventScript_Victoria"
+   "Route111_WinstrateFamilysHouse_EventScript_15BF3A"
   ],
   "Route111_WinstrateFamilysHouse_EventScript_Vivi": [
-   "Route111_WinstrateFamilysHouse_EventScript_Vivi"
+   "Route111_WinstrateFamilysHouse_EventScript_15BF80"
   ],
   "Route112_CableCarStation_EventScript_Attendant": [
-   "Route112_CableCarStation_EventScript_Attendant"
+   "Route112_CableCarStation_EventScript_15C08C"
   ],
   "Route112_EventScript_Brice": [
-   "Route112_EventScript_Brice"
+   "Route112_EventScript_150549"
   ],
   "Route112_EventScript_Carol": [
-   "Route112_EventScript_Carol"
+   "Route112_EventScript_1505B5"
   ],
   "Route112_EventScript_Hiker": [
-   "Route112_EventScript_Hiker"
+   "Route112_EventScript_150540"
   ],
   "Route112_EventScript_ItemNugget": [
-   "Route112_EventScript_ItemNugget"
+   "Route112_EventScript_1B14EF"
   ],
   "Route112_EventScript_Larry": [
-   "Route112_EventScript_Larry"
+   "Route112_EventScript_15059E"
   ],
   "Route112_EventScript_MagmaGrunts": [
-   "Route112_EventScript_MagmaGrunts"
+   "Route112_EventScript_150513",
+   "Route112_EventScript_15051C"
   ],
   "Route112_EventScript_MtChimneyCableCarSign": [
-   "Route112_EventScript_MtChimneyCableCarSign"
+   "Route112_EventScript_150525"
   ],
   "Route112_EventScript_MtChimneySign": [
-   "Route112_EventScript_MtChimneySign"
+   "Route112_EventScript_15052E"
   ],
   "Route112_EventScript_RouteSignLavaridge": [
-   "Route112_EventScript_RouteSignLavaridge"
+   "Route112_EventScript_150537"
   ],
   "Route113_EventScript_Dillon": [
-   "Route113_EventScript_Dillon"
+   "Route113_EventScript_150652"
   ],
   "Route113_EventScript_Gentleman": [
-   "Route113_EventScript_Gentleman"
+   "Route113_EventScript_150605"
   ],
   "Route113_EventScript_GlassWorkshopSign": [
-   "Route113_EventScript_GlassWorkshopSign"
+   "Route113_EventScript_150629"
   ],
   "Route113_EventScript_ItemMaxEther": [
-   "Route113_EventScript_ItemMaxEther"
+   "Route113_EventScript_1B14FC"
   ],
   "Route113_EventScript_Jaylen": [
-   "Route113_EventScript_Jaylen"
+   "Route113_EventScript_15063B"
   ],
   "Route113_EventScript_Lao": [
-   "Route113_EventScript_Lao"
+   "Route113_EventScript_1506E5"
   ],
   "Route113_EventScript_Madeline": [
-   "Route113_EventScript_Madeline"
+   "Route113_EventScript_150669"
   ],
   "Route113_EventScript_NinjaBoy": [
-   "Route113_EventScript_NinjaBoy"
+   "Route113_EventScript_15060E"
   ],
   "Route113_EventScript_RouteSign111": [
-   "Route113_EventScript_RouteSign111"
+   "Route113_EventScript_150617"
   ],
   "Route113_EventScript_Tia": [
-   "Route113_EventScript_Tia"
+   "Route113_EventScript_150717"
   ],
   "Route113_EventScript_Tori": [
-   "Route113_EventScript_Tori"
+   "Route113_EventScript_1506FC"
   ],
   "Route113_EventScript_TrainerTipsRegisterKeyItems": [
-   "Route113_EventScript_TrainerTipsRegisterKeyItems"
+   "Route113_EventScript_150632"
   ],
   "Route113_GlassWorkshop_EventScript_GlassWorker": [
-   "Route113_GlassWorkshop_EventScript_GlassWorker"
+   "Route113_GlassWorkshop_EventScript_163565"
   ],
   "Route113_GlassWorkshop_EventScript_NinjaBoy": [
-   "Route113_GlassWorkshop_EventScript_NinjaBoy"
+   "Route113_GlassWorkshop_EventScript_1639D6"
   ],
   "Route114_EventScript_Bernie": [
-   "Route114_EventScript_Bernie"
+   "Route114_EventScript_15088B"
   ],
   "Route114_EventScript_Claude": [
-   "Route114_EventScript_Claude"
+   "Route114_EventScript_1508C9"
   ],
   "Route114_EventScript_FossilManiacsHouseSign": [
-   "Route114_EventScript_FossilManiacsHouseSign"
+   "Route114_EventScript_1507DF"
   ],
   "Route114_EventScript_ItemProtein": [
-   "Route114_EventScript_ItemProtein"
+   "Route114_EventScript_1B1523"
   ],
   "Route114_EventScript_ItemRareCandy": [
-   "Route114_EventScript_ItemRareCandy"
+   "Route114_EventScript_1B1516"
   ],
   "Route114_EventScript_Ivy": [
-   "Route114_EventScript_Ivy"
+   "Route114_EventScript_150912"
   ],
   "Route114_EventScript_LanettesHouseSign": [
-   "Route114_EventScript_LanettesHouseSign"
+   "Route114_EventScript_1507E8"
   ],
   "Route114_EventScript_Lenny": [
-   "Route114_EventScript_Lenny"
+   "Route114_EventScript_1507F1"
   ],
   "Route114_EventScript_Lucas": [
-   "Route114_EventScript_Lucas"
+   "Route114_EventScript_150808"
   ],
   "Route114_EventScript_Man": [
-   "Route114_EventScript_Man"
+   "Route114_EventScript_150733"
   ],
   "Route114_EventScript_MeteorFallsSign": [
-   "Route114_EventScript_MeteorFallsSign"
+   "Route114_EventScript_1507D6"
   ],
   "Route114_EventScript_Nancy": [
-   "Route114_EventScript_Nancy"
+   "Route114_EventScript_150836"
   ],
   "Route114_EventScript_Poochyena": [
-   "Route114_EventScript_Poochyena"
+   "Route114_EventScript_1507C3"
   ],
   "Route114_EventScript_RoarGentleman": [
-   "Route114_EventScript_RoarGentleman"
+   "Route114_EventScript_150782"
   ],
   "Route114_EventScript_Shane": [
-   "Route114_EventScript_Shane"
+   "Route114_EventScript_15081F"
   ],
   "Route114_EventScript_Steve": [
-   "Route114_EventScript_Steve"
+   "Route114_EventScript_15084D"
   ],
   "Route114_EventScript_Tyra": [
-   "Route114_EventScript_Tyra"
+   "Route114_EventScript_1508F7"
   ],
   "Route114_FossilManiacsHouse_EventScript_Bookshelf": [
-   "Route114_FossilManiacsHouse_EventScript_Bookshelf"
+   "Route114_FossilManiacsHouse_EventScript_15C205"
   ],
   "Route114_FossilManiacsHouse_EventScript_FossilManiacsBrother": [
-   "Route114_FossilManiacsHouse_EventScript_FossilManiacsBrother"
+   "Route114_FossilManiacsHouse_EventScript_15C1C3"
   ],
   "Route114_FossilManiacsHouse_EventScript_RockDisplay": [
-   "Route114_FossilManiacsHouse_EventScript_RockDisplay"
+   "Route114_FossilManiacsHouse_EventScript_15C1FC"
   ],
   "Route114_FossilManiacsTunnel_EventScript_FossilManiac": [
-   "Route114_FossilManiacsTunnel_EventScript_FossilManiac"
+   "Route114_FossilManiacsTunnel_EventScript_15C20F"
   ],
   "Route114_LanettesHouse_EventScript_Lanette": [
-   "Route114_LanettesHouse_EventScript_Lanette"
+   "Route114_LanettesHouse_EventScript_15C262"
   ],
   "Route114_LanettesHouse_EventScript_Notebook": [
-   "Route114_LanettesHouse_EventScript_Notebook"
+   "Route114_LanettesHouse_EventScript_15C299"
   ],
   "Route114_LanettesHouse_EventScript_PC": [
-   "Route114_LanettesHouse_EventScript_PC"
+   "Route114_LanettesHouse_EventScript_15C2D5"
   ],
   "Route115_EventScript_Cyndy": [
-   "Route115_EventScript_Cyndy"
+   "Route115_EventScript_1509DC"
   ],
   "Route115_EventScript_Hector": [
-   "Route115_EventScript_Hector"
+   "Route115_EventScript_150A1A"
   ],
   "Route115_EventScript_ItemGreatBall": [
-   "Route115_EventScript_ItemGreatBall"
+   "Route115_EventScript_1B1557"
   ],
   "Route115_EventScript_ItemIron": [
-   "Route115_EventScript_ItemIron"
+   "Route115_EventScript_1B154A"
   ],
   "Route115_EventScript_ItemSuperPotion": [
-   "Route115_EventScript_ItemSuperPotion"
+   "Route115_EventScript_1B1530"
   ],
   "Route115_EventScript_MeteorFallsSign": [
-   "Route115_EventScript_MeteorFallsSign"
+   "Route115_EventScript_150940"
   ],
   "Route115_EventScript_Nob": [
-   "Route115_EventScript_Nob"
+   "Route115_EventScript_15099E"
   ],
   "Route115_EventScript_RouteSignRustboro": [
-   "Route115_EventScript_RouteSignRustboro"
+   "Route115_EventScript_150937"
   ],
   "Route115_EventScript_Timothy": [
-   "Route115_EventScript_Timothy"
+   "Route115_EventScript_150949"
   ],
   "Route115_EventScript_Woman": [
-   "Route115_EventScript_Woman"
+   "Route115_EventScript_15092E"
   ],
   "Route116_EventScript_Briney": [
-   "Route116_EventScript_Briney"
+   "Route116_EventScript_150B5D"
   ],
   "Route116_EventScript_BrineyTrigger": [
-   "Route116_EventScript_BrineyTrigger"
+   "Route116_EventScript_150B6E"
   ],
   "Route116_EventScript_DevonEmployee": [
-   "Route116_EventScript_DevonEmployee"
+   "Route116_EventScript_150A7B"
   ],
   "Route116_EventScript_GlassesMan": [
-   "Route116_EventScript_GlassesMan"
+   "Route116_EventScript_150B8F"
   ],
   "Route116_EventScript_ItemEther": [
-   "Route116_EventScript_ItemEther"
+   "Route116_EventScript_1B1571"
   ],
   "Route116_EventScript_ItemHPUp": [
-   "Route116_EventScript_ItemHPUp"
+   "Route116_EventScript_1B158B"
   ],
   "Route116_EventScript_ItemRepel": [
-   "Route116_EventScript_ItemRepel"
+   "Route116_EventScript_1B157E"
   ],
   "Route116_EventScript_Janice": [
    "Route116_EventScript_150CE5"
   ],
   "Route116_EventScript_Jerry": [
-   "Route116_EventScript_Jerry"
+   "Route116_EventScript_150C90"
   ],
   "Route116_EventScript_Joey": [
-   "Route116_EventScript_Joey"
+   "Route116_EventScript_150C62"
   ],
   "Route116_EventScript_Jose": [
-   "Route116_EventScript_Jose"
+   "Route116_EventScript_150C79"
   ],
   "Route116_EventScript_Karen": [
    "Route116_EventScript_150CE5"
   ],
   "Route116_EventScript_RouteSignRustboro": [
-   "Route116_EventScript_RouteSignRustboro"
+   "Route116_EventScript_150B30"
   ],
   "Route116_EventScript_RusturfTunnelSign": [
-   "Route116_EventScript_RusturfTunnelSign"
+   "Route116_EventScript_150B39"
   ],
   "Route116_EventScript_Sarah": [
    "S_CuttableTree"
   ],
   "Route116_EventScript_TrainerTipsBToStopEvolution": [
-   "Route116_EventScript_TrainerTipsBToStopEvolution"
+   "Route116_EventScript_150B4B"
   ],
   "Route116_EventScript_TrainerTipsBagHasPockets": [
-   "Route116_EventScript_TrainerTipsBagHasPockets"
+   "Route116_EventScript_150B54"
   ],
   "Route116_EventScript_TunnelersRestHouseSign": [
-   "Route116_EventScript_TunnelersRestHouseSign"
+   "Route116_EventScript_150B42"
   ],
   "Route116_EventScript_WandasBoyfriend": [
-   "Route116_EventScript_WandasBoyfriend"
+   "Route116_EventScript_150A49"
   ],
   "Route116_TunnelersRestHouse_EventScript_Tunneler1": [
-   "Route116_TunnelersRestHouse_EventScript_Tunneler1"
+   "Route116_TunnelersRestHouse_EventScript_15C2E8"
   ],
   "Route116_TunnelersRestHouse_EventScript_Tunneler2": [
-   "Route116_TunnelersRestHouse_EventScript_Tunneler2"
+   "Route116_TunnelersRestHouse_EventScript_15C2F1"
   ],
   "Route116_TunnelersRestHouse_EventScript_Tunneler3": [
-   "Route116_TunnelersRestHouse_EventScript_Tunneler3"
+   "Route116_TunnelersRestHouse_EventScript_15C2FA"
   ],
   "Route117_EventScript_DayCareSign": [
-   "Route117_EventScript_DayCareSign"
+   "Route117_EventScript_150D84"
   ],
   "Route117_EventScript_DaycareMan": [
-   "Route117_EventScript_DaycareMan"
+   "Route117_EventScript_1B222D"
   ],
   "Route117_EventScript_Derek": [
-   "Route117_EventScript_Derek"
+   "Route117_EventScript_150E85"
   ],
   "Route117_EventScript_Dylan": [
-   "Route117_EventScript_Dylan"
+   "Route117_EventScript_150E09"
   ],
   "Route117_EventScript_Girl": [
-   "Route117_EventScript_Girl"
+   "Route117_EventScript_150D69"
   ],
   "Route117_EventScript_ItemGreatBall": [
-   "Route117_EventScript_ItemGreatBall"
+   "Route117_EventScript_1B1598"
   ],
   "Route117_EventScript_ItemRevive": [
-   "Route117_EventScript_ItemRevive"
+   "Route117_EventScript_1B15A5"
   ],
   "Route117_EventScript_Maria": [
-   "Route117_EventScript_Maria"
+   "Route117_EventScript_150D60"
   ],
   "Route117_EventScript_RouteSignMauville": [
-   "Route117_EventScript_RouteSignMauville"
+   "Route117_EventScript_150D7B"
   ],
   "Route117_EventScript_RouteSignVerdanturf": [
-   "Route117_EventScript_RouteSignVerdanturf"
+   "Route117_EventScript_150D72"
   ],
   "Route117_EventScript_Woman": [
-   "Route117_EventScript_Woman"
+   "Route117_EventScript_150D57"
   ],
   "Route117_PokemonDayCare_EventScript_DaycareWoman": [
-   "Route117_PokemonDayCare_EventScript_DaycareWoman"
+   "Route117_PokemonDayCare_EventScript_1B2327"
   ],
   "Route118_EventScript_Barny": [
-   "Route118_EventScript_Barny"
+   "Route118_EventScript_1510CD"
   ],
   "Route118_EventScript_Chester": [
-   "Route118_EventScript_Chester"
+   "Route118_EventScript_151150"
   ],
   "Route118_EventScript_Dalton": [
-   "Route118_EventScript_Dalton"
+   "Route118_EventScript_1510FB"
   ],
   "Route118_EventScript_Girl": [
-   "Route118_EventScript_Girl"
+   "Route118_EventScript_150F93"
   ],
   "Route118_EventScript_GoodRodFisherman": [
-   "Route118_EventScript_GoodRodFisherman"
+   "Route118_EventScript_150F34"
   ],
   "Route118_EventScript_ItemHyperPotion": [
-   "Route118_EventScript_ItemHyperPotion"
+   "Route118_EventScript_1B15B2"
   ],
   "Route118_EventScript_Perry": [
-   "Route118_EventScript_Perry"
+   "Route118_EventScript_151139"
   ],
   "Route118_EventScript_RouteSign119": [
-   "Route118_EventScript_RouteSign119"
+   "Route118_EventScript_150FA5"
   ],
   "Route118_EventScript_RouteSignMauville": [
-   "Route118_EventScript_RouteSignMauville"
+   "Route118_EventScript_150F9C"
   ],
   "Route118_EventScript_StevenTrigger0": [
-   "Route118_EventScript_StevenTrigger0"
+   "Route118_EventScript_150FAE"
   ],
   "Route118_EventScript_StevenTrigger1": [
-   "Route118_EventScript_StevenTrigger1"
+   "Route118_EventScript_150FCE"
   ],
   "Route118_EventScript_StevenTrigger2": [
-   "Route118_EventScript_StevenTrigger2"
+   "Route118_EventScript_150FE4"
   ],
   "Route118_EventScript_Wade": [
-   "Route118_EventScript_Wade"
+   "Route118_EventScript_1510E4"
   ],
   "Route119_EventScript_Boy1": [
-   "Route119_EventScript_Boy1"
+   "Route119_EventScript_1515F3"
   ],
   "Route119_EventScript_Boy2": [
-   "Route119_EventScript_Boy2"
+   "Route119_EventScript_1515FC"
   ],
   "Route119_EventScript_Brent": [
-   "Route119_EventScript_Brent"
+   "Route119_EventScript_151435"
   ],
   "Route119_EventScript_BridgeAquaGrunt1": [
-   "Route119_EventScript_BridgeAquaGrunt1"
+   "Route119_EventScript_1515C5"
   ],
   "Route119_EventScript_BridgeAquaGrunt2": [
-   "Route119_EventScript_BridgeAquaGrunt2"
+   "Route119_EventScript_1515DC"
   ],
   "Route119_EventScript_Catherine": [
-   "Route119_EventScript_Catherine"
+   "Route119_EventScript_1514FD"
   ],
   "Route119_EventScript_Chris": [
-   "Route119_EventScript_Chris"
+   "Route119_EventScript_1515AE"
   ],
   "Route119_EventScript_CyclingTriathleteM": [
-   "Route119_EventScript_CyclingTriathleteM"
+   "Route119_EventScript_15141A"
   ],
   "Route119_EventScript_Donald": [
-   "Route119_EventScript_Donald"
+   "Route119_EventScript_15144C"
   ],
   "Route119_EventScript_Doug": [
-   "Route119_EventScript_Doug"
+   "Route119_EventScript_15147A"
   ],
   "Route119_EventScript_Greg": [
-   "Route119_EventScript_Greg"
+   "Route119_EventScript_151491"
   ],
   "Route119_EventScript_Hideo": [
-   "Route119_EventScript_Hideo"
+   "Route119_EventScript_151597"
   ],
   "Route119_EventScript_Hugh": [
-   "Route119_EventScript_Hugh"
+   "Route119_EventScript_15153B"
   ],
   "Route119_EventScript_ItemElixir": [
-   "Route119_EventScript_ItemElixir"
+   "Route119_EventScript_1B15D9"
   ],
   "Route119_EventScript_ItemHyperPotion": [
-   "Route119_EventScript_ItemHyperPotion"
+   "Route119_EventScript_1B1600"
   ],
   "Route119_EventScript_ItemHyperPotion2": [
-   "Route119_EventScript_ItemHyperPotion2"
+   "Route119_EventScript_1B160D"
   ],
   "Route119_EventScript_ItemLeafStone": [
-   "Route119_EventScript_ItemLeafStone"
+   "Route119_EventScript_1B15E6"
   ],
   "Route119_EventScript_ItemRareCandy": [
-   "Route119_EventScript_ItemRareCandy"
+   "Route119_EventScript_1B15F3"
   ],
   "Route119_EventScript_ItemSuperRepel": [
-   "Route119_EventScript_ItemSuperRepel"
+   "Route119_EventScript_1B15BF"
   ],
   "Route119_EventScript_ItemZinc": [
-   "Route119_EventScript_ItemZinc"
+   "Route119_EventScript_1B15CC"
   ],
   "Route119_EventScript_Jackson": [
-   "Route119_EventScript_Jackson"
+   "Route119_EventScript_1514BF"
   ],
   "Route119_EventScript_Kecleon1": [
    "Route119_EventScript_Kecleon1"
   ],
   "Route119_EventScript_Kent": [
-   "Route119_EventScript_Kent"
+   "Route119_EventScript_1514A8"
   ],
   "Route119_EventScript_RivalTrigger1": [
-   "Route119_EventScript_RivalTrigger1"
+   "Route119_EventScript_1511C5"
   ],
   "Route119_EventScript_RivalTrigger2": [
-   "Route119_EventScript_RivalTrigger2"
+   "Route119_EventScript_1511D0"
   ],
   "Route119_EventScript_RouteSignFortree": [
-   "Route119_EventScript_RouteSignFortree"
+   "Route119_EventScript_151423"
   ],
   "Route119_EventScript_Takashi": [
-   "Route119_EventScript_Takashi"
+   "Route119_EventScript_151580"
   ],
   "Route119_EventScript_Taylor": [
-   "Route119_EventScript_Taylor"
+   "Route119_EventScript_151463"
   ],
   "Route119_EventScript_TrainerTipsDecoration": [
-   "Route119_EventScript_TrainerTipsDecoration"
+   "Route119_EventScript_151605"
   ],
   "Route119_EventScript_WeatherInstituteSign": [
-   "Route119_EventScript_WeatherInstituteSign"
+   "Route119_EventScript_15142C"
   ],
   "Route119_House_EventScript_Wingull": [
-   "Route119_House_EventScript_Wingull"
+   "Route119_House_EventScript_163DE7"
   ],
   "Route119_House_EventScript_Woman": [
-   "Route119_House_EventScript_Woman"
+   "Route119_House_EventScript_163DDE"
   ],
   "Route119_WeatherInstitute_1F_EventScript_Bed": [
    "Route119_WeatherInstitute_1F_EventScript_163C83"
@@ -2917,40 +2918,40 @@
    "Route119_WeatherInstitute_2F_EventScript_163DCC"
   ],
   "Route120_EventScript_Angelica": [
-   "Route120_EventScript_Angelica"
+   "Route120_EventScript_151AB9"
   ],
   "Route120_EventScript_BerryBeauty": [
-   "Route120_EventScript_BerryBeauty"
+   "Route120_EventScript_151739"
   ],
   "Route120_EventScript_BridgeKecleon": [
-   "Route120_EventScript_BridgeKecleon"
+   "Route120_EventScript_151998"
   ],
   "Route120_EventScript_Chip": [
-   "Route120_EventScript_Chip"
+   "Route120_EventScript_151A8B"
   ],
   "Route120_EventScript_Clarissa": [
-   "Route120_EventScript_Clarissa"
+   "Route120_EventScript_151AA2"
   ],
   "Route120_EventScript_Colin": [
-   "Route120_EventScript_Colin"
+   "Route120_EventScript_1519B3"
   ],
   "Route120_EventScript_ItemFullHeal": [
-   "Route120_EventScript_ItemFullHeal"
+   "Route120_EventScript_1B1627"
   ],
   "Route120_EventScript_ItemHyperPotion": [
-   "Route120_EventScript_ItemHyperPotion"
+   "Route120_EventScript_1B1634"
   ],
   "Route120_EventScript_ItemNestBall": [
-   "Route120_EventScript_ItemNestBall"
+   "Route120_EventScript_1B1641"
   ],
   "Route120_EventScript_ItemNugget": [
-   "Route120_EventScript_ItemNugget"
+   "Route120_EventScript_1B161A"
   ],
   "Route120_EventScript_Jeffrey": [
-   "Route120_EventScript_Jeffrey"
+   "Route120_EventScript_151A36"
   ],
   "Route120_EventScript_Jenna": [
-   "Route120_EventScript_Jenna"
+   "Route120_EventScript_151A1F"
   ],
   "Route120_EventScript_Kecleon1": [
    "Route120_EventScript_Kecleon1"
@@ -2968,154 +2969,154 @@
    "Route120_EventScript_Kecleon5"
   ],
   "Route120_EventScript_Keigo": [
-   "Route120_EventScript_Keigo"
+   "Route120_EventScript_151AD0"
   ],
   "Route120_EventScript_Lorenzo": [
-   "Route120_EventScript_Lorenzo"
+   "Route120_EventScript_151A08"
   ],
   "Route120_EventScript_Riley": [
-   "Route120_EventScript_Riley"
+   "Route120_EventScript_151AE7"
   ],
   "Route120_EventScript_Robert": [
-   "Route120_EventScript_Robert"
+   "Route120_EventScript_1519CA"
   ],
   "Route120_EventScript_RouteSign121": [
-   "Route120_EventScript_RouteSign121"
+   "Route120_EventScript_1519AA"
   ],
   "Route120_EventScript_RouteSignFortree": [
-   "Route120_EventScript_RouteSignFortree"
+   "Route120_EventScript_1519A1"
   ],
   "Route120_EventScript_Steven": [
-   "Route120_EventScript_Steven"
+   "Route120_EventScript_151853"
   ],
   "Route121_EventScript_AquaGruntsMoveOut": [
-   "Route121_EventScript_AquaGruntsMoveOut"
+   "Route121_EventScript_151B25"
   ],
   "Route121_EventScript_ItemCarbos": [
-   "Route121_EventScript_ItemCarbos"
+   "Route121_EventScript_1B164E"
   ],
   "Route121_EventScript_Jessica": [
-   "Route121_EventScript_Jessica"
+   "Route121_EventScript_151C14"
   ],
   "Route121_EventScript_Joy": [
-   "Route121_EventScript_Joy"
+   "Route121_EventScript_151BF9"
   ],
   "Route121_EventScript_Kate": [
-   "Route121_EventScript_Kate"
+   "Route121_EventScript_151BDE"
   ],
   "Route121_EventScript_MtPyrePierSign": [
-   "Route121_EventScript_MtPyrePierSign"
+   "Route121_EventScript_151B13"
   ],
   "Route121_EventScript_Pat": [
    "Route121_EventScript_151B72"
   ],
   "Route121_EventScript_SafariZoneSign": [
-   "Route121_EventScript_SafariZoneSign"
+   "Route121_EventScript_151B1C"
   ],
   "Route121_EventScript_Tammy": [
-   "Route121_EventScript_Tammy"
+   "Route121_EventScript_151BC7"
   ],
   "Route121_EventScript_Vanessa": [
    "Route121_EventScript_151B72"
   ],
   "Route121_EventScript_Walter": [
-   "Route121_EventScript_Walter"
+   "Route121_EventScript_151B89"
   ],
   "Route121_EventScript_Woman": [
-   "Route121_EventScript_Woman"
+   "Route121_EventScript_151B0A"
   ],
   "Route121_SafariZoneEntrance_EventScript_EntranceCounterTrigger": [
-   "Route121_SafariZoneEntrance_EventScript_EntranceCounterTrigger"
+   "Route121_SafariZoneEntrance_EventScript_15C383"
   ],
   "Route121_SafariZoneEntrance_EventScript_InfoAttendant": [
-   "Route121_SafariZoneEntrance_EventScript_InfoAttendant"
+   "Route121_SafariZoneEntrance_EventScript_15C35A"
   ],
   "Route121_SafariZoneEntrance_EventScript_TrainerTipSign": [
-   "Route121_SafariZoneEntrance_EventScript_TrainerTipSign"
+   "Route121_SafariZoneEntrance_EventScript_15C487"
   ],
   "Route121_SafariZoneEntrance_EventScript_WelcomeAttendant": [
-   "Route121_SafariZoneEntrance_EventScript_WelcomeAttendant"
+   "Route121_SafariZoneEntrance_EventScript_15C351"
   ],
   "Route123_BerryMastersHouse_EventScript_BerryMaster": [
-   "Route123_BerryMastersHouse_EventScript_BerryMaster"
+   "Route123_BerryMastersHouse_EventScript_1639E9"
   ],
   "Route123_BerryMastersHouse_EventScript_BerryMastersWife": [
-   "Route123_BerryMastersHouse_EventScript_BerryMastersWife"
+   "Route123_BerryMastersHouse_EventScript_163A64"
   ],
   "Route123_EventScript_BerryMastersHouseSign": [
-   "Route123_EventScript_BerryMastersHouseSign"
+   "Route123_EventScript_151CC8"
   ],
   "Route123_EventScript_Braxton": [
-   "Route123_EventScript_Braxton"
+   "Route123_EventScript_151CE8"
   ],
   "Route123_EventScript_Cameron": [
-   "Route123_EventScript_Cameron"
+   "Route123_EventScript_151D16"
   ],
   "Route123_EventScript_GigaDrainGirl": [
-   "Route123_EventScript_GigaDrainGirl"
+   "Route123_EventScript_151C5D"
   ],
   "Route123_EventScript_ItemCalcium": [
-   "Route123_EventScript_ItemCalcium"
+   "Route123_EventScript_1B165B"
   ],
   "Route123_EventScript_ItemElixir": [
-   "Route123_EventScript_ItemElixir"
+   "Route123_EventScript_1B1682"
   ],
   "Route123_EventScript_ItemUltraBall": [
-   "Route123_EventScript_ItemUltraBall"
+   "Route123_EventScript_1B1675"
   ],
   "Route123_EventScript_Jacki": [
-   "Route123_EventScript_Jacki"
+   "Route123_EventScript_151D54"
   ],
   "Route123_EventScript_Kindra": [
-   "Route123_EventScript_Kindra"
+   "Route123_EventScript_151DC8"
   ],
   "Route123_EventScript_Miu": [
-   "Route123_EventScript_Miu"
+   "Route123_EventScript_151D92"
   ],
   "Route123_EventScript_RouteSign": [
-   "Route123_EventScript_RouteSign"
+   "Route123_EventScript_151CB6"
   ],
   "Route123_EventScript_RouteSignMtPyre": [
-   "Route123_EventScript_RouteSignMtPyre"
+   "Route123_EventScript_151CBF"
   ],
   "Route123_EventScript_Wendy": [
-   "Route123_EventScript_Wendy"
+   "Route123_EventScript_151CD1"
   ],
   "Route123_EventScript_Yuki": [
-   "Route123_EventScript_Yuki"
+   "Route123_EventScript_151DAD"
   ],
   "Route124_DivingTreasureHuntersHouse_EventScript_ShardTradeBoard": [
-   "Route124_DivingTreasureHuntersHouse_EventScript_ShardTradeBoard"
+   "Route124_DivingTreasureHuntersHouse_EventScript_164335"
   ],
   "Route124_DivingTreasureHuntersHouse_EventScript_TreasureHunter": [
-   "Route124_DivingTreasureHuntersHouse_EventScript_TreasureHunter"
+   "Route124_DivingTreasureHuntersHouse_EventScript_163E04"
   ],
   "Route124_EventScript_HuntersHouseSign": [
-   "Route124_EventScript_HuntersHouseSign"
+   "Route124_EventScript_151DEF"
   ],
   "Route124_EventScript_ItemBlueShard": [
-   "Route124_EventScript_ItemBlueShard"
+   "Route124_EventScript_1B169C"
   ],
   "Route124_EventScript_ItemRedShard": [
-   "Route124_EventScript_ItemRedShard"
+   "Route124_EventScript_1B168F"
   ],
   "Route124_EventScript_ItemYellowShard": [
-   "Route124_EventScript_ItemYellowShard"
+   "Route124_EventScript_1B16A9"
   ],
   "Route124_EventScript_Jenny": [
-   "Route124_EventScript_Jenny"
+   "Route124_EventScript_151E64"
   ],
   "Route124_EventScript_Lila": [
-   "Route124_EventScript_Lila"
+   "Route124_EventScript_151E92"
   ],
   "Route124_EventScript_Roy": [
-   "Route124_EventScript_Roy"
+   "Route124_EventScript_151ED8"
   ],
   "Route125_EventScript_Ernest": [
-   "Route125_EventScript_Ernest"
+   "Route125_EventScript_151F8A"
   ],
   "Route126_EventScript_ItemGreenShard": [
-   "Route126_EventScript_ItemGreenShard"
+   "Route126_EventScript_1B16B6"
   ],
   "Route127_EventScript_Camden": [
    "Route127_EventScript_15207A"
@@ -3124,79 +3125,79 @@
    "Route127_EventScript_15207A"
   ],
   "Route127_EventScript_ItemCarbos": [
-   "Route127_EventScript_ItemCarbos"
+   "Route127_EventScript_1B16D0"
   ],
   "Route127_EventScript_Koji": [
-   "Route127_EventScript_Koji"
+   "Route127_EventScript_1520ED"
   ],
   "Route127_EventScript_Roger": [
-   "Route127_EventScript_Roger"
+   "Route127_EventScript_1520BF"
   ],
   "Route128_EventScript_Alexa": [
-   "Route128_EventScript_Alexa"
+   "Route128_EventScript_152337"
   ],
   "Route128_EventScript_Ruben": [
-   "Route128_EventScript_Ruben"
+   "Route128_EventScript_152320"
   ],
   "Route128_EventScript_Wayne": [
-   "Route128_EventScript_Wayne"
+   "Route128_EventScript_15234E"
   ],
   "Route129_EventScript_Chase": [
-   "Route129_EventScript_Chase"
+   "Route129_EventScript_152394"
   ],
   "Route129_EventScript_Reed": [
-   "Route129_EventScript_Reed"
+   "Route129_EventScript_15237D"
   ],
   "Route130_EventScript_Katie": [
-   "Route130_EventScript_Katie"
+   "Route130_EventScript_152427"
   ],
   "Route131_EventScript_Ian": [
-   "Route131_EventScript_Ian"
+   "Route131_EventScript_1524C9"
   ],
   "Route131_EventScript_Reli": [
-   "Route131_EventScript_Reli"
+   "Route131_EventScript_1524AE"
   ],
   "Route132_EventScript_Dana": [
-   "Route132_EventScript_Dana"
+   "Route132_EventScript_1524FC"
   ],
   "Route132_EventScript_Gilbert": [
-   "Route132_EventScript_Gilbert"
+   "Route132_EventScript_1524E5"
   ],
   "Route132_EventScript_ItemRareCandy": [
-   "Route132_EventScript_ItemRareCandy"
+   "Route132_EventScript_1B16DD"
   ],
   "Route132_EventScript_Kiyo": [
-   "Route132_EventScript_Kiyo"
+   "Route132_EventScript_15252A"
   ],
   "Route132_EventScript_Ronald": [
-   "Route132_EventScript_Ronald"
+   "Route132_EventScript_152513"
   ],
   "Route133_EventScript_Beck": [
-   "Route133_EventScript_Beck"
+   "Route133_EventScript_152587"
   ],
   "Route133_EventScript_Franklin": [
-   "Route133_EventScript_Franklin"
+   "Route133_EventScript_152542"
   ],
   "Route133_EventScript_ItemStarPiece": [
-   "Route133_EventScript_ItemStarPiece"
+   "Route133_EventScript_1B16F7"
   ],
   "Route134_EventScript_Aaron": [
-   "Route134_EventScript_Aaron"
+   "Route134_EventScript_152609"
   ],
   "Route134_EventScript_Hitoshi": [
-   "Route134_EventScript_Hitoshi"
+   "Route134_EventScript_152620"
   ],
   "Route134_EventScript_Jack": [
-   "Route134_EventScript_Jack"
+   "Route134_EventScript_1525C4"
   ],
   "Route134_EventScript_Laurel": [
-   "Route134_EventScript_Laurel"
+   "Route134_EventScript_1525DB"
   ],
   "RustboroCity_CuttersHouse_EventScript_Cutter": [
-   "RustboroCity_CuttersHouse_EventScript_Cutter"
+   "RustboroCity_CuttersHouse_EventScript_157D27"
   ],
   "RustboroCity_CuttersHouse_EventScript_Lass": [
-   "RustboroCity_CuttersHouse_EventScript_Lass"
+   "RustboroCity_CuttersHouse_EventScript_157D5D"
   ],
   "RustboroCity_DevonCorp_1F_EventScript_Employee": [
    "RustboroCity_DevonCorp_1F_EventScript_157422"
@@ -3232,34 +3233,34 @@
    "RustboroCity_DevonCorp_3F_EventScript_1578CF"
   ],
   "RustboroCity_EventScript_Boy2": [
-   "RustboroCity_EventScript_Boy2"
+   "RustboroCity_EventScript_14C3D9"
   ],
   "RustboroCity_EventScript_CitySign": [
-   "RustboroCity_EventScript_CitySign"
+   "RustboroCity_EventScript_14C42E"
   ],
   "RustboroCity_EventScript_CuttersHouseSign": [
-   "RustboroCity_EventScript_CuttersHouseSign"
+   "RustboroCity_EventScript_14C440"
   ],
   "RustboroCity_EventScript_DevonCorpSign": [
-   "RustboroCity_EventScript_DevonCorpSign"
+   "RustboroCity_EventScript_14C413"
   ],
   "RustboroCity_EventScript_DevonEmployee1": [
-   "RustboroCity_EventScript_DevonEmployee1"
+   "RustboroCity_EventScript_14C5FF"
   ],
   "RustboroCity_EventScript_DevonEmployee2": [
-   "RustboroCity_EventScript_DevonEmployee2"
+   "RustboroCity_EventScript_14C3A5"
   ],
   "RustboroCity_EventScript_FatMan": [
-   "RustboroCity_EventScript_FatMan"
+   "RustboroCity_EventScript_14C386"
   ],
   "RustboroCity_EventScript_GymSign": [
-   "RustboroCity_EventScript_GymSign"
+   "RustboroCity_EventScript_14C41C"
   ],
   "RustboroCity_EventScript_HelpGetGoodsTrigger0": [
    "RustboroCity_EventScript_14C620"
   ],
   "RustboroCity_EventScript_HelpGetGoodsTrigger1": [
-   "RustboroCity_EventScript_HelpGetGoodsTrigger1"
+   "RustboroCity_EventScript_14C62C"
   ],
   "RustboroCity_EventScript_HelpGetGoodsTrigger2": [
    "RustboroCity_EventScript_14C638"
@@ -3268,28 +3269,28 @@
    "RustboroCity_EventScript_14C644"
   ],
   "RustboroCity_EventScript_ItemXDefend": [
-   "RustboroCity_EventScript_ItemXDefend"
+   "RustboroCity_EventScript_1B172B"
   ],
   "RustboroCity_EventScript_LittleBoy": [
-   "RustboroCity_EventScript_LittleBoy"
+   "RustboroCity_EventScript_14C449"
   ],
   "RustboroCity_EventScript_LittleGirl": [
-   "RustboroCity_EventScript_LittleGirl"
+   "RustboroCity_EventScript_14C45F"
   ],
   "RustboroCity_EventScript_Man1": [
-   "RustboroCity_EventScript_Man1"
+   "RustboroCity_EventScript_14C3BA"
   ],
   "RustboroCity_EventScript_Man2": [
-   "RustboroCity_EventScript_Man2"
+   "RustboroCity_EventScript_14C475"
   ],
   "RustboroCity_EventScript_NinjaBoy": [
-   "RustboroCity_EventScript_NinjaBoy"
+   "RustboroCity_EventScript_14C401"
   ],
   "RustboroCity_EventScript_ReturnGoodsTrigger0": [
    "RustboroCity_EventScript_14C620"
   ],
   "RustboroCity_EventScript_ReturnGoodsTrigger1": [
-   "RustboroCity_EventScript_ReturnGoodsTrigger1"
+   "RustboroCity_EventScript_14C759"
   ],
   "RustboroCity_EventScript_ReturnGoodsTrigger2": [
    "RustboroCity_EventScript_14C638"
@@ -3298,34 +3299,34 @@
    "RustboroCity_EventScript_14C644"
   ],
   "RustboroCity_EventScript_Rival": [
-   "RustboroCity_EventScript_Rival"
+   "RustboroCity_EventScript_14C8DA"
   ],
   "RustboroCity_EventScript_StolenGoodsTrigger0": [
-   "RustboroCity_EventScript_StolenGoodsTrigger0"
+   "RustboroCity_EventScript_14C481"
   ],
   "RustboroCity_EventScript_StolenGoodsTrigger1": [
-   "RustboroCity_EventScript_StolenGoodsTrigger1"
+   "RustboroCity_EventScript_14C498"
   ],
   "RustboroCity_EventScript_StolenGoodsTrigger2": [
-   "RustboroCity_EventScript_StolenGoodsTrigger2"
+   "RustboroCity_EventScript_14C4AF"
   ],
   "RustboroCity_EventScript_StolenGoodsTrigger3": [
-   "RustboroCity_EventScript_StolenGoodsTrigger3"
+   "RustboroCity_EventScript_14C4C6"
   ],
   "RustboroCity_EventScript_StolenGoodsTrigger4": [
-   "RustboroCity_EventScript_StolenGoodsTrigger4"
+   "RustboroCity_EventScript_14C4DD"
   ],
   "RustboroCity_EventScript_TrainersSchoolSign": [
-   "RustboroCity_EventScript_TrainersSchoolSign"
+   "RustboroCity_EventScript_14C437"
   ],
   "RustboroCity_EventScript_TunnelSign": [
-   "RustboroCity_EventScript_TunnelSign"
+   "RustboroCity_EventScript_14C40A"
   ],
   "RustboroCity_EventScript_Twin": [
-   "RustboroCity_EventScript_Twin"
+   "RustboroCity_EventScript_14C3F8"
   ],
   "RustboroCity_EventScript_Woman": [
-   "RustboroCity_EventScript_Woman"
+   "RustboroCity_EventScript_14C3B1"
   ],
   "RustboroCity_Flat1_1F_EventScript_Man": [
    "RustboroCity_Flat1_1F_EventScript_157C60"
@@ -3355,43 +3356,43 @@
    "RustboroCity_Flat2_3F_EventScript_157DE3"
   ],
   "RustboroCity_Gym_EventScript_GymGuide": [
-   "RustboroCity_Gym_EventScript_GymGuide"
+   "RustboroCity_Gym_EventScript_15798E"
   ],
   "RustboroCity_Gym_EventScript_Roxanne": [
-   "RustboroCity_Gym_EventScript_Roxanne"
+   "RustboroCity_Gym_EventScript_1578D9"
   ],
   "RustboroCity_House1_EventScript_Hiker": [
-   "RustboroCity_House1_EventScript_Hiker"
+   "RustboroCity_House1_EventScript_157D1D"
   ],
   "RustboroCity_House1_EventScript_Trader": [
-   "RustboroCity_House1_EventScript_Trader"
+   "RustboroCity_House1_EventScript_157C7D"
   ],
   "RustboroCity_House2_EventScript_LittleGirl": [
-   "RustboroCity_House2_EventScript_LittleGirl"
+   "RustboroCity_House2_EventScript_157D70"
   ],
   "RustboroCity_House2_EventScript_PokefanF": [
-   "RustboroCity_House2_EventScript_PokefanF"
+   "RustboroCity_House2_EventScript_157D67"
   ],
   "RustboroCity_House3_EventScript_OldMan": [
-   "RustboroCity_House3_EventScript_OldMan"
+   "RustboroCity_House3_EventScript_157DED"
   ],
   "RustboroCity_House3_EventScript_OldWoman": [
-   "RustboroCity_House3_EventScript_OldWoman"
+   "RustboroCity_House3_EventScript_157DF6"
   ],
   "RustboroCity_House3_EventScript_Pekachu": [
-   "RustboroCity_House3_EventScript_Pekachu"
+   "RustboroCity_House3_EventScript_157DFF"
   ],
   "RustboroCity_Mart_EventScript_Boy": [
-   "RustboroCity_Mart_EventScript_Boy"
+   "RustboroCity_Mart_EventScript_157C4D"
   ],
   "RustboroCity_Mart_EventScript_BugCatcher": [
-   "RustboroCity_Mart_EventScript_BugCatcher"
+   "RustboroCity_Mart_EventScript_157C56"
   ],
   "RustboroCity_Mart_EventScript_Clerk": [
-   "RustboroCity_Mart_EventScript_Clerk"
+   "RustboroCity_Mart_EventScript_157BD4"
   ],
   "RustboroCity_Mart_EventScript_PokefanF": [
-   "RustboroCity_Mart_EventScript_PokefanF"
+   "RustboroCity_Mart_EventScript_157C44"
   ],
   "RustboroCity_PokemonCenter_1F_EventScript_Boy": [
    "RustboroCity_PokemonCenter_1F_EventScript_157B9F"
@@ -3406,316 +3407,316 @@
    "RustboroCity_PokemonCenter_1F_EventScript_157B88"
   ],
   "RustboroCity_PokemonSchool_EventScript_Blackboard": [
-   "RustboroCity_PokemonSchool_EventScript_Blackboard"
+   "RustboroCity_PokemonSchool_EventScript_1579E2"
   ],
   "RustboroCity_PokemonSchool_EventScript_GameboyKid1": [
-   "RustboroCity_PokemonSchool_EventScript_GameboyKid1"
+   "RustboroCity_PokemonSchool_EventScript_157A98"
   ],
   "RustboroCity_PokemonSchool_EventScript_GameboyKid2": [
-   "RustboroCity_PokemonSchool_EventScript_GameboyKid2"
+   "RustboroCity_PokemonSchool_EventScript_157AA1"
   ],
   "RustboroCity_PokemonSchool_EventScript_Lass": [
-   "RustboroCity_PokemonSchool_EventScript_Lass"
+   "RustboroCity_PokemonSchool_EventScript_157AB3"
   ],
   "RustboroCity_PokemonSchool_EventScript_RichBoy": [
-   "RustboroCity_PokemonSchool_EventScript_RichBoy"
+   "RustboroCity_PokemonSchool_EventScript_157AAA"
   ],
   "RustboroCity_PokemonSchool_EventScript_SchoolKidM": [
-   "RustboroCity_PokemonSchool_EventScript_SchoolKidM"
+   "RustboroCity_PokemonSchool_EventScript_157ABC"
   ],
   "RustboroCity_PokemonSchool_EventScript_StudentNotebook": [
-   "RustboroCity_PokemonSchool_EventScript_StudentNotebook"
+   "RustboroCity_PokemonSchool_EventScript_157AC5"
   ],
   "RustboroCity_PokemonSchool_EventScript_Teacher": [
-   "RustboroCity_PokemonSchool_EventScript_Teacher"
+   "RustboroCity_PokemonSchool_EventScript_157ACE"
   ],
   "RusturfTunnel_EventScript_AquaGruntBackUp": [
-   "RusturfTunnel_EventScript_AquaGruntBackUp"
+   "RusturfTunnel_EventScript_15C9AB"
   ],
   "RusturfTunnel_EventScript_Grunt": [
-   "RusturfTunnel_EventScript_Grunt"
+   "RusturfTunnel_EventScript_15C9EA"
   ],
   "RusturfTunnel_EventScript_ItemMaxEther": [
-   "RusturfTunnel_EventScript_ItemMaxEther"
+   "RusturfTunnel_EventScript_1B1793"
   ],
   "RusturfTunnel_EventScript_ItemPokeBall": [
-   "RusturfTunnel_EventScript_ItemPokeBall"
+   "RusturfTunnel_EventScript_1B1786"
   ],
   "RusturfTunnel_EventScript_Mike": [
-   "RusturfTunnel_EventScript_Mike"
+   "RusturfTunnel_EventScript_15CACD"
   ],
   "RusturfTunnel_EventScript_Peeko": [
-   "RusturfTunnel_EventScript_Peeko"
+   "RusturfTunnel_EventScript_15C9D7"
   ],
   "RusturfTunnel_EventScript_TunnelBlockagePos1": [
-   "RusturfTunnel_EventScript_TunnelBlockagePos1"
+   "RusturfTunnel_EventScript_15C999"
   ],
   "RusturfTunnel_EventScript_TunnelBlockagePos2": [
-   "RusturfTunnel_EventScript_TunnelBlockagePos2"
+   "RusturfTunnel_EventScript_15C99F"
   ],
   "RusturfTunnel_EventScript_TunnelBlockagePos3": [
-   "RusturfTunnel_EventScript_TunnelBlockagePos3"
+   "RusturfTunnel_EventScript_15C9A5"
   ],
   "RusturfTunnel_EventScript_Wanda": [
-   "RusturfTunnel_EventScript_Wanda"
+   "RusturfTunnel_EventScript_15C782"
   ],
   "RusturfTunnel_EventScript_WandasBoyfriend": [
-   "RusturfTunnel_EventScript_WandasBoyfriend"
+   "RusturfTunnel_EventScript_15C799"
   ],
   "SafariZone_Northwest_EventScript_ItemTMSolarBeam": [
-   "SafariZone_Northwest_EventScript_ItemTMSolarBeam"
+   "SafariZone_Northwest_EventScript_1B190C"
   ],
   "SafariZone_Northwest_EventScript_Man": [
-   "SafariZone_Northwest_EventScript_Man"
+   "SafariZone_Northwest_EventScript_160007"
   ],
   "SafariZone_RestHouse_EventScript_FatMan": [
-   "SafariZone_RestHouse_EventScript_FatMan"
+   "SafariZone_RestHouse_EventScript_160C41"
   ],
   "SafariZone_RestHouse_EventScript_PsychicM": [
-   "SafariZone_RestHouse_EventScript_PsychicM"
+   "SafariZone_RestHouse_EventScript_160C38"
   ],
   "SafariZone_RestHouse_EventScript_Youngster": [
-   "SafariZone_RestHouse_EventScript_Youngster"
+   "SafariZone_RestHouse_EventScript_160C2F"
   ],
   "SafariZone_Southwest_EventScript_ItemMaxRevive": [
-   "SafariZone_Southwest_EventScript_ItemMaxRevive"
+   "SafariZone_Southwest_EventScript_1B1926"
   ],
   "SafariZone_Southwest_EventScript_RestHouseSign": [
-   "SafariZone_Southwest_EventScript_RestHouseSign"
+   "SafariZone_Southwest_EventScript_16002D"
   ],
   "SafariZone_Southwest_EventScript_Woman": [
-   "SafariZone_Southwest_EventScript_Woman"
+   "SafariZone_Southwest_EventScript_160024"
   ],
   "ScorchedSlab_EventScript_ItemTMSunnyDay": [
-   "ScorchedSlab_EventScript_ItemTMSunnyDay"
+   "ScorchedSlab_EventScript_1B18FF"
   ],
   "SeafloorCavern_Room1_EventScript_Grunt1": [
-   "SeafloorCavern_Room1_EventScript_Grunt1"
+   "SeafloorCavern_Room1_EventScript_15DA6D"
   ],
   "SeafloorCavern_Room1_EventScript_Grunt2": [
-   "SeafloorCavern_Room1_EventScript_Grunt2"
+   "SeafloorCavern_Room1_EventScript_15DA84"
   ],
   "SeafloorCavern_Room9_EventScript_ArchieAwakenKyogre": [
-   "SeafloorCavern_Room9_EventScript_ArchieAwakenKyogre"
+   "SeafloorCavern_Room9_EventScript_15DAFA"
   ],
   "SeafloorCavern_Room9_EventScript_ItemTMEarthquake": [
-   "SeafloorCavern_Room9_EventScript_ItemTMEarthquake"
+   "SeafloorCavern_Room9_EventScript_1B1A37"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleBackWall": [
-   "SealedChamber_InnerRoom_EventScript_BrailleBackWall"
+   "SealedChamber_InnerRoom_EventScript_15F1E8"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart1": [
-   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart1"
+   "SealedChamber_InnerRoom_EventScript_15F249"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart2": [
-   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart2"
+   "SealedChamber_InnerRoom_EventScript_15F257"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart3": [
-   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart3"
+   "SealedChamber_InnerRoom_EventScript_15F265"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart4": [
-   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart4"
+   "SealedChamber_InnerRoom_EventScript_15F273"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart5": [
-   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart5"
+   "SealedChamber_InnerRoom_EventScript_15F281"
   ],
   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart6": [
-   "SealedChamber_InnerRoom_EventScript_BrailleStoryPart6"
+   "SealedChamber_InnerRoom_EventScript_15F28F"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleABC": [
-   "SealedChamber_OuterRoom_EventScript_BrailleABC"
+   "SealedChamber_OuterRoom_EventScript_15F12C"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleComma": [
-   "SealedChamber_OuterRoom_EventScript_BrailleComma"
+   "SealedChamber_OuterRoom_EventScript_15F1AA"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleDEF": [
-   "SealedChamber_OuterRoom_EventScript_BrailleDEF"
+   "SealedChamber_OuterRoom_EventScript_15F164"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleDigHere": [
-   "SealedChamber_OuterRoom_EventScript_BrailleDigHere"
+   "SealedChamber_OuterRoom_EventScript_15F1D9"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleGHI": [
-   "SealedChamber_OuterRoom_EventScript_BrailleGHI"
+   "SealedChamber_OuterRoom_EventScript_15F13A"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleJKL": [
-   "SealedChamber_OuterRoom_EventScript_BrailleJKL"
+   "SealedChamber_OuterRoom_EventScript_15F172"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleMNO": [
-   "SealedChamber_OuterRoom_EventScript_BrailleMNO"
+   "SealedChamber_OuterRoom_EventScript_15F148"
   ],
   "SealedChamber_OuterRoom_EventScript_BraillePQRS": [
-   "SealedChamber_OuterRoom_EventScript_BraillePQRS"
+   "SealedChamber_OuterRoom_EventScript_15F180"
   ],
   "SealedChamber_OuterRoom_EventScript_BraillePeriod": [
-   "SealedChamber_OuterRoom_EventScript_BraillePeriod"
+   "SealedChamber_OuterRoom_EventScript_15F18E"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleTUV": [
-   "SealedChamber_OuterRoom_EventScript_BrailleTUV"
+   "SealedChamber_OuterRoom_EventScript_15F156"
   ],
   "SealedChamber_OuterRoom_EventScript_BrailleWXYZ": [
-   "SealedChamber_OuterRoom_EventScript_BrailleWXYZ"
+   "SealedChamber_OuterRoom_EventScript_15F19C"
   ],
   "SealedChamber_OuterRoom_EventScript_InnerRoomEntranceWall": [
-   "SealedChamber_OuterRoom_EventScript_InnerRoomEntranceWall"
+   "SealedChamber_OuterRoom_EventScript_15F1B8"
   ],
   "SecretBase_EventScript_RecordMixTrainer": [
-   "SecretBase_EventScript_RecordMixTrainer"
+   "SecretBase_YellowCave4_EventScript_1A2FC0"
   ],
   "ShoalCave_LowTideEntranceRoom_EventScript_ItemBigPearl": [
-   "ShoalCave_LowTideEntranceRoom_EventScript_ItemBigPearl"
+   "ShoalCave_LowTideEntranceRoom_EventScript_1B19F6"
   ],
   "ShoalCave_LowTideEntranceRoom_EventScript_ShellBellExpert": [
-   "ShoalCave_LowTideEntranceRoom_EventScript_ShellBellExpert"
+   "ShoalCave_LowTideEntranceRoom_EventScript_15E076"
   ],
   "ShoalCave_LowTideIceRoom_EventScript_ItemNeverMeltIce": [
-   "ShoalCave_LowTideIceRoom_EventScript_ItemNeverMeltIce"
+   "ShoalCave_LowTideIceRoom_EventScript_1B1A2A"
   ],
   "ShoalCave_LowTideIceRoom_EventScript_ItemTMHail": [
-   "ShoalCave_LowTideIceRoom_EventScript_ItemTMHail"
+   "ShoalCave_LowTideIceRoom_EventScript_1B1A1D"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ItemRareCandy": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ItemRareCandy"
+   "ShoalCave_LowTideInnerRoom_EventScript_1B1A03"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ShoalSalt1": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ShoalSalt1"
+   "ShoalCave_LowTideInnerRoom_EventScript_15E329"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ShoalSalt2": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ShoalSalt2"
+   "ShoalCave_LowTideInnerRoom_EventScript_15E365"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell1": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell1"
+   "ShoalCave_LowTideInnerRoom_EventScript_15E257"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell2": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell2"
+   "ShoalCave_LowTideInnerRoom_EventScript_15E293"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell3": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell3"
+   "ShoalCave_LowTideInnerRoom_EventScript_15E2C5"
   ],
   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell4": [
-   "ShoalCave_LowTideInnerRoom_EventScript_ShoalShell4"
+   "ShoalCave_LowTideInnerRoom_EventScript_15E2F7"
   ],
   "ShoalCave_LowTideLowerRoom_EventScript_BlackBelt": [
-   "ShoalCave_LowTideLowerRoom_EventScript_BlackBelt"
+   "ShoalCave_LowTideLowerRoom_EventScript_15E44F"
   ],
   "ShoalCave_LowTideLowerRoom_EventScript_ShoalSalt4": [
-   "ShoalCave_LowTideLowerRoom_EventScript_ShoalSalt4"
+   "ShoalCave_LowTideLowerRoom_EventScript_15E413"
   ],
   "ShoalCave_LowTideStairsRoom_EventScript_ItemIceHeal": [
-   "ShoalCave_LowTideStairsRoom_EventScript_ItemIceHeal"
+   "ShoalCave_LowTideStairsRoom_EventScript_1B1A10"
   ],
   "ShoalCave_LowTideStairsRoom_EventScript_ShoalSalt3": [
-   "ShoalCave_LowTideStairsRoom_EventScript_ShoalSalt3"
+   "ShoalCave_LowTideStairsRoom_EventScript_15E3B7"
   ],
   "SkyPillar_Top_EventScript_Rayquaza": [
-   "SkyPillar_Top_EventScript_Rayquaza"
+   "SkyPillar_Top_EventScript_15F316"
   ],
   "SlateportCity_EventScript_AquaGrunt1": [
-   "SlateportCity_EventScript_AquaGrunt1"
+   "SlateportCity_EventScript_14BD3A"
   ],
   "SlateportCity_EventScript_AquaGrunt2": [
-   "SlateportCity_EventScript_AquaGrunt2"
+   "SlateportCity_EventScript_14BD51"
   ],
   "SlateportCity_EventScript_AquaGrunt3": [
-   "SlateportCity_EventScript_AquaGrunt3"
+   "SlateportCity_EventScript_14BD68"
   ],
   "SlateportCity_EventScript_AquaGrunt4": [
-   "SlateportCity_EventScript_AquaGrunt4"
+   "SlateportCity_EventScript_14BD7F"
   ],
   "SlateportCity_EventScript_AquaGrunt5": [
-   "SlateportCity_EventScript_AquaGrunt5"
+   "SlateportCity_EventScript_14BD96"
   ],
   "SlateportCity_EventScript_AquaGrunt6": [
-   "SlateportCity_EventScript_AquaGrunt6"
+   "SlateportCity_EventScript_14BDAD"
   ],
   "SlateportCity_EventScript_AquaGrunt7": [
-   "SlateportCity_EventScript_AquaGrunt7"
+   "SlateportCity_EventScript_14BDC4"
   ],
   "SlateportCity_EventScript_AquaGrunt8": [
-   "SlateportCity_EventScript_AquaGrunt8"
+   "SlateportCity_EventScript_14BDDB"
   ],
   "SlateportCity_EventScript_BattleTentSign": [
-   "SlateportCity_EventScript_BattleTentSign"
+   "SlateportCity_EventScript_14BC33"
   ],
   "SlateportCity_EventScript_CaptStern": [
-   "SlateportCity_EventScript_CaptStern"
+   "SlateportCity_EventScript_14BEBC"
   ],
   "SlateportCity_EventScript_CitySign": [
-   "SlateportCity_EventScript_CitySign"
+   "SlateportCity_EventScript_14BC7F"
   ],
   "SlateportCity_EventScript_Cook": [
-   "SlateportCity_EventScript_Cook"
+   "SlateportCity_EventScript_14BB3F"
   ],
   "SlateportCity_EventScript_DecorClerk": [
-   "SlateportCity_EventScript_DecorClerk"
+   "SlateportCity_EventScript_14BE20"
   ],
   "SlateportCity_EventScript_DollClerk": [
-   "SlateportCity_EventScript_DollClerk"
+   "SlateportCity_EventScript_14BDF2"
   ],
   "SlateportCity_EventScript_EffortRibbonWoman": [
-   "SlateportCity_EventScript_EffortRibbonWoman"
+   "SlateportCity_EventScript_14BAE0"
   ],
   "SlateportCity_EventScript_EnergyGuru": [
-   "SlateportCity_EventScript_EnergyGuru"
+   "SlateportCity_EventScript_14BAB6"
   ],
   "SlateportCity_EventScript_FatMan": [
-   "SlateportCity_EventScript_FatMan"
+   "SlateportCity_EventScript_14BBD6"
   ],
   "SlateportCity_EventScript_Gabby": [
-   "SlateportCity_EventScript_Gabby"
+   "SlateportCity_EventScript_14C020"
   ],
   "SlateportCity_EventScript_Girl": [
-   "SlateportCity_EventScript_Girl"
+   "SlateportCity_EventScript_14BB81"
   ],
   "SlateportCity_EventScript_HarborSign": [
-   "SlateportCity_EventScript_HarborSign"
+   "SlateportCity_EventScript_14BC91"
   ],
   "SlateportCity_EventScript_Man1": [
-   "SlateportCity_EventScript_Man1"
+   "SlateportCity_EventScript_14BBF3"
   ],
   "SlateportCity_EventScript_Man2": [
-   "SlateportCity_EventScript_Man2"
+   "SlateportCity_EventScript_14BCFD"
   ],
   "SlateportCity_EventScript_Man3": [
-   "SlateportCity_EventScript_Man3"
+   "SlateportCity_EventScript_14C029"
   ],
   "SlateportCity_EventScript_Maniac": [
-   "SlateportCity_EventScript_Maniac"
+   "SlateportCity_EventScript_14BCB8"
   ],
   "SlateportCity_EventScript_MarketSign": [
-   "SlateportCity_EventScript_MarketSign"
+   "SlateportCity_EventScript_14BC88"
   ],
   "SlateportCity_EventScript_NameRatersHouseSign": [
-   "SlateportCity_EventScript_NameRatersHouseSign"
+   "SlateportCity_EventScript_14BCAF"
   ],
   "SlateportCity_EventScript_OceanicMuseumSign": [
-   "SlateportCity_EventScript_OceanicMuseumSign"
+   "SlateportCity_EventScript_14BC76"
   ],
   "SlateportCity_EventScript_OldWoman": [
-   "SlateportCity_EventScript_OldWoman"
+   "SlateportCity_EventScript_14BB60"
   ],
   "SlateportCity_EventScript_PokefanF": [
-   "SlateportCity_EventScript_PokefanF"
+   "SlateportCity_EventScript_14BCF4"
   ],
   "SlateportCity_EventScript_PokemonFanClubSign": [
-   "SlateportCity_EventScript_PokemonFanClubSign"
+   "SlateportCity_EventScript_14BC6D"
   ],
   "SlateportCity_EventScript_PowerTMClerk": [
-   "SlateportCity_EventScript_PowerTMClerk"
+   "SlateportCity_EventScript_14BE9A"
   ],
   "SlateportCity_EventScript_Sailor2": [
-   "SlateportCity_EventScript_Sailor2"
+   "SlateportCity_EventScript_14BCEB"
   ],
   "SlateportCity_EventScript_SternsShipyardSign": [
-   "SlateportCity_EventScript_SternsShipyardSign"
+   "SlateportCity_EventScript_14BC3C"
   ],
   "SlateportCity_EventScript_Ty": [
-   "SlateportCity_EventScript_Ty"
+   "SlateportCity_EventScript_14C017"
   ],
   "SlateportCity_EventScript_Woman1": [
-   "SlateportCity_EventScript_Woman1"
+   "SlateportCity_EventScript_14BC14"
   ],
   "SlateportCity_EventScript_Woman2": [
-   "SlateportCity_EventScript_Woman2"
+   "SlateportCity_EventScript_14BCD9"
   ],
   "SlateportCity_OceanicMuseum_1F_EventScript_BeachSandDisplay": [
    "SlateportCity_OceanicMuseum_2F_EventScript_155EEC"
@@ -3739,7 +3740,7 @@
    "SlateportCity_PokemonCenter_2F_EventScript_156404"
   ],
   "SlateportCity_PokemonFanClub_EventScript_Skitty": [
-   "SlateportCity_PokemonFanClub_EventScript_Skitty"
+   "SlateportCity_OceanicMuseum_1F_EventScript_155BBC"
   ],
   "SlateportCity_SternsShipyard_1F_EventScript_Briney": [
    "SlateportCity_SternsShipyard_1F_EventScript_1553F5"
@@ -3760,28 +3761,28 @@
    "SlateportCity_SternsShipyard_2F_EventScript_155408"
   ],
   "SootopolisCity_EventScript_Boy1": [
-   "SootopolisCity_EventScript_Boy1"
+   "SootopolisCity_EventScript_14D2E4"
   ],
   "SootopolisCity_EventScript_CitySign": [
-   "SootopolisCity_EventScript_CitySign"
+   "SootopolisCity_EventScript_14D2F6"
   ],
   "SootopolisCity_EventScript_Kiri": [
-   "SootopolisCity_EventScript_Kiri"
+   "SootopolisCity_EventScript_14D19F"
   ],
   "SootopolisCity_EventScript_Man": [
-   "SootopolisCity_EventScript_Man"
+   "SootopolisCity_EventScript_14D287"
   ],
   "SootopolisCity_EventScript_NinjaBoy": [
-   "SootopolisCity_EventScript_NinjaBoy"
+   "SootopolisCity_EventScript_14D2C5"
   ],
   "SootopolisCity_EventScript_Steven": [
-   "SootopolisCity_EventScript_Steven"
+   "SootopolisCity_EventScript_14D498"
   ],
   "SootopolisCity_EventScript_Wallace": [
-   "SootopolisCity_EventScript_Wallace"
+   "SootopolisCity_EventScript_14D48F"
   ],
   "SootopolisCity_EventScript_Woman1": [
-   "SootopolisCity_EventScript_Woman1"
+   "SootopolisCity_EventScript_14D2A6"
   ],
   "SootopolisCity_Gym_1F_EventScript_GymGuide": [
    "SootopolisCity_Gym_1F_EventScript_15B084"
@@ -3805,52 +3806,52 @@
    "SootopolisCity_Gym_B1F_EventScript_15B134"
   ],
   "SootopolisCity_House1_EventScript_BrickBreakBlackBelt": [
-   "SootopolisCity_House1_EventScript_BrickBreakBlackBelt"
+   "SootopolisCity_House1_EventScript_15B29B"
   ],
   "SootopolisCity_House1_EventScript_Kecleon": [
-   "SootopolisCity_House1_EventScript_Kecleon"
+   "SootopolisCity_House1_EventScript_15B2D1"
   ],
   "SootopolisCity_House2_EventScript_ExpertF": [
-   "SootopolisCity_House2_EventScript_ExpertF"
+   "SootopolisCity_House2_EventScript_15B2E5"
   ],
   "SootopolisCity_House3_EventScript_Girl": [
-   "SootopolisCity_House3_EventScript_Girl"
+   "SootopolisCity_House3_EventScript_15B343"
   ],
   "SootopolisCity_House3_EventScript_Woman": [
-   "SootopolisCity_House3_EventScript_Woman"
+   "SootopolisCity_House3_EventScript_15B31A"
   ],
   "SootopolisCity_House4_EventScript_Azumarill": [
-   "SootopolisCity_House4_EventScript_Azumarill"
+   "SootopolisCity_House4_EventScript_15B35F"
   ],
   "SootopolisCity_House4_EventScript_Man": [
-   "SootopolisCity_House4_EventScript_Man"
+   "SootopolisCity_House4_EventScript_15B34D"
   ],
   "SootopolisCity_House4_EventScript_Woman": [
-   "SootopolisCity_House4_EventScript_Woman"
+   "SootopolisCity_House4_EventScript_15B356"
   ],
   "SootopolisCity_House5_EventScript_Girl": [
-   "SootopolisCity_House5_EventScript_Girl"
+   "SootopolisCity_House5_EventScript_15B37C"
   ],
   "SootopolisCity_House5_EventScript_Maniac": [
-   "SootopolisCity_House5_EventScript_Maniac"
+   "SootopolisCity_House5_EventScript_15B373"
   ],
   "SootopolisCity_House6_EventScript_Woman": [
-   "SootopolisCity_House6_EventScript_Woman"
+   "SootopolisCity_House6_EventScript_15B386"
   ],
   "SootopolisCity_House7_EventScript_OldMan": [
-   "SootopolisCity_House7_EventScript_OldMan"
+   "SootopolisCity_House7_EventScript_15B3EE"
   ],
   "SootopolisCity_House7_EventScript_PokefanF": [
-   "SootopolisCity_House7_EventScript_PokefanF"
+   "SootopolisCity_House7_EventScript_15B3F7"
   ],
   "SootopolisCity_Mart_EventScript_Clerk": [
-   "SootopolisCity_Mart_EventScript_Clerk"
+   "SootopolisCity_Mart_EventScript_15B21B"
   ],
   "SootopolisCity_Mart_EventScript_FatMan": [
-   "SootopolisCity_Mart_EventScript_FatMan"
+   "SootopolisCity_Mart_EventScript_15B24A"
   ],
   "SootopolisCity_Mart_EventScript_Gentleman": [
-   "SootopolisCity_Mart_EventScript_Gentleman"
+   "SootopolisCity_Mart_EventScript_15B272"
   ],
   "SootopolisCity_PokemonCenter_1F_EventScript_Gentleman": [
    "SootopolisCity_PokemonCenter_1F_EventScript_15B1A8"
@@ -3862,46 +3863,46 @@
    "SootopolisCity_PokemonCenter_1F_EventScript_15B1D0"
   ],
   "SouthernIsland_Exterior_EventScript_Sailor": [
-   "SouthernIsland_Exterior_EventScript_Sailor"
+   "SouthernIsland_Exterior_EventScript_160AE0"
   ],
   "SouthernIsland_Exterior_EventScript_Sign": [
-   "SouthernIsland_Exterior_EventScript_Sign"
+   "SouthernIsland_Exterior_EventScript_160B4A"
   ],
   "SouthernIsland_Interior_EventScript_TryLatiEncounter": [
-   "SouthernIsland_Interior_EventScript_TryLatiEncounter"
+   "SouthernIsland_Interior_EventScript_160B9B"
   ],
   "TradeCenter_EventScript_Attendant": [
-   "TradeCenter_EventScript_Attendant"
+   "TradeCenter_EventScript_1A44AD"
   ],
   "Underwater_SeafloorCavern_EventScript_CheckStolenSub": [
-   "Underwater_SeafloorCavern_EventScript_CheckStolenSub"
+   "Underwater_SeafloorCavern_EventScript_15DA3F"
   ],
   "Underwater_SealedChamber_EventScript_Braille": [
-   "Underwater_SealedChamber_EventScript_Braille"
+   "Underwater_SealedChamber_EventScript_15F0B8"
   ],
   "VerdanturfTown_EventScript_Boy": [
-   "VerdanturfTown_EventScript_Boy"
+   "VerdanturfTown_EventScript_14E8AB"
   ],
   "VerdanturfTown_EventScript_Camper": [
-   "VerdanturfTown_EventScript_Camper"
+   "VerdanturfTown_EventScript_14E8A2"
   ],
   "VerdanturfTown_EventScript_Man": [
-   "VerdanturfTown_EventScript_Man"
+   "VerdanturfTown_EventScript_14E899"
   ],
   "VerdanturfTown_EventScript_RusturfTunnelSign": [
-   "VerdanturfTown_EventScript_RusturfTunnelSign"
+   "VerdanturfTown_EventScript_14E8E5"
   ],
   "VerdanturfTown_EventScript_TownSign": [
-   "VerdanturfTown_EventScript_TownSign"
+   "VerdanturfTown_EventScript_14E8CA"
   ],
   "VerdanturfTown_EventScript_Twin": [
-   "VerdanturfTown_EventScript_Twin"
+   "VerdanturfTown_EventScript_14E866"
   ],
   "VerdanturfTown_EventScript_WandasHouseSign": [
-   "VerdanturfTown_EventScript_WandasHouseSign"
+   "VerdanturfTown_EventScript_14E8D3"
   ],
   "VerdanturfTown_FriendshipRatersHouse_EventScript_Pikachu": [
-   "VerdanturfTown_FriendshipRatersHouse_EventScript_Pikachu"
+   "VerdanturfTown_House_EventScript_1540F6"
   ],
   "VerdanturfTown_PokemonCenter_1F_EventScript_Nurse": [
    "VerdanturfTown_PokemonCenter_2F_EventScript_153F4E"

@@ -2796,7 +2796,8 @@ def _semantic_target_for_objective(objective_id: str | None) -> SemanticTarget |
                 # Resolve the script from the current house metadata so the
                 # target remains gender/layout-aware and stateless.
                 intro_state = get_event_var("LITTLEROOT_INTRO_STATE")
-                if intro_state == 6:
+                rules = game_data.story_rules()
+                if intro_state == 6 and rules.post_clock_script_suffix is not None:
                     # The post-clock 1F arrival has an active coordinate
                     # script before the rival-room interaction becomes the
                     # next affordance. Resolve it from ROM map metadata.
@@ -2807,7 +2808,7 @@ def _semantic_target_for_objective(objective_id: str | None) -> SemanticTarget |
                             event.script_symbol
                             for event in arrival_metadata.coord_events
                             if event.script_symbol is not None
-                            and event.script_symbol.endswith("_EventScript_GoSeeRoom")
+                            and event.script_symbol.endswith(rules.post_clock_script_suffix)
                         ),
                         None,
                     )
@@ -2822,7 +2823,7 @@ def _semantic_target_for_objective(objective_id: str | None) -> SemanticTarget |
                     (
                         obj.script_symbol
                         for obj in get_map_metadata(target_map).objects
-                        if obj.script_symbol is not None and obj.script_symbol.endswith("_EventScript_RivalsPokeBall")
+                        if obj.script_symbol is not None and obj.script_symbol.endswith(rules.rival_meeting_script_suffix)
                     ),
                     None,
                 )

@@ -299,6 +299,10 @@ def get_game_state() -> GameState:
             result = GameState.MAIN_MENU
         case "MAINCB2_OPTIONMENU" | "CB2_INITOPTIONMENU":
             result = GameState.OPTIONS_MENU
+        case "MAINCALLBACK2":
+            # Ruby and Sapphire: the starter chooser's main callback is a static ``MainCallback2``, a name other screens share, so the state follows the
+            # chooser's own tasks (src/starter_choose.c).
+            result = GameState.CHOOSE_STARTER if _starter_choose_task_active() else GameState.UNKNOWN
         case "MAINCB":
             # Ruby and Sapphire: the options menu's main callback is a static ``MainCB``, and the Pokédex has another with the same name, so the name alone
             # is ambiguous. The options menu is the one that runs its own task.
@@ -330,6 +334,18 @@ def get_game_state() -> GameState:
 
     state_cache.game_state = result
     return result
+
+
+_STARTER_CHOOSE_TASKS = tuple(f"Task_StarterChoose{number}" for number in range(1, 7))
+
+
+def _starter_choose_task_active() -> bool:
+    from modules.tasks import task_is_active
+
+    try:
+        return any(task_is_active(name) for name in _STARTER_CHOOSE_TASKS)
+    except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
+        return False
 
 
 _OPTIONS_MENU_TASKS = ("Task_OptionMenuFadeIn", "Task_OptionMenuProcessInput", "Task_OptionMenuSave", "Task_OptionMenuFadeOut")

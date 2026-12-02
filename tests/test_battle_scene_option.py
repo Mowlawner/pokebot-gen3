@@ -18,7 +18,7 @@ def fresh(monkeypatch):
 def run(*, wanted, byte=0x00, state=GameState.OVERWORLD, rse=True, force=True):
     writes = []
     fake_context = SimpleNamespace(
-        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=wanted)), rom=SimpleNamespace(is_rse=rse)
+        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=wanted)), rom=SimpleNamespace(is_rse=rse, game_code="BPE" if rse else "BPR")
     )
     with (
         patch.object(bso, "context", fake_context),
@@ -58,7 +58,7 @@ def test_the_environment_overrides_the_config_both_ways(monkeypatch):
 
 
 def test_the_per_frame_hook_only_looks_twice_a_second():
-    fake_context = SimpleNamespace(config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)), rom=SimpleNamespace(is_rse=True))
+    fake_context = SimpleNamespace(config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)), rom=SimpleNamespace(is_rse=True, game_code="BPE"))
     with (
         patch.object(bso, "context", fake_context),
         patch("modules.memory.get_game_state", return_value=GameState.OVERWORLD) as state,
@@ -83,3 +83,16 @@ def test_the_supervisor_passes_the_switch_through_the_environment():
     assert env["POKEBOT_BATTLE_ANIMATIONS"] == "0"
     _command, env = build_command("p", speed=0, headless=True, event_log=Path("e"))
     assert "POKEBOT_BATTLE_ANIMATIONS" not in env or env["POKEBOT_BATTLE_ANIMATIONS"] != "0"
+
+
+def test_ruby_is_left_alone_until_its_option_byte_is_verified():
+    """Ruby and Sapphire are ``is_rse`` but their option byte was not checked on the emulator: no write."""
+
+    fake_context = SimpleNamespace(
+        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)), rom=SimpleNamespace(is_rse=True, game_code="AXV")
+    )
+    with patch.object(bso, "context", fake_context), patch("modules.memory.get_game_state", return_value=GameState.OVERWORLD), patch(
+        "modules.memory.get_save_block", return_value=b"\x00"
+    ) as read, patch("modules.memory.write_to_save_block") as write:
+        assert bso.apply_battle_scene_preference(force=True) is False
+    assert not read.called and not write.called

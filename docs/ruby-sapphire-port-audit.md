@@ -134,6 +134,19 @@ The run stops in Littleroot with `No legal route ... ReachWarp`: the overworld p
 
 Next: the policy's later steps on Ruby (Birch's lab rescue and starter, the rival), whose scripts are the unresolved ones above (identify them from the scripts' own commands), and the interaction classifier's `is_emerald` guards.
 
+### 5g. The first scenes: clock, rival, Birch, starter, and the first Ruby battle (2026-12-01)
+
+**Running the real campaign on Ruby.** `POKEBOT_EXPERIMENTAL_GAME_PROFILES=ruby` (a developer opt-in, never a config setting; `game_profile.experimental_profile_ids`) lets `require_campaign_profile` accept a game that is still being ported, and `game_data` serves Ruby the Emerald registry, boss table, scene executors and Center and Mart catalogs for the first-badge story (none of these is verified for Ruby yet). With it, `tools/supervised_run.py --profile _probe_ruby` plays the real controller from the title screen through `set_text_speed`, `complete_new_game_setup`, `set_wall_clock`, `meet_rival` and `rescue_birch` (frames 2,703 to 11,805) and into `obtain_starter`.
+
+**What differed and how it was handled.**
+* **The rival is a person, not a Poké Ball.** pokeruby's `RivalsHouse_2F_EventScript_Rival` (the person in the neighbour's bedroom) sets `VAR_LITTLEROOT_RIVAL_STATE` to 3; Emerald's `..._EventScript_RivalsPokeBall` does the same. And pokeruby's mother plays the gym report as a frame script at `VAR_LITTLEROOT_INTRO_STATE` 6, with no `GoSeeRoom` walk (Emerald's coordinate script fires at state 4 and the executor walks to it). `game_data.story_rules(profile)` carries both facts with their sources.
+* **The story variables agree.** `LITTLEROOT_INTRO_STATE` 3, `LITTLEROOT_RIVAL_STATE` 3 and `BIRCH_LAB_STATE` 2 to 5 are assigned by the same scenes in both games' scripts, and the bag script sets `FLAG_RESCUED_BIRCH` before `ChooseStarter` in both, so `rescue_birch` completes at the touch and `obtain_starter` owns the chooser (`tests/test_story_variable_provenance.py` reads both source trees).
+* **The starter chooser** is `Task_StarterChoose1` to `6` with `tStarterSelection = data[0]`; its callback is a static `MainCallback2`, which `get_game_state` reads as `CHOOSE_STARTER` only while one of those tasks runs.
+* **A bug of mine, fixed:** `derive_script_aliases` read the symbol table after the aliases were applied, so a second run recorded Emerald's names as Ruby's (the Birch bag became its own alias). The tool now switches the renaming off (`game.set_script_aliases_enabled(False)`) before it reads the ROM.
+* **Battle scene option:** only a game whose option byte was verified (Emerald) is written; Ruby is left alone.
+
+**Where it stops: the battle handler.** Birch's Poochyena starts a battle and the campaign raises "unhandled battle state; the legacy fallback input was disabled". On the captured state the battle shows Ruby's undecompiled names: main callbacks `bc_8012FAC`, `bc_801333C`, `sub_8011970`, controller callbacks `PlayerBufferRunCommand` and `sub_802DF18`, and an empty current battle-script name (Ruby's table has no names for battle script pointers). `battle_handler` and its strategies branch on Emerald's `BattleScript_*` names, the main callback and `Task_HandleChooseMonInput`. That is the next unit.
+
 ## 6. To verify on a Ruby or Sapphire ROM before trusting any of this
 
 * Sapphire's roster (Ruby's is verified above; Sapphire is expected to match but there is no ROM).

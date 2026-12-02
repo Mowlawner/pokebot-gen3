@@ -179,3 +179,55 @@ def test_the_ruby_wall_clock_is_set_in_the_players_bedroom():
             if get_event_flag("SET_WALL_CLOCK"):
                 break
     assert get_event_flag("SET_WALL_CLOCK")
+
+
+@pytest.mark.emulator
+def test_the_ruby_story_reaches_the_rival_and_the_starter_chooser_and_picks_a_starter():
+    """Clock, rival (the person in the neighbour's room, not a Poké Ball), Birch's bag on Route 101 and the starter chooser, on the real Ruby ROM."""
+
+    rom = next((path for path in sorted((ROOT / "roms").glob("*Ruby*.gba"))), None)
+    if rom is None:
+        pytest.skip("no Ruby ROM in roms/")
+    try:
+        from tools.profile_map_build import boot
+
+        boot("_probe_ruby")
+    except Exception as error:
+        pytest.skip(f"Ruby boot unavailable: {error}")
+
+    from unittest.mock import patch
+
+    from modules.context import context
+    from modules.game_profile import RUBY
+    from modules.memory import GameState, get_event_flag, get_event_var, get_game_state
+    from modules.nuzlocke import emerald_capabilities, game_data
+    from modules.player import get_player_location
+
+    context.emulation_speed = 0
+    emulator = context.emulator
+    objectives = [
+        ("complete_new_game_setup", lambda: get_event_var("LITTLEROOT_INTRO_STATE") >= 3),
+        ("set_wall_clock", lambda: get_event_flag("SET_WALL_CLOCK")),
+        ("meet_rival", lambda: get_event_var("LITTLEROOT_RIVAL_STATE") >= 3),
+        ("rescue_birch", lambda: get_event_flag("RESCUED_BIRCH")),
+        ("obtain_starter", lambda: False),
+    ]
+    index = 0
+    with patch.object(game_data, "active_profile", lambda: RUBY), patch.object(emerald_capabilities, "configured_emerald_starter", lambda: "Mudkip"):
+        executor = emerald_capabilities.observation_driven_emerald_campaign(objectives[0][0])
+        reached = []
+        for frame in range(30000):
+            if index < len(objectives) - 1 and objectives[index][1]() and get_game_state() is GameState.OVERWORLD:
+                reached.append(objectives[index][0])
+                index += 1
+                executor = emerald_capabilities.observation_driven_emerald_campaign(objectives[index][0])
+            try:
+                next(executor)
+            except StopIteration:
+                executor = emerald_capabilities.observation_driven_emerald_campaign(objectives[index][0])
+            emulator.run_single_frame()
+            if get_game_state() is GameState.BATTLE and index == len(objectives) - 1:
+                break  # Birch's Poochyena: the battle handler is not ported to Ruby yet
+    assert reached == ["complete_new_game_setup", "set_wall_clock", "meet_rival", "rescue_birch"]
+    assert get_game_state() is GameState.BATTLE and str(get_player_location()[0]).endswith("ROUTE101")
+    assert get_event_var("LITTLEROOT_RIVAL_STATE") >= 3 and get_event_flag("RESCUED_BIRCH")

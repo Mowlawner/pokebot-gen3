@@ -18,6 +18,7 @@ How each value was established (2026-12-01, from the ROMs in ``roms/`` and the r
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 
@@ -133,6 +134,16 @@ def profile_for_rom(rom) -> GameProfile | None:
     return profile_for_game_code(getattr(rom, "game_code", None))
 
 
+def experimental_profile_ids() -> frozenset[str]:
+    """Profile ids a developer has opted into with ``POKEBOT_EXPERIMENTAL_GAME_PROFILES`` (comma separated, for example ``ruby``).
+
+    A game still being ported is not ``campaign_supported``, so the campaign refuses it. The opt-in lets a developer run it anyway to find the next gap;
+    it is never read from a config file, and nothing sets it by default.
+    """
+
+    return frozenset(item.strip().lower() for item in os.environ.get("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "").split(",") if item.strip())
+
+
 def campaign_profile_for(rom) -> GameProfile | None:
     """The profile whose campaign data applies to ``rom``, or ``None`` (an unknown game or one the campaign does not support yet).
 
@@ -141,7 +152,9 @@ def campaign_profile_for(rom) -> GameProfile | None:
     """
 
     profile = profile_for_rom(rom)
-    return profile if profile is not None and profile.campaign_supported else None
+    if profile is None:
+        return None
+    return profile if profile.campaign_supported or profile.profile_id in experimental_profile_ids() else None
 
 
 def require_campaign_profile(rom) -> GameProfile:
@@ -150,6 +163,6 @@ def require_campaign_profile(rom) -> GameProfile:
     profile = profile_for_rom(rom)
     if profile is None:
         raise UnsupportedGameError(f"no game profile for ROM code {getattr(rom, 'game_code', None)!r}")
-    if not profile.campaign_supported:
+    if not profile.campaign_supported and profile.profile_id not in experimental_profile_ids():
         raise UnsupportedGameError(f"the campaign does not support {profile.display_name} yet")
     return profile

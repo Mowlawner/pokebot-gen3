@@ -71,3 +71,14 @@ def test_each_games_screen_readers_come_from_its_own_profile():
     assert ruby_readers.confirmation is ruby.observe_ruby_confirmation
     with pytest.raises(UnsupportedGameError):
         game_data.observers(SAPPHIRE)
+
+
+def test_the_stories_first_scenes_differ_where_the_games_scripts_do():
+    from modules.game_profile import RUBY
+
+    emerald = game_data.story_rules(EMERALD)
+    assert emerald.post_clock_script_suffix == "_EventScript_GoSeeRoom" and emerald.rival_meeting_script_suffix == "_EventScript_RivalsPokeBall"
+    ruby = game_data.story_rules(RUBY)
+    assert ruby.post_clock_script_suffix is None and ruby.rival_meeting_script_suffix == "RivalsHouse_2F_EventScript_Rival"
+    with pytest.raises(UnsupportedGameError):
+        game_data.story_rules(game_data.GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False))

@@ -231,3 +231,17 @@ def test_the_campaign_mode_refuses_to_run_without_a_supported_profile():
         assert campaign_mode.CampaignProgressionMode.is_selectable() is False
     with patch.object(campaign_mode, "context", SimpleNamespace(rom=SimpleNamespace(game_code="BPE"))):
         assert campaign_mode.CampaignProgressionMode.is_selectable() is True
+
+
+def test_a_game_being_ported_runs_only_when_a_developer_opts_in(monkeypatch):
+    from modules.game_profile import campaign_profile_for, experimental_profile_ids
+
+    ruby = SimpleNamespace(game_code="AXV")
+    monkeypatch.delenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", raising=False)
+    assert experimental_profile_ids() == frozenset() and campaign_profile_for(ruby) is None
+    with pytest.raises(UnsupportedGameError):
+        require_campaign_profile(ruby)
+    monkeypatch.setenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "Ruby, ,sapphire")
+    assert experimental_profile_ids() == frozenset({"ruby", "sapphire"})
+    assert campaign_profile_for(ruby) is RUBY and require_campaign_profile(ruby) is RUBY
+    assert campaign_profile_for(SimpleNamespace(game_code="AXE")) is None  # an unknown game is never opted in

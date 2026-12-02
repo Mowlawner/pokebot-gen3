@@ -60,3 +60,17 @@ def test_a_ruby_symbol_claimed_by_two_emerald_names_is_left_alone(symbols):
 def test_an_alias_for_a_symbol_the_table_lacks_is_skipped(symbols):
     game._apply_script_aliases()
     assert "MISSING" not in game._symbols
+
+
+def test_the_derivation_can_read_the_symbol_tables_own_names(symbols, monkeypatch):
+    """With the aliases on, a second derivation would record Emerald's names as Ruby's (it did once: the Birch bag became its own alias)."""
+
+    monkeypatch.setattr(game, "_script_aliases_enabled", True)
+    game.set_script_aliases_enabled(False)
+    try:
+        game._apply_script_aliases()
+        assert game.get_symbol_name(0x100, pretty_name=True) == "Ruby_One"
+    finally:
+        game.set_script_aliases_enabled(True)
+    game._apply_script_aliases()
+    assert game.get_symbol_name(0x100, pretty_name=True) == "Emerald_Label"

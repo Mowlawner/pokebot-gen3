@@ -61,6 +61,15 @@ _IMPLEMENTATIONS: dict[str, dict[str, Callable[[], object]]] = {
         "pokeball": _emerald_pokeball,
         "capabilities": _emerald_capabilities,
     },
+    # Ruby is being ported and is reachable only through ``POKEBOT_EXPERIMENTAL_GAME_PROFILES=ruby``. Through the first badge it tells the same story as
+    # Emerald, so it reads Emerald's objective registry, boss table and scene executors (the executors identify scripts by Emerald names, which the Ruby
+    # symbol table now carries) and Emerald's Center and Mart catalogs (same maps); each of those still has to be verified on the ROM before Ruby is supported.
+    "ruby": {
+        "registry": _emerald_registry,
+        "healing": _emerald_healing,
+        "pokeball": _emerald_pokeball,
+        "capabilities": _emerald_capabilities,
+    },
 }
 
 
@@ -188,7 +197,35 @@ def observers(profile: GameProfile | None = None) -> Observers:
         raise UnsupportedGameError(f"{profile.display_name} has no screen observers") from error
 
 
+# -- the story: where the two games' scripts differ -----------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class StoryRules:
+    """Facts about the first scenes that differ between games and cannot be a rename (each carries its source in a comment where it is built)."""
+
+    # After setting the clock, the script on the player's 1F that the campaign walks to before the rival's house (``None``: there is none).
+    post_clock_script_suffix: str | None
+    # The script of the thing the player interacts with in the rival's bedroom to meet the rival.
+    rival_meeting_script_suffix: str
+
+
+def story_rules(profile: GameProfile | None = None) -> StoryRules:
+    profile = profile or active_profile()
+    if profile.profile_id == "emerald":
+        # pokeemerald: the rival's room holds the Poké Ball (``LittlerootTown_*House_2F_EventScript_RivalsPokeBall``), and the 1F coordinate script
+        # ``..._EventScript_GoSeeRoom`` precedes the walk to the rival's house.
+        return StoryRules("_EventScript_GoSeeRoom", "_EventScript_RivalsPokeBall")
+    if profile.profile_id == "ruby":
+        # pokeruby: after the clock (``VAR_LITTLEROOT_INTRO_STATE`` 6) the mother's gym-report scene is a map frame script (``map_script_2``) that plays by
+        # itself, and the rival is a person in the room upstairs: ``RivalsHouse_2F_EventScript_Rival`` sets ``VAR_LITTLEROOT_RIVAL_STATE`` to 3.
+        return StoryRules(None, "RivalsHouse_2F_EventScript_Rival")
+    raise UnsupportedGameError(f"{profile.display_name} has no story rules")
+
+
 __all__ = [
+    "StoryRules",
+    "story_rules",
     "Observers",
     "observers",
     "active_boss",

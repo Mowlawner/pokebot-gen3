@@ -111,3 +111,13 @@ def test_every_logical_name_resolves_in_emerald_unless_deliberately_unused():
     for logical in {name for table in TABLES.values() for name in table}:
         alias = TABLES["emerald"][logical]
         assert alias.name == logical or (alias.name is None and logical == "Task_FieldItemContextMenuHandleInput")
+
+
+def test_the_ruby_starter_chooser_tasks_follow_starter_choose_c():
+    ruby = rom("AXV")
+    assert native_symbol("Task_HandleStarterChooseInput", ruby) == "Task_StarterChoose2"
+    assert native_symbol("Task_HandleConfirmStarterInput", ruby) == "Task_StarterChoose5"
+    assert native_symbol("Task_AskConfirmStarter", ruby) == "Task_StarterChoose4"
+    for logical in ("Task_MoveStarterChooseCursor", "Task_CreateStarterLabel"):
+        with pytest.raises(UnverifiedSymbolError):
+            native_symbol(logical, ruby)  # Ruby has no such task
