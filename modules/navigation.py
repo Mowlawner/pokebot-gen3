@@ -4163,6 +4163,25 @@ class GoalAwareNavigator:
     ) -> NavigationPlan:
         navigation_goal = goal if isinstance(goal, NavigationGoal) else NavigationGoal(goal)
         target = navigation_goal.target
+        scoped_goal = self._engagement_scoped_goal(navigation_goal)
+        if scoped_goal is not None:
+            # Engaging one trainer must not expose the player to any other (supervised run 154658: the route to CLARK crossed
+            # JOEY's sight line and the bot fought an unassessed Machop with Low Kick). Prefer a route that only exposes the
+            # target; when none exists, fall back to the unscoped search so the target is still reachable.
+            try:
+                return self.plan(
+                    start,
+                    scoped_goal,
+                    algorithm=algorithm,
+                    caller=caller,
+                    connection_source_is_approach=connection_source_is_approach,
+                    max_expansions=max_expansions,
+                    max_route_cost=max_route_cost,
+                    cost_ceiling=cost_ceiling,
+                    cancel_check=cancel_check,
+                )
+            except NavigationError:
+                pass
         orientation_required = self.world.facing is not None and _goal_requires_orientation(target)
         pathfinding_call_id = next(_pathfinding_call_ids)
         print_navigation_pathfinding(
@@ -5046,6 +5065,43 @@ class GoalAwareNavigator:
             return False
         required_facing = requirements.get(location)
         return required_facing is None or facing is None or required_facing is facing
+
+    def _engagement_scoped_goal(self, navigation_goal: NavigationGoal) -> NavigationGoal | None:
+        """Return the goal with every trainer except the engaged one avoided, or None when it does not apply.
+
+        ``TrainerMode.ENGAGE`` means "this trainer is wanted"; it never meant "every sight line is acceptable".  The engaged
+        trainer is allowed through ``allow_trainer_ids`` and every other undefeated trainer stays an avoided hazard.
+        """
+
+        constraints = navigation_goal.constraints
+        mode = getattr(constraints, "trainer_mode", None)
+        if mode is None or mode.name != "ENGAGE":
+            return None
+        target = navigation_goal.target
+        allowed: set[str] = set()
+        if isinstance(target, EngageTrainer):
+            allowed.add(target.trainer_id)
+            allowed.update(
+                trigger.affordance_id
+                for trigger in self.world.triggers
+                if trigger.affordance_id and trainer_ids_match(trigger.affordance_id, target.trainer_id)
+            )
+        elif isinstance(target, (ReachInteractionPosition, ActivateTrigger)):
+            allowed.update(
+                trigger.affordance_id
+                for trigger in self.world.triggers
+                if trigger.affordance_id and trigger.trigger_id == target.trigger_id
+            )
+        if not allowed:
+            return None
+        return replace(
+            navigation_goal,
+            constraints=replace(
+                constraints,
+                trainer_mode=TrainerMode.AVOID,
+                allow_trainer_ids=frozenset(constraints.allow_trainer_ids) | frozenset(allowed),
+            ),
+        )
 
     @staticmethod
     def _goal_trigger_ids(target: Goal) -> frozenset:

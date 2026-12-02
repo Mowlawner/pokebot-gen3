@@ -2399,8 +2399,7 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   READY and is reproducible offline (`win=100%`), so the readiness itself was not wrong. While walking to him the bot was sighted by JOEY
   (`trainer:(0, 31):3`, Zigzagoon Lv8 + Machop Lv10 with Low Kick, not mandatory) and fought him instead, with Slakoth Lv6, Treecko Lv9 and
   Poochyena Lv4 all fainting. No readiness was ever computed for JOEY. This is the "exposure of an unassessed trainer by a route to another
-  trainer" defect, **still open**: the EngageTrainer route to :13 does not treat JOEY's sight line as a hazard, and nothing recorded the
-  routing decision (no trace for it in the events log).
+  trainer" defect, **root cause found and fixed** (below).
 - **Fixed.** Moves whose table `base_power` is the placeholder 1 were modelled as near-harmless in readiness and the live damage util.
   `modules/variable_damage.py` now resolves them by ROM `effect` (so `Sonicboom` / `Psywave`, whose display names never matched the old
   `"Sonic Boom"` / `"Psy Wave"` checks, are fixed too): Sonicboom 20, Dragon Rage 40, level-damage moves, Psywave level..1.5x level,
@@ -2410,3 +2409,10 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
 - **Fixed (Ruby).** `gTrainerBattleOpponent_A` does not exist in Ruby (`gTrainerBattleOpponent`), so the live-battle trainer lookup returned
   `None` on Ruby. `memory.read_trainer_battle_opponent()` handles both.
 - **Not validated live.** Offline only (`tests/test_variable_damage.py`, replay of `states/*at_battle_22_trainer*`).
+
+- **Sight-line root cause.** `EngageTrainer` goals carry `TrainerMode.ENGAGE`, and `_is_undesirable` only avoids hazards in `AVOID` mode, so
+  ENGAGE meant "every sight line is acceptable". Replaying Route 116 with the real planner (static ROM trainer triggers, start (0, 12)): the
+  ENGAGE route to CLARK exposed JOEY at (12, 4)/(15, 7) (the tile where the faints were logged) and JANICE at (22, 17); the same-length route
+  with only CLARK allowed exposes just CLARK. `GoalAwareNavigator.plan` now first searches with `AVOID` + `allow_trainer_ids={engaged trainer}`
+  for ENGAGE goals targeting `EngageTrainer`/`ReachInteractionPosition`/`ActivateTrigger`, and falls back to the unscoped search only when no
+  such route exists. Tests: `tests/test_engage_trainer_scope.py`. Not validated live; the fallback exposure is still silent (no diagnostic).
