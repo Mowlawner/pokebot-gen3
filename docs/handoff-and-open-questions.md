@@ -2416,3 +2416,10 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
   with only CLARK allowed exposes just CLARK. `GoalAwareNavigator.plan` now first searches with `AVOID` + `allow_trainer_ids={engaged trainer}`
   for ENGAGE goals targeting `EngageTrainer`/`ReachInteractionPosition`/`ActivateTrigger`, and falls back to the unscoped search only when no
   such route exists. Tests: `tests/test_engage_trainer_scope.py`. Not validated live; the fallback exposure is still silent (no diagnostic).
+- **Bystanders on a forced route are promoted into the gate.** `_known_trainers_on_route` returns every exposed trainer in the order the
+  route reaches them (`_known_trainer_checkpoint_on_route` is its first element, so the nearest trainer is prepared for and cleared first, not
+  whichever trigger came first in the list). After the selected trainer is READY, `_gate_on_route_bystanders` assesses each other exposed
+  trainer from the current party; the first that is not READY becomes the gate's checkpoint and readiness (log
+  `CAMPAIGN_ROUTE_BYSTANDER_READINESS`), so preparation names the trainer that actually failed. Limits: each assessment starts from current HP,
+  not HP after the earlier fight (re-assessed once that fight ends); the navigation fallback itself is still silent; offline tests only
+  (`tests/test_route_bystander_gate.py`), no live validation, no forced-bystander case known on Route 116.

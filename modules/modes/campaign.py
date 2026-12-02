@@ -486,7 +486,17 @@ def _pc_trainer_readiness_candidates():
 
 
 def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis):
-    """Return the first known undefeated trainer exposed by the selected route.
+    """Return the first known undefeated trainer exposed by the selected route (``None`` when there is none)."""
+
+    exposed = _known_trainers_on_route(overworld, readiness_goal, route_analysis)
+    return exposed[0] if exposed else None
+
+
+def _known_trainers_on_route(overworld, readiness_goal, route_analysis) -> tuple[str, ...]:
+    """Return every known undefeated trainer exposed by the selected route, in the order the route reaches them.
+
+    The nearest trainer is the one the player meets first, so it is the one to prepare for and clear first; a trainer whose sight line the
+    route must cross on the way to another trainer is as unavoidable as the target (supervised run 154658: JOEY, crossed on the way to CLARK).
 
     A map traversal is often represented by a ``SemanticTarget`` rather than
     an ``EngageTrainer`` goal.  In that case the navigation plan is the
@@ -496,13 +506,14 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
     """
 
     if overworld is None or route_analysis is None:
-        return None
+        return ()
     campaign_facts = _runtime_campaign_facts_or_none()
     route = getattr(route_analysis, "normal_route", None)
     if route is None:
-        return None
+        return ()
     map_id = getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None))
     route_locations = set()
+    route_order: dict = {}
     for action in getattr(route, "actions", ()):
         for location in (getattr(action, "source", None), getattr(action, "destination", None)):
             if not isinstance(location, tuple) or len(location) != 2:
@@ -510,8 +521,10 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
             location_map = getattr(location[0], "value", location[0])
             if location_map == map_id:
                 route_locations.add((location_map, location[1]))
+                route_order.setdefault((location_map, location[1]), len(route_order))
+    found: list[tuple[int, str]] = []
     if not route_locations and not getattr(route, "forced_trainer_exposure", False):
-        return None
+        return ()
     objects_by_id = TrainerKeyedDict(
         {
             getattr(obj, "trainer_id", None): obj
@@ -576,7 +589,11 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
             script_symbol=_trainer_script_for_id(overworld, trainer_id),
         )
         if checkpoint is not None and not _checkpoint_is_cleared(campaign_facts, checkpoint):
-            return trainer_id
+            reached = min((route_order[location] for location in hazard_intersection if location in route_order), default=len(route_order))
+            found.append((reached, trainer_id))
+
+    if found:
+        return tuple(trainer_id for _, trainer_id in sorted(found, key=lambda item: item[0]))
 
     # ``GoalAwareNavigator`` marks a route as forced only after it has
     # exhausted every trainer-avoiding path and rerun the search with trainer
@@ -605,8 +622,52 @@ def _known_trainer_checkpoint_on_route(overworld, readiness_goal, route_analysis
                 trainer_id,
                 script_symbol=_trainer_script_for_id(overworld, trainer_id),
             ) is not None:
-                return trainer_id
-    return None
+                return (trainer_id,)
+    return ()
+
+
+def _gate_on_route_bystanders(overworld, readiness_goal, route_analysis, selected_id, checkpoint, readiness):
+    """Return the (checkpoint, readiness) that gates the route: the first exposed trainer that is not READY, else the selected one.
+
+    A route that must cross another trainer's sight line on the way to its target exposes the party to that trainer too, so readiness has to
+    hold against each of them, in the order the route reaches them. Each is assessed from the current party; the HP lost to an earlier fight
+    is re-assessed once that fight is over. The result names the trainer that made the gate fail, so preparation targets that trainer.
+    """
+
+    for trainer_id in _known_trainers_on_route(overworld, readiness_goal, route_analysis):
+        if trainer_ids_match(trainer_id, selected_id):
+            continue
+        other = trainer_checkpoint_for_source(trainer_id, script_symbol=_trainer_script_for_id(overworld, trainer_id))
+        if other is None or not getattr(other, "party", ()):
+            continue
+        try:
+            assessed = assess_live_trainer_checkpoint(
+                other,
+                get_party(),
+                expected_exp=projected_trainer_experience(other),
+                pc_candidates=_pc_trainer_readiness_candidates(),
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+            assessed = BattleReadiness(
+                other.checkpoint_id,
+                BattleReadinessStatus.UNKNOWN,
+                reason="a trainer the route must cross could not be evaluated from current party facts",
+            )
+        diagnostic_print(
+            lambda: (
+                "CAMPAIGN_ROUTE_BYSTANDER_READINESS: "
+                f"selected={selected_id!r} bystander={trainer_id!r} checkpoint={getattr(other, 'checkpoint_id', None)!r} "
+                f"status={getattr(getattr(assessed, 'status', None), 'value', None)!r} reason={getattr(assessed, 'reason', None)!r}"
+            ),
+            trace=True,
+            prefix="CAMPAIGN_ROUTE_BYSTANDER_READINESS",
+        )
+        if getattr(assessed, "status", None) is not BattleReadinessStatus.READY:
+            context.campaign_trainer_checkpoint = other
+            _remember_campaign_trainer_fact(other)
+            context.campaign_trainer_readiness = assessed
+            return other, assessed
+    return checkpoint, readiness
 
 
 def _emerald_campaign_data_applies() -> bool:
@@ -3779,6 +3840,21 @@ class CampaignProgressionMode(BotMode):
                         )
                         context.campaign_trainer_checkpoint = trainer_checkpoint
                         context.campaign_trainer_readiness = trainer_readiness
+
+        if (
+            trainer_readiness is not None
+            and selected_route_trainer_id is not None
+            and getattr(trainer_readiness, "status", None) is BattleReadinessStatus.READY
+        ):
+            # Every other trainer the route must cross is as unavoidable as the selected one: the gate is the worst of them.
+            trainer_checkpoint, trainer_readiness = _gate_on_route_bystanders(
+                overworld,
+                readiness_goal,
+                route_analysis,
+                selected_route_trainer_id,
+                trainer_checkpoint,
+                trainer_readiness,
+            )
 
         if trainer_readiness is None and _objective_owns_scripted_trainer_battle(objective):
             # The objective IS the battle: its checkpoint is the one whose clearance fact the objective completes,
