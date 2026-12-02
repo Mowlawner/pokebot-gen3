@@ -3243,10 +3243,11 @@ def _baseline_shopping_plan(
 ) -> tuple[list[tuple[object, int]], bool, bool]:
     """Build one Mart transaction for the configured item baseline.
 
-    The recovery policy owns its cash floor.  When recovery is required, the
-    Poké Ball portion spends only the money left after the medicine purchase,
-    which keeps that floor intact.  A Poké Ball-only purchase retains its
-    historical behavior and may spend the full wallet.
+    The recovery policy owns its cash floor, and every purchase keeps it: the
+    Poké Ball portion spends only the money left after the medicine purchase and
+    above the floor. A Poké Ball-only purchase used to spend the full wallet
+    (run 143050 turned $644 into $44 on 3 balls and then could not afford a
+    single Potion, so the next restock went hunting for trainer money).
     """
 
     from modules.items import get_item_bag, get_item_by_name
@@ -3309,11 +3310,7 @@ def _baseline_shopping_plan(
 
     if pokeball_required:
         desired = pokeball_policy.quantity_to_buy(bag.quantity_of(ball))
-        ball_budget = (
-            max(0, money - recovery_policy.cash_floor - recovery_spend)
-            if recovery_required
-            else money
-        )
+        ball_budget = max(0, money - recovery_policy.cash_floor - recovery_spend)
         ball_quantity = (
             desired if ball.price == 0 else min(desired, ball_budget // ball.price)
         )
@@ -3353,7 +3350,7 @@ def _purchase_shopping_plan(
         # partial diagnostic usable in lightweight callers and during an
         # emulator lifecycle boundary where the wallet read is unavailable.
         wallet = None
-    cash_floor = _recovery_supply_policy().cash_floor if recovery_required else 0
+    cash_floor = _recovery_supply_policy().cash_floor
     required_categories = tuple(
         category
         for required, category in (
@@ -4683,7 +4680,7 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
             )
             if enabled
         )
-        cash_floor = _recovery_supply_policy().cash_floor if recovery_required else 0
+        cash_floor = _recovery_supply_policy().cash_floor
         print_restock_request(
             objective=objective_id,
             location=key[-1],

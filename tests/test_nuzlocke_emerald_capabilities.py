@@ -3755,3 +3755,45 @@ class ExitSourceMatchTests(unittest.TestCase):
         )
         selected, _ = self._select(stray)
         self.assertIsNone(selected)
+
+
+class PokeballOnlyRestockKeepsTheCashFloorTests(unittest.TestCase):
+    """Run 143050: $644 became $44 on 3 Poké Balls (a balls-only purchase used to spend the whole wallet), and the next Potion restock was unaffordable."""
+
+    def plan(self, *, money, balls, potions=5, antidotes=4):
+        from modules.nuzlocke import emerald_capabilities as capabilities
+
+        antidote = SimpleNamespace(name="Antidote", price=100)
+        potion = SimpleNamespace(name="Potion", price=300)
+        ball = SimpleNamespace(name="Poké Ball", price=200)
+        items = {item.name: item for item in (antidote, potion, ball)}
+        counts = {"Antidote": antidotes, "Potion": potions, "Poké Ball": balls}
+        bag = SimpleNamespace(quantity_of=lambda item: counts[item.name])
+        player = SimpleNamespace(money=money)
+        with (
+            patch("modules.items.get_item_by_name", side_effect=lambda name: items[name]),
+            patch("modules.items.get_item_bag", return_value=bag),
+            patch("modules.player.get_player", return_value=player),
+            patch.object(capabilities, "_poison_exposed_ahead_now", return_value=False),
+            patch("modules.mart.get_mart_buyable_items", return_value=[antidote, potion, ball]),
+        ):
+            return capabilities._baseline_shopping_plan(), ball
+
+    def test_a_balls_only_restock_leaves_the_floor_in_the_wallet(self):
+        (shopping, recovery_required, pokeball_required), ball = self.plan(money=644, balls=4)
+
+        self.assertFalse(recovery_required)
+        self.assertTrue(pokeball_required)
+        self.assertEqual(shopping, [(ball, 2)])  # $400 of $644: $244 stays, above the $200 floor (it used to be 3 balls and $44)
+
+    def test_a_balls_only_restock_buys_nothing_at_the_floor(self):
+        (shopping, recovery_required, pokeball_required), _ball = self.plan(money=200, balls=1)
+
+        self.assertEqual(shopping, [])
+        self.assertFalse(recovery_required)
+        self.assertTrue(pokeball_required)
+
+    def test_a_rich_wallet_still_buys_the_whole_ball_baseline(self):
+        (shopping, _recovery, _balls), ball = self.plan(money=3000, balls=2)
+
+        self.assertEqual(shopping, [(ball, 8)])
