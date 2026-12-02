@@ -2392,3 +2392,21 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
 **Cash floor for Poké Balls.** `_baseline_shopping_plan` let a balls-only purchase spend the whole wallet ("historical behavior"; run 143050 turned $644 into $44 on 3 balls, then could not afford one Potion and went funding-hunting). Every purchase now keeps `recovery_cash_floor` ($200 by default): the balls portion spends only what is left above the floor after any medicine purchase, and the panels show the floor whichever category is required. With the same $644 and 4 balls it now buys 2 and keeps $244. An empty bag at exactly the floor buys nothing (the existing "required but unaffordable at the cash floor" test pins that); the restock then reports itself unaffordable and funding applies, as for medicines. Tests: `PokeballOnlyRestockKeepsTheCashFloorTests`.
 
 **Left for the owner (config and policy, not changed).** `potion_target: 5` and `potion_lower_threshold: 2` in `nuzlocke_rules.yml` make the first Mart visit spend $1,200 on Potions that, with bench Potions gone from trainer fights, mostly sit in the bag while the Center heals free; a smaller target is an easy way to keep cash for balls. A capture can still burn five balls (the planner throws until caught). Trainer payouts are $64 to $80, so the funding hunt is slow money, and with the floor now applying to balls a run low on cash will spend more time on it.
+
+## Run 154658 (2026-12-02): Route 116 wipe, placeholder-power moves, Ruby trainer symbol
+
+- **What happened.** `prepare_roxanne` chose CLARK (`trainer:(0, 31):13`, three Geodude Lv8) as a training fight. Readiness for CLARK was
+  READY and is reproducible offline (`win=100%`), so the readiness itself was not wrong. While walking to him the bot was sighted by JOEY
+  (`trainer:(0, 31):3`, Zigzagoon Lv8 + Machop Lv10 with Low Kick, not mandatory) and fought him instead, with Slakoth Lv6, Treecko Lv9 and
+  Poochyena Lv4 all fainting. No readiness was ever computed for JOEY. This is the "exposure of an unassessed trainer by a route to another
+  trainer" defect, **still open**: the EngageTrainer route to :13 does not treat JOEY's sight line as a hazard, and nothing recorded the
+  routing decision (no trace for it in the events log).
+- **Fixed.** Moves whose table `base_power` is the placeholder 1 were modelled as near-harmless in readiness and the live damage util.
+  `modules/variable_damage.py` now resolves them by ROM `effect` (so `Sonicboom` / `Psywave`, whose display names never matched the old
+  `"Sonic Boom"` / `"Psy Wave"` checks, are fixed too): Sonicboom 20, Dragon Rage 40, level-damage moves, Psywave level..1.5x level,
+  Super Fang half HP, OHKO moves (0 when the user is a lower level), Low Kick by the target's Pokedex weight
+  (`modules/data/species_weights.json`, derived from pret@9103e529c by `tools/derive_species_weights.py`), and bounded power ranges for
+  Flail/Reversal/Return/Frustration/Magnitude/Present.
+- **Fixed (Ruby).** `gTrainerBattleOpponent_A` does not exist in Ruby (`gTrainerBattleOpponent`), so the live-battle trainer lookup returned
+  `None` on Ruby. `memory.read_trainer_battle_opponent()` handles both.
+- **Not validated live.** Offline only (`tests/test_variable_damage.py`, replay of `states/*at_battle_22_trainer*`).

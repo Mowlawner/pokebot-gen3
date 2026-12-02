@@ -24,6 +24,7 @@ from modules.battle_expectiminimax import (
     SearchResultCategory,
     SearchState,
 )
+from modules import variable_damage
 from modules.cache_contract import ContractCache
 from modules.battle_readiness import (
     BattleReadiness,
@@ -332,6 +333,10 @@ def _damage_range(move, attacker, defender) -> tuple[int, int, int]:
     power = int(getattr(move, "base_power", 0) or 0)
     if power <= 0:
         return 0, 0, 0
+    power_low = power
+    bounds = variable_damage.power_range(move, defender)
+    if bounds is not None:
+        power_low, power = bounds
     move_type = move.type
     ability_name = getattr(getattr(defender, "ability", None), "name", None)
     if (
@@ -357,7 +362,12 @@ def _damage_range(move, attacker, defender) -> tuple[int, int, int]:
     base = int(base * effectiveness)
     if base <= 0:
         return 0, 0, 0
+    fixed = variable_damage.fixed_damage(move, attacker, defender)
+    if fixed is not None:
+        return fixed[0], fixed[1], fixed[1]
     minimum = max(1, (base * 85) // 100)
+    if power_low != power:
+        minimum = max(1, (base * power_low // power * 85) // 100)
     return minimum, max(minimum, base), max(minimum, base * 2)
 
 

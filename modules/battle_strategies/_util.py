@@ -9,6 +9,7 @@ from modules.battle_state import (
     TemporaryStatus,
     BattleType,
 )
+from modules import variable_damage
 from modules.battle_strategies import TurnAction
 from modules.context import context
 from modules.items import ItemHoldEffect, get_item_bag, get_item_by_name
@@ -41,9 +42,15 @@ class DamageRange:
         self.max = max_damage if max_damage is not None else min_damage
 
 
-def _get_move_type_and_power(move: "Move", pokemon: "BattlePokemon") -> tuple["Type", int]:
+def _get_move_type_and_power(move: "Move", pokemon: "BattlePokemon", defender=None) -> tuple["Type", int]:
     if move.effect == "HIDDEN_POWER":
         return pokemon.hidden_power_type, pokemon.hidden_power_damage
+    bounds = variable_damage.power_range(move, defender)
+    if bounds is not None:
+        # Hidden-state power (Low Kick weight, Flail HP, ...): the placeholder
+        # table value is meaningless, so use the ceiling and let the caller
+        # scale the minimum from the floor.
+        return move.type, bounds[1]
     else:
         return move.type, move.base_power
 
@@ -223,7 +230,7 @@ class BattleStrategyUtil:
 
         damage = self._calculate_base_move_damage(move, attacker, defender, is_critical_hit)
 
-        move_type, move_power = _get_move_type_and_power(move, attacker)
+        move_type, move_power = _get_move_type_and_power(move, attacker, defender)
 
         if defender.ability.name == "Levitate" and move_type.name == "Ground":
             damage = 0
@@ -267,20 +274,9 @@ class BattleStrategyUtil:
         if damage == 0:
             return DamageRange(0)
 
-        if move.name == "Dragon Rage":
-            return DamageRange(40)
-
-        if move.name == "Sonic Boom":
-            return DamageRange(20)
-
-        if move.name == "Super Fang":
-            return DamageRange(max(1, defender.current_hp // 2))
-
-        if move.name in ("Night Shade", "Seismic Toss"):
-            return DamageRange(attacker.level)
-
-        if move.name == "Psy Wave":
-            return DamageRange(attacker.level, _percentage(attacker.level, 150))
+        fixed = variable_damage.fixed_damage(move, attacker, defender)
+        if fixed is not None:
+            return DamageRange(*fixed)
 
         if is_critical_hit:
             damage *= 2
@@ -294,7 +290,11 @@ class BattleStrategyUtil:
 
         # todo: Helping Hand
 
-        return DamageRange(max(1, _percentage(damage, 85)), damage)
+        minimum = max(1, _percentage(damage, 85))
+        bounds = variable_damage.power_range(move, defender)
+        if bounds is not None:
+            minimum = max(1, _percentage(damage * bounds[0] // bounds[1], 85))
+        return DamageRange(minimum, damage)
 
     def get_strongest_move_against(self, pokemon: "Pokemon | BattlePokemon", opponent: "BattlePokemon") -> int | None:
         """
@@ -404,7 +404,7 @@ class BattleStrategyUtil:
             defender_is_player = False
             defender_partner = self._battle_state.opponent.partner_for(defender)
 
-        move_type, move_power = _get_move_type_and_power(move, attacker)
+        move_type, move_power = _get_move_type_and_power(move, attacker, defender)
 
         if move_power == 0:
             return 0

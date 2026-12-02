@@ -472,13 +472,13 @@ def _trainer_checkpoint_for_live_battle() -> TrainerCheckpoint | None:
     """Read the active ROM trainer ID and resolve its complete party."""
 
     try:
-        from modules.memory import read_symbol, unpack_uint16
+        from modules.memory import read_trainer_battle_opponent
         from modules.trainer_catalog import active_trainer_catalog
 
         catalog = active_trainer_catalog()
         if not catalog:
             return None
-        trainer_id = unpack_uint16(read_symbol("gTrainerBattleOpponent_A", size=2))
+        trainer_id = read_trainer_battle_opponent()
         if trainer_id < 0 or trainer_id >= len(catalog):
             return None
         record = catalog[trainer_id]

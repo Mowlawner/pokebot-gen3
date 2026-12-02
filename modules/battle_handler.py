@@ -42,7 +42,7 @@ from modules.debug import debug
 from modules.game import decode_string
 from modules.items import Item, get_item_by_index
 from modules.keyboard import handle_naming_screen
-from modules.memory import get_game_state, GameState, read_symbol, unpack_uint16
+from modules.memory import get_game_state, GameState, read_symbol, read_trainer_battle_opponent, unpack_uint16
 from modules.menuing import get_current_party_menu_index, scroll_to_party_menu_index
 from modules.menu_parsers import switch_requested
 from modules.modes._interface import BotModeError
@@ -217,7 +217,7 @@ def _battle_trainer_id() -> int | None:
     """Read the ROM trainer identifier when the current ROM exposes it."""
 
     try:
-        return unpack_uint16(read_symbol("gTrainerBattleOpponent_A", size=2))
+        return read_trainer_battle_opponent()
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return None
 

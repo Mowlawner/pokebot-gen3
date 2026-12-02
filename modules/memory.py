@@ -41,6 +41,20 @@ def pack_uint32(value: int) -> bytes:
     return struct.pack("<I", value)
 
 
+def read_trainer_battle_opponent() -> int:
+    """Return the ROM trainer id of the active trainer battle (first opponent).
+
+    Emerald and FireRed name the symbol ``gTrainerBattleOpponent_A``; Ruby and Sapphire have a single
+    ``gTrainerBattleOpponent``.  Raises ``RuntimeError`` when neither exists.
+    """
+
+    try:
+        data = read_symbol("gTrainerBattleOpponent_A", size=2)
+    except RuntimeError:
+        data = read_symbol("gTrainerBattleOpponent", size=2)
+    return int.from_bytes(data[:2], "little")
+
+
 def read_symbol(name: str, offset: int = 0x0, size: int = 0x0) -> bytes:
     """
     This function uses the symbol tables from the Pokémon decompilation projects found here: https://github.com/pret
