@@ -132,3 +132,16 @@ def test_the_ruby_mart_tasks_are_the_ones_the_upstream_buy_flow_uses():
     # The names that mean "the shop owns the screen": a logical name Ruby has no task for is skipped, not borrowed.
     names = native_symbols(["Task_ShopMenu", "Task_GoToBuyOrSellMenu", "Task_BuyMenu", "Task_ExitBuyMenu"], ruby)
     assert names == ("Task_DoBuySellMenu", "Shop_DoCursorAction", "Task_ExitBuyMenu")
+
+
+def test_the_ruby_battle_controller_callbacks_are_the_ones_found_by_source_order_and_probing():
+    ruby = rom("AXV")
+    assert native_symbol("OpenPartyMenuToChooseMon", ruby) == "sub_802DF30"  # also seen on the ROM: choosing POKEMON shows it for one frame
+    assert native_symbol("WaitForMonSelection", ruby) == "sub_802DF88"
+    assert native_symbol("HandleInputChooseAction", ruby) == "sub_802C098"
+    assert native_symbol("HandleInputChooseMove", ruby) == "HandleAction_ChooseMove"
+    from modules.game_symbols import native_symbols
+
+    # Ruby's battle yes/no is a script command, not a controller callback: there is none to wait for.
+    assert native_symbols(("PlayerHandleYesNoBox", "PlayerHandleYesNoInput"), ruby) == ()
+    assert native_symbols(("PlayerHandleYesNoBox", "PlayerHandleYesNoInput"), rom("BPE")) == ("PlayerHandleYesNoBox", "PlayerHandleYesNoInput")

@@ -14,6 +14,7 @@ from modules.battle_state import (
 )
 from modules.battle_strategies import BattleStrategy, TurnAction, SafariTurnAction
 from modules.context import context
+from modules.game_symbols import native_symbol, native_symbols
 from modules.console import (
     diagnostic_print,
     print_always,
@@ -246,6 +247,31 @@ def _battle_executor_timeout(
         f"phase={phase!r} action={getattr(action, 'name', action)!r} move_index={move_index!r} "
         f"battler_index={battler_index!r} callback={callback!r} main_callback={main_callback!r} "
         f"script={script!r} game_state={game_state!r} emulator_frame={frame!r}"
+    )
+
+
+# Frames (30 game seconds) the action loop may stand at a controller callback it does not recognize before it stops with the state captured.
+_BATTLE_UNRECOGNIZED_CONTROLLER_FRAMES = 1800
+
+
+def _stop_on_unrecognized_battle_controller(battle_state, frames: int) -> None:
+    from modules.state_capture import capture_stall_state
+
+    capture_stall_state("battle_unrecognized_controller")
+    controllers = tuple(_safe_callback(index) for index in range(4))
+    diagnostic_print(
+        lambda: (
+            "BATTLE_UNRECOGNIZED_CONTROLLER: "
+            f"frames={frames!r} controllers={controllers!r} main_callback={get_main_battle_callback()!r} "
+            f"script={get_current_battle_script_instruction()!r} game_state={get_game_state()!r} "
+            f"is_trainer={getattr(battle_state, 'is_trainer_battle', None)!r}"
+        ),
+        trace=True,
+        prefix="BATTLE_UNRECOGNIZED_CONTROLLER:",
+    )
+    raise RuntimeError(
+        f"The battle action loop waited {frames} frames at an unrecognized controller callback: controllers={controllers!r} "
+        f"main_callback={get_main_battle_callback()!r} script={get_current_battle_script_instruction()!r} game_state={get_game_state()!r}"
     )
 
 
@@ -1048,7 +1074,7 @@ def battle_action_selection_is_ready(battle_state: BattleState | None = None) ->
     if (
         not getattr(battle_state, "is_double_battle", False)
         and getattr(battle_state, "is_trainer_battle", False)
-        and get_battle_controller_callback(0) in _TRAINER_REPLACEMENT_CALLBACKS
+        and get_battle_controller_callback(0) in native_symbols(_TRAINER_REPLACEMENT_CALLBACKS)
     ):
         return True
 
@@ -1067,11 +1093,12 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
     # PlayerHandleYesNoInput after it creates the replacement prompt. Keep
     # both callbacks in the same transaction so the handler does not miss the
     # prompt between frames and leave the ROM's default No selected.
-    trainer_replacement_callbacks = _TRAINER_REPLACEMENT_CALLBACKS
+    trainer_replacement_callbacks = native_symbols(_TRAINER_REPLACEMENT_CALLBACKS)
     trainer_replacement_buffer_step = None
     trainer_replacement_decision = _TRAINER_REPLACEMENT_UNSET
     trainer_replacement_pokemon = None
     trainer_replacement_resolved = False
+    unrecognized_controller_frames = 0
 
     while battle_is_active():
         # Battle actions mutate the ROM-owned battler structures.  The
@@ -1111,7 +1138,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
         )
         if (
             replacement_prompt_visible
-            and controller_callback in _TRAINER_REPLACEMENT_TEXT_CALLBACKS
+            and controller_callback in native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS)
         ):
             # The optional-switch message is first owned by the battle text
             # printer.  Advance that message explicitly.  B is safe at this
@@ -1138,7 +1165,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 context.emulator.press_button("B")
             yield
             continue
-        if replacement_prompt_visible and controller_callback == "OpenPartyMenuToChooseMon":
+        if replacement_prompt_visible and controller_callback == native_symbol("OpenPartyMenuToChooseMon"):
             if trainer_replacement_resolved and trainer_replacement_decision is not None:
                 yield
                 continue
@@ -1412,8 +1439,15 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             continue
 
         else:
+            # Nothing here recognizes the controller's callback, and the ROM waits for input that is never sent. Most frames this branch is a transient (a controller
+            # moving between commands), so wait; but never forever: a Ruby run stood here for seven game hours at a callback name that was Emerald's alone.
+            unrecognized_controller_frames += 1
+            if unrecognized_controller_frames >= _BATTLE_UNRECOGNIZED_CONTROLLER_FRAMES:
+                _stop_on_unrecognized_battle_controller(battle_state, unrecognized_controller_frames)
             yield
             continue
+
+        unrecognized_controller_frames = 0
 
         # Campaign Progression may need to wait for a transiently incomplete
         # battle boundary. A retry request deliberately uses the existing
@@ -2311,7 +2345,7 @@ def battle_action_use_move(
     else:
         target_index = 1
     for _ in range(_BATTLE_TARGET_SELECTION_TIMEOUT):
-        if get_battle_controller_callback(battler_index) != "HandleInputChooseTarget":
+        if get_battle_controller_callback(battler_index) != native_symbol("HandleInputChooseTarget"):
             break
         current_target = unpack_uint32(read_symbol("gMultiUsePlayerCursor"))
         if current_target == target_index:

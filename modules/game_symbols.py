@@ -102,6 +102,19 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_ExitBuyMenu": _ruby("Task_ExitBuyMenu", "leaves the buy list (the same name in both games)"),
         "Task_GoToBuyOrSellMenu": SymbolAlias(None, "Ruby has no such task: Task_HandleShopMenuBuy/Sell hand over through Shop_FadeAndRunBuySellCallback"),
         "Task_ReturnToItemListAfterItemPurchase": SymbolAlias(None, "Ruby has no such task: Task_UpdatePurchaseHistory and Task_ReturnToBuyMenu do this"),
+        # The player's battle controller callbacks (src/battle_controller_player.c). The Ruby names are the sym table's undecompiled ones, identified by the source order and the
+        # symbol sizes (sub_802DF18 .. sub_802E03C are CompleteOnInactiveTextPrinter2 .. CompleteWhenChoseItem) and, for the party menu, by probing the ROM: choosing POKEMON in a
+        # battle shows controller sub_802DF30 for one frame, then sub_802DF88 while the party menu is up. ``PlayerHandleYesNoBox`` is an EMPTY function in Ruby: its
+        # battle yes/no boxes are the battle script command ``yesnobox`` (atk67), read from ``gBattleCommunication[1]`` (0 YES, 1 NO; B is NO), with no controller callback.
+        "OpenPartyMenuToChooseMon": _ruby("sub_802DF30", "opens the party menu to choose a Pokémon (one frame)"),
+        "WaitForMonSelection": _ruby("sub_802DF88", "waits in the party menu for the choice"),
+        "CompleteOnInactiveTextPrinter": _ruby("sub_802D90C", "completes when the battle text printer is idle"),
+        "CompleteOnInactiveTextPrinter2": _ruby("sub_802DF18", "completes when the second text window is idle"),
+        "HandleInputChooseTarget": _ruby("sub_802C2EC", "takes the target choice in a double battle"),
+        "HandleInputChooseAction": SymbolAlias("sub_802C098", _UPSTREAM),
+        "HandleInputChooseMove": SymbolAlias("HandleAction_ChooseMove", _UPSTREAM),
+        "PlayerHandleYesNoBox": SymbolAlias(None, "empty function in Ruby: its battle yes/no is the script command yesnobox, with no controller callback"),
+        "PlayerHandleYesNoInput": SymbolAlias(None, "no such callback in Ruby: the answer is read by the battle script command yesnobox"),
         # The field message box task: same role and priority (0x50) in both games.
         "Task_DrawFieldMessage": _ruby("Task_FieldMessageBox", "prints the field message box (field_message_box.c)"),
     },

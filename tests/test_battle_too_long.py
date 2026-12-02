@@ -35,3 +35,18 @@ def test_a_battle_past_the_limit_captures_the_state_and_raises():
         with pytest.raises(BotModeError, match="single battle"):
             battle_handler._stop_if_battle_never_ends(1000)
     capture.assert_called_once_with("battle_too_long")
+
+
+def test_an_unrecognized_controller_callback_stops_the_action_loop_with_the_state_captured():
+    from modules import battle_action_selection as selection
+
+    with (
+        patch("modules.state_capture.capture_stall_state") as capture,
+        patch.object(selection, "_safe_callback", return_value="sub_802DF30"),
+        patch.object(selection, "get_main_battle_callback", return_value="sub_8012324"),
+        patch.object(selection, "get_current_battle_script_instruction", return_value="BattleScript_MoveEnd"),
+        patch.object(selection, "get_game_state", return_value="PARTY_MENU"),
+    ):
+        with pytest.raises(RuntimeError, match="unrecognized controller callback"):
+            selection._stop_on_unrecognized_battle_controller(SimpleNamespace(is_trainer_battle=True), selection._BATTLE_UNRECOGNIZED_CONTROLLER_FRAMES)
+    capture.assert_called_once_with("battle_unrecognized_controller")
