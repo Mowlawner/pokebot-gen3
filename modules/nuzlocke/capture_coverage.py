@@ -281,6 +281,56 @@ def best_capture_faint(
     return best.active_faint_probability, best.capture_probability
 
 
+@dataclass(frozen=True, slots=True)
+class MemberCarry:
+    """How much of an area's wild table one member carries on its own, by the same test readiness applies (``is_carried``)."""
+
+    carried_weight: int  # summed encounter rate of the species carried
+    carried_capture_weight: float  # the same, each species weighted by the capture odds of its best plan
+    total_weight: int
+
+    @property
+    def fraction(self) -> float:
+        return self.carried_weight / self.total_weight if self.total_weight else 0.0
+
+
+def member_carry(member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, at_current_hp: bool = True) -> MemberCarry | None:
+    """Score one member against an area's wild table: which species it carries, by encounter rate, at its current HP (or at full HP).
+
+    The per-member form of ``assess_capture_coverage`` (same species weights and levels, same ``best_capture_faint``, same ``is_carried`` bar, drawn
+    once per table from ``capture_min_odds``), so a lead chosen with it is one readiness would credit. ``None`` when there is no table to judge.
+    """
+
+    if not encounters:
+        return None
+    weights: dict[str, int] = {}
+    levels: dict[str, int] = {}
+    species_by_name: dict[str, object] = {}
+    for encounter in encounters:
+        name = encounter.species.name
+        rate = getattr(encounter, "encounter_rate", None)
+        if rate is None:
+            rate = getattr(encounter, "weight", 1)
+        weights[name] = weights.get(name, 0) + int(rate or 1)
+        levels[name] = max(levels.get(name, 0), int(encounter.max_level))
+        species_by_name[name] = encounter.species
+    min_capture = configured_min_capture(encounters)
+    carried = 0
+    capture_weight = 0.0
+    for name, species in species_by_name.items():
+        try:
+            outcome = best_capture_faint(member, species, levels[name], at_current_hp=at_current_hp)
+        except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        if outcome is None:
+            continue
+        faint, capture = outcome
+        if is_carried(faint, capture, bound, min_capture):
+            carried += weights[name]
+            capture_weight += weights[name] * (capture or 0.0)
+    return MemberCarry(carried, capture_weight, sum(weights.values()))
+
+
 def _member_rank(faint: float, capture: float | None, bound: float, min_capture: float = MIN_CARRIED_CAPTURE) -> tuple:
     """Order members: one that carries the capture first (the better capture, then the lower risk), then by how little risk the rest take."""
 
@@ -518,6 +568,8 @@ __all__ = [
     "SpeciesCoverage",
     "assess_capture_coverage",
     "best_capture_faint",
+    "member_carry",
+    "MemberCarry",
     "configured_required_fraction",
     "covering_levels",
     "describe_covering_levels",

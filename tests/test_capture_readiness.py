@@ -365,3 +365,56 @@ def test_a_prefetched_plan_is_used_once_and_never_searched_again():
         # a plan prefetched for a different battle state is dropped, not used
         strategy._prefetched_plan = (("stale",), kept)
         assert CampaignExpectiminimaxStrategy._plan_without_blocking(strategy, state) == "searched"
+
+
+def route_104_context():
+    from tests.test_training_independence import ROUTE_104_ROWS, full_table
+
+    table_rows = full_table(ROUTE_104_ROWS)
+    threats = tuple(
+        FieldEncounterThreat((0, 19), entry.species, entry.encounter_rate, entry.min_level, entry.max_level, EncounterMethod.LAND)
+        for entry in table_rows
+    )
+    return (
+        CampaignFieldLeadContext(
+            objective_id="obtain_encounter:0:19",
+            current_map=(0, 19),
+            objective_map=(0, 19),
+            route_maps=((0, 19),),
+            threats=threats,
+            encounter_level_ceiling=5,
+            route_cost=5,
+            source="objective_route_corridor",
+        ),
+        table_rows,
+    )
+
+
+def test_a_hurt_wingull_does_not_lead_the_route_104_hunt_over_a_full_hp_treecko():
+    """Run 143050: Taillow's Peck (super effective on Treecko) was the table's worst hit, so the margin rule put the 10/19 Wingull in front of the
+    23/23 Treecko, which carries every other species on the route. The lead is now the member that carries the most of the table at its HP."""
+
+    context_value, table_rows = route_104_context()
+    party = [member("Wurmple", 3, 9, 15), member("Treecko", 7, 23, 23), member("Zigzagoon", 4, 11, 17), member("Wingull", 5, 10, 19)]
+    with patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=table_rows):
+        assert lead_for(context_value, party) == 1
+
+
+def test_the_lead_choice_uses_the_hp_a_member_has_now_not_its_full_hp():
+    context_value, table_rows = route_104_context()
+    full = [member("Wurmple", 3, 15, 15), member("Treecko", 7, 23, 23), member("Zigzagoon", 4, 17, 17), member("Wingull", 5, 19, 19)]
+    hurt_treecko = [member("Wurmple", 3, 15, 15), member("Treecko", 7, 4, 23), member("Zigzagoon", 4, 17, 17), member("Wingull", 5, 19, 19)]
+    with patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=table_rows):
+        assert lead_for(context_value, full) in (1, 2, 3)
+        assert lead_for(context_value, hurt_treecko) != 1
+
+
+def test_member_carry_scores_a_member_by_the_species_it_carries_at_its_current_hp():
+    from modules.nuzlocke.capture_coverage import member_carry
+
+    _context_value, table_rows = route_104_context()
+    healthy = member_carry(member("Treecko", 7, 23, 23), table_rows)
+    battered = member_carry(member("Treecko", 7, 3, 23), table_rows)
+    assert healthy.total_weight == battered.total_weight > 0
+    assert healthy.carried_weight > battered.carried_weight
+    assert member_carry(member("Treecko", 7, 23, 23), ()) is None

@@ -1340,17 +1340,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
     def _capture_lead_candidate(self, field_context: CampaignFieldLeadContext) -> int | None:
         """Pick the member best able to carry a first-encounter capture.
 
-        The training rule favors the weakest member, which is the member least
-        able to survive a capture. A first encounter that is fled is burned, so
-        for ``obtain_encounter`` objectives the lead is the eligible member with
-        the largest HP margin over twice its worst wild hit on the route's table.
-        When nobody has a positive margin (the route's worst wild hit, at maximum
-        IVs, can outweigh every member) the member with the largest margin still
-        leads: the training rule would put the weakest member in front, which
-        then has to switch out under a free hit before every flee or capture
-        (run 23: a Lv2 Zigzagoon led through Petalburg Woods and Ronald took 7
-        damage per encounter). Returns ``None`` (leave the usual rule in charge)
-        when this is not a capture objective or there is no threat estimate.
+        The training rule favors the weakest member, which is the member least able to survive a capture. A first encounter that is fled is burned,
+        so for ``obtain_encounter`` objectives the lead is the eligible member that carries the most of the area's wild table by the test readiness
+        applies (``capture_coverage.member_carry``: inside the faint bound with the configured capture odds, by encounter rate, at its HP right now),
+        so the lead is one readiness would credit. Ties fall to the HP margin over twice the worst conservative wild hit, then the level.
+
+        This used to rank only by that margin over the single worst hit on the table. Run 143050 hunted Route 104 with a 10/19 Wingull in front of a
+        23/23 Treecko because the Taillow's Peck (super effective on the Treecko) was the table's worst hit, although the Treecko carried every other
+        species and the Wingull none. When nobody has a positive margin the member with the largest one still leads (run 23: a Lv2 Zigzagoon led
+        through Petalburg Woods and took 7 damage per encounter). Returns ``None`` (leave the usual rule in charge) when this is not a capture
+        objective or there is no threat estimate.
         """
 
         objective_id = getattr(field_context, "objective_id", None)
@@ -1368,12 +1367,30 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         try:
             from types import SimpleNamespace
 
-            from modules.nuzlocke.wild_threat import worst_wild_threat
+            from modules.nuzlocke.capture_coverage import member_carry
+            from modules.nuzlocke.wild_threat import land_encounters_for_map, worst_wild_threat
 
             encounters = tuple(
                 SimpleNamespace(species=threat.species, max_level=threat.max_level)
                 for threat in field_context.threats
             )
+            table = None
+            if target_map is not None:
+                try:
+                    table = land_encounters_for_map(tuple(target_map)) or None
+                except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                    table = None
+            if table is None:
+                # No catalog for the objective's map: judge against the threats the field context carries.
+                table = tuple(
+                    SimpleNamespace(
+                        species=threat.species,
+                        encounter_rate=threat.weight,
+                        min_level=getattr(threat, "min_level", 0),
+                        max_level=threat.max_level,
+                    )
+                    for threat in field_context.threats
+                )
             best_index = None
             best_key = None
             for index in _eligible_indices(only_non_fainted=True):
@@ -1381,10 +1398,20 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 if not self.pokemon_can_battle(pokemon):
                     continue
                 threat = worst_wild_threat(pokemon, encounters, conservative=True)
-                if threat is None:
+                try:
+                    carry = member_carry(pokemon, table)
+                except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                    carry = None
+                if threat is None and carry is None:
                     continue
-                margin = int(pokemon.current_hp) - 2 * threat.critical_max
-                key = (margin, int(getattr(pokemon, "level", 0)), -index)
+                margin = int(pokemon.current_hp) - 2 * threat.critical_max if threat is not None else -(10**6)
+                key = (
+                    carry.carried_weight if carry is not None else 0,
+                    carry.carried_capture_weight if carry is not None else 0.0,
+                    margin,
+                    int(getattr(pokemon, "level", 0)),
+                    -index,
+                )
                 if best_key is None or key > best_key:
                     best_index, best_key = index, key
             return best_index
