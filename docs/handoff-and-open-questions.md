@@ -2456,3 +2456,11 @@ Not changed, policy for the owner: (1) the restock buys up to the targets on the
 - Offline (static Route 116, (0, 12) -> (21, 15)): narrow staging exposes JOEY (:3) in 40 actions; avoiding every trainer exposes nobody in 38.
 - Fix: staging avoids every trainer first (`strict_staging_constraints`); only when no staging tile or route exists does it fall back to
   the target-only boundary, logging `CAMPAIGN_TRAINER_EXPOSURE ... state='bystander_unavoidable'`. Not validated live.
+- **Run 170031 stall (Route 104 north half, 14 minutes in).** Watchdog `no_progress`: `obtain_encounter:0:31` parked on
+  `encounter stage blocked; awaiting trainer promotion` for 240 s+ with a hurt party (Wurmple 6/21). Replayed from `states/*at_stall_no_progress*`:
+  all 9 exits to Rustboro were `not_found` under AVOID and `found` under IGNORE. Cause: Gina and Mia (`:23`/`:24`) have `trainer_range 0` in the
+  ROM (they battle only when spoken to), so their sight-line envelope is legitimately empty, but the STATIC trainer trigger always carried
+  `hazard_kind="trainer"`, and `_is_undesirable` treats "trainer with an empty envelope" as unknown geometry and closes every adjacent tile,
+  which cut the two-tile land strip. The runtime trigger already leaves `hazard_kind` unset when the envelope is empty; the static one now
+  matches (`overworld.py`). Replay after the fix: `safe_route_available:lookahead_candidate=7`. No dedicated test (needs the ROM map build);
+  covered by the replay and the existing suite. Open: the parked controller never healed or switched objective while hurt and idle.

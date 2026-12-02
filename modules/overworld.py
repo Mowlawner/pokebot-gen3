@@ -1660,6 +1660,11 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
             tiles,
             (map_width, map_height),
         )
+        static_hazards = trainer_hazard_locations(
+            trainer,
+            tiles,
+            tuple(runtime_objects) + static_trainers,
+        )
         triggers.append(
             TriggerObservation(
                 trigger_id=f"static_object:{trainer.local_id}:{trainer.script}",
@@ -1667,12 +1672,13 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
                 activation_locations=frozenset(location for location, _ in activation_requirements),
                 kind="trainer_hazard",
                 affordance_id=trainer.trainer_id,
-                hazard_locations=trainer_hazard_locations(
-                    trainer,
-                    tiles,
-                    tuple(runtime_objects) + static_trainers,
-                ),
-                hazard_kind="trainer",
+                hazard_locations=static_hazards,
+                # An empty envelope is exact, not unknown: a geometry the ROM cannot identify is covered in all four directions
+                # (``trainer_hazard_geometry_is_exact``), so empty means a sight range of 0 (a trainer that battles only when
+                # spoken to, such as Route 104's Gina and Mia) or a wall in the way. The live trigger already says so by leaving
+                # ``hazard_kind`` unset; marking the static one "trainer" made trainer avoidance close every tile beside the
+                # trainer as a guess and cut Route 104's land strip (run 170031).
+                hazard_kind="trainer" if static_hazards else None,
                 engagement_locations=trainer_engagement_locations(
                     trainer,
                     tiles,
