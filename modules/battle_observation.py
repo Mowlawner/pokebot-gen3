@@ -257,7 +257,30 @@ def _matched_battlers(previous: tuple[PokemonObservation, ...], current: tuple[P
     for pokemon in current:
         matches = old_by_identity.get(pokemon.identity)
         if matches:
-            yield matches.pop(), pokemon
+            match = matches.pop()
+            if _same_pokemon(match, pokemon):
+                yield match, pokemon
+
+
+def _same_pokemon(old: PokemonObservation, new: PokemonObservation) -> bool:
+    """Whether two frames of one battle slot describe the same Pokémon.
+
+    While a switch resolves the ROM updates the party index before the battler's data: for a frame or two the incoming slot carries the outgoing
+    member's species, HP and stats, then the real values arrive.  Matching on the slot alone recorded that jump as damage (or healing) to the
+    incoming member, so every rotation seemed to cost it the HP difference of the two members (run 000557: wild battles with a rotation
+    reported 13 HP taken per foe against 3 before, while the members were at full HP afterwards).  A Pokémon keeps its species, level,
+    maximum HP and personality inside a battle; a mismatch in any of them that both frames report means the data belong to different members.
+    """
+
+    for before, after in (
+        (old.species, new.species),
+        (old.level, new.level),
+        (old.max_hp, new.max_hp),
+        (old.personality_value, new.personality_value),
+    ):
+        if before is not None and after is not None and before != after:
+            return False
+    return True
 
 
 def events_between(previous: BattleObservation | None, current: BattleObservation) -> tuple[BattleEventType, ...]:

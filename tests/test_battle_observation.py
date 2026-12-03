@@ -154,6 +154,20 @@ class BattleObservationTests(unittest.TestCase):
         ended = observation(7, active=False, ready=False, outcome="Won")
         self.assertTrue(any(isinstance(event, BattleEnded) for event in events_between(new, ended)))
 
+    def test_the_transient_frame_of_a_switch_is_not_damage_to_the_incoming_member(self):
+        # The ROM updates the party index first: for a frame the incoming slot still carries the outgoing member's HP and maximum HP.
+        outgoing = PokemonObservation("player", 0, "Zigzagoon", 5, 13, 13, None)
+        transient = PokemonObservation("player", 1, "Zigzagoon", 5, 13, 13, None)
+        incoming = PokemonObservation("player", 1, "Treecko", 9, 27, 27, None)
+        before = PokemonObservation("player", 1, "Treecko", 9, 27, 27, None)
+        frames = [observation(1, player=(outgoing,)), observation(2, player=(transient,)), observation(3, player=(incoming,))]
+        events = [event for old, new in zip(frames, frames[1:]) for event in events_between(old, new)]
+        self.assertEqual([e for e in events if isinstance(e, DamageOccurred)], [])
+        # a real hit on the same member right afterwards is still recorded
+        hit = PokemonObservation("player", 1, "Treecko", 9, 24, 27, None)
+        events = events_between(observation(3, player=(before,)), observation(4, player=(hit,)))
+        self.assertEqual([e.amount for e in events if isinstance(e, DamageOccurred)], [3])
+
     def test_same_party_slot_identity_refresh_is_not_a_switch(self):
         old = PokemonObservation(
             "player", 0, "Treecko", 5, 20, 20, None, personality_value=11
