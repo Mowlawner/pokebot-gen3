@@ -332,12 +332,23 @@ class StaticPortReachability:
         ]
         seen = set(starts)
         queue = deque(starts)
+        # The walkable neighbours of a tile do not depend on which hazard tiles a search blocks (that is applied below), and the same map is searched many
+        # times (every exit, with every trainer's sight line blocked in turn): ``world.neighbors`` was most of a 5 s derivation for one large route. Each
+        # tile's same-map neighbours are worked out once per (map, capabilities), lazily.
+        adjacency = self.__dict__.setdefault("_adjacency_cache", {}).setdefault((map_id, frozenset(capabilities)), {})
         while queue:
             here = queue.popleft()
             if here[1] in sources:
                 return True
-            for _direction, destination, is_transition in world.neighbors(here):
-                if is_transition or destination[0] != map_id or destination in seen or destination[1] in blocked:
+            neighbours = adjacency.get(here)
+            if neighbours is None:
+                neighbours = adjacency[here] = tuple(
+                    destination
+                    for _direction, destination, is_transition in world.neighbors(here)
+                    if not is_transition and destination[0] == map_id
+                )
+            for destination in neighbours:
+                if destination in seen or destination[1] in blocked:
                     continue
                 seen.add(destination)
                 queue.append(destination)
