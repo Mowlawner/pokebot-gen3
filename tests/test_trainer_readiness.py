@@ -10,7 +10,7 @@ from modules.trainer_readiness import (
     assess_trainer_checkpoint,
 )
 from modules.battle_expectiminimax import SearchResultCategory
-from modules.battle_readiness import BattleReadinessStatus
+from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
 from modules.modes.campaign import _known_trainer_checkpoint_on_route
 from modules.pokemon import get_move_by_name, get_species_by_name
 
@@ -727,3 +727,54 @@ def test_pc_candidates_use_the_cache_and_the_background_worker_instead_of_a_sync
     assert len(seen) == 1  # cached: asking again does not search again
     # A different boxed roster is a different question.
     assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=(boxed(-1, hp=7),)).reason == tr.PENDING_REASON
+
+
+def test_a_roster_plan_that_needs_boxed_members_asks_for_a_roster_change(monkeypatch):
+    """The party alone is not ready, but party plus the PC covers every opposing slot: withdraw the boxed member the plan leans on (owner, 2026-12-03)."""
+
+    from modules import trainer_readiness as tr
+
+    def member(index, name):
+        return TrainerReadinessMember(
+            index, name, name, 10, 30, 30, 10, (), SimpleNamespace(hp=30, attack=10, defence=10, speed=10, special_attack=10, special_defence=10)
+        )
+
+    party = (member(0, "Torchic"), member(1, "Taillow"))
+    boxed = (member(-1, "Lotad"), member(-2, "Seedot"))
+    calls = []
+
+    def fake_party_assessment(checkpoint, members, **kwargs):
+        calls.append(tuple(m.party_index for m in members))
+        if len(members) == len(party):
+            return BattleReadiness("rom:boss", BattleReadinessStatus.PREPARE, reason="no ready line")
+        return BattleReadiness(
+            "rom:boss",
+            BattleReadinessStatus.READY,
+            roster_plan=((0, -1), (1, -1)),
+            roster_covered_opponents=2,
+            roster_opponent_count=2,
+            reason="plan",
+        )
+
+    monkeypatch.setattr(tr, "_assess_trainer_checkpoint_party", fake_party_assessment)
+    result = tr.assess_trainer_checkpoint(SimpleNamespace(checkpoint_id="rom:boss"), party, pc_candidates=boxed)
+
+    assert result.status is BattleReadinessStatus.PREPARE
+    assert result.roster_action == "withdraw_pc_candidate" and result.lead_source == "pc"
+    assert result.lead_party_index == -1 and result.lead_name == "Lotad"
+    assert calls == [(0, 1), (0, 1, -1, -2)]
+
+
+def test_a_ready_party_or_an_empty_pc_never_asks_for_a_roster_change(monkeypatch):
+    from modules import trainer_readiness as tr
+
+    ready = BattleReadiness("rom:boss", BattleReadinessStatus.READY, reason="ok")
+    prepare = BattleReadiness("rom:boss", BattleReadinessStatus.PREPARE, reason="no ready line")
+    member = TrainerReadinessMember(0, "A", "A", 10, 30, 30, 10, (), SimpleNamespace(hp=30, attack=10, defence=10, speed=10, special_attack=10, special_defence=10))
+    boxed = TrainerReadinessMember(-1, "B", "B", 10, 30, 30, 10, (), member.stats)
+    monkeypatch.setattr(tr, "_assess_trainer_checkpoint_party", lambda *a, **k: ready)
+    assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,), pc_candidates=(boxed,)) is ready
+    monkeypatch.setattr(tr, "_assess_trainer_checkpoint_party", lambda *a, **k: prepare)
+    assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,)) is prepare
+    # the whole roster is no better: the party answer stands
+    assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,), pc_candidates=(boxed,)) is prepare

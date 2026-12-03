@@ -744,6 +744,73 @@ def assess_trainer_checkpoint(
     time_budget_seconds: float | None = None,
     line_executor=None,
 ) -> BattleReadiness:
+    """The assessment of the party, and, when it is not ready and the PC holds usable members, whether a roster change would make it ready.
+
+    The party alone is judged first (``_assess_trainer_checkpoint_party``). A boxed Pokémon used to count only as a single replacement lead, and
+    only when no party member was safe by itself; a party that was not ready but would be with one or two boxed members in the plan was
+    never offered the swap. The whole roster (party plus the boxed members that are allowed to fight) is assessed the same way, and when its
+    plan is ready and names boxed members, the answer is ``prepare`` with a roster change for the first of them: the controller withdraws it at
+    the Center PC (``execute_trainer_roster_preparation``), the assessment is asked again, and the next swap follows if one is still needed.
+    """
+
+    result = _assess_trainer_checkpoint_party(
+        checkpoint,
+        party,
+        expected_exp=expected_exp,
+        pc_candidates=pc_candidates,
+        required_hp_ratio=required_hp_ratio,
+        time_budget_seconds=time_budget_seconds,
+        line_executor=line_executor,
+    )
+    pc_members = tuple(pc_candidates or ())
+    if result.status is BattleReadinessStatus.READY or not pc_members or result.roster_action == "withdraw_pc_candidate":
+        return result
+    members = tuple(party or ())
+    if members and not isinstance(members[0], TrainerReadinessMember):
+        members = live_party_readiness_members(members)
+    try:
+        whole = _assess_trainer_checkpoint_party(
+            checkpoint,
+            members + pc_members,
+            expected_exp=expected_exp,
+            pc_candidates=(),
+            required_hp_ratio=required_hp_ratio,
+            time_budget_seconds=time_budget_seconds,
+            line_executor=line_executor,
+        )
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return result
+    if whole.status is not BattleReadinessStatus.READY:
+        return result
+    boxed = [index for _opponent, index in (whole.roster_plan or ()) if isinstance(index, int) and index < 0]
+    if not boxed:
+        return result
+    first = max(set(boxed), key=lambda index: (boxed.count(index), index))  # the boxed member the plan leans on most
+    names = {member.party_index: member.name for member in pc_members}
+    return replace(
+        result,
+        status=BattleReadinessStatus.PREPARE,
+        lead_source="pc",
+        roster_action="withdraw_pc_candidate",
+        lead_party_index=first,
+        lead_name=names.get(first),
+        reason=(
+            f"the party alone has no ready line, but with {', '.join(str(names.get(i)) for i in sorted(set(boxed), reverse=True))} from the PC the "
+            f"roster plan covers {whole.roster_covered_opponents}/{whole.roster_opponent_count} known opposing slots; withdrawing {names.get(first)} first"
+        ),
+    )
+
+
+def _assess_trainer_checkpoint_party(
+    checkpoint,
+    party: Iterable[object] | Iterable[TrainerReadinessMember],
+    *,
+    expected_exp: int | None = None,
+    pc_candidates: Iterable[TrainerReadinessMember] = (),
+    required_hp_ratio: float = 0.5,
+    time_budget_seconds: float | None = None,
+    line_executor=None,
+) -> BattleReadiness:
     """Assess whether the living roster has a safe checkpoint plan.
 
     ``line_executor`` (a process pool) searches the distinct matchups in parallel before the sequential assembly below, so
