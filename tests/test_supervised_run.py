@@ -97,3 +97,13 @@ def test_the_completion_line_is_announced_once_per_objective_and_the_supervisor_
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='prepare_roxanne'",
     ]
     assert parse_fields(printed[1].split(": ", 1)[1]) == {"objective": "defeat_roxanne"}
+
+
+def test_a_tactical_failure_repeated_many_times_stops_the_run():
+    from tools import supervised_run as sr
+
+    few = [{"kind": "CAMPAIGN_TACTICAL_EXCEPTION", "fields": {"repeats": "16"}}]
+    many = [{"kind": "CAMPAIGN_TACTICAL_EXCEPTION", "fields": {"repeats": str(sr.STOP_TACTICAL_REPEATS)}}]
+    common = dict(last_write_age=0.0, silent_seconds=180.0, elapsed=10.0, limit_seconds=3600.0)
+    assert sr.should_stop(few, **common) is None
+    assert "repeated" in sr.should_stop(many, **common)

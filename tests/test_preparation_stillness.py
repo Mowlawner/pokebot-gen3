@@ -90,6 +90,13 @@ def test_an_abandoned_goal_closes_its_control_loop(monkeypatch):
     assert script.closed
 
 
+@pytest.fixture(autouse=True)
+def _forget_route_failures():
+    rr._engagement_route_failures.clear()
+    yield
+    rr._engagement_route_failures.clear()
+
+
 def test_a_navigation_error_still_propagates(monkeypatch):
     from modules.navigation import NavigationError
 
@@ -151,3 +158,47 @@ def test_without_a_response_the_walk_does_not_look_at_poison(monkeypatch):
     monkeypatch.setattr(rr, "_party_has_poison", lambda: (_ for _ in ()).throw(AssertionError("must not poll")))
     abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard()))
     assert abandoned is False and steps == 100
+
+
+def _failing_loop(monkeypatch):
+    from modules.navigation import NavigationError
+
+    Script(monkeypatch, [((0, 31), (24, 13))] * 10)
+
+    class Failing:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def run(self):
+            yield None
+            raise NavigationError("No legal route")
+
+    monkeypatch.setattr(rr, "AgentControlLoop", Failing)
+
+
+def test_the_same_trainer_failing_to_route_twice_is_excluded_across_passes(monkeypatch):
+    """Run 130522: every 30 s retry was a new pass with a new guard, and the same trainer failed 93 times in 77 minutes."""
+
+    from modules.navigation import NavigationError
+
+    _failing_loop(monkeypatch)
+    monkeypatch.setattr(rr, "_engagement_progress_key", lambda: (3, 60))
+    with pytest.raises(NavigationError):  # the first failure may be transient
+        drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard()))
+    assert TRAINER not in rr.persistently_unreachable_trainers()
+    guard = rr._TrainerProgressGuard()  # a new pass, a new guard
+    abandoned, _ = drive(rr._run_engagement_goal(GOAL, lambda **_: None, guard))
+    assert abandoned is True and TRAINER in guard.excluded
+    assert TRAINER in rr.persistently_unreachable_trainers()
+
+
+def test_a_trainer_excluded_for_its_route_is_forgiven_once_the_campaign_has_moved_on(monkeypatch):
+    _failing_loop(monkeypatch)
+    key = [(3, 60)]
+    monkeypatch.setattr(rr, "_engagement_progress_key", lambda: key[0])
+    assert rr.note_engagement_route_failure(TRAINER) is False
+    assert rr.note_engagement_route_failure(TRAINER) is True
+    assert TRAINER in rr.persistently_unreachable_trainers()
+    key[0] = (3, 61)  # a level gained since: the route may be open now
+    assert TRAINER not in rr.persistently_unreachable_trainers()
+    assert rr.note_engagement_route_failure(TRAINER) is False  # counting starts again

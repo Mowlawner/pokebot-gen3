@@ -32,6 +32,9 @@ PYTHON = os.environ.get("POKEBOT_PYTHON", sys.executable)
 STOP_KINDS = {"CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_CONTROLLER_STALLED"}
 MAX_STALL_SECONDS = 8.0
 MAX_TACTICAL_REPEATS = 8
+# A run is stopped, not just flagged, when one tactical failure repeats this many times: run 130522 spent 77 minutes on one (93 repeats, backoff
+# 30 s, wild fights resetting the progress watchdog) before anyone looked.
+STOP_TACTICAL_REPEATS = 32
 MIN_RATE_RATIO = 0.25
 
 
@@ -144,6 +147,10 @@ def should_stop(
     for event in events:
         if event["kind"] in STOP_KINDS:
             return f"{event['kind']} reported"
+        if event["kind"] == "CAMPAIGN_TACTICAL_EXCEPTION":
+            repeats = number(event.get("fields", {}), "repeats")
+            if repeats is not None and repeats >= STOP_TACTICAL_REPEATS:
+                return f"the same tactical failure repeated {repeats:.0f} times"
     if manual_mode_entered(events):
         return "bot switched to manual mode"
     return None

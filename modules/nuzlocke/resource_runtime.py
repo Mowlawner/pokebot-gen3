@@ -2552,6 +2552,45 @@ def _remember_unreachable_tile(navigation_goal, failures, explain=_explain_tile_
         )
 
 
+# Trainers whose engagement route the navigator could not find, remembered ACROSS preparation passes. The per-pass guard forgets: run 130522 sat on
+# Route 116 for 77 minutes because every 30 s retry mounted a new preparation, selected the same trainer, and failed with the same
+# "No legal route" 93 times. A failure is blamed on the trainer after ``_ENGAGEMENT_ROUTE_FAILURES_BEFORE_EXCLUSION`` in a row and forgiven when
+# the campaign has moved on (a trainer defeated or a level gained), because the route may be open then.
+_ENGAGEMENT_ROUTE_FAILURES_BEFORE_EXCLUSION = 2
+_engagement_route_failures: dict = {}
+
+
+def _engagement_progress_key() -> tuple:
+    try:
+        levels = sum(int(getattr(pokemon, "level", 0) or 0) for pokemon in get_party() or ())
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+        levels = None
+    return (len(getattr(context, "campaign_defeated_trainer_ids", ()) or ()), levels)
+
+
+def note_engagement_route_failure(trainer_id: str) -> bool:
+    """Count one "no legal route" failure for ``trainer_id``; whether the trainer is now persistently unreachable."""
+
+    key = _engagement_progress_key()
+    entry = _engagement_route_failures.get(trainer_id)
+    if entry is None or entry[1] != key:
+        entry = (0, key)
+    entry = (entry[0] + 1, key)
+    _engagement_route_failures[trainer_id] = entry
+    return entry[0] >= _ENGAGEMENT_ROUTE_FAILURES_BEFORE_EXCLUSION
+
+
+def persistently_unreachable_trainers() -> frozenset:
+    """Trainers excluded from preparation because their route failed repeatedly since the campaign last made progress."""
+
+    key = _engagement_progress_key()
+    return frozenset(
+        trainer_id
+        for trainer_id, (count, since) in _engagement_route_failures.items()
+        if since == key and count >= _ENGAGEMENT_ROUTE_FAILURES_BEFORE_EXCLUSION
+    )
+
+
 def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard", poison_response=None):
     """Run a trainer-engagement goal; give up on its trainer if the player stops moving. Returns True when abandoned.
 
@@ -2576,6 +2615,13 @@ def _run_engagement_goal(navigation_goal, observe, guard: "_TrainerProgressGuard
             value = next(generator)
         except StopIteration:
             return False
+        except NavigationError as error:
+            # The first failure may be transient and propagates as before (the controller retries). The same trainer failing again, with nothing
+            # changed in between, is excluded across passes and the caller re-selects (another trainer, or grass).
+            if trainer_id is not None and note_engagement_route_failure(trainer_id):
+                guard.exclude(trainer_id, f"no legal route to it, twice: {str(error)[:120]}")
+                return True
+            raise
         frames += 1
         if poison_response is not None and frames % _POISON_WATCH_EVERY_FRAMES == 0 and _party_has_poison():
             generator.close()
@@ -5330,7 +5376,7 @@ def _execute_campaign_preparation(
                 training_candidates,
                 encounter_resolved=encounter_resolved,
                 target_level=target_level,
-                excluded_trainer_ids=frozenset(trainer_guard.excluded),
+                excluded_trainer_ids=frozenset(trainer_guard.excluded) | persistently_unreachable_trainers(),
                 excluded_tiles=_unreachable_tiles(tile_failures),
                 trainers_only=trainers_only,
             )
@@ -5481,7 +5527,7 @@ def _execute_campaign_preparation(
                 training_candidates,
                 encounter_resolved=True,
                 target_level=target_level,
-                excluded_trainer_ids=frozenset(continuation_guard.excluded),
+                excluded_trainer_ids=frozenset(continuation_guard.excluded) | persistently_unreachable_trainers(),
                 excluded_tiles=_unreachable_tiles(tile_failures),
             )
         )
