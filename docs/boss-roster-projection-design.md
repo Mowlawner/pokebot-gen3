@@ -74,3 +74,22 @@ in the party because nothing compares it with what the PC holds.
   At the current cap (15) Nincada does not reach 20, so this applies to the later caps.
 * **Swaps from the PC:** no fixed number. A swap is made only when the projected plan improves by more than the training the new member needs;
   never leave the party without a member that can fight the wild encounters on the way to the Center.
+
+## Rare Candies as a preparation shortcut (owner idea, 2026-12-03)
+
+A Rare Candy (a Pickup result in run 145423: a held Rare Candy waited on the collection listener) gives one level at no training cost, so it can shorten
+preparation. Constraints and shape:
+
+* **Collect first.** Today the held-item listener waits behind `restock` and `script_running` and has never taken one (Full Heal, Full Restore and a Rare
+  Candy across three runs). Candies in the bag are the premise of everything below.
+* **Never past the cap.** A candy is used only on a member under the level cap (and under its own training target, `training_plan`): it can never be the
+  thing that makes a member illegal or benched. A member that would evolve at that level is fine: the projection already assumes evolutions.
+* **Whom.** Among members of the CHOSEN roster that still need levels: the one for whom the candy saves the most experience, which is the one whose next
+  level costs the most (a level at 14 costs far more experience than one at 6). Not a member the plan does not use; not a member already viable.
+* **When.** As a preparation step at a safe place (a Center or the training map), before the training plan spends encounters on that member; the plan then
+  re-prices that member's remaining need.
+* **How many.** All of them, up to the plan's needs; no reserve (a candy has no emergency use). Owner to confirm: should a few be kept for later caps?
+* **Evidence to log.** `CAMPAIGN_RARE_CANDY: member=... level a->b saved_exp=... plan_need_before/after`.
+
+Staging: after the held-item collection works and the projection chooses the roster (stage 1-3), as an additive step in the preparation loop with a pure
+chooser and tests.
