@@ -368,6 +368,30 @@ def _route_difficulty_for_readiness(objective, route_analysis, trainer_engagemen
         return None
 
 
+def _harmless_foe_exp_worth(encounter) -> bool:
+    """Whether this wild foe can hurt nobody and some living member can still use its experience (``nuzlocke.harmless_foe``). Never raises."""
+
+    try:
+        from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap, _is_eligible_pokemon
+        from modules.nuzlocke.harmless_foe import foe_is_harmless
+
+        pokemon = getattr(encounter, "pokemon", None)
+        species = getattr(pokemon, "species", None)
+        name = getattr(species, "name", None)
+        level = getattr(pokemon, "level", None)
+        if not name or not isinstance(level, int) or not foe_is_harmless(name, level):
+            return False
+        cap = _active_level_cap()
+        return any(
+            _is_eligible_pokemon(member)
+            and getattr(member, "current_hp", 0) > 0
+            and (cap is None or int(member.level) < cap)
+            for member in get_party()
+        )
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
 def _opportunistic_training_wanted() -> bool:
     """Whether a wild encounter met on the way should be fought as training.
 
@@ -4241,6 +4265,7 @@ class CampaignProgressionMode(BotMode):
                         WildBattlePolicyInput(
                             preparation_requested=_preparation_requested(),
                             opportunistic_training=_opportunistic_training_wanted(),
+                            harmless_foe_exp=_harmless_foe_exp_worth(encounter),
                             policy_intent=getattr(
                                 resource_policy,
                                 "wild_battle_intent",
@@ -4325,6 +4350,7 @@ class CampaignProgressionMode(BotMode):
                     WildBattlePolicyInput(
                         preparation_requested=_preparation_requested(),
                         opportunistic_training=_opportunistic_training_wanted(),
+                        harmless_foe_exp=_harmless_foe_exp_worth(encounter),
                         transit_requested=resource_policy is None,
                         duplicate_encounter=duplicate_encounter,
                         policy_intent=policy_intent,

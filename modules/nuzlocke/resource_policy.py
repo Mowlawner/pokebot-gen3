@@ -593,6 +593,9 @@ class WildBattlePolicyInput:
     # The party is healthy and a member is still under the reserve floor, so an encounter met on the way is a chance
     # to train it rather than something to escape.
     opportunistic_training: bool = False
+    # The foe has no move that can hurt (``nuzlocke.harmless_foe``) and a living member can still use experience: nearly free EXP, fought rather
+    # than fled whatever the road (owner, 2026-12-03; the exception is a party already at the level cap).
+    harmless_foe_exp: bool = False
     policy_intent: WildBattleIntent = WildBattleIntent.AUTO
     duplicate_policy: DuplicateEncounterPolicy = DuplicateEncounterPolicy.RUN
 
@@ -609,6 +612,8 @@ def choose_wild_battle_intent(value: WildBattlePolicyInput) -> WildBattleIntent:
         return WildBattleIntent.CAPTURE
     if value.policy_intent is not WildBattleIntent.AUTO:
         return value.policy_intent
+    if value.harmless_foe_exp:
+        return WildBattleIntent.TRAIN
     if value.opportunistic_training and not (
         value.duplicate_encounter and value.duplicate_policy is DuplicateEncounterPolicy.DEFEAT
     ):
