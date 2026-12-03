@@ -2125,11 +2125,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             self._publish_expectiminimax_experience_facts(
                 battle_state, opponent=next_opponent, balance=self._balances_experience, cap_applies=self._experience_cap_applies
             )
-            decision = plan_battle_state(
-                battle_state,
-                incoming_opponent=next_opponent,
-                free_switch=True,
-            )
+            # ``PlanPending`` propagates: the prompt's caller waits a frame and asks again (the search runs on the worker thread).
+            decision = self._plan_without_blocking(battle_state, incoming_opponent=next_opponent, free_switch=True)
             stochastic = getattr(decision, "stochastic_result", None)
             action = getattr(decision, "action", None)
             target = getattr(decision, "target", None)

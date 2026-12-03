@@ -493,19 +493,32 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         )
         return True
 
-    def _plan_without_blocking(self, battle_state: BattleState):
-        """The planner decision for this boundary; raises ``PlanPending`` while a background search is still running."""
+    def _plan_without_blocking(self, battle_state: BattleState, *, incoming_opponent=None, free_switch: bool = False):
+        """The planner decision for this boundary; raises ``PlanPending`` while a background search is still running.
+
+        ``incoming_opponent`` and ``free_switch`` ask the trainer replacement prompt's question (the next trainer Pokémon, answered before it
+        acts). That search used to run on the frame thread: a prompt stalled the game for 1.6 s in run 085045. It now waits on the worker like
+        an ordinary turn, under its own signature so a pending answer is never mistaken for the action menu's.
+        """
 
         # A decision an earlier step of this same boundary already paid for (the experience-delivery check reads the planner's own answer to
         # decide whether the trainee fights on) is reused, never searched for a second time.
         prefetched = getattr(self, "_prefetched_plan", None)
-        if prefetched is not None:
+        if prefetched is not None and not free_switch:
             self._prefetched_plan = None
             if prefetched[0] == _plan_signature(battle_state):
                 return prefetched[1]
         if not _background_planning_enabled():
-            return plan_battle_state(battle_state, default_battle_recorder.knowledge)
+            return plan_battle_state(
+                battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+            )
         signature = _plan_signature(battle_state)
+        if free_switch:
+            signature = signature + (
+                "free_switch",
+                getattr(getattr(incoming_opponent, "species", None), "name", None),
+                getattr(incoming_opponent, "index", None),
+            )
         pending: _PendingPlan | None = getattr(self, "_pending_plan", None)
         if pending is not None:
             self._pending_plan = None
@@ -526,7 +539,9 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                         "abandoning it and deciding synchronously"
                     )
                 )
-                return plan_battle_state(battle_state, default_battle_recorder.knowledge)
+                return plan_battle_state(
+                    battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                )
             else:
                 decision = pending.future.result()
                 finish_planner_decision(decision, pending.planner_context)
@@ -549,7 +564,13 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0))
             raise PlanPending
 
-        return plan_battle_state(battle_state, default_battle_recorder.knowledge, planner_runner=run)
+        return plan_battle_state(
+            battle_state,
+            default_battle_recorder.knowledge,
+            incoming_opponent=incoming_opponent,
+            free_switch=free_switch,
+            planner_runner=run,
+        )
 
     @staticmethod
     def _wait_for_background_plan():

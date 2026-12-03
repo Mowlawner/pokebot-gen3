@@ -3,7 +3,9 @@ from typing import Generator
 from modules.battle_menuing import scroll_to_battle_action, scroll_to_move
 from modules.battle_observation import record_selected_battle_action
 from modules.battle_identity import battle_pokemon_display_name, battle_pokemon_identity
-from modules.battle_planner import normalized_battle_objective
+import time
+
+from modules.battle_planner import PlanPending, normalized_battle_objective
 from modules.battle_state import (
     BattleState,
     get_battle_state,
@@ -62,6 +64,10 @@ _BATTLE_TARGET_SELECTION_TIMEOUT = 120
 _BATTLE_NO_PROGRESS_LIMIT = 3
 
 _last_battle_replacement_trace_signature = None
+
+
+# The search for the trainer replacement prompt runs on the planner worker; the prompt waits this long between frames (as an ordinary turn does).
+_PLAN_WAIT_SLEEP_SECONDS = 0.004
 
 
 def _battle_progress_signature(battle_state: BattleState) -> tuple:
@@ -1202,6 +1208,10 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             if trainer_replacement_decision is _TRAINER_REPLACEMENT_UNSET:
                 try:
                     trainer_replacement_decision = strategy.choose_trainer_replacement(battle_state)
+                except PlanPending:
+                    time.sleep(_PLAN_WAIT_SLEEP_SECONDS)
+                    yield
+                    continue
                 except (AttributeError, RuntimeError, TypeError, ValueError, IndexError) as error:
                     diagnostic_print(
                         lambda: f"TRAINER_REPLACEMENT_PROMPT: strategy_error={error!r} answer='No'",
@@ -1297,6 +1307,10 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             _trace_battle_replacement_boundary("prompt_before_strategy", battle_state)
             try:
                 replacement_index = strategy.choose_trainer_replacement(battle_state)
+            except PlanPending:
+                time.sleep(_PLAN_WAIT_SLEEP_SECONDS)
+                yield
+                continue
             except (AttributeError, RuntimeError, TypeError, ValueError, IndexError) as error:
                 diagnostic_print(
                     lambda: f"TRAINER_REPLACEMENT_PROMPT: strategy_error={error!r} answer='No'",

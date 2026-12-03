@@ -464,6 +464,29 @@ def test_trainer_switch_prompt_answers_no_when_strategy_has_no_replacement():
     emulator.press_button.assert_called_once_with("B")
 
 
+def test_trainer_switch_prompt_waits_while_the_replacement_search_runs_on_the_worker():
+    """A pending search is not an answer and not a failure: the prompt waits a frame and asks again (it used to stall the frame for seconds)."""
+
+    from modules.battle_planner import PlanPending
+
+    battle_state = SimpleNamespace(is_double_battle=False, is_trainer_battle=True)
+    strategy = SimpleNamespace(choose_trainer_replacement=Mock(side_effect=(PlanPending(), PlanPending(), None)))
+    emulator = Mock()
+
+    with (
+        patch("modules.battle_action_selection.get_battle_state", return_value=battle_state),
+        patch("modules.battle_action_selection.battle_is_active", side_effect=(True, True, True, False)),
+        patch("modules.battle_action_selection.get_main_battle_callback", return_value="HandleTurnActionSelectionState"),
+        patch("modules.battle_action_selection.get_battle_controller_callback", return_value="PlayerHandleYesNoBox"),
+        patch("modules.battle_action_selection.time.sleep"),
+        patch("modules.battle_action_selection.context.emulator", emulator),
+    ):
+        list(handle_battle_action_selection(strategy))
+
+    assert strategy.choose_trainer_replacement.call_count == 3
+    emulator.press_button.assert_called_once_with("B")  # answered No only once the search returned
+
+
 def test_trainer_switch_prompt_is_handled_during_non_action_main_callback():
     """The replacement prompt must not fall through to battle's B fallback."""
 
