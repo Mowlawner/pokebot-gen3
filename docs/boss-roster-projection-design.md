@@ -93,3 +93,18 @@ preparation. Constraints and shape:
 
 Staging: after the held-item collection works and the projection chooses the roster (stage 1-3), as an additive step in the preparation loop with a pure
 chooser and tests.
+
+### Rare Candy: owner's guidance (2026-12-03) and the timing rule
+
+Use all of them, but sensibly. A Rare Candy sets the member's experience to the next level's threshold, so what it saves is the experience still missing,
+`r = EXP(L+1) - current_exp`: a full level just after a level-up, almost nothing just before the next one (the progress toward the next level is not
+lost, it is simply no longer needed, so a candy used late saves little). Therefore:
+
+* **Choose by `r`, not by level alone:** among the intended recipients (the chosen roster's members that still need levels, and a preferred target when
+  the plan names one), the candy goes to the largest `r`.
+* **Everyone close to their next level:** do not spend it for a few experience points. Let the intended recipient level up by training first, then use
+  the candy right away, when `r` is a whole level. The default test: use it when `r` is at least half of that member's level (to be confirmed or tuned
+  from live use); otherwise keep training and ask again after the next level-up.
+* **A preferred target** (the roster plan's lagging member, or the one whose viability the plan is waiting on) takes the candy when it makes the most
+  sense for it, which is the same `r` test applied to that member alone.
+* **No training left to wait for** (nothing planned that would level anyone): use it on the largest `r` anyway.
