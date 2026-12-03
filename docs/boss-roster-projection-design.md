@@ -55,9 +55,22 @@ in the party because nothing compares it with what the PC holds.
 3. Selection wired to the readiness assessment as a diagnostic (`CAMPAIGN_ROSTER_PROJECTION`), not yet driving.
 4. Preparation targets and withdrawals driven by it, behind the real assessment gate.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-03)
 
-* EVs: assume the current ones, or project the EXP from the training plan (small in Gen 3 early game)?
-* Evolutions inside the cap (Wurmple to Silcoon/Cascoon at 7, to Beautifly/Dustox at 10; Taillow at 22): count them when the level is reached
-  before the cap? The first version says yes for evolutions the party member will certainly reach.
-* How many PC members may be withdrawn for one boss (the whole party can be rebuilt in principle).
+* **EVs:** assume each member's current EVs. Deliberate EV training is a possible later feature (a tall task), not part of this work.
+* **Evolutions:** assume them. The projection applies every evolution a member will certainly reach by the cap (Wurmple at 7 to Silcoon or
+  Cascoon, which is fixed by its personality value, then at 10 to Beautifly or Dustox; Lotad and Seedot at 14), with the evolved form's stats and
+  learnset. An evolution above the cap is not applied.
+* **Shedinja:** an optional free evolution of Nincada. When a Nincada evolves to Ninjask at level 20, the game adds a Shedinja to the party if there
+  is room. Verified in the decompiled sources (`CreateShedinja`, pokeemerald `src/evolution_scene.c`, and the same function in pokeruby): the only
+  condition is `gPlayerPartyCount < PARTY_SIZE`, an empty party slot at the moment of evolution. There is no Poké Ball condition (that is a later
+  generation). The new Pokémon is a copy of the evolved Nincada (level, IVs, EVs, nature, personality, moves) with the species replaced, so it
+  starts at the Ninjask's level and carries its moves, has Wonder Guard from the species, and takes no encounter slot.
+  What the bot needs, when it has a Nincada at or near the evolution level and the cap allows level 20:
+    1. keep a party slot empty at that moment (box a member beforehand if the party is full), and
+    2. let the projection count the Shedinja as an extra candidate (1 HP, Wonder Guard: it is hit only by super-effective moves, status damage
+       and weather, and ignores everything else) when choosing the boss roster. Whether the battle model represents Wonder Guard and 1 HP
+       correctly is not verified; check `battle_expectiminimax` ability handling before the projection offers it.
+  At the current cap (15) Nincada does not reach 20, so this applies to the later caps.
+* **Swaps from the PC:** no fixed number. A swap is made only when the projected plan improves by more than the training the new member needs;
+  never leave the party without a member that can fight the wild encounters on the way to the Center.
