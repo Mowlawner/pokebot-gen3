@@ -204,6 +204,12 @@ class WorldMapGraph:
         self.reachability = reachability
         self.unresolved_warps: tuple[tuple[MapId, int, str], ...] = ()  # (source map, warp index, reason) of warps with no describable destination
         self._route_failures: dict = {}  # route arguments -> the message of the WorldNavigationError they raise
+        self._port_tables: dict = {}  # (source, arrival tile, capabilities, reachability) -> the port-checked search from that source
+        # ``True`` (the live graph): a table is built on a worker thread and the per-destination search answers until it is ready, so the frame
+        # thread never waits for the walkability of the whole world. ``False`` (the default, and every test): the table is built in the call.
+        self.background_tables = False
+        self._table_executor = None
+        self._table_pending: set = set()
         self._outgoing: dict[MapId, tuple[WorldEdge, ...]] = {}
         self._incoming: dict[MapId, tuple[WorldEdge, ...]] = {}
         for edge in edges:
@@ -392,6 +398,21 @@ class WorldMapGraph:
         failure = self._route_failures.get(failure_key)
         if failure is not None:
             raise WorldNavigationError(failure)
+        if (
+            check_ports
+            and to_coordinate is None
+            and not prefer_interior
+            and self.reachability is not None
+            and source_map != target_map
+        ):
+            # One search from the source answers every destination (``_port_table``); the per-destination search below stays for the cases it
+            # does not cover (a destination tile, an interior preference, the same map) and for the moments before a background table is ready.
+            table = self._port_table(source_map, from_coordinate, capabilities)
+            if table is not None:
+                route = table.route_to(target_map)
+                if route is None:
+                    raise WorldNavigationError(f"No port-checked map route from {source_map!r} to {target_map!r}")
+                return route
         misses_before = self._route.cache_info().misses
         started = time.perf_counter()
         try:
@@ -412,6 +433,69 @@ class WorldMapGraph:
             raise
         self._note_route_miss(misses_before, started, failure_key, failed=False)
         return route
+
+    _PORT_TABLE_LIMIT = 256
+
+    def _port_table(self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> "_PortTable | None":
+        """The port-checked search from ``source_map``, built once and answering every destination (``None``: still being built).
+
+        The per-destination search found a route, asked the port check about the edges on it, forbade a rejected pair and searched again; a
+        sweep over a few hundred candidate areas (the encounter opportunities of every task refresh) ran that for each area, and most areas have
+        no walkable route and so used every rejection round (and, past 32 rounds, returned a route that failed the check). This search asks the
+        port check while it expands: a state is (map, edge it arrived by), so the tile it arrived on is known, and an edge whose exit cannot be
+        walked to from there is simply not an edge of that state. One Dijkstra then holds the answer for every destination: on Ruby's graph a
+        sweep of 6,465 destinations took 3.7 s against 174.9 s, with the same answer except where the old route failed the check (76).
+        """
+
+        key = (source_map, from_coordinate, capabilities, id(self.reachability))
+        table = self._port_tables.get(key)
+        if table is not None:
+            return table
+        if not self.background_tables:
+            return self._build_port_table(key)
+        if key not in self._table_pending:
+            self._table_pending.add(key)
+            try:
+                if self._table_executor is None:
+                    from concurrent.futures import ThreadPoolExecutor
+
+                    self._table_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nuzbot-routetable")
+                self._table_executor.submit(self._build_port_table_quietly, key)
+            except Exception:  # no worker: the per-destination search keeps answering
+                self._table_pending.discard(key)
+        return None
+
+    def _build_port_table_quietly(self, key: tuple) -> None:
+        try:
+            self._build_port_table(key)
+        except Exception:  # a failed build leaves the per-destination search in charge
+            pass
+        finally:
+            self._table_pending.discard(key)
+
+    def _build_port_table(self, key: tuple) -> "_PortTable":
+        source_map, from_coordinate, capabilities, _reachability = key
+        if len(self._port_tables) >= self._PORT_TABLE_LIMIT:
+            self._port_tables.clear()
+        started = time.perf_counter()
+        table = _PortTable.build(self, source_map, from_coordinate, capabilities)
+        self._port_tables[key] = table
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        if elapsed_ms >= 5.0:
+            try:
+                from modules.console import print_always
+
+                print_always(
+                    lambda: (
+                        "WORLD_ROUTE_TABLE_BUILT: "
+                        f"source={source_map!r} from={from_coordinate!r} capabilities={sorted(capabilities)!r} "
+                        f"reachable_maps={len(table.best)} states={table.states} ms={elapsed_ms:.1f} "
+                        f"thread={'worker' if self.background_tables else 'caller'}"
+                    )
+                )
+            except Exception:  # a diagnostic never fails a route
+                pass
+        return table
 
     _ROUTE_MISS_LOG_LIMIT = 400
 
@@ -733,6 +817,71 @@ class WorldMapGraph:
         return WorldRoute(tuple(maps), tuple(edges), estimated_cost)
 
 
+class _PortTable:
+    """Dijkstra over (map, incoming edge) states with the port check applied as edges are expanded (see ``WorldMapGraph._port_table``)."""
+
+    __slots__ = ("source_map", "best", "came_from", "states", "_routes")
+
+    def __init__(self, source_map: MapId):
+        self.source_map = source_map
+        self._routes: dict[MapId, WorldRoute] = {}
+        self.best: dict[MapId, tuple[int, tuple]] = {}  # map -> (distance, the first state that reached it)
+        self.came_from: dict[tuple, tuple | None] = {}
+        self.states = 0
+
+    @classmethod
+    def build(cls, graph: "WorldMapGraph", source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> "_PortTable":
+        table = cls(source_map)
+        reachability = graph.reachability
+        start = (source_map, None)
+        distances: dict[tuple, int] = {start: 0}
+        came_from = table.came_from
+        came_from[start] = None
+        queue: list[tuple[int, int, tuple]] = [(0, 0, start)]
+        order = 0
+        while queue:
+            distance, _, state = heapq.heappop(queue)
+            if distance != distances[state]:
+                continue
+            table.states += 1
+            current, incoming = state
+            if incoming is not None and current not in table.best:
+                table.best[current] = (distance, state)
+            arrivals = (from_coordinate,) if incoming is None and from_coordinate is not None else (
+                None if incoming is None else incoming.destination_coordinates
+            )
+            for edge in graph.outgoing(current):
+                if reachability.exit_reachable(current, arrivals, edge, capabilities) is False:
+                    continue
+                next_state = (edge.destination_map, edge)
+                next_distance = distance + max(1, edge.estimated_cost)
+                if next_distance >= distances.get(next_state, float("inf")):
+                    continue
+                distances[next_state] = next_distance
+                came_from[next_state] = state
+                order += 1
+                heapq.heappush(queue, (next_distance, order, next_state))
+        return table
+
+    def route_to(self, target_map: MapId) -> "WorldRoute | None":
+        route = self._routes.get(target_map)
+        if route is not None:
+            return route  # the same object each time, as the cached per-destination search returned
+        found = self.best.get(target_map)
+        if found is None:
+            return None
+        distance, state = found
+        edges: list[WorldEdge] = []
+        walker = state
+        while self.came_from[walker] is not None:
+            edges.append(walker[1])
+            walker = self.came_from[walker]
+        edges.reverse()
+        route = WorldRoute((self.source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance)
+        self._routes[target_map] = route
+        return route
+
+
 _world_graph_cache: dict[str, WorldMapGraph] = {}
 
 
@@ -751,5 +900,6 @@ def get_world_map_graph() -> WorldMapGraph:
         from modules.map_connectivity import StaticPortReachability
 
         graph.reachability = StaticPortReachability()
+        graph.background_tables = True
         _world_graph_cache[game_key] = graph
     return _world_graph_cache[game_key]

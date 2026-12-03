@@ -64,11 +64,45 @@ def test_the_checked_route_takes_the_south_exit():
     assert route.maps == (HUB, ROAD, TOWN)
 
 
-def test_only_pairs_on_candidate_routes_are_ever_asked_about():
+def test_the_search_from_one_source_asks_each_arrival_and_exit_pair_once():
+    """The search answers every destination, so it explores the world, but it never asks the provider the same question twice."""
+
     fake = FakeReachability()
     graph(fake).route(HUB, TOWN, check_ports=True)
-    asked_edges = {asked[2] for asked in fake.asked}
-    assert asked_edges <= {HUB_NORTH, HUB_SOUTH, ROAD_TO_TOWN}  # never the way back; the world is not explored
+    questions = [(asked[0], asked[1], repr(asked[2])) for asked in fake.asked]
+    assert len(questions) == len(set(questions))
+    assert {HUB_NORTH, HUB_SOUTH, ROAD_TO_TOWN} <= {asked[2] for asked in fake.asked}
+
+
+def test_one_search_answers_every_destination_for_the_same_source_and_tile():
+    fake = FakeReachability()
+    world = graph(fake)
+    world.route(HUB, TOWN, check_ports=True)
+    asked = len(fake.asked)
+    world.route(HUB, ROAD, check_ports=True)
+    assert len(fake.asked) == asked
+
+
+def test_a_background_table_leaves_the_per_destination_search_in_charge_until_it_is_ready():
+    import threading
+
+    fake = FakeReachability()
+    world = graph(fake)
+    world.background_tables = True
+    gate = threading.Event()
+    original = world._build_port_table
+
+    def slow_build(key):
+        gate.wait(5.0)
+        return original(key)
+
+    world._build_port_table = slow_build
+    first = world.route(HUB, TOWN, check_ports=True)  # the table is still building: answered by the per-destination search
+    assert first.maps[-1] == TOWN
+    gate.set()
+    world._table_executor.shutdown(wait=True)
+    assert world.route(HUB, TOWN, check_ports=True).maps[-1] == TOWN
+    assert world._port_tables
 
 
 def test_starting_in_the_dead_end_half_walks_back_out_first():
