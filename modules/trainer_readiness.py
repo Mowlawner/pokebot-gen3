@@ -1813,8 +1813,13 @@ def assess_live_trainer_checkpoint(
     pc_candidates: Iterable[TrainerReadinessMember] = (),
     required_hp_ratio: float = 0.5,
     time_budget_seconds: float | None = None,
+    assume_healed: bool = False,
 ) -> BattleReadiness:
-    """The live assessment, with a trainee opening applied on top (the cached search itself is unchanged)."""
+    """The live assessment, with a trainee opening applied on top (the cached search itself is unchanged).
+
+    ``assume_healed`` answers for the party as it stands after a Center (every living member at full HP): the question a preparation asks, and
+    one whose cache key does not change with each fight's damage.
+    """
 
     result = _assess_live_trainer_checkpoint(
         checkpoint,
@@ -1823,6 +1828,7 @@ def assess_live_trainer_checkpoint(
         pc_candidates=pc_candidates,
         required_hp_ratio=required_hp_ratio,
         time_budget_seconds=time_budget_seconds,
+        assume_healed=assume_healed,
     )
     if result.status is not BattleReadinessStatus.READY:
         return result
@@ -1840,10 +1846,13 @@ def _assess_live_trainer_checkpoint(
     pc_candidates: Iterable[TrainerReadinessMember] = (),
     required_hp_ratio: float = 0.5,
     time_budget_seconds: float | None = None,
+    assume_healed: bool = False,
 ) -> BattleReadiness:
     """Build readiness facts from live party objects with their exact stats."""
 
     members = live_members_with_exact_stats(party)
+    if assume_healed:
+        members = [replace(member, current_hp=member.max_hp) for member in members]
     pc_members = tuple(pc_candidates or ())
     # PC candidates used to switch caching and the background worker OFF (``key = None``): with any Pokémon in a box, every readiness
     # refresh re-ran the whole search on the emulator thread (run 21: 20 frame stalls of 2.3-7.9 s). They are part of the key now.

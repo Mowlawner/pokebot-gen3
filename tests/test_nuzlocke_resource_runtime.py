@@ -3337,11 +3337,41 @@ class TrainerCheckpointReadyCheckTests(unittest.TestCase):
         ready, assess = self._check("ready")
 
         self.assertTrue(ready)
-        assess.assert_called_once_with("checkpoint", ["party"])
+        assess.assert_called_once_with("checkpoint", ["party"], assume_healed=True)
         for status in ("prepare", "unknown", None):
             with self.subTest(status=status):
                 self.assertFalse(self._check(status)[0])
 
+
+
+class PreparationSettledAssessmentTests(unittest.TestCase):
+    """Near the cap a preparation waits for the boss assessment instead of going in on levels alone (run 085045)."""
+
+    def _readiness_for(self, status, near_cap=True):
+        from modules.nuzlocke import resource_runtime as runtime
+
+        readiness = SimpleNamespace(status=SimpleNamespace(value=status)) if status is not None else None
+        with patch.object(runtime, "assess_live_trainer_checkpoint", return_value=readiness), patch.object(
+            runtime, "get_party", return_value=["party"]
+        ):
+            check = runtime.trainer_checkpoint_ready_check("checkpoint")
+            living = [SimpleNamespace(level=15)]
+            return runtime._preparation_readiness(
+                living, minimum_level=10, ready_check=check, guaranteed_check=None, near_cap=near_cap
+            )
+
+    def test_a_pending_or_unknown_assessment_does_not_end_the_preparation_near_the_cap(self):
+        self.assertIsNone(self._readiness_for("unknown"))
+        self.assertIsNone(self._readiness_for(None))
+
+    def test_a_proven_prepare_near_the_cap_goes_in_on_the_best_line(self):
+        self.assertEqual(self._readiness_for("prepare"), "near_level_cap")
+
+    def test_a_ready_line_ends_it_whatever_the_cap(self):
+        self.assertEqual(self._readiness_for("ready", near_cap=False), "ready_line")
+
+    def test_away_from_the_cap_nothing_changes(self):
+        self.assertIsNone(self._readiness_for("prepare", near_cap=False))
 
 
 class PreparationFailureExplanationTests(unittest.TestCase):

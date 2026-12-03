@@ -115,6 +115,28 @@ def _log_field_lead_decision(field_context, *, index, current_lead, selected, re
 
 
 
+def _experience_management_is_safe() -> bool:
+    """Whether experience may shape the current fight (``nuzlocke.exp_management_safety``); logs once when it may not."""
+
+    from modules.nuzlocke.exp_management_safety import experience_management_is_safe, readiness_status_value
+
+    objective = getattr(context, "campaign_mandatory_battle_objective", None)
+    readiness = getattr(context, "campaign_trainer_readiness", None)
+    safe = experience_management_is_safe(objective, readiness)
+    if not safe:
+        from modules.nuzlocke.log_once import log_once
+
+        status = readiness_status_value(readiness)
+        log_once(
+            ("exp_management_unsafe", objective, status),
+            lambda: (
+                "CAMPAIGN_EXP_MANAGEMENT_OFF: "
+                f"objective={objective!r} readiness={status!r} reason='mandatory battle without a ready line: fought for the win alone'"
+            ),
+        )
+    return safe
+
+
 class _NuzlockeBattleDispatch:
     """Bridge campaign ownership and the pre-campaign battle modes.
 
@@ -2701,9 +2723,18 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         context.battle_experience_weight = self._experience_weight
         context.battle_search_budget_scale = self._search_budget_scale
+        experience_is_safe = _experience_management_is_safe()
+        if not experience_is_safe:
+            # A mandatory battle without a ready line is fought for the win alone (``exp_management_safety``).
+            context.battle_experience_weight = 0.0
+            context.battle_experience_reward = 0
+            context.battle_experience_values = ()
+            context.battle_experience_participants = ()
         # The trainer-fight experience steps run before the planner (they once sat below an early return and were unreachable live).
         try:
-            campaign_step = self._campaign_experience_step(battle_state) if self._uses_experience_tags else None
+            campaign_step = (
+                self._campaign_experience_step(battle_state) if self._uses_experience_tags and experience_is_safe else None
+            )
         except PlanPending:
             return self._wait_for_background_plan()
         if campaign_step is not None:

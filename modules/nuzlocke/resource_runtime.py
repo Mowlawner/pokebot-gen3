@@ -4306,6 +4306,18 @@ def _respond_to_poison_in_preparation() -> Iterator[object]:
     return "cured"
 
 
+def assessment_is_settled(readiness) -> bool:
+    """``True`` when a readiness answer is final for this party state: ``ready`` or a proven ``prepare``. Pending, superseded, time-limited
+    and missing answers are not."""
+
+    if readiness is None:
+        return False
+    status = getattr(getattr(readiness, "status", None), "value", None)
+    if status in ("ready", "prepare"):
+        return True
+    return False
+
+
 def trainer_checkpoint_ready_check(checkpoint):
     """Return a zero-argument check: does the live party have a ready line for this trainer?
 
@@ -4313,10 +4325,25 @@ def trainer_checkpoint_ready_check(checkpoint):
     preparation stops exactly when that gate would stop asking for more.
     """
 
+    last = {"readiness": None}
+
     def check() -> bool:
-        readiness = assess_live_trainer_checkpoint(checkpoint, get_party())
+        # Asked for the healed party: a preparation's question is whether the party can beat the trainer, not whether it happens to be hurt
+        # now (the fight is gated on real HP separately), and the answer's cache key then survives the damage of every training fight.
+        readiness = assess_live_trainer_checkpoint(checkpoint, get_party(), assume_healed=True)
+        last["readiness"] = readiness
         return getattr(getattr(readiness, "status", None), "value", None) == "ready"
 
+    def settled() -> bool:
+        """Whether the assessment has an answer (``ready`` or a proven ``prepare``), not a pending or time-limited one.
+
+        Run 085045 accepted the Roxanne preparation on levels alone while this answer was still being computed; it came back ``prepare`` 30 s
+        after the party had walked in.
+        """
+
+        return assessment_is_settled(last["readiness"])
+
+    check.settled = settled
     return check
 
 
@@ -4332,7 +4359,7 @@ def trainer_checkpoint_guaranteed_check(checkpoint):
     last = {"answer": None}
 
     def check() -> bool:
-        readiness = assess_live_trainer_checkpoint(checkpoint, get_party())
+        readiness = assess_live_trainer_checkpoint(checkpoint, get_party(), assume_healed=True)
         guaranteed, why = guaranteed_win(readiness, checkpoint)
         answer = (guaranteed, why)
         if answer != last["answer"]:
@@ -4618,7 +4645,14 @@ def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_che
         return "guaranteed_win" if guaranteed_check is not None and guaranteed_check() else None
     if ready_check is not None and ready_check():
         return "ready_line"
-    return "near_level_cap" if near_cap else None
+    if not near_cap:
+        return None
+    settled = getattr(ready_check, "settled", None)
+    if callable(settled) and not settled():
+        # Near the cap there is no more level to gain, so the fight is the next step, but not before the boss assessment has an answer: an
+        # unknown answer is not a go-ahead (run 085045).
+        return None
+    return "near_level_cap"
 
 
 def _accept_preparation_if_ready(
@@ -4637,6 +4671,10 @@ def _accept_preparation_if_ready(
             return False
         if all(int(p.level) >= target_level for p in living):
             return False
+        if ready_check is not None:
+            # Start (or refresh) the boss assessment in the background on every pass, so its answer exists when the party reaches the cap
+            # instead of being asked for at that moment (run 085045: it arrived 30 s after the party walked in). Cached per party state.
+            ready_check()
         reason = _preparation_readiness(
             living,
             minimum_level=minimum_level,
