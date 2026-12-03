@@ -2638,3 +2638,20 @@ Already visible before: `CAMPAIGN_TRAINING_PLAN`, `CAMPAIGN_OBJECTIVE_BLOCKED`, 
   line is `CAMPAIGN_MOVE_LEARNING ... model='effect ranking' pool=[...] sets=[...]` with every set compared.
 - Not validated live. Watch the next run's `CAMPAIGN_MOVE_LEARNING` lines (and `protected_slots`) at evolutions and level-ups; the party's moves after are in the chronicle
   (`moves_changed`).
+
+## Open items closed (2026-12-02, after the owner's go-ahead)
+
+- **Wild chain: applied.** `battle_capture_planner._choose_chain_member` extends the chain only while `participant_limit.plan_participants` says the planned count is
+  larger than who is in plus the finisher (needs the finisher's `exp_room` and the fight's `experience_reward`; without them it stays at the minimum). The proposal patch file
+  was removed; the change is in the history of `modules/battle_capture_planner.py`. Logs `CAMPAIGN_PARTICIPANT_PLAN` (once per distinct decision).
+- **Trainer fights (the search): done.** `battle_planner._campaign_participant_limit` derives `experience_participant_limit` per fight (it replaces the fixed 4) from the
+  foe's strongest known attack against each member (a switch candidate carries what each opposing move does to it), the best finisher on the team, how much of that finisher's
+  share the search would count as useful (`experience_values`), and the foe's status chance; joiners must be able to use some of the share. `_scaled_campaign_config`
+  applies it, an explicit `PlannerContext.experience_participant_limit` wins, and with no experience facts or no usable foe move the search keeps its default. The
+  `source='search'` line of `CAMPAIGN_PARTICIPANT_PLAN` shows each decision. Members can carry their own damage in `participant_limit.MemberFacts`.
+  Untouched: `ordinary_switch_penalty`, `experience_weight`, `exposure_switch_penalty_step`.
+- **Trainer half of healing necessity: done, with last pass's verdict.** Recovery is still planned before the trainer's readiness is computed, so `campaign._remember_trainer_floor`
+  keeps the HP ratio the trainer ahead needs for the same objective (120 s, forgotten by a pass with no engaged checkpoint) and `healing_necessity(trainer_floor=...,
+  trainer_ahead=...)` makes a hurt party ahead of that trainer a required (critical) heal. Not reordered: the route analysis the readiness needs depends on the recovery.
+- **Still unvalidated by a live run:** everything from today, including the move ranking, the participant limits, healing necessity, the sticky engagement, target-tile travel
+  and the EXP-priced training plan. The first-encounter coverage bar (90%) is deliberately unchanged.

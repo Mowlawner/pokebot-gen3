@@ -683,6 +683,52 @@ def _emerald_campaign_data_applies() -> bool:
     return campaign_profile_for(getattr(context, "rom", None)) is not None
 
 
+_TRAINER_FLOOR_SECONDS = 120.0
+_trainer_floor_by_objective: dict[str, tuple[float, str | None, float]] = {}
+
+
+def clear_trainer_floors() -> None:
+    _trainer_floor_by_objective.clear()
+
+
+def _remember_trainer_floor(objective, trainer_checkpoint, trainer_readiness, trainer_engagement_required, *, now: float | None = None) -> None:
+    """Keep the HP ratio the trainer ahead needs, from this pass's readiness, for the next pass's recovery planning.
+
+    Recovery is planned BEFORE the trainer's readiness is computed in the same pass, and a heal the trainer needs must be planned as critical
+    recovery (``healing_necessity``) instead of as optional work that can fail its bounded search and wait. So the previous pass's verdict for the
+    same objective is carried over for ``_TRAINER_FLOOR_SECONDS``; a pass with no trainer checkpoint forgets it.
+    """
+
+    objective_id = str(getattr(objective, "objective_id", "") or "")
+    if not objective_id:
+        return
+    floor = getattr(trainer_readiness, "required_hp_ratio", None)
+    if (
+        trainer_checkpoint is not None
+        and trainer_engagement_required
+        and isinstance(floor, (int, float))
+        and not isinstance(floor, bool)
+    ):
+        _trainer_floor_by_objective[objective_id] = (
+            float(floor),
+            getattr(trainer_checkpoint, "checkpoint_id", None),
+            time.monotonic() if now is None else now,
+        )
+    else:
+        _trainer_floor_by_objective.pop(objective_id, None)
+
+
+def _recent_trainer_floor(objective_id, *, now: float | None = None) -> float | None:
+    entry = _trainer_floor_by_objective.get(str(objective_id or ""))
+    if entry is None:
+        return None
+    floor, _checkpoint_id, since = entry
+    if (time.monotonic() if now is None else now) - since > _TRAINER_FLOOR_SECONDS:
+        _trainer_floor_by_objective.pop(str(objective_id or ""), None)
+        return None
+    return floor
+
+
 _STICKY_ENGAGEMENT_SECONDS = 900.0
 _sticky_engagements: dict[str, tuple[str, float]] = {}
 
@@ -3299,7 +3345,13 @@ class CampaignProgressionMode(BotMode):
         # HP, someone could healed) is planned as critical recovery, with the bounded emergency retry, not as optional work that can fail its
         # search and wait forever (supervised run 170031). See ``healing_necessity``.
         capture_unsafe, capture_unprepared, capture_coverage = _capture_assessment_for_objective(objective)
-        required_heal = healing_necessity(capture_unsafe=capture_unsafe)
+        trainer_floor = _recent_trainer_floor(objective_id)
+        required_heal = healing_necessity(
+            capture_unsafe=capture_unsafe,
+            trainer_floor=trainer_floor,
+            lowest_hp_ratio=getattr(resources, "worst_hp_ratio", None) if resource_observation_valid else None,
+            trainer_ahead=trainer_floor is not None,
+        )
         critical_recovery_needed = resource_observation_valid and (
             not resources.usable_party
             or any(member.fainted for member in resources.party)
@@ -3998,6 +4050,7 @@ class CampaignProgressionMode(BotMode):
                 route_analysis=route_analysis,
                 visible_trainer_facts=visible_trainer_facts,
             )
+        _remember_trainer_floor(objective, trainer_checkpoint, trainer_readiness, trainer_engagement_required)
         return build_progression_readiness_diagnostic(
             snapshot,
             objective_id=objective.objective_id if objective is not None else None,
