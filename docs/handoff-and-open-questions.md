@@ -2600,3 +2600,28 @@ campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (c
 exits_narrowed_to_the_route, approach_corridor_target, encounter_tile_target), `CAMPAIGN_ENCOUNTER_STAGE event='dead_end_exits_dropped'`,
 `CAMPAIGN_REACH_NOW` (an optional map judged not reachable now, with the blockers). The participant patch also logs `CAMPAIGN_PARTICIPANT_PLAN` once applied.
 Already visible before: `CAMPAIGN_TRAINING_PLAN`, `CAMPAIGN_OBJECTIVE_BLOCKED`, `CAMPAIGN_TRAINER_EXPOSURE ... bystander_unavoidable`.
+
+## Ranking known moves by effect (owner discussion 2026-12-02), built offline, NOT wired
+
+- **Why.** Run 221604: Henry (Beautifly) forgot Tackle for Absorb. The log showed the campaign search compared five sets against one foe (the Rusturf grunt,
+  Poochyena L11: the next *uncleared mandatory checkpoint*, which comes after Roxanne; Roxanne herself is not a registered checkpoint). Only the set without
+  Tackle "resolved" inside the 4 s per line; the rest stayed "unresolved" and were excluded. Reproduced offline: with Tackle at 100% accuracy every set
+  resolves, so Tackle's 95% accuracy (a miss branch at every use) is what blows the search budget. Search speed was being read as move quality.
+- **`modules/move_ranking.py`** (pure; `tests/test_move_ranking.py`, 14 tests; `tools/move_ranking_report.py` reproduces the prompt). A set is valued by a
+  deterministic expected-value fight against each opponent in a pool (the Pokémon's remaining HP fraction if it wins, minus the foe's remaining HP fraction if it
+  loses), taking the best of a few plans: repeat each damaging move (drain and poison can beat raw damage), or spend 1-3 turns on a self buff (Harden),
+  a foe debuff (String Shot), sleep/paralysis/poison/confusion/Leech Seed, or heal once. Accuracy, stats, STAB, effectiveness, drain and turn order are inside the
+  value. Team: the best fight value any member reaches is added with weight 1.0, and the last super-effective move the party has against an opponent that matters
+  (boss member or at least 15% of the pool weight) is protected. Also protected: HM, False Swipe, sleep/paralysis (capture), a Pokémon's only attack. Moves whose
+  effect is not modelled (Protect, Substitute, weather ...) go only when nothing else can. Ties are broken by what the set loses without the forgotten move
+  (retention), then non-attacks before attacks, then slot order. A new move must beat keeping the set by 0.02.
+- **Henry, reproduced offline (Beautifly L10, neutral stats, five pools incl. Roxanne's roster, with and without Grass teammates):** String Shot goes first in
+  every case. Retention: String Shot 0.000, Poison Sting 0.008, Harden 0.046, Tackle 0.054. Harden is worth a little against a long fight with a
+  physical foe (the setup turn costs one hit and saves a third of each later one); String Shot is worth nothing in a 1v1 race because the order flip saves exactly
+  the hit the setup turn cost.
+- **Known limits.** One foe at a time: a speed drop that persists while the party rotates (the training chain) is not modelled. Foe stats are the neutral ones the
+  readiness model uses; wild foes' moves are their last four level-up moves. The constants are `TEAM_WEIGHT`, `MIN_GAIN`, `TIE`, `GUARD_MIN_WEIGHT`,
+  `PP_SHORTFALL_WEIGHT`.
+- **To wire it (not done).** An adapter that builds the pool (the boss roster by species/level/moves from the trainer catalog, `active_boss_roster` only has types; the next
+  uncleared trainers; the wild table of the area ahead, weighted by encounter rate) and the party's other members' real stats and moves, then
+  `CampaignExpectiminimaxStrategy._campaign_move_decision` calls `choose_replacement` and keeps the search only as an optional check when it resolves.
