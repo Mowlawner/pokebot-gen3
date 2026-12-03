@@ -4701,6 +4701,38 @@ def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_che
     return "near_level_cap"
 
 
+def _report_roster_projection(objective_id) -> None:
+    """Log the roster projected to the level cap against this boss (``roster_projection_diagnostic``); diagnostic only, never raises."""
+
+    try:
+        from modules.nuzlocke import roster_projection_diagnostic as diagnostic
+        from modules.nuzlocke.benching import active_level_cap, nuzlocke_dead
+        from modules.pokemon import get_species_by_index
+
+        if not diagnostic.due():
+            return
+        checkpoint = _boss_checkpoint(objective_id)
+        cap = active_level_cap()
+        if checkpoint is None or cap is None:
+            return
+        party = [pokemon for pokemon in get_party() if not pokemon.is_empty and not pokemon.is_egg and pokemon.current_hp > 0]
+        storage = get_pokemon_storage()
+        boxed = []
+        for box in getattr(storage, "boxes", ()) or ():
+            if getattr(box, "number", None) == FAINTED_POKEMON_BOX:
+                continue
+            for slot in getattr(box, "slots", ()) or ():
+                pokemon = getattr(slot, "pokemon", None)
+                if pokemon is None or pokemon.is_empty or not pokemon.is_valid or pokemon.is_egg:
+                    continue
+                if int(pokemon.level) > cap or nuzlocke_dead(pokemon):
+                    continue
+                boxed.append(pokemon)
+        diagnostic.report_in_background(checkpoint, cap, party, boxed, get_species_by_index)
+    except Exception:  # a diagnostic never fails a preparation
+        return
+
+
 def _accept_preparation_if_ready(
     objective_id, *, target_level, minimum_level, ready_check, guaranteed_check=None, gym_maps=()
 ) -> bool:
@@ -4721,6 +4753,7 @@ def _accept_preparation_if_ready(
             # Start (or refresh) the boss assessment in the background on every pass, so its answer exists when the party reaches the cap
             # instead of being asked for at that moment (run 085045: it arrived 30 s after the party walked in). Cached per party state.
             ready_check()
+        _report_roster_projection(objective_id)
         reason = _preparation_readiness(
             living,
             minimum_level=minimum_level,
