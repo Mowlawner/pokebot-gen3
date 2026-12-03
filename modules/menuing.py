@@ -279,12 +279,20 @@ class StartMenuNavigator(BaseMenuNavigator):
     :param desired_option: The option to select from the menu.
     """
 
-    def __init__(self, desired_option: str):
+    def __init__(self, desired_option: str, *, manual_on_failure: bool = True):
         super().__init__()
         self.desired_option = desired_option
         self.start_menu = parse_start_menu()
         self.wait_counter = 0
         self.failed = False  # set once a step has handed over to manual mode, so the later steps do nothing
+        # ``False`` for optional errands (collecting a held item): a start menu that will not open is then a failed errand, not a reason to end the run.
+        self.manual_on_failure = manual_on_failure
+
+    def _hand_over(self, message: str) -> None:
+        context.message = message
+        if self.manual_on_failure:
+            context.set_manual_mode(enable_video_and_slow_down=False)
+        self.failed = True
 
     def update_start_menu(self):
         self.start_menu = parse_start_menu()
@@ -321,9 +329,7 @@ class StartMenuNavigator(BaseMenuNavigator):
             if self.start_menu["open"]:
                 return True
             if self.wait_counter >= 120:
-                context.message = f"Error opening start menu ({_start_menu_diagnostics()}), switching to manual mode..."
-                context.set_manual_mode(enable_video_and_slow_down=False)
-                self.failed = True
+                self._hand_over(f"Error opening start menu ({_start_menu_diagnostics()}), switching to manual mode...")
                 return False
             context.emulator.press_button("Start")
             self.wait_counter += 1
@@ -342,12 +348,10 @@ class StartMenuNavigator(BaseMenuNavigator):
                 # The menu closed after it was opened (run 71: 120 Down presses walked the avatar two tiles instead). Down presses on a
                 # closed menu move the player, so open it again rather than steering a cursor that is not there.
                 if reopens >= self._MAX_REOPENS:
-                    context.message = (
+                    self._hand_over(
                         f"Error navigating start menu: it closed {reopens + 1} times "
                         f"(cursor={self.start_menu['cursor_pos']}, wanted={target}; {_start_menu_diagnostics()}), switching to manual mode..."
                     )
-                    context.set_manual_mode(enable_video_and_slow_down=False)
-                    self.failed = True
                     return
                 reopens += 1
                 self.wait_counter = 0
@@ -357,12 +361,10 @@ class StartMenuNavigator(BaseMenuNavigator):
             if self.start_menu["cursor_pos"] == target:
                 return
             if wait_counter >= 120:
-                context.message = (
+                self._hand_over(
                     "Error navigating start menu "
                     f"(cursor={self.start_menu['cursor_pos']}, wanted={target}; {_start_menu_diagnostics()}), switching to manual mode..."
                 )
-                context.set_manual_mode(enable_video_and_slow_down=False)
-                self.failed = True
                 return
             count = len(self.start_menu["actions"])
             down_presses = (target - self.start_menu["cursor_pos"]) % count
@@ -798,7 +800,7 @@ def _item_name_matches(left: str, right: str) -> bool:
 
 
 def take_held_items_from_multiple_party_pokemon(
-    list_of_party_indices: Iterable[int], force_checking: bool = False
+    list_of_party_indices: Iterable[int], force_checking: bool = False, *, manual_on_failure: bool = True
 ) -> Generator[None, None, list[Item]]:
     # Check whether these Pokémon actually have a held item, and whether
     # there is space for it in the item bag.
@@ -821,7 +823,17 @@ def take_held_items_from_multiple_party_pokemon(
         return []
 
     # Open Party Menu
-    yield from StartMenuNavigator("POKEMON").step()
+    start_menu = StartMenuNavigator("POKEMON", manual_on_failure=manual_on_failure)
+    yield from start_menu.step()
+    if start_menu.failed:
+        # The menu would not open (a warp or a script took the avatar): with ``manual_on_failure=False`` this errand is simply abandoned. Close whatever
+        # did open and report nothing retrieved; the caller counts the attempt and asks again later.
+        for _ in range(60):
+            if not parse_start_menu()["open"] and get_game_state() == GameState.OVERWORLD:
+                break
+            context.emulator.press_button("B")
+            yield
+        return []
 
     list_of_retrieved_items = []
     for party_index in sorted(verified_list_of_party_indices):

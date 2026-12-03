@@ -49,8 +49,12 @@ def stack():
         yield context
 
 
-def run(party, current_frame=None, current_mode=None, listener=None):
+def run(party, current_frame=None, current_mode=None, listener=None, primed=True):
+    """One check of the listener. ``primed`` stands for the earlier quiet check an errand needs (``test_it_waits_for_a_second_quiet_check``)."""
+
     listener = listener or HeldItemListener()
+    if primed:
+        listener._idle_checks = max(listener._idle_checks, HeldItemListener._IDLE_CHECKS_REQUIRED - 1)
     with patch.object(listeners, "get_party", return_value=party):
         listener.handle_frame(current_mode or mode(), current_frame or frame())
     return listener
@@ -111,7 +115,8 @@ def test_a_deliberately_held_item_is_left_alone(stack):
 
 
 def _collect(listener, party, retrieved):
-    def take(indices, force_checking=False):
+    def take(indices, force_checking=False, manual_on_failure=True):
+        assert manual_on_failure is False  # an errand never ends the run
         return retrieved
         yield
 
@@ -182,3 +187,44 @@ def test_every_active_restock_phase_still_blocks_it(stack):
         stack.campaign_restock_phase = phase
         run([zigzagoon()])
         assert stack.controller_stack == [], phase
+
+
+def test_it_waits_for_a_second_quiet_check_before_starting_an_errand(stack):
+    """The first quiet frame can be the last before a warp or a script (run 161429: the start menu never opened and the run ended in manual mode)."""
+
+    listener = HeldItemListener()
+    run([zigzagoon()], listener=listener, primed=False)
+    assert stack.controller_stack == []
+    run([zigzagoon()], current_frame=frame(count=120), listener=listener, primed=False)
+    assert len(stack.controller_stack) == 1
+
+
+def test_a_blocked_check_restarts_the_idle_count(stack):
+    listener = HeldItemListener()
+    run([zigzagoon()], listener=listener, primed=False)  # one quiet check
+    run([zigzagoon()], current_frame=frame(count=120, stack=("EventScript_Something",)), listener=listener, primed=False)  # a script: starts over
+    run([zigzagoon()], current_frame=frame(count=180), listener=listener, primed=False)  # quiet again, but only the first
+    assert stack.controller_stack == []
+
+
+def test_a_menu_that_will_not_open_abandons_the_errand_without_switching_modes():
+    """``manual_on_failure=False``: the start menu navigator reports failure and leaves the mode alone."""
+
+    from modules import menuing
+
+    context = SimpleNamespace(message=None, set_manual_mode=lambda **_: (_ for _ in ()).throw(AssertionError("must not switch modes")))
+    with patch.object(menuing, "context", context), patch.object(menuing, "parse_start_menu", return_value={"open": False, "actions": ["POKEMON"], "cursor_pos": 0}):
+        navigator = menuing.StartMenuNavigator("POKEMON", manual_on_failure=False)
+        navigator._hand_over("Error opening start menu (test)")
+    assert navigator.failed and "Error opening start menu" in context.message
+
+
+def test_by_default_a_start_menu_failure_still_switches_to_manual_mode():
+    from modules import menuing
+
+    calls = []
+    context = SimpleNamespace(message=None, set_manual_mode=lambda **kwargs: calls.append(kwargs))
+    with patch.object(menuing, "context", context), patch.object(menuing, "parse_start_menu", return_value={"open": False, "actions": ["POKEMON"], "cursor_pos": 0}):
+        navigator = menuing.StartMenuNavigator("POKEMON")
+        navigator._hand_over("Error opening start menu (test)")
+    assert calls and navigator.failed

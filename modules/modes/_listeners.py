@@ -1252,9 +1252,14 @@ class HeldItemListener(BotListener):
     # on a Zigzagoon for hours (owner, 2026-12-03, Ruby run 085045).
     _RETRY_AFTER_FRAMES = 3600
 
+    # The avatar must be idle on this many consecutive checks (60 frames apart) before an errand starts: the first quiet frame can be the last one before a
+    # warp or a script takes the avatar, and the start menu then never opens (run 161429 on Emerald).
+    _IDLE_CHECKS_REQUIRED = 2
+
     def __init__(self):
         self._attempts: dict = {}
         self._exhausted_at: dict = {}
+        self._idle_checks = 0
 
     def _collectable_indices(self, frame_count: int | None = None) -> list[int]:
         from modules.items import get_item_bag
@@ -1299,6 +1304,7 @@ class HeldItemListener(BotListener):
             else None
         )
         if blocker is not None:
+            self._idle_checks = 0
             from modules.nuzlocke.log_once import log_once
 
             party = get_party()
@@ -1312,6 +1318,10 @@ class HeldItemListener(BotListener):
                 lambda: f"CAMPAIGN_HELD_ITEM_WAITING: items={list(held)!r} held_by={list(holders)!r} blocked_by={blocker!r}",
             )
             return
+        self._idle_checks += 1
+        if self._idle_checks < self._IDLE_CHECKS_REQUIRED:
+            return
+        self._idle_checks = 0
         context.controller_stack.append(self.collect(indices))
 
     @isolate_inputs
@@ -1321,7 +1331,8 @@ class HeldItemListener(BotListener):
         taking = [(party[index].personality_value, party[index].held_item.name) for index in indices]
         for key in taking:
             self._attempts[key] = self._attempts.get(key, 0) + 1
-        retrieved = yield from take_held_items_from_multiple_party_pokemon(indices)
+        # An optional errand: a menu that will not open must never end the run by switching the bot to manual mode (run 161429 on Emerald).
+        retrieved = yield from take_held_items_from_multiple_party_pokemon(indices, manual_on_failure=False)
         if retrieved:
             for key in taking:
                 self._attempts.pop(key, None)
