@@ -2458,6 +2458,7 @@ def _weighted_semantic_world_route(
         final_local_goal = _semantic_interaction_local_goal(world, target)
 
     best_terminal: tuple[tuple[int, ...], Location, tuple, tuple[WorldTransition, ...]] | None = None
+    edge_candidates: dict = {}
 
     def exceeds_cost_ceiling(cost: tuple[int, ...]) -> bool:
         if cost_ceiling is None:
@@ -2524,7 +2525,12 @@ def _weighted_semantic_world_route(
             else graph.outgoing(current[0])
         )
         for edge in candidate_edges:
-            for transition in _semantic_transition_candidates(transitions, edge):
+            candidates_for_edge = edge_candidates.get(edge)
+            if candidates_for_edge is None:
+                # Each state of this search asks again for the same edges; a scan of every transition with a repr-keyed sort per ask took
+                # up to 6.5 s of frame time in run 145423.
+                candidates_for_edge = edge_candidates[edge] = _semantic_transition_candidates(transitions, edge)
+            for transition in candidates_for_edge:
                 outgoing.append((edge, transition))
         if not outgoing:
             continue
@@ -4340,6 +4346,18 @@ class GoalAwareNavigator:
                 record(False, error=error)
                 raise
 
+        # The constraints, the goal triggers and the world's triggers do not change inside one search, but every neighbour asks again and each answer scans
+        # every trigger on the map: stalls of 2 to 6.5 s on the frame thread in run 145423 sat in these scans. One answer per location per search.
+        undesirable_memo: dict = {}
+
+        def undesirable(location) -> bool:
+            known = undesirable_memo.get(location)
+            if known is None:
+                known = undesirable_memo[location] = self._is_undesirable(
+                    location, navigation_goal.constraints, goal_trigger_ids
+                )
+            return known
+
         while queue:
             check_cancel()
             if max_expansions is not None and expanded >= max_expansions:
@@ -4370,9 +4388,7 @@ class GoalAwareNavigator:
             # not let goal completion bypass the AVOID boundary: reaching
             # that tile is already exposure even if no successor needs to
             # enter it.
-            if self._satisfies(current, facing, navigation_goal.target) and not self._is_undesirable(
-                current, navigation_goal.constraints, goal_trigger_ids
-            ):
+            if self._satisfies(current, facing, navigation_goal.target) and not undesirable(current):
                 diagnostic_goal_matches += 1
                 actions = self._unroll(
                     came_from,
@@ -4447,7 +4463,7 @@ class GoalAwareNavigator:
                 diagnostic_successors += 1
                 diagnostic_movement_successors += int(not is_warp)
                 diagnostic_warp_successors += int(is_warp)
-                if self._is_undesirable(neighbour, navigation_goal.constraints, goal_trigger_ids):
+                if undesirable(neighbour):
                     continue
                 tile = self.world.tiles.get(neighbour)
                 if is_warp:

@@ -1301,10 +1301,15 @@ class HeldItemListener(BotListener):
         if blocker is not None:
             from modules.nuzlocke.log_once import log_once
 
-            held = tuple(str(get_party()[index].held_item.name) for index in indices)
+            party = get_party()
+            held = tuple(str(party[index].held_item.name) for index in indices)
+            holders = tuple(
+                f"{getattr(getattr(party[index], 'species', None), 'name', None)} {getattr(party[index], 'nickname', None)!r}"
+                for index in indices
+            )
             log_once(
                 ("held_item_blocked", blocker, held),
-                lambda: f"CAMPAIGN_HELD_ITEM_WAITING: items={list(held)!r} blocked_by={blocker!r}",
+                lambda: f"CAMPAIGN_HELD_ITEM_WAITING: items={list(held)!r} held_by={list(holders)!r} blocked_by={blocker!r}",
             )
             return
         context.controller_stack.append(self.collect(indices))
