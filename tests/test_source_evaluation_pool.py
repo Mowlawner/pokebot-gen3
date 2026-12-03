@@ -558,3 +558,41 @@ def test_the_trip_to_the_training_map_starts_a_prefetch_for_its_undefeated_train
 
     with patch("modules.trainer_checkpoints.trainer_checkpoints_for_map", side_effect=RuntimeError("boom")):
         rr._prefetch_training_map_evaluations((0, 31))  # must not raise
+
+
+def test_the_pool_is_asked_about_the_healed_party_whatever_the_current_hp():
+    sources, party = sources_and_party()
+    party[0].current_hp = 7
+    safe = SimpleNamespace(status=BattleReadinessStatus.READY, win_probability=0.9, catastrophic_probability=0.02)
+    seen = []
+
+    class Recording(FakePool):
+        def evaluate_many(self, reqs, **kwargs):
+            seen.append([members for _checkpoint, members, _exp in reqs])
+            return [safe] * len(reqs)
+
+    tp.set_source_pool(Recording())
+    try:
+        with patch.object(tp, "get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)):
+            tp.select_trainer_source(sources, party, level_cap=5)
+    finally:
+        tp.set_source_pool(None)
+    assert [m.current_hp for m in seen[0][0]] == [m.max_hp for m in seen[0][0]] == [20]
+
+
+def test_a_hurt_party_is_not_given_a_source_proven_only_for_the_healed_party():
+    sources, party = sources_and_party()
+    party[0].current_hp = 7  # 35%: below the optional-source ratio
+    safe = SimpleNamespace(status=BattleReadinessStatus.READY, win_probability=0.9, catastrophic_probability=0.02)
+    tp.set_source_pool(FakePool(answers=[safe, safe]))
+    try:
+        with patch.object(tp, "get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)):
+            selected, evaluations = tp.select_trainer_source(sources, party, level_cap=5)
+            party[0].current_hp = 20
+            tp.set_source_pool(FakePool(answers=[safe, safe]))
+            healed_selected, _ = tp.select_trainer_source(sources, party, level_cap=5)
+    finally:
+        tp.set_source_pool(None)
+    assert selected is None
+    assert all(e.heal_first and "heal first" in e.rejection_reason for e in evaluations)
+    assert healed_selected is not None

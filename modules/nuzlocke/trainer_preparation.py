@@ -8,6 +8,7 @@ remain the battle-readiness engine's stochastic branches.
 from __future__ import annotations
 
 import time
+import dataclasses
 from dataclasses import dataclass
 
 from modules.nuzlocke.experience import gen3_battle_experience_reward
@@ -69,6 +70,7 @@ class TrainerSourceEvaluation:
     useful_exp: int
     selected: bool = False
     rejection_reason: str | None = None
+    heal_first: bool = False  # the line is proven for the healed party, but the party is not at the HP the fight demands yet
 
     @property
     def win_probability(self) -> float:
@@ -83,6 +85,7 @@ class TrainerSourceEvaluation:
         return (
             getattr(getattr(self.readiness, "status", None), "value", None) == "ready"
             and self.cap_safe is not False
+            and not self.heal_first
         )
 
     @property
@@ -383,6 +386,10 @@ def pooled_requests(sources, party):
         members = live_members_with_exact_stats(party)
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         return None
+    # The question is asked for the party as it stands after a Center: the cache key holds every member's exact HP, and a party whose HP changes
+    # between asks almost never hit it (run 000557: HP changed in 492 of 509 assessment recomputes, in 305 of them nothing else did; a three-member roster costs 20-30 s to assess, against
+    # a 6 s budget). Whether the party is at the HP the fight needs is a separate, immediate check (``party_needs_healing``).
+    members = [dataclasses.replace(member, current_hp=member.max_hp) for member in members]
     expected = [projected_trainer_experience(source.checkpoint) for source in sources]
     # A source the model cannot predict is rejected without a search; the rest go to the workers, one batch per HP ratio.
     wanted = [
@@ -442,12 +449,48 @@ def _select_with_pool(pool, sources, party, target_level, level_cap, per_source_
         answers_by_index.update(zip(batch, batch_answers))
     by_index = answers_by_index
     evaluations = tuple(
-        evaluate_trainer_source(
-            source, party, target_level=target_level, level_cap=level_cap, readiness=by_index.get(index)
+        _gate_on_party_hp(
+            evaluate_trainer_source(
+                source, party, target_level=target_level, level_cap=level_cap, readiness=by_index.get(index)
+            ),
+            party,
         )
         for index, source in enumerate(sources)
     )
     return _choose(evaluations)
+
+
+def party_needs_healing(party, required_hp_ratio: float) -> str | None:
+    """Why the living party is below the HP a fight demands, or ``None`` when every member that may fight is at it (or the party cannot be read).
+
+    Conservative on purpose: one member below the ratio is enough, because the healed-party answer may have chosen it.
+    """
+
+    from modules.trainer_readiness import live_members_with_exact_stats
+
+    try:
+        members = live_members_with_exact_stats(party)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    hurt = [member for member in members if member.current_hp / max(1, member.max_hp) < required_hp_ratio]
+    if not hurt:
+        return None
+    return ", ".join(f"{member.name} {member.current_hp}/{member.max_hp}" for member in hurt)
+
+
+def _gate_on_party_hp(evaluation: TrainerSourceEvaluation, party) -> TrainerSourceEvaluation:
+    """A source proven for the healed party is not selectable while the real party is below the HP its fight demands."""
+
+    if not evaluation.safe:
+        return evaluation
+    hurt = party_needs_healing(party, source_hp_ratio(evaluation.source))
+    if hurt is None:
+        return evaluation
+    return dataclasses.replace(
+        evaluation,
+        heal_first=True,
+        rejection_reason=f"the line holds for the healed party; heal first ({hurt} below {source_hp_ratio(evaluation.source):.0%} HP)",
+    )
 
 
 def _choose(evaluations):
