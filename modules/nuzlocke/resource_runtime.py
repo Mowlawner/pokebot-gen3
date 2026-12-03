@@ -3765,6 +3765,15 @@ def _encounter_wait_should_log(waits: int) -> bool:
     return waits == 1 or waits % _ENCOUNTER_WAIT_LOG_INTERVAL == 0
 
 
+def _world_graph_or_none():
+    """The world map graph, or None when it cannot be built (no ROM data): callers then keep map-level arrival."""
+
+    try:
+        return get_world_map_graph()
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def _target_reachable_here(graph, map_id, coordinates, target) -> bool:
     """Whether the staged-travel goal tile ``target`` (``(map, (x, y))``) is walkable from ``coordinates`` on ``map_id`` itself.
 
@@ -4962,7 +4971,7 @@ def _travel_to_training_map(training_map, target=None) -> Iterator[object]:
     if target is not None:
         # The map goal is met on whichever half of the map the route lands on. When the tile the work is on is in the other half,
         # keep going: the staged travel walks the tile-checked route around through the other maps.
-        graph = get_world_map_graph()
+        graph = _world_graph_or_none()
         here = get_player_location()
         if not _target_reachable_here(graph, _map_id_value(here[0]), here[1], target):
             arrived = yield from _travel_to_map_staged(training_map, graph, target)
@@ -4979,7 +4988,7 @@ def _return_to_training_spot(map_id, position) -> Iterator[object]:
     spot = (target_map, tuple(position))
     here = get_player_location()
     if _map_id_value(here[0]) != target_map or not _target_reachable_here(
-        get_world_map_graph(), target_map, here[1], spot
+        _world_graph_or_none(), target_map, here[1], spot
     ):
         yield from _travel_to_training_map(target_map, spot)
     goal = NavigationGoal(
