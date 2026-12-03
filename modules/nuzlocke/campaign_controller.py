@@ -1133,6 +1133,9 @@ class _ConfinementWatchdog:
 # ratio: far more samples than distinct tiles over a long window, with the same experience and objective.
 _REVISIT_MAX_TILES = 80
 _REVISIT_MIN_RATIO = 6.0
+# Re-walking needs walking: at least this share of the samples must differ from the one before. Standing in a Center or waiting on an assessment
+# repeats one tile and is the progress watchdog's business, not a loop (run 113248 was ended by a revisit report over a window that was mostly a Center stay).
+_REVISIT_MIN_MOVE_SHARE = 0.5
 
 
 class _RevisitWatchdog:
@@ -1151,10 +1154,19 @@ class _RevisitWatchdog:
         self._wall_clock = wall_clock
         self._tiles: set = set()
         self._samples = 0
+        self._moves = 0
+        self._last: object = None
+        self._maps: dict = {}
         self._context: object = None
         self._since: float | None = None
         self._since_wall: float | None = None
         self._next_report = 0.0
+
+    def describe(self) -> str:
+        """What the window held: the maps, how many samples moved and how many stood still (so a report says what the avatar was doing)."""
+
+        maps = ", ".join(f"{name}={count}" for name, count in sorted(self._maps.items(), key=lambda item: -item[1])[:6])
+        return f"moved={self._moves}/{self._samples} still={self._samples - self._moves} maps=[{maps}]"
 
     def observe(self, location: object, context_signature: object) -> float | None:
         now = self._clock()
@@ -1165,10 +1177,17 @@ class _RevisitWatchdog:
             return None
         self._tiles.add(location)
         self._samples += 1
+        if location != self._last:
+            self._moves += 1
+        self._last = location
+        map_name = location[0] if isinstance(location, tuple) and location else None
+        self._maps[map_name] = self._maps.get(map_name, 0) + 1
         if len(self._tiles) > self._max_tiles:
             self._restart(now, location, context_signature)
             return None
         if now < self._next_report or self._samples < self._min_ratio * len(self._tiles):
+            return None
+        if self._moves < _REVISIT_MIN_MOVE_SHARE * self._samples:
             return None
         if self._since_wall is not None and self._wall_clock() - self._since_wall < self._min_wall:
             return None
@@ -1178,6 +1197,9 @@ class _RevisitWatchdog:
     def _restart(self, now: float, location: object, context_signature: object) -> None:
         self._tiles = {location}
         self._samples = 1
+        self._moves = 0
+        self._last = location
+        self._maps = {location[0] if isinstance(location, tuple) and location else None: 1}
         self._context = context_signature
         self._since = now
         self._since_wall = self._wall_clock()
@@ -5945,6 +5967,18 @@ class CampaignController:
 
         capture_stall_state("controller_stalled")
 
+    def _current_tactical_failure(self):
+        """The last tactical failure, only while it belongs to the objective being run.
+
+        ``_tactical_failure_last`` is a diagnostic record and was never cleared: run 113248's stall report still carried an earlier objective's
+        ``No legal route`` failure from before the Woods were completed. It drives no decision; it must not mislead the report either.
+        """
+
+        last = getattr(self, "_tactical_failure_last", None)
+        if last is None or last[0] != self.current_objective_id:
+            return None
+        return last
+
     def _note_tactical_failure(self, error: BaseException) -> None:
         """Make a repeated tactical failure visible and stop it from spinning every frame.
 
@@ -6042,14 +6076,14 @@ class CampaignController:
                 + (
                     f"the player kept moving but never left {_CONFINED_MAX_TILES} tiles, gained no experience and kept one objective "
                     if confined
-                    else f"the player kept re-walking the same {len(self._revisit_watchdog._tiles)} tiles ({self._revisit_watchdog._samples} samples), gained no experience and kept one objective "
+                    else f"the player kept re-walking the same {len(self._revisit_watchdog._tiles)} tiles ({self._revisit_watchdog._samples} samples; {self._revisit_watchdog.describe()}), gained no experience and kept one objective "
                     if revisiting
                     else "nothing the game shows has changed "
                 )
                 + f"for {seconds:.0f} seconds sample={self._progress_sample!r} phase={self._execution_phase!r} "
                 f"status={self.status.value!r} refresh_required={self._refresh_required!r} "
                 f"refresh_reason={self._refresh_required_reason!r} reason={self.transition_reason!r} "
-                f"tactical_failure={getattr(self, '_tactical_failure_last', None)!r} "
+                f"tactical_failure={self._current_tactical_failure()!r} "
                 f"{_stall_context(self)}"
             )
         )

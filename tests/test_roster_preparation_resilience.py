@@ -543,6 +543,7 @@ def test_the_stall_records_carry_the_largest_gap_between_controller_steps():
 
 class FakeFailureController:
     _note_tactical_failure = cc.CampaignController._note_tactical_failure
+    _current_tactical_failure = cc.CampaignController._current_tactical_failure
     _observe_no_progress = cc.CampaignController._observe_no_progress
     _observe_confinement = cc.CampaignController._observe_confinement
     _observe_revisit = cc.CampaignController._observe_revisit
@@ -846,3 +847,31 @@ def test_the_controller_captures_and_reports_a_long_loop_as_a_revisit():
             controller._observe_no_progress()
     assert captured and set(captured) == {"revisit_loop"}
     assert any("CAMPAIGN_NO_PROGRESS" in line and "re-walking" in line for line in printed)
+
+
+def test_a_report_does_not_carry_the_failure_of_an_earlier_objective():
+    controller = FakeFailureController()
+    _failures(controller, 1)
+    assert controller._current_tactical_failure() is not None
+    controller.current_objective_id = "prepare_roxanne"  # the Woods were completed since
+    assert controller._current_tactical_failure() is None
+
+
+def test_standing_still_is_not_re_walking():
+    clock = [0.0]
+    watchdog = cc._RevisitWatchdog(window=300.0, clock=lambda: clock[0])
+    reports = []
+    for step in range(0, 2000, 10):  # a Center stay: two tiles, mostly the same one
+        clock[0] = float(step)
+        reports.append(watchdog.observe(("center", (7, 4) if step % 200 else (7, 5)), (500, "o")))
+    assert not any(report is not None for report in reports)
+
+
+def test_a_loop_report_says_what_the_window_held():
+    clock = [0.0]
+    watchdog = cc._RevisitWatchdog(window=300.0, clock=lambda: clock[0])
+    for step in range(0, 2000, 10):
+        clock[0] = float(step)
+        watchdog.observe(("woods", ((step // 10) % 25, 12)), (500, "o"))
+    text = watchdog.describe()
+    assert "moved=" in text and "still=" in text and "woods=" in text
