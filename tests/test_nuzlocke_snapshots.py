@@ -580,3 +580,27 @@ class MetLocationTests(unittest.TestCase):
             snapshot = snapshots._pokemon(fake)
 
         self.assertIsNone(snapshot.met_location)
+
+
+def test_an_unchanged_raw_record_reuses_its_snapshot_and_a_changed_one_builds_a_new_one():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.nuzlocke import snapshots
+
+    snapshots._pokemon_snapshot_cache.clear()
+    built = []
+
+    def fake_build(pokemon):
+        built.append(getattr(pokemon, "data", None))
+        return SimpleNamespace(source=getattr(pokemon, "data", None))
+
+    with patch.object(snapshots, "_build_pokemon_snapshot", fake_build):
+        first = snapshots._pokemon(SimpleNamespace(data=b"\x01" * 100))
+        again = snapshots._pokemon(SimpleNamespace(data=b"\x01" * 100))  # another object, the same record
+        changed = snapshots._pokemon(SimpleNamespace(data=b"\x01" * 99 + b"\x02"))
+        no_record = snapshots._pokemon(SimpleNamespace())  # nothing to key on: always built
+        no_record_again = snapshots._pokemon(SimpleNamespace())
+    assert again is first and changed is not first
+    assert len(built) == 4  # first, changed, and the two keyless ones; the repeat was not rebuilt
+    snapshots._pokemon_snapshot_cache.clear()

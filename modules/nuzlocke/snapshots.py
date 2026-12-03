@@ -252,9 +252,31 @@ def _moves(pokemon) -> tuple[MoveSnapshot, ...]:
     )
 
 
-def _pokemon(pokemon) -> PokemonSnapshot:
-    """Normalize a party or storage Pokémon without mutating the source."""
+# A snapshot is a pure function of the Pokémon's raw data (species, level, HP, status, moves and PP, held item, trainer, location), so it is built once per
+# distinct raw record and reused while the record is unchanged. ``get_nuzlocke_snapshot`` runs several times per frame and used to decode and rebuild every
+# party member each time: the frame thread's stall samples in run 145423 were mostly here (`_moves`, `_pokemon`). The cache is bounded and cleared when full.
+_POKEMON_SNAPSHOT_CACHE_LIMIT = 1024
+_pokemon_snapshot_cache: dict = {}
 
+
+def _pokemon(pokemon) -> PokemonSnapshot:
+    """Normalize a party or storage Pokémon without mutating the source (reusing the snapshot of an unchanged raw record)."""
+
+    raw = getattr(pokemon, "data", None)
+    key = bytes(raw) if isinstance(raw, (bytes, bytearray)) else None
+    if key is not None:
+        cached = _pokemon_snapshot_cache.get(key)
+        if cached is not None:
+            return cached
+    snapshot = _build_pokemon_snapshot(pokemon)
+    if key is not None:
+        if len(_pokemon_snapshot_cache) >= _POKEMON_SNAPSHOT_CACHE_LIMIT:
+            _pokemon_snapshot_cache.clear()
+        _pokemon_snapshot_cache[key] = snapshot
+    return snapshot
+
+
+def _build_pokemon_snapshot(pokemon) -> PokemonSnapshot:
     trainer = pokemon.original_trainer
     try:
         met_location = pokemon.location_met
