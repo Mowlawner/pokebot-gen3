@@ -1228,11 +1228,16 @@ class HeldItemListener(BotListener):
 
     _CHECK_INTERVAL_FRAMES = 60
     _MAX_ATTEMPTS = 3
+    # After ``_MAX_ATTEMPTS`` unsuccessful collections of one (Pokémon, item) the listener rests this long before trying again, instead of giving up
+    # for the rest of the run: an interrupted attempt (a battle, a dialogue, a map change) counts as an attempt, and a Pickup result then stayed
+    # on a Zigzagoon for hours (owner, 2026-12-03, Ruby run 085045).
+    _RETRY_AFTER_FRAMES = 3600
 
     def __init__(self):
         self._attempts: dict = {}
+        self._exhausted_at: dict = {}
 
-    def _collectable_indices(self) -> list[int]:
+    def _collectable_indices(self, frame_count: int | None = None) -> list[int]:
         from modules.items import get_item_bag
 
         party = get_party()
@@ -1242,28 +1247,48 @@ class HeldItemListener(BotListener):
             item = pokemon.held_item
             if item is None or not pokemon.is_valid or not get_item_bag().has_space_for(item):
                 continue
-            if self._attempts.get((pokemon.personality_value, item.name), 0) >= self._MAX_ATTEMPTS:
-                continue
+            key = (pokemon.personality_value, item.name)
+            if self._attempts.get(key, 0) >= self._MAX_ATTEMPTS:
+                since = self._exhausted_at.setdefault(key, frame_count if frame_count is not None else 0)
+                if frame_count is None or frame_count - since < self._RETRY_AFTER_FRAMES:
+                    continue
+                self._attempts.pop(key, None)
+                self._exhausted_at.pop(key, None)
             indices.append(index)
         return indices
 
     def handle_frame(self, bot_mode: BotMode, frame: FrameInfo):
-        if (
-            not getattr(bot_mode, "held_item_maintenance_enabled", False)
-            or frame.game_state != GameState.OVERWORLD
-            or frame.frame_count % self._CHECK_INTERVAL_FRAMES != 0
-            or frame.script_stack
-            or self.collect.__qualname__ in frame.controller_stack
-            or getattr(context, "campaign_restock_phase", None) is not None
-            or not player_avatar_is_standing_still()
-        ):
+        if not getattr(bot_mode, "held_item_maintenance_enabled", False) or frame.frame_count % self._CHECK_INTERVAL_FRAMES != 0:
+            return
+        if frame.game_state != GameState.OVERWORLD:
             return
         try:
-            indices = self._collectable_indices()
+            indices = self._collectable_indices(frame.frame_count)
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return
-        if indices:
-            context.controller_stack.append(self.collect(indices))
+        if not indices:
+            return
+        blocker = (
+            "script_running"
+            if frame.script_stack
+            else "collecting"
+            if self.collect.__qualname__ in frame.controller_stack
+            else "restock"
+            if getattr(context, "campaign_restock_phase", None) is not None
+            else "avatar_moving"
+            if not player_avatar_is_standing_still()
+            else None
+        )
+        if blocker is not None:
+            from modules.nuzlocke.log_once import log_once
+
+            held = tuple(str(get_party()[index].held_item.name) for index in indices)
+            log_once(
+                ("held_item_blocked", blocker, held),
+                lambda: f"CAMPAIGN_HELD_ITEM_WAITING: items={list(held)!r} blocked_by={blocker!r}",
+            )
+            return
+        context.controller_stack.append(self.collect(indices))
 
     @isolate_inputs
     @debug.track

@@ -142,3 +142,25 @@ def test_a_successful_collection_forgets_the_attempts_and_reports_it(stack):
     printed = _collect(listener, party, [POTION])
     assert (7, "Potion") not in listener._attempts
     printed.assert_called_once()
+
+
+def test_after_the_attempts_run_out_the_listener_asks_again_once_the_rest_has_passed(stack):
+    listener, party = HeldItemListener(), [zigzagoon()]
+    for _ in range(HeldItemListener._MAX_ATTEMPTS):
+        _collect(listener, party, [])
+    run(party, current_frame=frame(count=600), listener=listener)
+    assert stack.controller_stack == []  # resting
+    later = 600 + HeldItemListener._RETRY_AFTER_FRAMES
+    later -= later % HeldItemListener._CHECK_INTERVAL_FRAMES
+    run(party, current_frame=frame(count=later), listener=listener)
+    assert len(stack.controller_stack) == 1  # a Pickup result no longer stays for the rest of the run
+
+
+def test_a_blocked_collection_says_what_blocked_it(stack):
+    from unittest.mock import patch as _patch
+
+    with _patch("modules.nuzlocke.log_once.log_once") as logged:
+        run([zigzagoon()], current_frame=frame(stack=["SomeScript"]))
+    assert stack.controller_stack == []
+    key = logged.call_args.args[0]
+    assert key[0] == "held_item_blocked" and key[1] == "script_running"
