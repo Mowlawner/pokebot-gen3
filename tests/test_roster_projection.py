@@ -98,3 +98,15 @@ def test_choose_moves_prefers_a_stab_damage_move_to_a_status_move():
     water = [get_type_by_name("Water")]
     chosen = rp.choose_moves((get_move_by_name("Harden"),), (get_move_by_name("Water Gun"),), water)
     assert chosen[0] == "Water Gun"
+
+
+def test_a_projected_member_becomes_a_readiness_member_at_full_hp():
+    projected = project("Treecko", 9, 15, moves=("Pound", "Leer"))
+    member = rp.to_readiness_member(projected, -3)
+    assert member.party_index == -3 and member.level == 15 and member.current_hp == member.max_hp == projected.stats["hp"]
+    assert member.speed == projected.stats["speed"] and member.species == projected.species
+    assert [getattr(move.move, "name", None) for move in member.moves] == list(projected.moves)
+
+
+def test_an_unprojected_member_is_not_offered_to_the_search():
+    assert rp.to_readiness_member(project("Torchic", 9, 15, ivs=None), 0) is None

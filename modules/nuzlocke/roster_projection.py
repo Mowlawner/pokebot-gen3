@@ -185,3 +185,28 @@ def project_pokemon(pokemon, cap: int, species_by_index) -> ProjectedMember:
         current_moves=tuple(item.move for item in (getattr(pokemon, "moves", ()) or ()) if item is not None),
         species_by_index=species_by_index,
     )
+
+
+def to_readiness_member(projected: ProjectedMember, party_index: int):
+    """A ``TrainerReadinessMember`` for the projected member at full HP, so the readiness search can judge the roster as it will be at the cap.
+
+    ``None`` when the member could not be projected (no stats) or has no usable move: unknown is not offered to the search as if it were known.
+    """
+
+    if not projected.stats:
+        return None
+    from types import SimpleNamespace
+
+    from modules.pokemon import get_move_by_name
+    from modules.trainer_readiness import TrainerReadinessMember
+
+    try:
+        moves = tuple(SimpleNamespace(move=get_move_by_name(name), pp=get_move_by_name(name).pp) for name in projected.moves)
+    except (KeyError, ValueError):
+        return None
+    if not moves:
+        return None
+    stats = SimpleNamespace(**projected.stats)
+    return TrainerReadinessMember(
+        party_index, projected.name, projected.species, projected.level, projected.stats["hp"], projected.stats["hp"], projected.stats["speed"], moves, stats
+    )
