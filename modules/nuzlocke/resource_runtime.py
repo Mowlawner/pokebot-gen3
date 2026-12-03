@@ -68,6 +68,7 @@ from modules.overworld import (
 from modules.world_navigation import WorldNavigationError, WorldRoute, get_world_map_graph, route_with_edge_filter
 from modules.modes.util.pc_interaction import PCAction, interact_with_pc
 from modules.exit_continuation import continuing_exits
+from modules.nuzlocke.log_once import log_once
 from modules.modes._interface import BotModeError
 from modules.pokemon_party import get_party
 from modules.pokemon_storage import get_pokemon_storage
@@ -1697,14 +1698,13 @@ def _stage_candidates_that_continue(transitions, next_map, final_map, graph):
         return transitions
     kept = continuing_exits(transitions, next_map, after_map)
     if len(kept) < len(transitions):
-        diagnostic_print(
+        dropped = [t.entry for t in transitions if t not in kept]
+        log_once(
+            ("dead_end_exits", next_map, final_map, tuple(dropped)),
             lambda: (
-                "CAMPAIGN_ENCOUNTER_STAGE: event=dead_end_exits_dropped "
-                f"next_map={next_map!r} final_map={final_map!r} "
-                f"dropped={[t.entry for t in transitions if t not in kept]!r}"
+                "CAMPAIGN_ENCOUNTER_STAGE: event='dead_end_exits_dropped' "
+                f"next_map={next_map!r} final_map={final_map!r} after_map={after_map!r} dropped={dropped!r}"
             ),
-            trace=True,
-            prefix="CAMPAIGN_ENCOUNTER_STAGE",
         )
     return kept
 
@@ -3914,6 +3914,15 @@ def _travel_to_map_staged(map_id, graph, target=None) -> Iterator[object]:
         player_coordinates = getattr(overworld, "player_coordinates", None)
         if current_map == map_id and _target_reachable_here(graph, current_map, player_coordinates, target):
             return True
+        if current_map == map_id and target is not None:
+            log_once(
+                ("target_not_here", current_map, player_coordinates, target),
+                lambda: (
+                    "CAMPAIGN_TARGET_TRAVEL: event='target_not_reachable_here' "
+                    f"map={current_map!r} at={player_coordinates!r} target={target!r} "
+                    "action='route around through the other maps'"
+                ),
+            )
 
         route = _rom_backed_encounter_route(
             graph,
@@ -3925,14 +3934,21 @@ def _travel_to_map_staged(map_id, graph, target=None) -> Iterator[object]:
         if len(route.maps) < 2:
             raise BotModeError(f"no next map while routing from {current_map!r} to {map_id!r}")
         next_map = route.maps[1]
-        static_candidates = _exits_on_the_route(
-            route,
-            tuple(
-                transition
-                for transition in static_map_transitions(current_map)
-                if transition.destination is not None and transition.destination[0] == next_map
-            ),
+        all_exits = tuple(
+            transition
+            for transition in static_map_transitions(current_map)
+            if transition.destination is not None and transition.destination[0] == next_map
         )
+        static_candidates = _exits_on_the_route(route, all_exits)
+        if len(static_candidates) < len(all_exits):
+            log_once(
+                ("route_exits", current_map, next_map, tuple(t.entry[1] for t in static_candidates)),
+                lambda: (
+                    "CAMPAIGN_TARGET_TRAVEL: event='exits_narrowed_to_the_route' "
+                    f"map={current_map!r} next_map={next_map!r} route_maps={route.maps!r} "
+                    f"kept={[t.entry[1] for t in static_candidates]!r} of={len(all_exits)}"
+                ),
+            )
         if not static_candidates:
             raise BotModeError(f"no ROM-backed exit from {current_map!r} to {next_map!r}")
         transition, trainer_mode, trainer_mode_reason = _encounter_stage_trainer_mode(
@@ -4078,6 +4094,11 @@ def execute_campaign_encounter(
     map_id, encounter_candidates = _preparation_training_location(encounter_map)
     graph = get_world_map_graph()
     encounter_target = _nearest_reachable_target(graph, map_id, encounter_candidates, _location_or_none())
+    if encounter_target is not None:
+        log_once(
+            ("encounter_target", map_id, encounter_target),
+            lambda: f"CAMPAIGN_TARGET_TRAVEL: event='encounter_tile_target' map={map_id!r} target={encounter_target!r}",
+        )
     arrived = yield from (
         _travel_to_map_staged(map_id, graph)
         if encounter_target is None
@@ -4395,6 +4416,14 @@ def _campaign_can_reach_now(map_id) -> bool:
             runtime_campaign_state(), tuple(getattr(map_id, "value", map_id)), tile_aware=True
         )
         if not result.executable_now:
+            log_once(
+                ("reach_now", tuple(getattr(map_id, "value", map_id)), getattr(getattr(result, "status", None), "value", None), tuple(getattr(result, "blockers", ()))),
+                lambda: (
+                    "CAMPAIGN_REACH_NOW: event='not_reachable_now' "
+                    f"map={tuple(getattr(map_id, 'value', map_id))!r} status={getattr(getattr(result, 'status', None), 'value', None)!r} "
+                    f"blockers={tuple(getattr(result, 'blockers', ()))[:3]!r}"
+                ),
+            )
             return False
         # A connection the bot has watched end in a field script, repeatedly, without leaving the map is closed
         # for now even though no registered gate says so.
@@ -5212,6 +5241,13 @@ def _execute_campaign_preparation(
     if _map_id_value(training_map) != _map_id_value(planned_training_map):
         approach_target = _corridor_arrival_target(
             get_world_map_graph(), _map_id_value(planned_training_map), _map_id_value(training_map), _location_or_none()
+        )
+        log_once(
+            ("approach_target", _map_id_value(planned_training_map), _map_id_value(training_map), approach_target),
+            lambda: (
+                "CAMPAIGN_TARGET_TRAVEL: event='approach_corridor_target' "
+                f"planned={_map_id_value(planned_training_map)!r} approach={_map_id_value(training_map)!r} target={approach_target!r}"
+            ),
         )
     training_map, training_candidates = _preparation_training_location(training_map, trainers_only=trainers_only)
     if not trainers_only:

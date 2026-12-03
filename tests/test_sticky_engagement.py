@@ -7,6 +7,8 @@ import pytest
 
 from modules.modes import campaign
 from modules.modes.campaign import _apply_sticky_engagement, clear_sticky_engagements
+from modules import console
+from modules.nuzlocke import log_once as log_once_module
 
 ROUTE = (0, 19)
 WOODS = (24, 11)
@@ -21,6 +23,7 @@ def at(map_id):
 @pytest.fixture(autouse=True)
 def clean():
     clear_sticky_engagements()
+    log_once_module.reset()
     with patch.object(campaign.context, "campaign_trainer_facts", (SimpleNamespace(trainer_affordance_id=TRAINER),), create=True), patch.object(
         campaign, "_trainer_checkpoint_is_defeated", return_value=False
     ), patch.object(campaign, "trainer_engagement_declined", return_value=False):
@@ -74,3 +77,16 @@ def test_an_unknown_trainer_fact_is_not_restored():
     _apply_sticky_engagement(OBJECTIVE, at(ROUTE), TRAINER, now=0.0)
     with patch.object(campaign.context, "campaign_trainer_facts", (), create=True):
         assert _apply_sticky_engagement(OBJECTIVE, at(WOODS), None, now=10.0) is None
+
+
+def test_each_decision_is_logged_once(monkeypatch):
+    lines = []
+    monkeypatch.setattr(console, "print_always", lambda message: lines.append(message() if callable(message) else message))
+    _apply_sticky_engagement(OBJECTIVE, at(ROUTE), TRAINER, now=0.0)
+    _apply_sticky_engagement(OBJECTIVE, at(WOODS), None, now=60.0)
+    _apply_sticky_engagement(OBJECTIVE, at(WOODS), None, now=61.0)  # the same restore again: silent
+    _apply_sticky_engagement(OBJECTIVE, at(ROUTE), None, now=70.0)
+    text = "\n".join(lines)
+    assert text.count("event='remembered'") == 1
+    assert text.count("event='restored'") == 1
+    assert text.count("event='forgotten'") == 1 and "reason='on_the_trainers_map'" in text

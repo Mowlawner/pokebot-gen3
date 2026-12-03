@@ -22,6 +22,7 @@ from modules.console import (
     print_recovery_request,
 )
 from modules.nuzlocke.healing_necessity import healing_necessity
+from modules.nuzlocke.log_once import log_once
 from modules.nuzlocke.campaign_controller import CampaignController, runtime_campaign_state, trainer_engagement_declined
 from modules.nuzlocke.campaign_objectives import campaign_planning_signature, plan_campaign
 from modules.nuzlocke.campaign_state import FactStatus
@@ -654,14 +655,13 @@ def _gate_on_route_bystanders(overworld, readiness_goal, route_analysis, selecte
                 BattleReadinessStatus.UNKNOWN,
                 reason="a trainer the route must cross could not be evaluated from current party facts",
             )
-        diagnostic_print(
+        log_once(
+            ("route_bystander", selected_id, trainer_id, getattr(getattr(assessed, "status", None), "value", None)),
             lambda: (
                 "CAMPAIGN_ROUTE_BYSTANDER_READINESS: "
                 f"selected={selected_id!r} bystander={trainer_id!r} checkpoint={getattr(other, 'checkpoint_id', None)!r} "
                 f"status={getattr(getattr(assessed, 'status', None), 'value', None)!r} reason={getattr(assessed, 'reason', None)!r}"
             ),
-            trace=True,
-            prefix="CAMPAIGN_ROUTE_BYSTANDER_READINESS",
         )
         if getattr(assessed, "status", None) is not BattleReadinessStatus.READY:
             context.campaign_trainer_checkpoint = other
@@ -706,7 +706,13 @@ def _apply_sticky_engagement(objective, overworld, selected, *, now: float | Non
         return selected
     now = time.monotonic() if now is None else now
     if selected is not None:
+        previous = _sticky_engagements.get(objective_id)
         _sticky_engagements[objective_id] = (canonical_trainer_id(selected), now)
+        if previous is None or previous[0] != canonical_trainer_id(selected):
+            log_once(
+                ("sticky", objective_id, canonical_trainer_id(selected), "remembered", int(now // 60)),
+                f"CAMPAIGN_STICKY_ENGAGEMENT: event='remembered' objective={objective_id!r} trainer={canonical_trainer_id(selected)!r}",
+            )
         return selected
     remembered = _sticky_engagements.get(objective_id)
     if remembered is None:
@@ -722,16 +728,27 @@ def _apply_sticky_engagement(objective, overworld, selected, *, now: float | Non
         ),
         None,
     )
-    if (
-        now - since > _STICKY_ENGAGEMENT_SECONDS
-        or parsed is None
-        or current_map == parsed[0]
-        or fact is None
-        or _trainer_checkpoint_is_defeated(fact)
-        or trainer_engagement_declined(trainer_id)
-    ):
+    reason = (
+        "expired" if now - since > _STICKY_ENGAGEMENT_SECONDS
+        else "unparsed" if parsed is None
+        else "on_the_trainers_map" if current_map == parsed[0]
+        else "no_trainer_fact" if fact is None
+        else "defeated" if _trainer_checkpoint_is_defeated(fact)
+        else "declined" if trainer_engagement_declined(trainer_id)
+        else None
+    )
+    if reason is not None:
         _sticky_engagements.pop(objective_id, None)
+        log_once(
+            ("sticky", objective_id, trainer_id, "forgotten", reason, int(now // 60)),
+            f"CAMPAIGN_STICKY_ENGAGEMENT: event='forgotten' objective={objective_id!r} trainer={trainer_id!r} reason={reason!r}",
+        )
         return None
+    log_once(
+        ("sticky", objective_id, trainer_id, "restored", current_map),
+        f"CAMPAIGN_STICKY_ENGAGEMENT: event='restored' objective={objective_id!r} trainer={trainer_id!r} current_map={current_map!r} "
+        "reason='the way to the trainer leaves its map'",
+    )
     return trainer_id
 
 
@@ -3292,10 +3309,12 @@ class CampaignProgressionMode(BotMode):
             or required_heal.necessary
         )
         if resource_observation_valid and required_heal.necessary:
-            diagnostic_print(
-                lambda: f"CAMPAIGN_HEALING_NECESSARY: objective={objective_id!r} reasons={required_heal.describe()}",
-                trace=True,
-                prefix="CAMPAIGN_HEALING_NECESSARY",
+            log_once(
+                ("healing_necessary", objective_id, required_heal.reasons),
+                lambda: (
+                    f"CAMPAIGN_HEALING_NECESSARY: objective={objective_id!r} reasons={required_heal.describe()} "
+                    f"worst_hp_ratio={getattr(resources, 'worst_hp_ratio', None)!r} action='recovery planned as critical'"
+                ),
             )
         # The main readiness policy owns opportunistic recovery for every
         # stable-overworld objective. Objective resource metadata still
