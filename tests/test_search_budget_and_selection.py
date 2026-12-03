@@ -190,3 +190,18 @@ def test_override_ignores_status_moves_and_a_selected_move():
     assert _choose(_state(), [switch, status_move], switch) is switch
     selected_move = _root("move", 0, -5.0)
     assert _choose(_state(), [selected_move, _root("move", 0, 90.0)], selected_move) is selected_move
+
+
+def test_an_attack_that_is_better_on_every_probability_replaces_an_item_even_when_a_crit_could_reach_the_active():
+    # Run 085045: Scratch 3.0% faint / 97% win / score 94,151 against Potion 5.5% / 95% / 89,039, with the foe's critical ceiling above the active's HP.
+    potion = _root("item", 0, 89039.0, active_faint=0.055, win=0.95)
+    scratch = _root("move", 0, 94151.0, active_faint=0.030, win=0.97)
+    assert _choose(_state(player_hp=15), [scratch, potion], potion, ceiling=18) is scratch
+
+
+def test_in_that_band_an_attack_must_be_better_on_faint_and_win_not_just_score():
+    potion = _root("item", 0, 89039.0, active_faint=0.030, win=0.97)
+    riskier = _root("move", 0, 94151.0, active_faint=0.055, win=0.95)
+    assert _choose(_state(player_hp=15), [riskier, potion], potion, ceiling=18) is potion
+    equal_risk = _root("move", 0, 94151.0, active_faint=0.030, win=0.97)
+    assert _choose(_state(player_hp=15), [equal_risk, potion], potion, ceiling=18) is potion

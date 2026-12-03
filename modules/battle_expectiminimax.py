@@ -2712,9 +2712,14 @@ class Expectiminimax:
             or state.battle_objective not in {"defeat", "training"}
             or selected[1] not in {"switch", "item"}
             or not state.response_facts_complete
-            or state.player_hp <= self._response_ceiling(state)
         ):
             return selected
+        # While the foe's worst response (a critical hit at its maximum roll) can reach the active, staying in is "exposed" and a switch or item is
+        # the only root labelled safe, however much more likely it is to lose the member. Run 085045 spent five Potions on a Torchic against a
+        # Zigzagoon at 1 HP: Scratch scored 94,151 with a 3.0% chance of losing the active and a 97% win, the Potion 89,039 with 5.5% and 95%, and the
+        # Potion was chosen because the ceiling (18) was above the Torchic's HP (15). In that band a damaging move still replaces the item or
+        # switch when it is better on every measured probability, not only on score.
+        worst_case_reaches_active = state.player_hp <= self._response_ceiling(state)
         damaging = {move.index for move in state.player_moves if move.damage_max > 0}
         config = self.config
         qualified = [
@@ -2723,6 +2728,13 @@ class Expectiminimax:
             if candidate[1] == "move"
             and candidate[2] in damaging
             and not candidate[0].objective_failed
+            and (
+                not worst_case_reaches_active
+                or (
+                    candidate[0].active_faint < selected[0].active_faint
+                    and getattr(candidate[0], "win", 0.0) >= getattr(selected[0], "win", 0.0)
+                )
+            )
             and candidate[0].score - selected[0].score >= margin
             and candidate[0].active_faint <= config.maximum_safe_catastrophic_probability
             and candidate[0].party_wipe <= config.maximum_safe_catastrophic_probability
