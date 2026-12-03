@@ -47,6 +47,8 @@ _shared_overworld_observation = None
 _last_transition_state_diagnostic = None
 
 
+_UNSET = object()  # sentinel: a value not computed yet (None is a real answer)
+
 def _current_emulator_frame():
     """Return the live emulator frame used to scope passive observations."""
 
@@ -1594,6 +1596,7 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
 
     # Conditions belong to the live observation, not the static cache.
     live_triggers: list[TriggerObservation] = []
+    player_tile = _UNSET
     for trigger in triggers:
         if trigger.condition_variable_number is None or trigger.condition_required_value is None:
             live_triggers.append(trigger)
@@ -1605,7 +1608,10 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
             continue
         active = evaluate_trigger_condition(trigger, current_value)
         player_location = (map_id, player_coordinates)
-        player_tile = next((tile for tile in tiles if tile.location == player_location), None)
+        if player_tile is _UNSET:
+            # The player's tile is the same for every trigger; scanning the whole map for it per trigger was the largest bot-side cost in the
+            # slow-frame samples of run 000557.
+            player_tile = next((tile for tile in tiles if tile.location == player_location), None)
         actionable = bool(
             active
             and player_location in trigger.activation_locations
