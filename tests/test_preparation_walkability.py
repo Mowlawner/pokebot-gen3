@@ -156,7 +156,7 @@ class TestReturnToTrainingSpot:
             patch.object(runtime, "get_player_location", lambda: (current_map, (1, 1))),
             patch.object(runtime, "AgentControlLoop", RecordingLoop),
             patch.object(runtime, "observe_agent", lambda goal=None: None),
-            patch.object(runtime, "_travel_to_training_map", lambda target: trips.append(target) or iter(())),
+            patch.object(runtime, "_travel_to_training_map", lambda target, spot=None: trips.append(target) or iter(())),
         ):
             for _ in runtime._return_to_training_spot(self.WOODS, (4, 17)):
                 pass

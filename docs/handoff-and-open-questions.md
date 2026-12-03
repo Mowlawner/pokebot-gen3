@@ -2496,3 +2496,29 @@ verdict. A safe path (no forced exposure) keeps today's thresholds; an unsafe on
 may use the critical emergency retry. Replaces the fixed `critical_hp_ratio` / `boss_preparation_hp_ratio` / `high_risk_area_hp_ratios` as the
 trigger rather than adding another constant. Needs: where `critical_hp_ratio_for` and `heal_benefit` are consulted (readiness_diagnostics,
 campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (cache by party signature, as the capture readiness does).
+
+## Run 174252 (2026-12-02): the Route 104 <-> Woods loop at the preparation layer, and what the port graph already gave us
+
+- **Run.** Reached the Rustboro Gym (JOSH defeated), zero faints, healed repeatedly, the optional-objective release fired (0:31, 0:30, 0:29), the
+  Taillow first encounter was burned (readiness had it as the 10% hole at exactly the 90% bar). Ended by the revisit watchdog after ~130k frames
+  of one loop (frames 238k-371k, a lap every 1.5-2k frames).
+- **The loop.** South half of Route 104: route-risk promotion picks `trainer:(0,19):26` (north half, undefeated). The way there goes through the
+  Woods warp at (11, 38). In the Woods the selection comes back empty (`selected=None promoted_risk=None`: the trainer is on no route from there),
+  preparation takes over (`PREPARATION_APPROACH_MAP planned=(0,31) chosen=(0,19)`), and staged travel to "map (0,19)" takes the nearest exit,
+  the south one (verified offline: from the Woods the stage chooser picked (17, 38) among six exits to Route 104).
+- **What already existed (found after starting a duplicate, reverted in 9a73a820).** The port graph: `StaticPortReachability` (Tarjan walking regions
+  with trainer tiles, Cut trees, Surf), `WorldMapGraph.route(check_ports=True, from_coordinate, to_coordinate)` (which also handles the same-map
+  case by walking around through other maps), `walking_cost`, `tools/bisected_maps_report.py` (100+ split Emerald maps, an upper bound). The gap
+  was consumers still asking MAP-level questions: arrival ("am I on the map") and exit choice ("an exit to the next map").
+- **Changes.** (1) `_travel_to_map_staged(map_id, graph, target=None)`: with a target tile, arrival also needs the tile walkable from here
+  (`_target_reachable_here`, `arrival_reaches`), the route is the tile-checked one (`_rom_backed_encounter_route(..., to_coordinate)`), and the exit
+  candidates are narrowed to the route's own first edge (`_exits_on_the_route`; before, any of the exits to the next map). `_travel_to_training_map`
+  and `_return_to_training_spot` pass the training tile. (2) `_apply_sticky_engagement` (campaign.py): a promoted engagement for a
+  `prepare_`/`obtain_encounter:` objective is remembered and restored while the player is OFF the trainer's map, until it is defeated, declined, the
+  player is on the trainer's map (the normal selection is authoritative again), or 900 s pass. The exposure loop already walks round through other
+  maps for an unreachable staging tile (live run 33), so it needed nothing.
+- **Verified offline** on the saved loop state: from the south half a north-half tile is "not arrived", the route is Route 104 -> Woods -> Route 104;
+  in the Woods only (14, 5) is the route's exit. **Not verified:** the whole lap through the controller, and live.
+- **Callers that still pass no target** (so keep map-level arrival): the preparation training map when no tile is chosen yet
+  (`_execute_campaign_preparation`), `_acquire_campaign_encounter`. The audit's list of other map-level consumers (`campaign_reachability`
+  `route.maps`, `_approach_training_map_for`'s reachability check) is unchanged.

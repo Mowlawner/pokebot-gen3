@@ -117,7 +117,7 @@ from modules.nuzlocke.healing_benefit import (
     supplies_from_pokemon,
     supplies_from_resources,
 )
-from modules.trainer_identity import trainer_ids_match, TrainerKeyedDict
+from modules.trainer_identity import canonical_trainer_id, parse_trainer_affordance, trainer_ids_match, TrainerKeyedDict
 from modules.trainer_checkpoints import (
     KNOWN_TRAINER_CHECKPOINTS,
     merge_trainer_checkpoints,
@@ -680,6 +680,58 @@ def _emerald_campaign_data_applies() -> bool:
     from modules.game_profile import campaign_profile_for
 
     return campaign_profile_for(getattr(context, "rom", None)) is not None
+
+
+_STICKY_ENGAGEMENT_SECONDS = 900.0
+_sticky_engagements: dict[str, tuple[str, float]] = {}
+
+
+def clear_sticky_engagements() -> None:
+    _sticky_engagements.clear()
+
+
+def _apply_sticky_engagement(objective, overworld, selected, *, now: float | None = None):
+    """Keep a promoted trainer engagement while the way to the trainer leaves its map, then hand back to the normal selection.
+
+    Route-risk promotion is recomputed from the player's current map. A trainer on the other half of a split map (Route 104's north half
+    from its south half) is reached through another map (the Woods); there the trainer is not on any route, the selection came back empty,
+    and preparation took over and walked the player straight back out (supervised run 174252: 130k frames between the two maps). The
+    choice is remembered per objective and restored only while the player is off the trainer's map, the trainer is not defeated or declined,
+    and for ``_STICKY_ENGAGEMENT_SECONDS``. On the trainer's own map the normal selection is authoritative again.
+    """
+
+    objective_id = str(getattr(objective, "objective_id", "") or "")
+    if not (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter:")):
+        return selected
+    now = time.monotonic() if now is None else now
+    if selected is not None:
+        _sticky_engagements[objective_id] = (canonical_trainer_id(selected), now)
+        return selected
+    remembered = _sticky_engagements.get(objective_id)
+    if remembered is None:
+        return None
+    trainer_id, since = remembered
+    parsed = parse_trainer_affordance(trainer_id)
+    current_map = getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None))
+    fact = next(
+        (
+            item
+            for item in tuple(getattr(context, "campaign_trainer_facts", ()) or ())
+            if trainer_ids_match(getattr(item, "trainer_affordance_id", None), trainer_id)
+        ),
+        None,
+    )
+    if (
+        now - since > _STICKY_ENGAGEMENT_SECONDS
+        or parsed is None
+        or current_map == parsed[0]
+        or fact is None
+        or _trainer_checkpoint_is_defeated(fact)
+        or trainer_engagement_declined(trainer_id)
+    ):
+        _sticky_engagements.pop(objective_id, None)
+        return None
+    return trainer_id
 
 
 _last_reported_trainer_goal: tuple | None = None
@@ -3750,6 +3802,7 @@ class CampaignProgressionMode(BotMode):
         ):
             # Declined with this party (preparation found no good line): the trainer stays an avoided hazard.
             selected_route_trainer_id = None
+        selected_route_trainer_id = _apply_sticky_engagement(objective, overworld, selected_route_trainer_id)
         _report_trainer_goal_source(
             overworld,
             selected_route_trainer_id,

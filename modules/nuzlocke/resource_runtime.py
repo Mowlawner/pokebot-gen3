@@ -3555,7 +3555,7 @@ def _issue_encounter_roll_input(direction: Direction) -> None:
     emulator.press_button(direction.button_name)
 
 
-def _rom_backed_encounter_route(graph, source_map, target_map, from_coordinate=None) -> WorldRoute:
+def _rom_backed_encounter_route(graph, source_map, target_map, from_coordinate=None, to_coordinate=None) -> WorldRoute:
     """Return a map route whose edges have executable ROM transitions.
 
     The coarse graph is useful for ranking, but a stale or incomplete map
@@ -3607,7 +3607,9 @@ def _rom_backed_encounter_route(graph, source_map, target_map, from_coordinate=N
         # a door that half cannot reach without crossing Petalburg Woods (live run supervised_1201_110558 sat there 17 minutes, every training
         # map "unreachable"). The tile-checked route starts from the player's own walking area; it still has to be executable edge by edge.
         try:
-            walked = graph.route(source_map, target_map, check_ports=True, from_coordinate=from_coordinate)
+            walked = graph.route(
+                source_map, target_map, check_ports=True, from_coordinate=from_coordinate, to_coordinate=to_coordinate
+            )
             if all(edge_is_executable(edge) for edge in walked.edges):
                 return walked
         except Exception as error:
@@ -3763,7 +3765,43 @@ def _encounter_wait_should_log(waits: int) -> bool:
     return waits == 1 or waits % _ENCOUNTER_WAIT_LOG_INTERVAL == 0
 
 
-def _travel_to_map_staged(map_id, graph) -> Iterator[object]:
+def _target_reachable_here(graph, map_id, coordinates, target) -> bool:
+    """Whether the staged-travel goal tile ``target`` (``(map, (x, y))``) is walkable from ``coordinates`` on ``map_id`` itself.
+
+    No target, a target on another map, or a reachability provider that cannot tell all answer True: unknown is never "unreachable"
+    here, so arrival keeps its map-level meaning exactly where the tiles cannot say better (the world graph's own rule).
+    """
+
+    if target is None or coordinates is None or target[0] != map_id:
+        return True
+    reachability = getattr(graph, "reachability", None)
+    arrival_reaches = getattr(reachability, "arrival_reaches", None)
+    if not callable(arrival_reaches):
+        return True
+    try:
+        return arrival_reaches(map_id, (tuple(coordinates),), tuple(target[1])) is not False
+    except Exception:  # an unreadable map stays unknown
+        return True
+
+
+def _exits_on_the_route(route, transitions):
+    """The candidate exits that are the route's own first edge, when the route says which (else all of them).
+
+    A port-checked route's first edge names the exit tiles it was checked from; two exits that both lead to the next *map* are not
+    interchangeable when the map is split (Petalburg Woods' south exits land in Route 104's other half).
+    """
+
+    edges = getattr(route, "edges", ())
+    if not edges:
+        return transitions
+    own = frozenset(getattr(edges[0], "source_coordinates", ()) or ())
+    if not own:
+        return transitions
+    aligned = tuple(transition for transition in transitions if transition.entry[1] in own)
+    return aligned or transitions
+
+
+def _travel_to_map_staged(map_id, graph, target=None) -> Iterator[object]:
     """Travel to ``map_id`` one ROM-backed exit at a time.
 
     Each stage searches the *live* observation of the current map under the
@@ -3775,6 +3813,10 @@ def _travel_to_map_staged(map_id, graph) -> Iterator[object]:
     Returns ``True`` once the avatar is on ``map_id``, or ``False`` when the
     staging owner found no legal exit; the caller decides what that means
     (the encounter capability hands the objective back to the frontier).
+
+    ``target`` (``(map_id, (x, y))``) names where the work is. Without it, standing anywhere on ``map_id`` is arrival, which is wrong
+    on a map that is not one walking area (Route 104's south half is "Route 104" but not where a north-half trainer is). With it,
+    arrival also needs the tile to be walkable from here, and the route is the tile-checked one that walks around through other maps.
     """
 
     stage_retry_delay = 0
@@ -3805,17 +3847,27 @@ def _travel_to_map_staged(map_id, graph) -> Iterator[object]:
             yield
             continue
         current_map = overworld.map_id
-        if current_map == map_id:
+        player_coordinates = getattr(overworld, "player_coordinates", None)
+        if current_map == map_id and _target_reachable_here(graph, current_map, player_coordinates, target):
             return True
 
-        route = _rom_backed_encounter_route(graph, current_map, map_id, getattr(overworld, "player_coordinates", None))
+        route = _rom_backed_encounter_route(
+            graph,
+            current_map,
+            map_id,
+            player_coordinates,
+            target[1] if target is not None and target[0] == map_id else None,
+        )
         if len(route.maps) < 2:
             raise BotModeError(f"no next map while routing from {current_map!r} to {map_id!r}")
         next_map = route.maps[1]
-        static_candidates = tuple(
-            transition
-            for transition in static_map_transitions(current_map)
-            if transition.destination is not None and transition.destination[0] == next_map
+        static_candidates = _exits_on_the_route(
+            route,
+            tuple(
+                transition
+                for transition in static_map_transitions(current_map)
+                if transition.destination is not None and transition.destination[0] == next_map
+            ),
         )
         if not static_candidates:
             raise BotModeError(f"no ROM-backed exit from {current_map!r} to {next_map!r}")
@@ -4801,7 +4853,7 @@ def _prefetch_training_map_evaluations(training_map) -> None:
         return
 
 
-def _travel_to_training_map(training_map) -> Iterator[object]:
+def _travel_to_training_map(training_map, target=None) -> Iterator[object]:
     """One observation-driven trip onto ``training_map``: the global map route, with the staged trainer-safe fallback.
 
     Preparation travel is optional work, so the route keeps known trainer sight lines as a hard safety boundary
@@ -4832,19 +4884,40 @@ def _travel_to_training_map(training_map) -> Iterator[object]:
                 f"error_type={type(error).__name__!r} error={str(error)[:200]!r}"
             )
         )
-        arrived = yield from _travel_to_map_staged(training_map, get_world_map_graph())
+        staged_graph = get_world_map_graph()
+        arrived = yield from (
+            _travel_to_map_staged(training_map, staged_graph)
+            if target is None
+            else _travel_to_map_staged(training_map, staged_graph, target)
+        )
         if not arrived:
             raise TrainingMapUnreachable(
                 f"preparation could not reach training map {training_map!r}: no trainer-safe staged route ({error})"
             ) from error
+        return
+    if target is not None:
+        # The map goal is met on whichever half of the map the route lands on. When the tile the work is on is in the other half,
+        # keep going: the staged travel walks the tile-checked route around through the other maps.
+        graph = get_world_map_graph()
+        here = get_player_location()
+        if not _target_reachable_here(graph, _map_id_value(here[0]), here[1], target):
+            arrived = yield from _travel_to_map_staged(training_map, graph, target)
+            if not arrived:
+                raise TrainingMapUnreachable(
+                    f"preparation reached training map {training_map!r} but not the part of it holding {target[1]!r}"
+                )
 
 
 def _return_to_training_spot(map_id, position) -> Iterator[object]:
     """Back to the training tile after a Center visit, with the navigator that follows warps (``navigate_to`` does not)."""
 
     target_map = _map_id_value(map_id)
-    if _map_id_value(get_player_location()[0]) != target_map:
-        yield from _travel_to_training_map(target_map)
+    spot = (target_map, tuple(position))
+    here = get_player_location()
+    if _map_id_value(here[0]) != target_map or not _target_reachable_here(
+        get_world_map_graph(), target_map, here[1], spot
+    ):
+        yield from _travel_to_training_map(target_map, spot)
     goal = NavigationGoal(
         ReachLocation((target_map, tuple(position))),
         constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
