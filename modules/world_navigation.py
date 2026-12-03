@@ -2,6 +2,7 @@
 
 from collections import deque
 import heapq
+import time
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Mapping, Protocol
@@ -32,6 +33,28 @@ class WorldEdge:
     # inputs.  This keeps a direct goal advance ahead of a cheap exit, while
     # callers can provide measured estimates when they have them.
     estimated_cost: int = 10
+
+    def __hash__(self) -> int:
+        # The generated hash re-hashes every field on every dictionary operation, including coordinate tuples of up to 80 tiles (tuples do not
+        # cache their hash), and the port-checked Dijkstra keys its states on edges. Caching the value made cold searches about three times
+        # faster (400 routes out of Rustboro: 19.9 s to 6.3 s). The edge is frozen, so the value never changes.
+        cached = self.__dict__.get("_hash")
+        if cached is None:
+            cached = hash(
+                (
+                    self.source_map,
+                    self.destination_map,
+                    self.kind,
+                    self.source_coordinates,
+                    self.destination_coordinates,
+                    self.warp_index,
+                    self.required_facing,
+                    self.connection_direction,
+                    self.estimated_cost,
+                )
+            )
+            object.__setattr__(self, "_hash", cached)
+        return cached
 
 
 @dataclass(frozen=True)
@@ -369,8 +392,10 @@ class WorldMapGraph:
         failure = self._route_failures.get(failure_key)
         if failure is not None:
             raise WorldNavigationError(failure)
+        misses_before = self._route.cache_info().misses
+        started = time.perf_counter()
         try:
-            return self._route(
+            route = self._route(
                 source_map,
                 target_map,
                 prefer_interior=prefer_interior,
@@ -380,10 +405,44 @@ class WorldMapGraph:
                 capabilities=capabilities,
             )
         except WorldNavigationError as error:
+            self._note_route_miss(misses_before, started, failure_key, failed=True)
             if len(self._route_failures) >= self._ROUTE_FAILURE_LIMIT:
                 self._route_failures.clear()
             self._route_failures[failure_key] = str(error)
             raise
+        self._note_route_miss(misses_before, started, failure_key, failed=False)
+        return route
+
+    _ROUTE_MISS_LOG_LIMIT = 400
+
+    def _note_route_miss(self, misses_before: int, started: float, key: tuple, *, failed: bool) -> None:
+        """Log a route search the cache did not answer, with its key, so a repeating miss shows which part of the key keeps changing.
+
+        Run 000557 showed bursts of route searches on the frame thread that a per-region cache should have absorbed after the first visit;
+        which key field varied was not recorded. Capped per process, and silent for answers that came from the cache.
+        """
+
+        if self._route.cache_info().misses == misses_before:
+            return
+        self._route_miss_count = getattr(self, "_route_miss_count", 0) + 1
+        if self._route_miss_count > self._ROUTE_MISS_LOG_LIMIT:
+            return
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        if elapsed_ms < 5.0:
+            return
+        try:
+            from modules.console import print_always
+
+            source, target, interior, ports, origin, destination, capabilities, _reach = key
+            print_always(
+                lambda: (
+                    "WORLD_ROUTE_CACHE_MISS: "
+                    f"n={self._route_miss_count} source={source!r} target={target!r} from={origin!r} to={destination!r} "
+                    f"ports={ports!r} interior={interior!r} capabilities={sorted(capabilities)!r} failed={failed!r} ms={elapsed_ms:.1f}"
+                )
+            )
+        except Exception:  # a diagnostic never fails a route
+            pass
 
     @lru_cache(maxsize=8192)
     @traced("world_map_route_calculation")

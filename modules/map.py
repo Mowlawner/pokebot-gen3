@@ -1053,8 +1053,12 @@ class MapLocation:
 
         if context.rom.is_frlg:
             return bool(self._map_header[0x19] & 0b0010)
-        else:
-            return bool(self._map_header[0x1A] & 0b0100)
+        if context.rom.is_rs:
+            # Ruby and Sapphire have no allow-running header bit: their byte 0x1A is ``flags`` (the map-name popup, 0 or 1), so Emerald's
+            # bit 2 was never set and every Ruby tile was "cannot run". pokeruby's IsRunningDisallowed is the indoor map type plus the
+            # metatile behavior, both handled above.
+            return True
+        return bool(self._map_header[0x1A] & 0b0100)
 
     @property
     def is_map_name_popup_shown(self) -> bool:
