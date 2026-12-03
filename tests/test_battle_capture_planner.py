@@ -905,9 +905,11 @@ class TrainingRotationTests(unittest.TestCase):
 class TrainingChainTests(unittest.TestCase):
     """Chain the bench through a wild training fight before the finisher: the starter's share is 1 / participants."""
 
-    FINISHER = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9)
+    # The finisher is close to its planned target: one share of the reward (30 of 60) uses up all its remaining room (30), the only thing a longer
+    # chain saves (``participant_limit``). Bench members are as sturdy as the finisher, so one entry hit is a small part of a whole fight.
+    FINISHER = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=30.0)
 
-    def bench(self, index, level, hp=15, **changes):
+    def bench(self, index, level, hp=30, **changes):
         values = dict(moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),), level=level)
         values.update(changes)
         return PlannerSwitch(index, f"Bench{index}", hp, hp, 3, **values)
@@ -922,7 +924,7 @@ class TrainingChainTests(unittest.TestCase):
             items=(), is_wild=True, capture_target=False, capture_available=False,
             battle_objective="training", can_run=True, can_switch=True,
             opponent_response_facts_complete=True, campaign_owned=True,
-            experience_participants=(0,),
+            experience_participants=(0,), experience_reward=60,
         )
         values.update(changes)
         return capture_context(**values)
@@ -940,8 +942,11 @@ class TrainingChainTests(unittest.TestCase):
         from modules.battle_capture_planner import choose_training_rotation
 
         # Bench 3 is already in (switch streak 1, two participants so far): another bench member may still join before the finisher.
+        # (A four-member chain only pays against a long fight, so the foe has more HP here: the finisher needs several turns.)
+        tight = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=20.0)
         one_in = self.context(
-            self.bench(2, level=4), switch_streak=1, experience_participants=(0, 3), active_party_index=3, active_name="Bench3"
+            self.bench(2, level=4), switch_streak=1, experience_participants=(0, 3), active_party_index=3, active_name="Bench3",
+            opponent_hp=40, opponent_max_hp=40, switches=(tight, self.bench(2, level=4)),
         )
         step = choose_training_rotation(one_in)
         self.assertTrue(step.chain and step.party_index == 2)
@@ -952,6 +957,23 @@ class TrainingChainTests(unittest.TestCase):
         finisher = choose_training_rotation(packed)
         self.assertFalse(finisher.chain)
         self.assertEqual(finisher.party_index, 1)
+
+    def test_the_chain_is_only_extended_when_it_saves_more_than_it_risks(self):
+        from modules.battle_capture_planner import choose_training_rotation
+
+        member = self.bench(2, level=3)
+        # Baseline: the finisher is at its target, the bench is sturdy: the chain forms.
+        self.assertTrue(choose_training_rotation(self.context(member)).chain)
+        # The finisher still has room: its share is not wasted, so a second participant is all there is to gain (straight to the finisher).
+        roomy = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=500.0)
+        self.assertFalse(choose_training_rotation(self.context(member, switches=(roomy, member))).chain)
+        # Nothing known about the finisher's room or the reward: never enlarge the chain on a guess.
+        unknown = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9)
+        self.assertFalse(choose_training_rotation(self.context(member, switches=(unknown, member))).chain)
+        self.assertFalse(choose_training_rotation(self.context(member, experience_reward=0)).chain)
+        # A frail bench takes a hit that is a big share of its HP: against a short fight the chain costs more than the wasted share.
+        frail = self.bench(2, level=3, hp=15)
+        self.assertFalse(choose_training_rotation(self.context(frail)).chain)
 
     def test_a_member_that_cannot_survive_the_switch_in_hit_is_left_out_of_the_chain(self):
         from modules.battle_capture_planner import choose_training_rotation

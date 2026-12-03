@@ -51,6 +51,9 @@ class MemberFacts:
     name: str
     hp: int
     faint_probability: float = 0.0  # chance the entry hit (and what follows) knocks it out
+    # What the foe's attack does to THIS member (its own types and defences); ``None`` uses the foe's figures.
+    damage_expected: float | None = None
+    damage_max: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,10 +67,12 @@ class ParticipantPlan:
 def entry_harm(foe: FoeFacts, member: MemberFacts) -> float | None:
     """Expected harm of being switched in against ``foe``, in fractions of the member's HP; ``None`` when its worst case is a faint."""
 
-    if member.hp <= 0 or member.hp <= foe.damage_max:
+    worst = foe.damage_max if member.damage_max is None else member.damage_max
+    expected = foe.damage_expected if member.damage_expected is None else member.damage_expected
+    if member.hp <= 0 or member.hp <= worst:
         return None
     return (
-        float(foe.damage_expected) / member.hp
+        float(expected) / member.hp
         + float(foe.status_chance) * STATUS_HARM
         + float(member.faint_probability) * FAINT_HARM
     )
@@ -95,9 +100,8 @@ def plan_participants(
     if finisher_entry is None:
         # The finisher itself cannot take the entry hit: nothing here is safe to plan, so keep to the minimum.
         return ParticipantPlan(2, (), float("inf"), "the finisher cannot take the entry hit")
-    fight = max(1.0, float(foe.turns_to_ko)) * (
-        float(foe.damage_expected) / max(1, finisher.hp) + float(foe.status_chance) * STATUS_HARM
-    )
+    fight_hit = foe.damage_expected if finisher.damage_expected is None else finisher.damage_expected
+    fight = max(1.0, float(foe.turns_to_ko)) * (float(fight_hit) / max(1, finisher.hp) + float(foe.status_chance) * STATUS_HARM)
     ranked = sorted(
         (
             (harm, member)

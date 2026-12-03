@@ -917,6 +917,64 @@ def _rotation_may_continue(context: Any) -> bool:
     return streak < TRAINING_MAX_PARTICIPANTS and participants >= streak + 1
 
 
+def _chain_is_worth_extending(context: Any, config: CaptureConfig, finisher: "TrainingRotation", participants: set, admissible) -> bool:
+    """Whether one more bench member should share this foe's experience before the finisher, by the harm it costs (``participant_limit``).
+
+    The planned participant count for this foe (lead, chain and finisher) comes from the foe's damage and status chance, the finisher's and each
+    candidate's HP and entry faint risk, and how much of the finisher's share would be wasted. The chain extends only while it is shorter than
+    that count. Unknown facts keep it at the minimum: no foe damage, no finisher record, or no reward and room to judge the waste.
+    """
+
+    from modules.nuzlocke.participant_limit import FoeFacts, MemberFacts, plan_participants
+
+    damage = _opponent_turn_outcomes(context, config)
+    strongest = _strongest_opponent_move(context)
+    finisher_member = next(
+        (item for item in getattr(context, "switches", ()) if getattr(item, "party_index", None) == finisher.party_index), None
+    )
+    if not damage or strongest is None or finisher_member is None:
+        return False
+    expected = sum(outcome.probability * outcome.damage for outcome in damage)
+    worst = max((outcome.damage for outcome in damage), default=0)
+    status_effects = {"POISON_HIT", "PARALYZE_HIT", "SLEEP", "POISON", "PARALYZE", "TOXIC", "CONFUSE", "BURN_HIT"}
+    status = float(getattr(strongest, "secondary_accuracy", 0.0) or 0.0) if getattr(strongest, "effect", None) in status_effects else 0.0
+    foe = FoeFacts(expected, worst, status, float(max(1, finisher.turns_to_ko)))
+    # How much of the finisher's remaining room one share would use up. A finisher is only eligible while its room covers its share
+    # (``_room_covers_share``), so nothing is lost past its target; the cost is the headroom it spends, which the plan wanted for the members
+    # that are behind. Room is the experience it may still gain below its own target, the share is the foe's reward over the participants.
+    reward = float(getattr(context, "experience_reward", 0) or 0)
+    room = getattr(finisher_member, "exp_room", None)
+    if reward <= 0 or room is None or room <= 0:
+        leak = 0.0  # unknown: never enlarge the chain on a guess
+    else:
+        leak = max(0.0, min(1.0, (reward / max(2, len(participants) + 1)) / room))
+    plan = plan_participants(
+        foe,
+        MemberFacts(str(finisher.name), int(getattr(finisher_member, "hp", 0) or 0), float(finisher.partner_faint_probability)),
+        [
+            MemberFacts(str(getattr(item, "name", "")), int(getattr(item, "hp", 0) or 0), float(faint))
+            for item, faint in admissible
+        ],
+        leak=leak,
+        max_participants=TRAINING_MAX_PARTICIPANTS,
+        already_in=max(0, len(participants) - 1),
+    )
+    # Everyone sent out so far, plus the finisher, are already counted; the chain extends only while the planned count is larger.
+    extend = plan.participants > len(participants) + 1
+    from modules.nuzlocke.log_once import log_once
+
+    log_once(
+        ("participant_plan", str(getattr(context, "opponent_name", "")), len(participants), plan.participants, extend, round(leak, 1)),
+        lambda: (
+            "CAMPAIGN_PARTICIPANT_PLAN: "
+            f"foe={getattr(context, 'opponent_name', None)!r} so_far={len(participants)} planned={plan.participants} "
+            f"extend={extend} finisher={finisher.name!r} leak={leak:.2f} foe_hit_expected={expected:.1f} foe_hit_max={worst} "
+            f"candidates={[item.name for item, _ in admissible]!r} harm={plan.harm:.2f}"
+        ),
+    )
+    return extend
+
+
 def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "TrainingRotation") -> "TrainingRotation | None":
     """The next bench member to share this fight's experience before the finisher comes in, or ``None``.
 
@@ -932,6 +990,7 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
     blocked = set(getattr(context, "ceiling_blocked_indices", ()) or ())
     recent = set(getattr(context, "switch_history", ()) or ())
     best = None
+    admissible: list = []
     for candidate in getattr(context, "switches", ()):
         index = getattr(candidate, "party_index", None)
         if index in (active_index, finisher.party_index) or index in blocked or index in participants or index in recent:
@@ -958,9 +1017,12 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
             continue
         level = getattr(candidate, "level", None)
         key = (int(level) if isinstance(level, int) else 999, int(getattr(candidate, "max_hp", 0) or 0), int(index))
+        admissible.append((candidate, faint))
         if best is None or key < best[0]:
             best = (key, candidate, faint)
     if best is None:
+        return None
+    if not _chain_is_worth_extending(context, config, finisher, participants, admissible):
         return None
     _key, candidate, faint = best
     return TrainingRotation(

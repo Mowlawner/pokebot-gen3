@@ -183,6 +183,122 @@ _CAMPAIGN_SEARCH_CONFIG = SearchConfig(
 )
 
 
+_PARTICIPANT_STATUS_EFFECTS = frozenset(
+    {"POISON_HIT", "PARALYZE_HIT", "SLEEP", "POISON", "PARALYZE", "TOXIC", "CONFUSE", "BURN_HIT", "FREEZE_HIT"}
+)
+
+
+def _expected_move_damage(move) -> float:
+    return (float(getattr(move, "damage_min", 0) or 0) + float(getattr(move, "damage_max", 0) or 0)) / 2.0 * float(
+        getattr(move, "accuracy", 1.0) or 0.0
+    )
+
+
+def _campaign_participant_limit(context) -> int | None:
+    """How many members should share this foe's experience, from the harm each extra switch-in costs (``participant_limit``).
+
+    The search prices a hit on an incoming member only through its own safety terms; it has no notion of how many members are worth exposing for
+    one foe's reward. This hands it that number per fight: the foe's strongest known attack against each member (a switch candidate carries what
+    each opposing move does to IT), the best finisher on the team, and how much of that finisher's share would be wasted. ``None`` (the search keeps
+    its default) when the fight carries no experience facts or no usable foe move: unknown never changes the behavior.
+    """
+
+    from modules.nuzlocke.participant_limit import FoeFacts, MemberFacts, plan_participants
+
+    reward = float(getattr(context, "experience_reward", 0) or 0)
+    values = dict(getattr(context, "experience_values", ()) or ())
+    foe_moves = [
+        move
+        for move in getattr(context, "opponent_moves", ())
+        if getattr(move, "mechanics_supported", True) and int(getattr(move, "damage_max", 0) or 0) > 0
+    ]
+    if reward <= 0 or not values or not foe_moves:
+        return None
+    strongest = max(foe_moves, key=lambda move: (int(move.damage_max), float(move.accuracy)))
+    by_name = {move.name: move for move in foe_moves}
+    status = max(
+        (
+            float(getattr(move, "secondary_chance", 0.0) or 0.0) * float(getattr(move, "accuracy", 1.0) or 0.0)
+            for move in foe_moves
+            if str(getattr(move, "effect", "") or "").upper() in _PARTICIPANT_STATUS_EFFECTS
+        ),
+        default=0.0,
+    )
+
+    def against(switch) -> tuple[float, int]:
+        best = None
+        for name, low, high, _critical in getattr(switch, "incoming_moves", ()) or ():
+            accuracy = float(getattr(by_name.get(name), "accuracy", 1.0) or 1.0)
+            candidate = ((low + high) / 2.0 * accuracy, int(high))
+            if best is None or candidate[1] > best[1]:
+                best = candidate
+        if best is not None:
+            return best
+        own = getattr(switch, "incoming_damage_max", None)
+        if own is not None and int(strongest.damage_max) > 0:
+            ratio = int(own) / int(strongest.damage_max)
+            return _expected_move_damage(strongest) * ratio, int(own)
+        return _expected_move_damage(strongest), int(strongest.damage_max)
+
+    def best_damage(moves) -> float:
+        return max((_expected_move_damage(move) for move in moves or () if int(getattr(move, "damage_max", 0) or 0) > 0), default=0.0)
+
+    active_index = int(getattr(context, "active_party_index", 0) or 0)
+    members = [
+        (
+            active_index,
+            "active",
+            int(getattr(context, "active_hp", 0) or 0),
+            _expected_move_damage(strongest),
+            int(getattr(strongest, "critical_damage_max", None) or strongest.damage_max),
+            best_damage(getattr(context, "moves", ())),
+        )
+    ]
+    for switch in getattr(context, "switches", ()) or ():
+        if int(getattr(switch, "hp", 0) or 0) <= 0:
+            continue
+        expected, worst = against(switch)
+        members.append((int(switch.party_index), str(switch.name), int(switch.hp), expected, worst, best_damage(getattr(switch, "moves", ()))))
+    opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
+    finishers = [member for member in members if member[5] > 0 and member[2] > 0]
+    if opponent_hp <= 0 or not finishers:
+        return None
+    finisher = max(finishers, key=lambda member: (member[5], member[2]))
+    turns = max(1.0, min(10.0, float(-(-opponent_hp // max(1, int(finisher[5]))))))
+    share = reward / 2.0
+    leak = 1.0 - min(share, float(values.get(finisher[0], 0.0))) / share
+    participants = set(getattr(context, "experience_participants", ()) or ()) | {active_index}
+    joiners = [
+        MemberFacts(name, hp, 0.0, expected, worst)
+        for index, name, hp, expected, worst, _damage in members
+        if index != finisher[0] and index not in participants and float(values.get(index, 0.0)) > 0
+    ]
+    plan = plan_participants(
+        FoeFacts(_expected_move_damage(strongest), int(strongest.damage_max), status, turns),
+        MemberFacts(finisher[1], finisher[2], 0.0, finisher[3], finisher[4]),
+        joiners,
+        leak=leak,
+        max_participants=4,
+        already_in=max(0, len(participants) - 1),
+    )
+    try:
+        from modules.nuzlocke.log_once import log_once
+
+        log_once(
+            ("search_participants", str(getattr(context, "opponent_name", "")), len(participants), plan.participants),
+            lambda: (
+                "CAMPAIGN_PARTICIPANT_PLAN: "
+                f"source='search' foe={getattr(context, 'opponent_name', None)!r} so_far={len(participants)} planned={plan.participants} "
+                f"finisher={finisher[1]!r} leak={leak:.2f} foe_hit_expected={_expected_move_damage(strongest):.1f} "
+                f"foe_hit_max={int(strongest.damage_max)} status_chance={status:.2f} candidates={[m.name for m in joiners]!r} "
+                f"harm={plan.harm:.2f}"
+            ),
+        )
+    except Exception:  # a log line never changes a decision
+        pass
+    return plan.participants
+
+
 def _scaled_campaign_config(config: SearchConfig, planner_context) -> SearchConfig:
     """The campaign search config with this fight's experience weight and search budget (a boss fight gets a larger one)."""
 
@@ -190,6 +306,11 @@ def _scaled_campaign_config(config: SearchConfig, planner_context) -> SearchConf
     weight = getattr(planner_context, "experience_weight", None)
     if weight is not None:
         changes["experience_weight"] = max(0.0, float(weight))
+    limit = getattr(planner_context, "experience_participant_limit", None)
+    if limit is None:
+        limit = _campaign_participant_limit(planner_context)
+    if limit is not None:
+        changes["experience_participant_limit"] = max(2, int(limit))
     scale = float(getattr(planner_context, "search_budget_scale", 1.0) or 1.0)
     if scale > 1.0:
         changes["max_nodes"] = int(config.max_nodes * scale)
@@ -589,6 +710,10 @@ class PlannerContext:
     # a near-zero experience weight and a larger search budget; see ``RoxanneBattleStrategy``.
     experience_weight: float | None = None
     search_budget_scale: float = 1.0
+    # How many members may share one foe's experience, lead and finisher included. ``None`` lets the campaign derive it from this fight
+    # (``_campaign_participant_limit``: the foe's damage and status chance against each member, and how much of the finisher's share would be
+    # wasted); a number fixes it.
+    experience_participant_limit: int | None = None
     # The active member cannot leave (Block, Mean Look, Wrap, Ingrain, Shadow Tag): switching is not a legal root, though a fainted
     # member can still be replaced.
     switch_blocked: bool = False
