@@ -2568,3 +2568,26 @@ campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (c
   Jose still went to 14, because reaching a floor takes the carry's assistance anyway. Removed.
 - **Not changed.** The coverage bar (90%), the schedule/assist model (`training_schedule.simulate`: the carry participates and so gains EXP when it hosts),
   the reserve floor, and the live behavior of rotation. Not validated live; the plan describes targets, the schedule still decides who fights.
+
+## Participants per foe from safety (owner discussion 2026-12-02)
+
+- **Model.** Each opposing Pokémon is its own experience event; the reward is split among everyone sent out against it and the total does not change
+  with the count. More participants only help by cutting the waste on the finisher's share (it is the part of its remaining room one share uses up)
+  and cost safety: each member switched in takes a free hit. Owner: the cost of a switch is dominated by safety, not by the turn it takes; the free
+  switch after a trainer's Pokémon faints is just a chance to pick the lead (every foe is its own event), not extra spreading.
+- **`modules/nuzlocke/participant_limit.py`** (pure, `tests/test_participant_limit.py`): `plan_participants(foe, finisher, joiners, leak, ...)` picks the
+  count in 2..4 with the least expected harm per unit of experience that reaches the members who need it. Harm is in fractions of a member's own HP:
+  expected hit / HP + status chance * 1.0 + entry faint probability * 10.0 (the two weights are the only constants; a member whose worst case is a faint
+  or whose entry faint risk is over 5% never joins). With the finisher's room not used up (leak 0) it is always 2; it grows only for a wasted share against
+  cheap entries or a long fight (foe hit 2 HP, finisher and bench 30 HP: 2 participants at 2 foe attacks, 3 at 6, 4 at 10). A frail bench or a heavy
+  hitter keeps it at 2. Unknown facts never enlarge it.
+- **Simulation.** `TrainRoute.participants` (optional) overrides `simulate`'s `max_participants`, and `plan_capture_training(participants_for=...)` can supply it
+  per route. Nothing supplies it yet, so the plan's schedule still assumes up to 4.
+- **Live, wild fights: prepared, NOT applied.** `docs/proposals/participant-limit-live-wild-chain.patch` (applies cleanly; with it the full suite passes, 4034)
+  makes `battle_capture_planner._choose_chain_member` extend the chain only while `plan_participants` says the planned count is larger than who is already in
+  plus the finisher. It needs the finisher's `exp_room` and the fight's `experience_reward`; without them the chain stays at the minimum. It changes five
+  existing chain tests (the old rule chained whenever a bench member survived the entry hit).
+- **Not done: trainer fights.** The rotations in trainer fights come from the expectiminimax search (`experience_participant_limit=4`, `experience_weight=6.0`,
+  `ordinary_switch_penalty=35`), a different surface: the per-fight limit would be an override on the planner context like `experience_weight`.
+- **Evidence (logs of three runs, per opponent).** 0 switches/foe: 114 foes, 2.8 HP/foe; ~1: 21 foes, 13 HP; 1-2: 8 foes, 22.5 HP; >2 (mean 2.8): 28 foes, 19.4 HP.
+  Trainer fights 1.43 switches/foe and 14 HP/foe; wild 0.3 and 4.8. Confounded (the bot switches when a fight is dangerous), so used only as a sanity check.

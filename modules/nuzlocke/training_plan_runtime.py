@@ -78,6 +78,7 @@ def plan_capture_training(
     matchup: Callable | None = None,
     exp_to_reach: Callable | None = None,
     reserve_gap: int | None = DEFAULT_RESERVE_GAP,
+    participants_for: Callable | None = None,
     clock: Callable[[], float] = time.perf_counter,
 ) -> TrainingPlanOutcome | None:
     """The plan to reach ``required`` capture coverage on ``encounters``, or ``None`` when no plan can.
@@ -165,7 +166,16 @@ def plan_capture_training(
                     for other in levels
                     if other != name and other not in partners and survives_a_hit(other, levels[other], map_id, table)
                 )
-                found.append(TrainRoute(map_id, solo, partners, float(wild_exp(table)), chain))
+                found.append(
+                    TrainRoute(
+                        map_id,
+                        solo,
+                        partners,
+                        float(wild_exp(table)),
+                        chain,
+                        participants_for(map_id, table, name) if participants_for is not None else None,
+                    )
+                )
         return found
 
     start = {option.name: option.level for option in options}

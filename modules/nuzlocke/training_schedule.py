@@ -38,6 +38,9 @@ class TrainRoute:
     # Members that can survive a switch-in hit on this map: in an assisted fight they take part first (a chain), so the finisher's share of the
     # experience is 1 / participants instead of 1 / 2 (``battle_capture_planner.TRAINING_MAX_PARTICIPANTS``).
     chain: tuple[str, ...] = ()
+    # How many members share one foe's experience here, lead and finisher included (``participant_limit.plan_participants``): the safe
+    # chain length for this map's foes. ``None`` keeps the simulation's own ``max_participants``.
+    participants: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +198,8 @@ def simulate(
                 ),
                 key=lambda name: (current[name], name),
             )
-            participants += joiners[: max(0, max_participants - len(participants))]
+            limit = max_participants if route.participants is None else max(2, min(max_participants, int(route.participants)))
+            participants += joiners[: max(0, limit - len(participants))]
         share = route.exp_per_win / len(participants)
         for member in participants:
             exp[member] += share
