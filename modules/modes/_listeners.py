@@ -1217,6 +1217,25 @@ class PoisonBridgeListener(BotListener):
         yield from step()
 
 
+def _restock_transaction_is_active() -> bool:
+    """Whether a restock currently owns the game (the controller's own definition of its transaction phases).
+
+    ``context.campaign_restock_phase`` is never cleared: after the first restock it stays at ``campaign_resume`` (finished, back to travel) for the rest of
+    the process. Treating any value as "a restock is running" kept a Pickup result on its holder for whole runs (a Full Heal, a Full Restore and a Rare
+    Candy in three runs, 2026-12-03).
+    """
+
+    phase = getattr(context, "campaign_restock_phase", None)
+    if phase is None:
+        return False
+    try:
+        from modules.nuzlocke.campaign_controller import _RESTOCK_TRANSACTION_PHASES
+
+        return phase in _RESTOCK_TRANSACTION_PHASES
+    except (AttributeError, ImportError):
+        return True  # unknown vocabulary: stay out of the way, as before
+
+
 class HeldItemListener(BotListener):
     """Take back an item nobody put on a party member on purpose (owner, 2026-11-22).
 
@@ -1274,7 +1293,7 @@ class HeldItemListener(BotListener):
             else "collecting"
             if self.collect.__qualname__ in frame.controller_stack
             else "restock"
-            if getattr(context, "campaign_restock_phase", None) is not None
+            if _restock_transaction_is_active()
             else "avatar_moving"
             if not player_avatar_is_standing_still()
             else None

@@ -164,3 +164,21 @@ def test_a_blocked_collection_says_what_blocked_it(stack):
     assert stack.controller_stack == []
     key = logged.call_args.args[0]
     assert key[0] == "held_item_blocked" and key[1] == "script_running"
+
+
+def test_a_finished_restock_does_not_keep_the_listener_out_for_the_rest_of_the_run(stack):
+    """``campaign_restock_phase`` is never cleared; it rests at ``campaign_resume`` after a restock (a Rare Candy stayed held all of run 145423)."""
+
+    stack.campaign_restock_phase = "campaign_resume"
+    run([zigzagoon()])
+    assert len(stack.controller_stack) == 1
+
+
+def test_every_active_restock_phase_still_blocks_it(stack):
+    from modules.nuzlocke.campaign_controller import _RESTOCK_TRANSACTION_PHASES
+
+    for phase in sorted(_RESTOCK_TRANSACTION_PHASES):
+        stack.controller_stack.clear()
+        stack.campaign_restock_phase = phase
+        run([zigzagoon()])
+        assert stack.controller_stack == [], phase
