@@ -2591,3 +2591,12 @@ campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (c
   `ordinary_switch_penalty=35`), a different surface: the per-fight limit would be an override on the planner context like `experience_weight`.
 - **Evidence (logs of three runs, per opponent).** 0 switches/foe: 114 foes, 2.8 HP/foe; ~1: 21 foes, 13 HP; 1-2: 8 foes, 22.5 HP; >2 (mean 2.8): 28 foes, 19.4 HP.
   Trainer fights 1.43 switches/foe and 14 HP/foe; wild 0.3 and 4.8. Confounded (the bot switches when a fight is dangerous), so used only as a sanity check.
+
+## Pre-run instrumentation (2026-12-02)
+
+`diagnostic_print` prints nothing in a routine run (it needs `--debug`, and `trace=True` needs `--debug-trace` as well). New decisions are now logged with
+`modules/nuzlocke/log_once.py` (`print_always`, once per distinct key, bounded): `CAMPAIGN_HEALING_NECESSARY`, `CAMPAIGN_ROUTE_BYSTANDER_READINESS`,
+`CAMPAIGN_STICKY_ENGAGEMENT` (event remembered / restored / forgotten with the reason), `CAMPAIGN_TARGET_TRAVEL` (target_not_reachable_here,
+exits_narrowed_to_the_route, approach_corridor_target, encounter_tile_target), `CAMPAIGN_ENCOUNTER_STAGE event='dead_end_exits_dropped'`,
+`CAMPAIGN_REACH_NOW` (an optional map judged not reachable now, with the blockers). The participant patch also logs `CAMPAIGN_PARTICIPANT_PLAN` once applied.
+Already visible before: `CAMPAIGN_TRAINING_PLAN`, `CAMPAIGN_OBJECTIVE_BLOCKED`, `CAMPAIGN_TRAINER_EXPOSURE ... bystander_unavoidable`.

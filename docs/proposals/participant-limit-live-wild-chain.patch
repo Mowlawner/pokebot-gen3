@@ -1,8 +1,8 @@
 diff --git a/modules/battle_capture_planner.py b/modules/battle_capture_planner.py
-index 5d75cd59..b4c6afc5 100644
+index 5d75cd59..dbb0384a 100644
 --- a/modules/battle_capture_planner.py
 +++ b/modules/battle_capture_planner.py
-@@ -917,6 +917,52 @@ def _rotation_may_continue(context: Any) -> bool:
+@@ -917,6 +917,64 @@ def _rotation_may_continue(context: Any) -> bool:
      return streak < TRAINING_MAX_PARTICIPANTS and participants >= streak + 1
  
  
@@ -49,13 +49,25 @@ index 5d75cd59..b4c6afc5 100644
 +        already_in=max(0, len(participants) - 1),
 +    )
 +    # Everyone sent out so far, plus the finisher, are already counted; the chain extends only while the planned count is larger.
-+    return plan.participants > len(participants) + 1
++    extend = plan.participants > len(participants) + 1
++    from modules.nuzlocke.log_once import log_once
++
++    log_once(
++        ("participant_plan", str(getattr(context, "opponent_name", "")), len(participants), plan.participants, extend, round(leak, 1)),
++        lambda: (
++            "CAMPAIGN_PARTICIPANT_PLAN: "
++            f"foe={getattr(context, 'opponent_name', None)!r} so_far={len(participants)} planned={plan.participants} "
++            f"extend={extend} finisher={finisher.name!r} leak={leak:.2f} foe_hit_expected={expected:.1f} foe_hit_max={worst} "
++            f"candidates={[item.name for item, _ in admissible]!r} harm={plan.harm:.2f}"
++        ),
++    )
++    return extend
 +
 +
  def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "TrainingRotation") -> "TrainingRotation | None":
      """The next bench member to share this fight's experience before the finisher comes in, or ``None``.
  
-@@ -932,6 +978,7 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
+@@ -932,6 +990,7 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
      blocked = set(getattr(context, "ceiling_blocked_indices", ()) or ())
      recent = set(getattr(context, "switch_history", ()) or ())
      best = None
@@ -63,7 +75,7 @@ index 5d75cd59..b4c6afc5 100644
      for candidate in getattr(context, "switches", ()):
          index = getattr(candidate, "party_index", None)
          if index in (active_index, finisher.party_index) or index in blocked or index in participants or index in recent:
-@@ -958,10 +1005,13 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
+@@ -958,10 +1017,13 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
              continue
          level = getattr(candidate, "level", None)
          key = (int(level) if isinstance(level, int) else 999, int(getattr(candidate, "max_hp", 0) or 0), int(index))
