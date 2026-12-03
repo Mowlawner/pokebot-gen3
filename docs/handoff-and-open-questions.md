@@ -2522,3 +2522,12 @@ campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (c
 - **Callers that still pass no target** (so keep map-level arrival): the preparation training map when no tile is chosen yet
   (`_execute_campaign_preparation`), `_acquire_campaign_encounter`. The audit's list of other map-level consumers (`campaign_reachability`
   `route.maps`, `_approach_training_map_for`'s reachability check) is unchanged.
+- **Remaining map-level callers (follow-up).** (a) `_campaign_can_reach_now` (approach-map and training-area reachability) now asks
+  `assess_campaign_reachability(..., tile_aware=True)`: preparation is optional work and can wait, so gates are judged on the route the player can
+  walk from this tile (from the saved loop state it says Route 116 is not reachable now; the plain map route would have said yes). The funding
+  check `_money_map_is_gated` keeps the plain route on purpose (a second, tile-checked walkability layer follows it). (b) An approach map is
+  "on the way" only where the route to the planned map lands on it: `_corridor_arrival_target` returns that arrival tile (from the Woods toward
+  Route 116 via Route 104: (10, 30), the north half) and preparation passes it to `_travel_to_training_map`. (c) The encounter capability passes the
+  cheapest reachable encounter tile (`_nearest_reachable_target`: one priced tile per walking area, `reachable` only; from the south half
+  (7, 41)). Both helpers return None when the tiles cannot say, which keeps map-level arrival. Still map-level: `campaign_reachability`'s
+  plain (non-tile-aware) path for the REQUIRED route, deliberately (a gap in the tile model must not close the road to the campaign goal).

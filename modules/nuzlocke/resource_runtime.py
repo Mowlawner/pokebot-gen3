@@ -3801,6 +3801,61 @@ def _exits_on_the_route(route, transitions):
     return aligned or transitions
 
 
+def _corridor_arrival_target(graph, planned_map, approach_map, from_location):
+    """Where the route to ``planned_map`` first lands on ``approach_map``: ``(approach_map, tile)``, or None when it cannot say.
+
+    An approach map is chosen because it lies on the way to the planned one. Arriving anywhere on it is not "on the way" when the map is split:
+    the tile-checked route to the planned map lands in one particular part (Route 104's north half on the way to Rustboro), and the south half
+    is a dead end for that journey (supervised run 174252). The route's own arrival tile names the part.
+    """
+
+    try:
+        route = _rom_backed_encounter_route(graph, from_location[0], planned_map, from_location[1])
+    except (AttributeError, BotModeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    for edge in route.edges:
+        if edge.destination_map == approach_map and edge.destination_coordinates:
+            return approach_map, tuple(sorted(edge.destination_coordinates)[0])
+    return None
+
+
+def _location_or_none():
+    """The player's ``(map, tile)``, or None when it cannot be read right now (the targets built from it are then simply absent)."""
+
+    try:
+        return get_player_location()
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
+def _nearest_reachable_target(graph, map_id, candidates, from_location):
+    """The cheapest-to-walk-to of ``candidates`` (tiles of ``map_id``) from ``from_location``, as ``(map_id, tile)``; None when unknown.
+
+    Candidates in one walking area answer alike, so only one tile per area is priced. ``reachable`` beats ``gated`` and ``unreachable`` is
+    dropped; with no tile provider, or no priced candidate, the answer is None and the caller keeps map-level arrival.
+    """
+
+    reachability = getattr(graph, "reachability", None)
+    if reachability is None or not candidates or from_location is None:
+        return None
+    representative = getattr(reachability, "region_representative", None)
+    seen = {}
+    for tile in sorted(candidates):
+        key = representative(map_id, tuple(tile)) if callable(representative) else tuple(tile)
+        seen.setdefault(key, tuple(tile))
+    best = None
+    for tile in seen.values():
+        try:
+            walk = graph.walking_cost((from_location[0], tuple(from_location[1])), (map_id, tile))
+        except Exception:
+            continue
+        if walk.status != "reachable" or walk.cost is None:
+            continue
+        if best is None or (walk.cost, tile) < best[0]:
+            best = ((walk.cost, tile), tile)
+    return None if best is None else (map_id, best[1])
+
+
 def _travel_to_map_staged(map_id, graph, target=None) -> Iterator[object]:
     """Travel to ``map_id`` one ROM-backed exit at a time.
 
@@ -4013,7 +4068,12 @@ def execute_campaign_encounter(
 
     map_id, encounter_candidates = _preparation_training_location(encounter_map)
     graph = get_world_map_graph()
-    arrived = yield from _travel_to_map_staged(map_id, graph)
+    encounter_target = _nearest_reachable_target(graph, map_id, encounter_candidates, _location_or_none())
+    arrived = yield from (
+        _travel_to_map_staged(map_id, graph)
+        if encounter_target is None
+        else _travel_to_map_staged(map_id, graph, encounter_target)
+    )
     if not arrived:
         return
 
@@ -4320,7 +4380,11 @@ def _campaign_can_reach_now(map_id) -> bool:
         from .campaign_controller import runtime_campaign_state
         from .campaign_reachability import assess_campaign_reachability
 
-        result = assess_campaign_reachability(runtime_campaign_state(), tuple(getattr(map_id, "value", map_id)))
+        # Preparation is optional work and can wait, so the gates are judged on the route the player can actually walk from this tile
+        # (``tile_aware``): the plain map route says Route 104 is one place, which is how a map reached only through the Woods looked "right here".
+        result = assess_campaign_reachability(
+            runtime_campaign_state(), tuple(getattr(map_id, "value", map_id)), tile_aware=True
+        )
         if not result.executable_now:
             return False
         # A connection the bot has watched end in a field script, repeatedly, without leaving the map is closed
@@ -5132,8 +5196,14 @@ def _execute_campaign_preparation(
     if target_reached():
         return
 
+    planned_training_map = training_map
     if not trainers_only:
         training_map = _approach_training_map_for(training_map, rejected_maps)
+    approach_target = None
+    if _map_id_value(training_map) != _map_id_value(planned_training_map):
+        approach_target = _corridor_arrival_target(
+            get_world_map_graph(), _map_id_value(planned_training_map), _map_id_value(training_map), _location_or_none()
+        )
     training_map, training_candidates = _preparation_training_location(training_map, trainers_only=trainers_only)
     if not trainers_only:
         _require_map_the_trainee_can_train(training_map)
@@ -5145,7 +5215,11 @@ def _execute_campaign_preparation(
         ),
         trace=True,
     )
-    yield from _travel_to_training_map(training_map)
+    yield from (
+        _travel_to_training_map(training_map)
+        if approach_target is None
+        else _travel_to_training_map(training_map, approach_target)
+    )
 
     # The map-level route intentionally stops at the observed entry tile. Pick
     # a grass tile from the settled, live topology rather than assuming the
