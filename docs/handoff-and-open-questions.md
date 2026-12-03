@@ -2625,3 +2625,16 @@ Already visible before: `CAMPAIGN_TRAINING_PLAN`, `CAMPAIGN_OBJECTIVE_BLOCKED`, 
 - **To wire it (not done).** An adapter that builds the pool (the boss roster by species/level/moves from the trainer catalog, `active_boss_roster` only has types; the next
   uncleared trainers; the wild table of the area ahead, weighted by encounter rate) and the party's other members' real stats and moves, then
   `CampaignExpectiminimaxStrategy._campaign_move_decision` calls `choose_replacement` and keeps the search only as an optional check when it resolves.
+
+### Move ranking is wired (2026-12-02)
+
+- `CampaignExpectiminimaxStrategy._campaign_move_decision` now calls `modules/nuzlocke/move_ranking_pool.decide`, which builds the pool and the team and runs
+  `move_ranking.choose_replacement`. Pool: the active boss's roster from the trainer catalog (species, level, moves; weight 1.0, "heavy", Roxanne in this ROM is
+  Geodude L14 and Nosepass L15), the next uncleared mandatory trainers (0.5 each, `battle_move_learning.upcoming_opponents`), and the current map's wild table
+  (1.0 in total by encounter rate). Teammates count with their real stats and moves. Checked on real data from a loaded state: Henry (Beautifly L10) forgets
+  String Shot for Absorb against 16 opponents.
+- Fallbacks, both logged as `CAMPAIGN_MOVE_LEARNING ... model_unavailable=... fallback='generic policy'`: no opponent known, or any exception. The old
+  battle-search decision (`battle_move_learning.choose_campaign_move_replacement`) is still in the module and its tests, but nothing calls it. The new normal log
+  line is `CAMPAIGN_MOVE_LEARNING ... model='effect ranking' pool=[...] sets=[...]` with every set compared.
+- Not validated live. Watch the next run's `CAMPAIGN_MOVE_LEARNING` lines (and `protected_slots`) at evolutions and level-ups; the party's moves after are in the chronicle
+  (`moves_changed`).

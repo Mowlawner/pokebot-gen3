@@ -198,26 +198,41 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
 
     @staticmethod
     def _campaign_move_decision(pokemon: Pokemon, new_move: Move):
-        """Judge the new move against the trainers ahead (``battle_move_learning``); the generic policy answers when that cannot run.
+        """Judge the new move by what it does against the opponents ahead and what the team keeps covering (``move_ranking``).
 
-        The decision is always logged, with every set that was compared, so a forgotten move can be traced to the numbers that
-        justified it.
+        The opponents are the active boss's roster, the next uncleared trainers and the wild table of the current map; the party's other members
+        count with their real stats and moves. The generic policy answers only when the ranking cannot run (no opponent is known). The decision
+        is always logged, with every set that was compared. The bounded battle search that used to decide (``battle_move_learning``) is no
+        longer consulted: a set that was slow to search failed to "resolve" and was dropped, which forgot Henry's Tackle (run 221604).
         """
 
         banned = context.config.battle.banned_moves
         try:
-            from modules.battle_move_learning import (
-                choose_campaign_move_replacement,
-                describe_decision,
-                upcoming_opponents,
-            )
             from modules.nuzlocke.campaign_controller import runtime_campaign_state
+            from modules.nuzlocke.move_ranking_pool import decide, describe
+            from modules.pokemon_party import get_party
+            from modules.player import get_player_location
 
-            opponents = upcoming_opponents(runtime_campaign_state().campaign_facts)
-            decision, evaluations = choose_campaign_move_replacement(
-                pokemon, new_move, opponents=opponents, banned_moves=banned
+            state = runtime_campaign_state()
+            try:
+                current_map = get_player_location()[0]
+            except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+                current_map = None
+            try:
+                party = get_party()
+            except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+                party = None  # without the party the ranking still judges the member alone
+            decision, result, pool = decide(
+                pokemon,
+                new_move,
+                party=party,
+                campaign_facts=state.campaign_facts,
+                current_map=current_map,
+                banned=banned,
             )
-            print_always(lambda: describe_decision(pokemon, new_move, decision, evaluations, opponents))
+            if not pool:
+                raise RuntimeError("no opponent is known to judge the move against")
+            print_always(lambda: describe(pokemon, new_move, result, pool))
             return decision
         except Exception as error:  # the prompt must always get an answer; the owner sees which path answered
             print_always(
