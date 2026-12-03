@@ -21,6 +21,7 @@ from modules.console import (
     print_recovery_handoff,
     print_recovery_request,
 )
+from modules.nuzlocke.healing_necessity import healing_necessity
 from modules.nuzlocke.campaign_controller import CampaignController, runtime_campaign_state, trainer_engagement_declined
 from modules.nuzlocke.campaign_objectives import campaign_planning_signature, plan_campaign
 from modules.nuzlocke.campaign_state import FactStatus
@@ -3277,13 +3278,25 @@ class CampaignProgressionMode(BotMode):
         objective_id = getattr(objective, "objective_id", None)
         critical_hp_threshold = readiness_policy.critical_hp_ratio_for(objective_id)
         status_hp_threshold = readiness_policy.status_hp_ratio_for(objective_id)
+        # The capture verdict is read before recovery is planned: a heal the next first-encounter capture REQUIRES (nobody can carry it at current
+        # HP, someone could healed) is planned as critical recovery, with the bounded emergency retry, not as optional work that can fail its
+        # search and wait forever (supervised run 170031). See ``healing_necessity``.
+        capture_unsafe, capture_unprepared, capture_coverage = _capture_assessment_for_objective(objective)
+        required_heal = healing_necessity(capture_unsafe=capture_unsafe)
         critical_recovery_needed = resource_observation_valid and (
             not resources.usable_party
             or any(member.fainted for member in resources.party)
             or resources.has_poisoned_party
             or resources.needs_status_recovery_at(status_hp_threshold)
             or resources.worst_hp_ratio < critical_hp_threshold
+            or required_heal.necessary
         )
+        if resource_observation_valid and required_heal.necessary:
+            diagnostic_print(
+                lambda: f"CAMPAIGN_HEALING_NECESSARY: objective={objective_id!r} reasons={required_heal.describe()}",
+                trace=True,
+                prefix="CAMPAIGN_HEALING_NECESSARY",
+            )
         # The main readiness policy owns opportunistic recovery for every
         # stable-overworld objective. Objective resource metadata still
         # controls battle/encounter posture, but never whether this safety
@@ -3966,7 +3979,6 @@ class CampaignProgressionMode(BotMode):
                 route_analysis=route_analysis,
                 visible_trainer_facts=visible_trainer_facts,
             )
-        capture_unsafe, capture_unprepared, capture_coverage = _capture_assessment_for_objective(objective)
         return build_progression_readiness_diagnostic(
             snapshot,
             objective_id=objective.objective_id if objective is not None else None,

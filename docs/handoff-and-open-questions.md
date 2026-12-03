@@ -2531,3 +2531,24 @@ campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (c
   cheapest reachable encounter tile (`_nearest_reachable_target`: one priced tile per walking area, `reachable` only; from the south half
   (7, 41)). Both helpers return None when the tiles cannot say, which keeps map-level arrival. Still map-level: `campaign_reachability`'s
   plain (non-tile-aware) path for the REQUIRED route, deliberately (a gap in the tile model must not close the road to the campaign goal).
+
+## Healing necessity (owner direction 2026-12-02), first slice, and the first-encounter coverage question
+
+- **What exists.** The policy already has two "necessary before the next battle" verdicts, both routed through `_recovery_result`: the trainer
+  checkpoint's modeled health floor (`trainer_margin_needed`) and `capture_party_unsafe` (nobody can carry the capture at current HP, someone could
+  healed: `heal_is_worthwhile`, a verdict flip between current and full HP). What was missing: the recovery PLANNING mode was chosen from one HP
+  ratio (`critical_recovery_needed`), so a required heal could be planned as optional, fail its bounded search, and wait as
+  `RECOVERY_CAPABILITY_UNKNOWN` (run 170031).
+- **Change.** `modules/nuzlocke/healing_necessity.py` (pure) and `campaign.py`: the capture assessment is read before recovery is planned, and a
+  required heal makes the recovery critical (strict search plus the bounded emergency retry); logged as `CAMPAIGN_HEALING_NECESSARY`. Unknown never
+  creates a requirement. Tests: `tests/test_healing_necessity.py`.
+- **Not done.** (1) The trainer half (`trainer_floor`, `trainer_ahead`) is implemented in the pure function but not wired: the trainer readiness is
+  computed AFTER recovery is planned in the same pass, so wiring it needs either a reorder or last cycle's verdict, which can be stale. (2) The general
+  version (worst exposure on the route to the current objective: forced trainers, the wild table of the grass it must cross) is not built; it needs
+  the per-exposure lead search at current versus full HP. (3) No live validation.
+- **First-encounter coverage bar: not changed, on evidence.** Offline replay of the Route 104 inputs (party from `states/*battle_8_wild*`, so
+  approximate): at the configured bar (90%, Taillow the uncovered 10%) the planner needs no training; at 95% it plans Jose -> Lv14 (14 levels,
+  49 simulated fights) and raises the others only to the reserve floor of 5. It did consider Dale (Zigzagoon, covering level 9) and Robert (11) and
+  rejected them on trainability, not by oversight: "Dale: no way to carry it above 3 (no route it can finish alone, no partner with headroom)". So
+  "level someone else" is not available at this party's level, and the price of covering a 10% hole is 14 levels on the carry. Leaving the bar at
+  90% is a defensible policy; raising it is a cost/benefit decision for the owner, not a bug fix.
