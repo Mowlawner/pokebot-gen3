@@ -3031,9 +3031,13 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         from modules.battle_rotation_hazards import swap_out_hazards
 
+        # Why each candidate was passed over, kept so a prompt that ends with no tag can say so (run 085045: a money fight answered "stay" at
+        # every prompt with nothing in the log about it).
+        declined: list[str] = []
         for tag_index in tag_candidates:
             tag = get_party()[tag_index]
             if not self.pokemon_can_battle(tag):
+                declined.append(f"slot {tag_index}: cannot battle")
                 continue
             hazards = swap_out_hazards(
                 response_moves,
@@ -3044,6 +3048,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 swap_is_first_action=free_entry,
             )
             if hazards.blocks_swap_out:
+                declined.append(f"slot {tag_index}: swap-out hazard ({hazards.describe()})")
                 diagnostic_print(
                     lambda: (
                         "NUZLOCKE_EXP_TAG_REJECTED: "
@@ -3064,12 +3069,14 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 min_survival=_EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY,
             )
             if finisher is None:
+                declined.append(f"slot {tag_index}: no finisher with a winning line and enough survival")
                 continue
             if not _participants_remain_cap_legal(
                 battle_state,
                 {active_index, tag_index, finisher},
                 opponent=opponent,
             ):
+                declined.append(f"slot {tag_index}: projected EXP would pass the level cap")
                 diagnostic_print(
                     lambda: (
                         "NUZLOCKE_EXP_TAG_REJECTED: "
@@ -3079,6 +3086,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 )
                 continue
             return tag_index, finisher
+        if free_entry:
+            from modules.nuzlocke.log_once import log_once
+
+            reason = "; ".join(declined) if declined else (
+                "no bench member qualifies (each has already taken part against this foe, is the active member, or is blocked by the switch guard)"
+            )
+            log_once(
+                ("free_tag_none", _battle_pokemon_key(opponent), reason),
+                lambda: f"NUZLOCKE_FREE_TAG_NONE: opponent={_battle_pokemon_key(opponent)!r} active={active_index!r} reason={reason!r}",
+            )
         return None
 
     def _battle_finisher_target(
