@@ -8,7 +8,7 @@ next random value.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields as _dataclass_fields, replace as _dataclass_replace
+from dataclasses import dataclass, field as _dataclass_field, fields as _dataclass_fields, replace as _dataclass_replace
 from enum import Enum
 from functools import lru_cache
 from time import monotonic, thread_time
@@ -28,6 +28,36 @@ class SearchResultCategory(Enum):
     TERMINAL_COMPLETE = "terminal_complete"
     HORIZON_PROJECTION = "horizon_projection"
     INCOMPLETE = "incomplete"
+
+
+def _cache_hash(cls):
+    """Give a frozen, slotted search dataclass a hash that is computed once.
+
+    The generated hash re-hashes every field on every dictionary operation, nested tuples of moves, switches and items included, and the search keys
+    its per-turn memo on states (a free-switch prompt stalled the frame for 1.6 s with this hash in a third of the sampled frames). The value lives in
+    a slot that takes no part in equality, and an unpickled copy forgets it: string hashes differ between processes, so a hash carried across
+    one would not match the same state built there.
+    """
+
+    names = tuple(item.name for item in _dataclass_fields(cls) if item.compare)
+
+    def __hash__(self) -> int:
+        cached = self._hash_cache
+        if cached is None:
+            cached = hash(tuple(getattr(self, name) for name in names))
+            object.__setattr__(self, "_hash_cache", cached)
+        return cached
+
+    original_setstate = getattr(cls, "__setstate__", None)
+
+    def __setstate__(self, state) -> None:
+        if original_setstate is not None:
+            original_setstate(self, state)
+        object.__setattr__(self, "_hash_cache", None)
+
+    cls.__hash__ = __hash__
+    cls.__setstate__ = __setstate__
+    return cls
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,9 +86,12 @@ class SearchImmediateProjection:
     turn_order: tuple[str, ...] = ()
 
 
+@_cache_hash
 @dataclass(frozen=True, slots=True)
 class SearchMove:
     """Planner-facing move facts used by the stochastic search."""
+
+    _hash_cache: int | None = _dataclass_field(default=None, init=False, repr=False, compare=False)
 
     index: int
     name: str
@@ -88,9 +121,12 @@ class SearchMove:
     pp: int | None = None
 
 
+@_cache_hash
 @dataclass(frozen=True, slots=True)
 class SearchSwitch:
     """Facts for a party member that can replace the active battler."""
+
+    _hash_cache: int | None = _dataclass_field(default=None, init=False, repr=False, compare=False)
 
     party_index: int
     name: str
@@ -116,9 +152,12 @@ class SearchSwitch:
     incoming_moves: tuple[tuple[str, int, int, int | None], ...] = ()
 
 
+@_cache_hash
 @dataclass(frozen=True, slots=True)
 class SearchItem:
     """A battle item usable by the active Pokémon in the search model."""
+
+    _hash_cache: int | None = _dataclass_field(default=None, init=False, repr=False, compare=False)
 
     item_index: int
     name: str
@@ -136,9 +175,12 @@ class SearchItem:
     status_healed: frozenset[str] = frozenset()
 
 
+@_cache_hash
 @dataclass(frozen=True, slots=True)
 class SearchState:
     """Immutable single-battle state for one search node."""
+
+    _hash_cache: int | None = _dataclass_field(default=None, init=False, repr=False, compare=False)
 
     player_hp: int
     player_max_hp: int
@@ -276,8 +318,12 @@ def _item_cures_status(item: SearchItem, status: str | None) -> bool:
 
 # ``dataclasses.replace`` introspects every field on each call. A search copies a 41-field state millions of times
 # (2.0M copies and 38 of 80 profiled seconds for one Route 103 rival assessment), so copy it through the slot
-# descriptors instead. Results are identical: the state has no ``__post_init__`` and no ``init=False`` field.
-_STATE_FIELD_SETTERS = tuple((field.name, getattr(SearchState, field.name).__set__) for field in _dataclass_fields(SearchState))
+# descriptors instead. Results are identical: the state has no ``__post_init__``. Its one ``init=False`` field is the cached hash, which a copy must
+# NOT inherit (a changed copy would keep the original's hash: heavy collisions in the memo) and must start empty.
+_STATE_FIELD_SETTERS = tuple(
+    (field.name, getattr(SearchState, field.name).__set__) for field in _dataclass_fields(SearchState) if field.init
+)
+_HASH_CACHE_RESET = SearchState._hash_cache.__set__
 _STATE_FIELD_NAMES = frozenset(name for name, _ in _STATE_FIELD_SETTERS)
 
 
@@ -288,8 +334,13 @@ def _build_state_copier():
     """Generate an unrolled copier: every field is copied by a direct read and slot write, then only the few
     changed fields are overwritten (a copy used to do one ``dict.get`` per field, 41 per copy)."""
 
-    namespace = {"_new": object.__new__, "SearchState": SearchState, "_SETTERS": dict(_STATE_FIELD_SETTERS)}
-    lines = ["def _copy_state(instance, changes):", "    new = _new(SearchState)"]
+    namespace = {
+        "_new": object.__new__,
+        "SearchState": SearchState,
+        "_SETTERS": dict(_STATE_FIELD_SETTERS),
+        "_reset_hash": _HASH_CACHE_RESET,
+    }
+    lines = ["def _copy_state(instance, changes):", "    new = _new(SearchState)", "    _reset_hash(new, None)"]
     for index, (name, setter) in enumerate(_STATE_FIELD_SETTERS):
         namespace[f"_set{index}"] = setter
         lines.append(f"    _set{index}(new, instance.{name})")
