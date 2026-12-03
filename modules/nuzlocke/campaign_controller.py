@@ -5939,6 +5939,11 @@ class CampaignController:
                 f"{_stall_context(self)}"
             ),
         )
+        # Save the failing state for offline replay, as the no-progress, loop and battle stalls do (run 221604 stalled in Petalburg Woods with
+        # nothing on disk to replay, so its cause could not be separated from the earlier crossing of the same Woods).
+        from modules.state_capture import capture_stall_state
+
+        capture_stall_state("controller_stalled")
 
     def _note_tactical_failure(self, error: BaseException) -> None:
         """Make a repeated tactical failure visible and stop it from spinning every frame.

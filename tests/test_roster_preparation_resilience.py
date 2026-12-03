@@ -497,6 +497,18 @@ def test_a_stall_outside_preparation_or_under_the_handoff_threshold_only_reports
         assert any("CAMPAIGN_CONTROLLER_STALLED" in line for line in printed)
 
 
+def test_a_controller_stall_saves_the_failing_state_for_offline_replay():
+    """Run 221604 stalled in Petalburg Woods with nothing on disk to replay: the other stall reports save a state, this one now does too."""
+
+    from unittest.mock import patch
+
+    controller = FakeStallController("CAMPAIGN", 500.0)
+    with patch("modules.state_capture.capture_stall_state") as capture:
+        printed = _observe(controller)
+    assert any("CAMPAIGN_CONTROLLER_STALLED" in line for line in printed)
+    capture.assert_called_once_with("controller_stalled")
+
+
 def test_a_recursion_error_names_its_cycle_in_the_money_trainer_failure_hint():
     from modules.nuzlocke.emerald_capabilities import _traceback_hint
 
