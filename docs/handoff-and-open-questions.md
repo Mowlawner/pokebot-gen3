@@ -2552,3 +2552,19 @@ campaign.py `critical_recovery_needed`), and a cheap per-exposure lead search (c
   rejected them on trainability, not by oversight: "Dale: no way to carry it above 3 (no route it can finish alone, no partner with headroom)". So
   "level someone else" is not available at this party's level, and the price of covering a 10% hole is 14 levels on the carry. Leaving the bar at
   90% is a defensible policy; raising it is a cost/benefit decision for the owner, not a bug fix.
+
+## Training plan: spread the experience, price it in EXP, give the carry only the room it needs (owner, 2026-12-02)
+
+- **Finding.** The planner's cost order had, as rule 3, "fewer members trained is better" (owner's rule of 2026-11-18): the origin of "starter carries
+  everything". Offline Route 104 replay (party from `states/*battle_8_wild*`, approximate): Jose 7 -> 14 to cover a Taillow, the others raised only
+  to a late reserve floor of 5.
+- **Change (`training_plan.py`, `training_plan_runtime.py`).** (1) The "fewer members" rule is removed. (2) The cost is the total EXP the plan
+  needs (`exp_cost=exp_to_reach`; levels when no EXP table is given), then the largest single member's EXP. (3) `densify`: every level up to
+  `DENSE_LEVEL_SPAN` (10) is an option for every member. Before, a member's level could only be one of its coverage steps, so a carry hosting
+  Dale's training from 3 to 9 could only be planned to 7 or 14. (4) Result on the same inputs: `Jose->10, Dale->9 (covers Taillow), Lori->5, Robert->5`,
+  Jose's gain 3 levels instead of 7. Tests: `test_training_plan.py`, `test_training_plan_runtime.py` (the old "Mudkip 13" expectation is now "smallest room",
+  `9 < target < 13`).
+- **Tried and rejected: viability floors** (every member's own solo-viable level as a plan minimum): all floors came out 7, the plan needed 20 levels and
+  Jose still went to 14, because reaching a floor takes the carry's assistance anyway. Removed.
+- **Not changed.** The coverage bar (90%), the schedule/assist model (`training_schedule.simulate`: the carry participates and so gains EXP when it hosts),
+  the reserve floor, and the live behavior of rotation. Not validated live; the plan describes targets, the schedule still decides who fights.

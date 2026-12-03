@@ -48,10 +48,15 @@ def test_it_plans_the_cheap_member_and_leaves_the_sturdy_one_alone():
 
 
 def test_a_plan_that_cannot_be_carried_out_is_rejected_for_the_next_best():
-    """Wurmple has no safe route anywhere, so training it is not possible; the sturdy member is raised instead."""
+    """Wurmple has no safe route anywhere alone, so it cannot be trained by itself; the sturdy member is given the room to host it, and no more.
+
+    With only the coverage steps on offer the sturdy member went to its next step (13). Every level is an option now, so it is planned to the
+    smallest room that carries Wurmple to 8 (the plan still passes the next trainer's level, visibly).
+    """
 
     outcome = run(solo_ok=("Mudkip",))
-    assert outcome.targets["Mudkip"] == 13 and outcome.plan.exceeds_trainer_level
+    assert outcome.targets["Wurmple"] == 8
+    assert 9 < outcome.targets["Mudkip"] < 13 and outcome.plan.exceeds_trainer_level
     assert outcome.carried_out
 
 

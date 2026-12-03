@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
-from modules.nuzlocke.training_plan import CoveragePlan, MemberCoverage, plan_coverage
+from modules.nuzlocke.training_plan import CoveragePlan, MemberCoverage, densify, plan_coverage
 from modules.nuzlocke.training_reserve import DEFAULT_RESERVE_GAP, ReserveOutcome, raise_to_floor, reserve_floor
 from modules.nuzlocke.training_schedule import Assignment, NoRoute, TrainRoute, choose_assignment, simulate
 
@@ -55,6 +55,10 @@ def _default_exp_to_reach(member_by_name):
         return int(member_by_name[name].species.level_up_type.get_experience_needed_for_level(level))
 
     return exp_to_reach
+
+
+# Every level up to this many above a member's current one is a plan option (see ``training_plan.densify``).
+DENSE_LEVEL_SPAN = 10
 
 
 def plan_capture_training(
@@ -118,6 +122,7 @@ def plan_capture_training(
         steps = member_steps(member, encounters)
         if not steps:
             continue
+        steps = densify(tuple(steps), int(member.level), span=DENSE_LEVEL_SPAN)
         score = matchup(tuple(getattr(member.species, "types", ()) or ()), boss_types) if boss_types else None
         importance[name] = 0.5 if score is None else float(score)
         options.append(MemberCoverage(name, int(member.level), tuple(steps), importance[name]))
@@ -177,7 +182,7 @@ def plan_capture_training(
         return simulate(start, dict(plan.targets), routes_at, exp_to_reach, start_exp=start_exp).reached
 
     plan = plan_coverage(
-        options, weights, required=required, trainer_top_level=trainer_level, level_cap=level_cap, trainable=trainable
+        options, weights, required=required, trainer_top_level=trainer_level, level_cap=level_cap, trainable=trainable, exp_cost=exp_to_reach
     )
     if plan is None:
         return None

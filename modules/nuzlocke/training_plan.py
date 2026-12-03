@@ -14,11 +14,17 @@ is lexicographic, most important first, following the owner's rules (2026-11-18)
 2. going past the next mandatory trainer's top level, a soft constraint: a plan that stays within it wins whenever one
    exists, otherwise the least bad plan that exceeds it wins; weighted so a member likely to face the boss costs more than one
    that will not;
-3. the number of members that must be trained (fewer members sharing experience is better);
-4. the total levels gained;
+3. the total experience the plan needs (levels, when the caller gives no experience table);
+4. the largest experience any one member needs (a plan that spreads the levels beats one member carrying them: EXP is cheapest and
+   most useful on the members that are furthest behind);
 5. redundancy, the weight of species covered by more than one member (more is better).
 
 A member that is already above the trainer's level is not charged for what it already is, only for what training adds.
+
+Owner, 2026-12-02: the earlier rule 3, "fewer members sharing experience is better", is gone. It is what made the plan prefer one sturdy member
+carrying every fight (Treecko 7 to 14 to cover a Taillow) while the others, who need experience immediately to become viable, were only raised
+to a late reserve floor. Now the total levels gained decides, then the largest single gain. Every level is an option for every member
+(``densify``): the sturdy member's target is the smallest room the schedule needs to host the others' training, not the next coverage step.
 """
 
 from __future__ import annotations
@@ -77,13 +83,50 @@ class CoveragePlan:
         )
 
 
-def _cost(choice, members, weights, trainer_top_level, level_cap):
+def densify(
+    steps: tuple[tuple[int, frozenset], ...], level: int, *, span: int
+) -> tuple[tuple[int, frozenset], ...]:
+    """Every level from ``level`` through ``level + span`` (and through the member's last coverage step) as a plan option.
+
+    ``steps`` lists only the levels where coverage changes, so a plan could only ever choose a member's level from those. That is wrong for a member
+    that must host other members' training: assisting Dale from 3 to 9 needs Treecko to have room to gain a few levels (to 9), but the only target
+    on offer was the next coverage step (14), so the plan overleveled the starter by five levels to give it room it never needed (offline Route 104
+    check, 2026-12-02). With every level on offer, the plan takes the smallest room the schedule can actually carry out.
+    """
+
+    if not steps:
+        return steps
+    last = max(steps[-1][0], level + span)
+    dense = []
+    covered: frozenset = steps[0][1]
+    index = 0
+    for current in range(level, last + 1):
+        while index < len(steps) and steps[index][0] <= current:
+            covered = steps[index][1]
+            index += 1
+        dense.append((current, covered))
+    return tuple(dense)
+
+
+def _cost(choice, members, weights, trainer_top_level, level_cap, exp_cost=None):
+    """The lexicographic cost tuple. With ``exp_cost(name, level)`` the "gained" terms are experience, not levels.
+
+    Levels are the wrong currency across members: a level costs far more experience on a medium-slow starter at 14 than on a medium-fast
+    Zigzagoon at 5, and the experience is what the schedule has to earn (and what the sturdy member absorbs when it hosts the others' training).
+    """
+
     cap_cost = soft_cost = 0.0
-    trainees = gained = 0
+    trainees = gained = largest = 0
+    effort = biggest = 0
     for (level, _), member in zip(choice, members):
         if level > member.level:
             trainees += 1
             gained += level - member.level
+            largest = max(largest, level - member.level)
+            if exp_cost is not None:
+                spent = max(0, int(exp_cost(member.name, level)) - int(exp_cost(member.name, member.level)))
+                effort += spent
+                biggest = max(biggest, spent)
         if level_cap is not None and level > level_cap:
             cap_cost += (0.25 + 0.75 * member.importance) * (level - max(level_cap, member.level))
         if trainer_top_level is not None:
@@ -95,7 +138,9 @@ def _cost(choice, members, weights, trainer_top_level, level_cap):
         for species in covered:
             counts[species] = counts.get(species, 0) + 1
     redundancy = sum(weights[species] * (min(count, 2) - 1) for species, count in counts.items() if count > 1)
-    return (round(cap_cost, 6), round(soft_cost, 6), trainees, gained, -redundancy), trainees, gained
+    if exp_cost is not None:
+        return (round(cap_cost, 6), round(soft_cost, 6), effort, biggest, -redundancy), trainees, gained
+    return (round(cap_cost, 6), round(soft_cost, 6), gained, largest, -redundancy), trainees, gained
 
 
 def plan_coverage(
@@ -106,6 +151,7 @@ def plan_coverage(
     trainer_top_level: int | None = None,
     level_cap: int | None = None,
     trainable: Callable[[CoveragePlan], bool] | None = None,
+    exp_cost: Callable[[str, int], int] | None = None,
 ) -> CoveragePlan | None:
     """The best plan reaching ``required`` coverage, or ``None`` when no combination of levels reaches it.
 
@@ -134,7 +180,7 @@ def plan_coverage(
         share = sum(weights[species] for species in union if species in weights) / total
         if share < required:
             continue
-        cost, trainees, gained = _cost(choice, members, weights, trainer_top_level, level_cap)
+        cost, trainees, gained = _cost(choice, members, weights, trainer_top_level, level_cap, exp_cost)
         candidates.append((cost, choice, share, gained))
     if not candidates:
         return None
@@ -172,4 +218,4 @@ def plan_coverage(
     return build(candidates[0], False)
 
 
-__all__ = ["CoveragePlan", "MemberCoverage", "plan_coverage"]
+__all__ = ["CoveragePlan", "MemberCoverage", "densify", "plan_coverage"]
