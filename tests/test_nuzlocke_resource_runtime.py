@@ -4110,3 +4110,44 @@ class CarryPreparationFinishedTests(unittest.TestCase):
 
         self.assertFalse(carry_preparation_finished([NS(level=50)], level_cap=None))
         self.assertFalse(carry_preparation_finished([], level_cap=15))
+
+
+class BossReadyCheckWrapperTests(unittest.TestCase):
+    """The preparation is handed ``boss_ready_check``'s wrapper, not the inner check: it must forward ``settled`` and expose the boss checkpoint."""
+
+    def _wrapper(self, status):
+        from modules.nuzlocke import resource_runtime as runtime
+
+        readiness = SimpleNamespace(status=SimpleNamespace(value=status)) if status is not None else None
+        checkpoint = SimpleNamespace(checkpoint_id="rom:boss")
+        patches = (
+            patch.object(runtime, "_boss_checkpoint", return_value=checkpoint),
+            patch.object(runtime, "assess_live_trainer_checkpoint", return_value=readiness),
+            patch.object(runtime, "get_party", return_value=["party"]),
+        )
+        return runtime, checkpoint, patches
+
+    def test_the_wrapper_exposes_the_resolved_boss_checkpoint(self):
+        runtime, checkpoint, patches = self._wrapper("ready")
+        with patches[0], patches[1], patches[2]:
+            check = runtime.boss_ready_check("defeat_roxanne")
+            self.assertIs(check.checkpoint(), checkpoint)
+
+    def test_the_wrapper_forwards_settled_so_a_pending_boss_answer_still_blocks_the_near_cap_exit(self):
+        for status, expected in (("unknown", None), ("prepare", "near_level_cap"), ("ready", "ready_line")):
+            with self.subTest(status=status):
+                runtime, _checkpoint, patches = self._wrapper(status)
+                with patches[0], patches[1], patches[2]:
+                    check = runtime.boss_ready_check("defeat_roxanne")
+                    living = [SimpleNamespace(level=15)]
+                    reason = runtime._preparation_readiness(living, minimum_level=10, ready_check=check, guaranteed_check=None, near_cap=True)
+                self.assertEqual(reason, expected)
+
+    def test_an_unresolvable_boss_has_no_checkpoint_and_never_settles(self):
+        from modules.nuzlocke import resource_runtime as runtime
+
+        with patch.object(runtime, "_boss_checkpoint", return_value=None):
+            check = runtime.boss_ready_check("defeat_nobody")
+            self.assertIsNone(check.checkpoint())
+            self.assertFalse(check.settled())
+            self.assertFalse(check())

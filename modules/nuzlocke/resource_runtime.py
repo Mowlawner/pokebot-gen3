@@ -4589,16 +4589,20 @@ def boss_ready_check(objective_id):
     cannot be resolved or assessed: unknown readiness never ends a preparation.
     """
 
-    cache = {"resolved": False, "check": None}
+    cache = {"resolved": False, "check": None, "checkpoint": None}
 
-    def check() -> bool:
+    def resolve() -> None:
         if not cache["resolved"]:
             cache["resolved"] = True
             try:
                 checkpoint = _boss_checkpoint(objective_id)
+                cache["checkpoint"] = checkpoint
                 cache["check"] = trainer_checkpoint_ready_check(checkpoint) if checkpoint is not None else None
             except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
                 cache["check"] = None
+
+    def check() -> bool:
+        resolve()
         if cache["check"] is None:
             return False
         try:
@@ -4606,6 +4610,14 @@ def boss_ready_check(objective_id):
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return False
 
+    def checkpoint():
+        """The boss's resolved trainer checkpoint (``None`` when it cannot be resolved): lets a caller use the same boss without guessing its objective id."""
+
+        resolve()
+        return cache["checkpoint"]
+
+    check.checkpoint = checkpoint
+    check.settled = lambda: bool(getattr(cache["check"], "settled", lambda: False)())
     return check
 
 
@@ -4701,7 +4713,7 @@ def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_che
     return "near_level_cap"
 
 
-def _report_roster_projection(objective_id) -> None:
+def _report_roster_projection(ready_check) -> None:
     """Log the roster projected to the level cap against this boss (``roster_projection_diagnostic``); diagnostic only, never raises."""
 
     try:
@@ -4711,7 +4723,8 @@ def _report_roster_projection(objective_id) -> None:
 
         if not diagnostic.due():
             return
-        checkpoint = _boss_checkpoint(objective_id)
+        resolve = getattr(ready_check, "checkpoint", None)
+        checkpoint = resolve() if callable(resolve) else None
         cap = active_level_cap()
         if checkpoint is None or cap is None:
             return
@@ -4753,7 +4766,7 @@ def _accept_preparation_if_ready(
             # Start (or refresh) the boss assessment in the background on every pass, so its answer exists when the party reaches the cap
             # instead of being asked for at that moment (run 085045: it arrived 30 s after the party walked in). Cached per party state.
             ready_check()
-        _report_roster_projection(objective_id)
+        _report_roster_projection(ready_check)
         reason = _preparation_readiness(
             living,
             minimum_level=minimum_level,
