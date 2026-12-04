@@ -24,6 +24,7 @@ from modules.battle_strategies.switch_evaluator import (
 )
 from modules.context import context
 from modules.console import diagnostic_print, print_always
+from modules.slow_call import slow_call
 from modules.nuzlocke.identity import PokemonIdentity
 from modules.nuzlocke.field_lead import CampaignFieldLeadContext, CampaignFieldLeadDecision
 from modules.nuzlocke.experience import (
@@ -1205,6 +1206,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         self._pending_exp_chain_index = None
         self._opening_considered = False
 
+    @slow_call('field_lead_candidate')
     def _field_lead_candidate(self, field_context: CampaignFieldLeadContext | None = None) -> int | None:
         """Choose a training lead for a local or campaign-provided envelope.
 

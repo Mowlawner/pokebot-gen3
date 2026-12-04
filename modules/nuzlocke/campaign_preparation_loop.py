@@ -14,6 +14,7 @@ from typing import Literal, Optional
 from modules.battle_strategies import BattleStrategy, DefaultBattleStrategy
 from modules.context import context
 from modules.debug import debug
+from modules.slow_call import slow_call
 from modules.encounter import EncounterInfo, handle_encounter
 from modules.map import (
     get_effective_encounter_rates_for_current_map,
@@ -342,6 +343,7 @@ class CampaignPreparationLoopController:
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 
+    @slow_call('assess_lead_health')
     def _assess_lead_health(self) -> None:
         """Heal when whoever is exposed on this map cannot survive its worst wild hit.
 

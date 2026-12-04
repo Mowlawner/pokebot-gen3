@@ -72,6 +72,7 @@ from modules.nuzlocke.log_once import log_once
 from modules.modes._interface import BotModeError
 from modules.pokemon_party import get_party
 from modules.pokemon_storage import get_pokemon_storage
+from modules.slow_call import slow_call
 from modules.console import (
     diagnostic_print,
     print_always,
@@ -6384,6 +6385,7 @@ def _widen_recovery_maps(route_maps: set, rings: int, start_map=None) -> set:
     return widened
 
 
+@slow_call('prepare_route_recovery')
 def prepare_route_recovery(
     *, candidate_limit: int | None = None, critical: bool = False, widen: int = 0
 ) -> RouteRecoveryRequest | RouteRecovery:
@@ -6644,6 +6646,7 @@ def prepare_route_recovery(
     )
 
 
+@slow_call('plan_route_recovery')
 def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> RouteRecovery:
     """Validate the prepared healing candidates using only frozen inputs."""
 
