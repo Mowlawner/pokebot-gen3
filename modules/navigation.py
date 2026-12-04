@@ -4669,6 +4669,25 @@ class GoalAwareNavigator:
         results: dict[Location, NavigationPlan] = {}
         groups = target_groups or tuple((target,) for target in requested)
         target_constraints = constraints or GoalConstraints()
+        # Each expanded tile asked twice whether it is undesirable, and each answer scans every trigger on the map: a cross-map search to Route 116 spent its
+        # whole 10 s budget that way without expanding one node's worth of progress (run 201829, five times, ending the run). The constraints and the triggers
+        # do not change inside one search, so one answer per tile per question.
+        approach_memo: dict = {}
+        expansion_memo: dict = {}
+        expansion_constraints = NavigationGoal(ReachLocation(next(iter(requested))), constraints=target_constraints).constraints
+
+        def approach_undesirable(location) -> bool:
+            known = approach_memo.get(location)
+            if known is None:
+                known = approach_memo[location] = self._is_undesirable(location, target_constraints)
+            return known
+
+        def expansion_undesirable(location) -> bool:
+            known = expansion_memo.get(location)
+            if known is None:
+                known = expansion_memo[location] = self._is_undesirable(location, expansion_constraints)
+            return known
+
         while queue:
             if cancel_check is not None:
                 cancel_check()
@@ -4689,10 +4708,7 @@ class GoalAwareNavigator:
             # candidates.  Apply the same safety check before accepting an
             # approach tile, otherwise a trainer sight-line endpoint can be
             # returned as a supposedly safe candidate.
-            if current in requested and not self._is_undesirable(
-                current,
-                target_constraints,
-            ):
+            if current in requested and not approach_undesirable(current):
                 # ReachLocation deliberately completes on the first state
                 # popped by the ordered frontier.  This is also the old
                 # single-goal planner's completion rule; candidate-specific
@@ -4706,7 +4722,7 @@ class GoalAwareNavigator:
                     )
                     if all(any(location in results for location in group) for group in groups):
                         break
-            if self._is_undesirable(current, NavigationGoal(ReachLocation(current), constraints=target_constraints).constraints):
+            if expansion_undesirable(current):
                 continue
             for direction, neighbour, is_warp in self.world.neighbors(current):
                 if is_warp:

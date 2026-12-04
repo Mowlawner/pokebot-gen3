@@ -4390,6 +4390,7 @@ def trainer_checkpoint_ready_check(checkpoint):
         return assessment_is_settled(last["readiness"])
 
     check.settled = settled
+    check.checkpoint = lambda: checkpoint  # the trainer or boss this check judges (the roster-projection diagnostic reads it)
     return check
 
 

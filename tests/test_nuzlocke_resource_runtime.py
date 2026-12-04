@@ -4151,3 +4151,27 @@ class BossReadyCheckWrapperTests(unittest.TestCase):
             self.assertIsNone(check.checkpoint())
             self.assertFalse(check.settled())
             self.assertFalse(check())
+
+
+class TrainerCheckpointCheckExposesItsCheckpointTests(unittest.TestCase):
+    """The controller's own preparation path hands the loop ``trainer_checkpoint_ready_check``'s check, not ``boss_ready_check``'s wrapper."""
+
+    def test_the_inner_check_exposes_the_checkpoint_it_judges(self):
+        from modules.nuzlocke import resource_runtime as runtime
+
+        checkpoint = SimpleNamespace(checkpoint_id="rom:boss")
+        check = runtime.trainer_checkpoint_ready_check(checkpoint)
+        self.assertIs(check.checkpoint(), checkpoint)
+
+    def test_the_roster_projection_report_finds_the_checkpoint_on_either_path(self):
+        from modules.nuzlocke import resource_runtime as runtime
+
+        checkpoint = SimpleNamespace(checkpoint_id="rom:boss")
+        seen = []
+        with patch(
+            "modules.nuzlocke.roster_projection_diagnostic.report_in_background", side_effect=lambda cp, *a, **k: seen.append(cp)
+        ), patch("modules.nuzlocke.roster_projection_diagnostic.due", return_value=True), patch(
+            "modules.nuzlocke.benching.active_level_cap", return_value=15
+        ), patch.object(runtime, "get_party", return_value=[]), patch.object(runtime, "get_pokemon_storage", return_value=None):
+            runtime._report_roster_projection(runtime.trainer_checkpoint_ready_check(checkpoint))
+        self.assertEqual(seen, [checkpoint])
