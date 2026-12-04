@@ -92,6 +92,26 @@ class TrainerPreparationTests(unittest.TestCase):
         self.assertIn("absorb", evaluations[0].rejection_reason)
 
 
+    def test_a_member_with_no_damaging_move_does_not_count_as_room_for_the_experience(self):
+        from modules.nuzlocke.trainer_preparation import _cap_assignment
+
+        def member(power, headroom_level):
+            growth = SimpleNamespace(get_experience_needed_for_level=lambda level: {15: 3375, 16: 4096}.get(level, 1000))
+            moves = (SimpleNamespace(move=SimpleNamespace(base_power=power)),)
+            return SimpleNamespace(
+                is_egg=False, current_hp=30, total_hp=30, level=headroom_level, total_exp=3300 if headroom_level == 15 else 100,
+                species=SimpleNamespace(level_up_type=growth), moves=moves,
+            )
+
+        seedot_like = member(0, 11)  # Bide, Growth, Harden: all room, no attacks
+        attacker_at_cap = member(40, 15)
+        with patch("modules.nuzlocke.trainer_preparation.experience_remaining_in_cap", side_effect=lambda pokemon, cap: 3000 if pokemon is seedot_like else 40):
+            _recipient, _headroom, safe = _cap_assignment((seedot_like, attacker_at_cap), 200, 15)
+            assert safe is False
+            _recipient, _headroom, safe = _cap_assignment((seedot_like, attacker_at_cap), 30, 15)
+            assert safe is True
+
+
 if __name__ == "__main__":
     unittest.main()
 

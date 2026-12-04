@@ -133,12 +133,34 @@ def projected_trainer_experience(checkpoint) -> int | None:
     return total
 
 
+def _can_attack(pokemon) -> bool:
+    """Whether the member knows a damaging move; a member whose moves cannot be read is given the benefit of the doubt (the old behaviour)."""
+
+    moves = getattr(pokemon, "moves", None)
+    if moves is None:
+        return True
+    try:
+        known = [item.move for item in moves if item is not None and getattr(item, "move", None) is not None]
+        return any(int(getattr(move, "base_power", 0) or 0) > 0 for move in known)
+    except (AttributeError, TypeError, ValueError):
+        return True
+
+
 def _cap_assignment(party, projected_exp: int, level_cap: int | None):
+    """Who can absorb a trainer's experience below the cap.
+
+    Only members that can attack count: a member with no damaging move can never win the fight, so the experience of the win goes to the members
+    that do (run 101632: Seedot, Lv11 with Bide, Growth and Harden, held most of the party's headroom while five attackers stood at Lv15; the
+    gym trainer was approved as cap-safe and Taillow and Mudkip both ended at Lv16 before the Roxanne fight).
+    """
+
     if level_cap is None:
         return None, None, None
     candidates = []
     for index, pokemon in enumerate(party or ()):
         if getattr(pokemon, "is_egg", False) or getattr(pokemon, "current_hp", 0) <= 0:
+            continue
+        if not _can_attack(pokemon):
             continue
         headroom = experience_remaining_in_cap(pokemon, level_cap)
         if headroom is None:
