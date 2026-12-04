@@ -1363,6 +1363,22 @@ def _goal_description(goal) -> str:
 class CampaignController:
     """Select and mount one tactical goal, reevaluating at event boundaries."""
 
+    @property
+    def _tactical_loop(self):
+        return self.__dict__.get("_tactical_loop_value")
+
+    @_tactical_loop.setter
+    def _tactical_loop(self, value) -> None:
+        # Run 163259 ended in "recovery has no executable capability" and nothing recorded which of the ~25 places had dropped the loop.
+        # Remember the caller that cleared a mounted loop, with the phase it was in, so that message can name it.
+        if value is None and self.__dict__.get("_tactical_loop_value") is not None:
+            frame = traceback.extract_stack(limit=2)[0]
+            self.__dict__["_loop_cleared_by"] = (
+                f"{frame.name}:{frame.lineno} frame={getattr(context, 'frame', None)!r} phase={getattr(self, '_execution_phase', None)!r} "
+                f"recovery_status={getattr(self, '_recovery_status', None)!r}"
+            )
+        self.__dict__["_tactical_loop_value"] = value
+
     def __init__(
         self,
         state_provider: Callable[[], CampaignState],
@@ -6496,7 +6512,10 @@ class CampaignController:
         if self._execution_phase == "RECOVERY":
             try:
                 if self._tactical_loop is None:
-                    raise RuntimeError("recovery has no executable capability")
+                    raise RuntimeError(
+                        "recovery has no executable capability "
+                        f"(loop last cleared by {self.__dict__.get('_loop_cleared_by', 'nothing recorded: it was never mounted')})"
+                    )
                 diagnostic_print(
                     lambda: f"CAMPAIGN_RECOVERY_GENERATOR: event=advance controller_id={id(self)!r} loop_id={id(self._tactical_loop)!r} frame={getattr(context, 'frame', None)!r}",
                     trace=True,
