@@ -2340,12 +2340,17 @@ class CampaignController:
             from modules.nuzlocke.identity import PokemonIdentity
             from modules.pokemon_party import get_party
 
+            from modules.nuzlocke import training_ceiling
+
             party = tuple(pokemon for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
             targets = {}
             for pokemon in party:
                 identity = PokemonIdentity.from_pokemon(pokemon)
                 if identity is not None:
                     targets[identity] = int(target_level)
+            # The relaxations made earlier for this objective survive the remount that republishes the targets (they belong to the objective).
+            training_ceiling.begin_objective(objective_id)
+            training_ceiling.apply_relaxations(targets)
             context.campaign_training_targets = targets
             print_always(
                 lambda: (
@@ -2356,7 +2361,12 @@ class CampaignController:
                             (
                                 str(getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", "")),
                                 int(getattr(pokemon, "level", 0)),
-                                "blocked" if int(getattr(pokemon, "level", 0)) >= int(target_level) else "trainee",
+                                (
+                                    "blocked"
+                                    if int(getattr(pokemon, "level", 0))
+                                    >= int(targets.get(PokemonIdentity.from_pokemon(pokemon), target_level))
+                                    else "trainee"
+                                ),
                             )
                             for pokemon in party
                         ]

@@ -107,7 +107,10 @@ class CampaignPreparationLoopController:
         self._leave_pokemon_center = False
         self._unsafe_reason: str | None = None
         self._last_health_reason: str | None = None
-        self._fruitless = FruitlessEncounterTracker()
+        # Shared across loop instances: the controller remounts this loop, and a count held on the instance never reached its limit (run 174845).
+        from modules.nuzlocke import training_ceiling
+
+        self._fruitless = training_ceiling.shared_tracker
         # Poison drains HP on every step, so a poisoned party is answered before the loop walks anywhere: ``poison_handler`` either
         # cures it from the bag (the walk to a Center is not survivable) or reports ``"center"`` (it is: heal there and keep the consumable).
         self._poison_handler = poison_handler
@@ -177,6 +180,44 @@ class CampaignPreparationLoopController:
         if outcome == "center":
             self._needs_healing = True
 
+    def _relax_one_member(self) -> bool:
+        """Give the weakest blocked member one level of room (``training_ceiling``); ``False`` when no one can be given room, so the old release applies."""
+
+        try:
+            from modules.nuzlocke import training_ceiling
+            from modules.nuzlocke.benching import active_level_cap
+            from modules.nuzlocke.identity import PokemonIdentity
+
+            targets = getattr(context, "campaign_training_targets", None)
+            if not targets:
+                return False
+            levels, names = {}, {}
+            for pokemon in get_party():
+                if getattr(pokemon, "is_egg", False) or getattr(pokemon, "is_empty", False):
+                    continue
+                identity = PokemonIdentity.from_pokemon(pokemon)
+                if identity is not None:
+                    levels[identity] = int(pokemon.level)
+                    names[identity] = str(getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", ""))
+            step = training_ceiling.relax_weakest_blocked(levels, targets, active_level_cap(), names)
+            if step is None:
+                return False
+            targets[step.identity] = step.new_target
+            training_ceiling.record(step)
+            self._fruitless.reset()
+            self._lead_stale = False
+            print_always(
+                lambda: (
+                    "CAMPAIGN_TRAINING_CEILING_RELAXED: "
+                    f"member={step.name!r} level={step.level} target {step.old_target}->{step.new_target} "
+                    f"reason='{self._fruitless.limit} encounters in a row without experience: the weakest blocked member may take part again, "
+                    "one level at a time'"
+                )
+            )
+            return True
+        except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+            return False
+
     def _release_stalled_plan(self) -> None:
         """After encounter after encounter with no experience, stop holding members back (a flagged exception)."""
 
@@ -185,6 +226,8 @@ class CampaignPreparationLoopController:
             return
         if self._fruitless.end(self._party_total_experience()):
             count = self._fruitless.fruitless
+            if self._relax_one_member():
+                return
             context.campaign_training_targets = {}
             context.campaign_training_plan = None
             self._fruitless.reset()
