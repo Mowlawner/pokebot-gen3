@@ -268,6 +268,8 @@ class SearchState:
     # Prevent consecutive healing actions from becoming a fixed point in an
     # avoid encounter.  A move, switch, or escape attempt breaks the streak.
     healing_streak: int = 0
+    # Player heals observed in this battle since the foe last took damage or fainted (reconstructed from the battle events at every planner call).
+    observed_heal_streak: int = 0
     # Truant: ``*_loafing`` is the game's truant counter for the coming turn (it skips its action and the counter flips at the end
     # of every turn; a Truant member switched in starts with the counter set, so it acts on the turn after the switch).
     player_truant: bool = False
@@ -1481,6 +1483,8 @@ def _apply_move_effect(
 
 # A completed search of another root must win this much more often than the plan's root before the plan is dropped.
 PLAN_PIVOT_WIN_MARGIN = 0.10
+# Observed heals in a row (no damage to the foe in between) after which a critical hit is no longer treated as the response ceiling.
+HEAL_STREAK_ACCEPTS_CRITS = 3
 # The nodes and time one plan root gets, against 1.0 for every other root.
 PLAN_ROOT_SHARE = 3.0
 
@@ -3071,8 +3075,15 @@ class Expectiminimax:
 
     @staticmethod
     def _response_ceiling(state: SearchState) -> int:
-        """Return the largest known one-turn response, including crits."""
+        """Return the largest known one-turn response, including crits.
 
+        After ``HEAL_STREAK_ACCEPTS_CRITS`` observed heals in a row without the foe taking damage, a critical hit stops counting toward the ceiling in
+        a defeat or training fight (run 214859: 17 healing items in a row, 4 of them Full Restores, because a 5.6% critical made every attack
+        "exposed" and each hit put the active back inside the band). The chance of losing the active stays in ``active_faint``; only the safety
+        ceiling stops treating it as certain, so an attack that makes progress can be executed instead of one more heal.
+        """
+
+        accept_crits = state.observed_heal_streak >= HEAL_STREAK_ACCEPTS_CRITS and state.battle_objective in {"defeat", "training"}
         return max(
             max(
                 (
@@ -3080,6 +3091,8 @@ class Expectiminimax:
                     if _is_bide_move(move) and state.opponent_bide_turns == 1
                     else 0
                     if _is_bide_move(move)
+                    else move.damage_max
+                    if accept_crits
                     else move.critical_damage_max
                     if move.critical_damage_max is not None
                     else move.damage_max
@@ -4765,6 +4778,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         switch_history=tuple(getattr(planner_context, "switch_history", ()) or ()),
         free_switch=bool(getattr(planner_context, "free_switch", False)),
         switch_streak=max(0, int(getattr(planner_context, "switch_streak", 0) or 0)),
+        observed_heal_streak=max(0, int(getattr(planner_context, "heal_streak", 0) or 0)),
         root_opponent_hp=planner_context.opponent_hp,
         root_player_stat_stages=tuple(getattr(planner_context, "active_stat_stages", ()) or ()),
         root_opponent_stat_stages=tuple(getattr(planner_context, "opponent_stat_stages", ()) or ()),

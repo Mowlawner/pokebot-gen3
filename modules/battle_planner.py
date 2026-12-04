@@ -14,6 +14,7 @@ from modules.battle_item_effects import STATUS_CURE_ITEMS
 from modules.battle_observation import (
     BattleKnowledge,
     DamageOccurred,
+    HealingOccurred,
     KnowledgePolicy,
     PokemonFainted,
     PokemonSwitched,
@@ -732,6 +733,8 @@ class PlannerContext:
     # a three-member cycle as additional utility pressure while preserving all
     # legal switch roots.
     switch_cycle_pressure: int = 0
+    # Player heals observed since the opponent last took damage or fainted (see ``_observed_heal_streak``).
+    heal_streak: int = 0
     # Unsupported known responses remain visible as a conservative ceiling
     # instead of being silently treated as zero damage. Bide is modeled by the
     # expectiminimax state machine and therefore does not use this fallback.
@@ -2797,6 +2800,28 @@ def _observed_switch_pressure(knowledge: BattleKnowledge | None) -> tuple[int, i
     return len(switches), repeated_slots
 
 
+def _observed_heal_streak(knowledge: BattleKnowledge | None) -> int:
+    """Player heals since the opponent last took damage or fainted: a loop of heal, hit, heal that moves nothing forward.
+
+    Like ``_observed_switch_pressure``, rebuilt from battle events at every planner call. Unknown or missing events count as none.
+    """
+
+    if knowledge is None:
+        return 0
+    events = tuple(getattr(knowledge, "events", ()) or ())
+    progress_index = -1
+    for index, event in enumerate(events):
+        if isinstance(event, DamageOccurred) and event.side == "opponent" and event.amount > 0:
+            progress_index = index
+        elif isinstance(event, PokemonFainted) and event.side == "opponent":
+            progress_index = index
+    return sum(
+        1
+        for event in events[progress_index + 1 :]
+        if isinstance(event, HealingOccurred) and event.side == "player" and event.amount > 0
+    )
+
+
 def opponent_response_move_names(
     battle_state: Any,
     knowledge: BattleKnowledge | None = None,
@@ -3642,6 +3667,7 @@ def plan_battle_state(
         free_switch=free_switch,
         switch_streak=switch_streak,
         switch_cycle_pressure=switch_cycle_pressure,
+        heal_streak=_observed_heal_streak(visible),
         unsupported_opponent_moves=unsupported_opponent_moves,
         unsupported_response_ceiling=active_max_hp if unsupported_opponent_moves else 0,
         player_bide_turns=player_bide_turns,

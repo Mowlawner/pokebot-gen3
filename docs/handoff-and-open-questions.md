@@ -2779,3 +2779,16 @@ Fix (`world_navigation.py`): `_PortTable.route_to(target, to_coordinate, reachab
 reaches the tile; `route()` uses it for tile destinations; `_route_with_ports` now raises when the rounds are exhausted instead of returning a violating route.
 Static check: a north-only Route 104 tile routes Petalburg, Route 104, Woods, Route 104; south tiles stay direct; non-standable tiles (e.g. (39,50)) give no route.
 Not yet validated live.
+
+## Run 214859 (Ruby, first badge from boot, 59 min): cap overshoot and the heal loop (2026-12-03)
+
+Result: Roxanne defeated, no Oldale/Route 103 loop. Two defects found in the log:
+1. Cory (Lv15, at the cap) took a gym trainer's Geodude in an optional training fight and reached Lv16: `_prefer_the_readiness_plan` followed a readiness plan
+   that names the answering member and knows nothing about experience. Fixed (`_would_overshoot_cap`): in a fight with published experience facts the plan
+   switch is dropped when the planned member's share exceeds its cap room. Boss fights and mandatory fights without a ready line are unchanged.
+2. 17 healing items in a row against Roxanne's Nosepass (Poochyena 36 HP vs a 30 HP critical): the critical made every attack "exposed", each hit put the
+   active back in the band, the foe never took damage. Fixed: `observed_heal_streak` (player heals since the foe last took damage, rebuilt from events like the
+   switch streak); at `HEAL_STREAK_ACCEPTS_CRITS` (3) a critical stops setting the response ceiling in defeat/training fights (the chance stays in `active_faint`).
+   Not done: pricing expensive items (Full Restore 3000) in the root score. Both unvalidated live until the next run.
+Also seen: three frame stalls of 7-10.7 s during the Roxanne fight (battle planning) and 3 `CAMPAIGN_TACTICAL_EXCEPTION`s (NavigationError in the Pokedex and Woods
+approach, early), not yet investigated.
