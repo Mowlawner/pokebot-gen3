@@ -198,3 +198,32 @@ def test_a_joint_cut_is_reduced_to_the_trainers_the_route_needs():
     needed = ("trainer:(24, 11):2", "trainer:(24, 11):5")
     forced, _probed, jointly = find_forced_trainers(many, ((24, 11), (1, 1)), goal(), planner_needing(*needed))
     assert set(forced) == set(needed) and jointly is True
+
+
+class NavigationSearchCancelled(RuntimeError):
+    pass
+
+
+def test_a_cancelled_probe_is_inconclusive_not_no_trainer():
+    from modules.nuzlocke.scripted_route_evidence import ProbeInconclusive
+
+    def cancelled(world, start, probe_goal):
+        raise NavigationSearchCancelled("superseded")
+
+    with pytest.raises(ProbeInconclusive):
+        find_forced_trainers(WORLD, (WOODS, (16, 38)), goal(), cancelled, goal_trigger_ids=frozenset({GRUNT}))
+
+
+def test_a_cancelled_probe_leaves_the_standing_evidence_in_place():
+    standing = ScriptedRouteEvidence(WOODS, repr(ActivateTrigger(GRUNT)), (LYLE,), (LYLE, JAMES))
+
+    def cancelled(world, start, probe_goal, **_keywords):
+        raise NavigationSearchCancelled("superseded")
+
+    context.campaign_scripted_route = standing
+    try:
+        with patch.object(agent_control, "plan_with_world_navigation", cancelled):
+            agent_control._publish_scripted_route_evidence(WORLD, (WOODS, (16, 38)), goal(), None)
+        assert context.campaign_scripted_route is standing
+    finally:
+        context.campaign_scripted_route = None

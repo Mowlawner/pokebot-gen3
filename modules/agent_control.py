@@ -263,7 +263,7 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
             or getattr(constraints, "allow_forced_trainer_exposure", False)
         ):
             return
-        from modules.nuzlocke.scripted_route_evidence import ScriptedRouteEvidence, find_forced_trainers
+        from modules.nuzlocke.scripted_route_evidence import ProbeInconclusive, ScriptedRouteEvidence, find_forced_trainers
 
         def plan(probe_world, probe_start, probe_goal):
             return plan_with_world_navigation(
@@ -274,9 +274,12 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
                 cancel_check=cancel_check,
             )
 
-        forced, probed, jointly = find_forced_trainers(
-            world, start, goal, plan, goal_trigger_ids=frozenset({target.trigger_id})
-        )
+        try:
+            forced, probed, jointly = find_forced_trainers(
+                world, start, goal, plan, goal_trigger_ids=frozenset({target.trigger_id})
+            )
+        except ProbeInconclusive:
+            return  # a cancelled probe says nothing: keep whatever evidence stands
         evidence = (
             ScriptedRouteEvidence(
                 map_id=start[0],

@@ -26,6 +26,15 @@ from typing import Callable
 MAX_PROBED_TRAINERS = 12
 
 
+class ProbeInconclusive(RuntimeError):
+    """A probe search was cancelled or ran out of budget: it proves nothing, in either direction.
+
+    Run 085401 (Petalburg Woods, (16, 38)): the failed search recorded Lyle as the cut at frame 125624, and 38 frames later the same state recorded
+    "no trainer" (every probe failing), which erased the evidence, so the promotion that engages Lyle never held. The controller was remounting
+    the capability each time, which cancels the worker's searches; a cancelled probe is not "no route".
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class ScriptedRouteEvidence:
     """Trainers whose sight lines (individually or jointly) are the only thing blocking a scripted goal's route."""
@@ -38,6 +47,9 @@ class ScriptedRouteEvidence:
     frame: int | None = None
     reason: str = ""
     travel: bool = False
+
+
+_INCONCLUSIVE_ERRORS = frozenset({"NavigationSearchCancelled", "NavigationSearchLimitExceeded"})
 
 
 def hazard_trainer_ids(world, goal_trigger_ids=frozenset()) -> tuple[str, ...]:
@@ -89,7 +101,12 @@ def find_forced_trainers(
     def reachable(extra: frozenset) -> bool:
         try:
             return plan(world, start, _with_allowed(goal, extra)) is not None
-        except Exception:  # no route (or a cancelled probe) proves nothing for this allowance
+        except ProbeInconclusive:
+            raise
+        except Exception as error:
+            # A genuine "no legal route" answer is evidence; a cancelled or budget-limited search is not.
+            if type(error).__name__ in _INCONCLUSIVE_ERRORS:
+                raise ProbeInconclusive(type(error).__name__) from error
             return False
 
     # Ask the cheap, decisive question first: does allowing every candidate restore a route at all? When it does not, the cut is not
@@ -141,6 +158,7 @@ def trainer_route_risks(evidence: ScriptedRouteEvidence | None, current_map, cle
 
 __all__ = [
     "MAX_PROBED_TRAINERS",
+    "ProbeInconclusive",
     "ScriptedRouteEvidence",
     "find_forced_trainers",
     "hazard_trainer_ids",
