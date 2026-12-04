@@ -199,6 +199,18 @@ def _trigger_target_summary(world, start, goal) -> str:
         return f"trigger_target_unavailable error={type(error).__name__}"
 
 
+def _dynamic_blocker_summary(world, goal) -> str:
+    """Which tiles the live world has blocked (objects, NPCs) and whether the goal tile is one of them: a count alone cannot say why a one-step route had none."""
+
+    try:
+        blocked = tuple(world.revision_key()[0])
+        target_location = getattr(getattr(goal, "target", None), "location", None)
+        goal_tile = target_location[1] if isinstance(target_location, tuple) and len(target_location) == 2 else None
+        return f"dynamic_blocked={list(blocked)[:10]!r} goal_tile_blocked={(goal_tile in blocked) if goal_tile is not None else None!r}"
+    except Exception:  # a diagnostic never fails a plan
+        return "dynamic_blocked=unreadable"
+
+
 def _navigation_world_summary(world, start, goal) -> str:
     """Summarize the facts that decide whether a trainer-safe search can succeed.
 
@@ -3367,6 +3379,7 @@ class AgentControlLoop:
                         f"{search_telemetry.summary()} "
                         f"goal={str(getattr(planning_goal, 'target', planning_goal))[:240]!r} "
                         f"error={str(error)[:200]!r} blocked_tiles={len(world.revision_key()[0])} "
+                        f"{_dynamic_blocker_summary(world, planning_goal)} "
                         f"{_navigation_world_summary(world, start, planning_goal)}"
                     ),
                 )
