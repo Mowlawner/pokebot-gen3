@@ -4,13 +4,15 @@ from types import SimpleNamespace
 
 from modules.battle_move_resolution import effective_banned_moves, resolve_nature_power
 
-BANNED = ["None", "Bide", "Nature Power", "Counter", "Snore"]
+BANNED = ["None", "Bide", "Nature Power", "Counter", "Snore", "Roar", "Perish Song", "Memento", "Explosion", "False Swipe"]
 
 
 def test_bide_and_nature_power_leave_the_ban_list_and_the_rest_stays():
     banned = effective_banned_moves(BANNED)
     assert "Bide" not in banned and "Nature Power" not in banned
-    assert {"Counter", "Snore", "None"} <= banned
+    assert {"Snore", "None", "Roar", "Perish Song", "Memento"} <= banned
+    # modelled in the campaign planner (owner, 2026-12-04)
+    assert not {"False Swipe", "Counter", "Explosion"} & banned
 
 
 def nature_power():

@@ -69,6 +69,52 @@ def power_range(move: Any, defender: Any = None) -> tuple[int, int] | None:
     return _POWER_RANGES.get(effect)
 
 
+def _hp_pair(pokemon: Any) -> tuple[int, int] | None:
+    """(current HP, maximum HP) of a battler or party member, or ``None`` when either cannot be read."""
+
+    current = getattr(pokemon, "current_hp", None)
+    maximum = getattr(pokemon, "total_hp", None)
+    if maximum is None:
+        maximum = getattr(getattr(pokemon, "stats", None), "hp", None)
+    try:
+        current, maximum = int(current), int(maximum)
+    except (TypeError, ValueError):
+        return None
+    return (current, maximum) if maximum > 0 else None
+
+
+def flail_power(current_hp: int, max_hp: int) -> int:
+    """Gen III Flail / Reversal: power by the user's remaining HP (``pixels = hp * 48 / max``)."""
+
+    pixels = max(0, current_hp) * 48 // max(1, max_hp)
+    for limit, power in ((2, 200), (5, 150), (10, 100), (17, 80), (33, 40)):
+        if pixels < limit:
+            return power
+    return 20
+
+
+def eruption_power(current_hp: int, max_hp: int) -> int:
+    """Gen III Eruption / Water Spout: ``150 * HP / max HP`` (at least 1)."""
+
+    return max(1, 150 * max(0, current_hp) // max(1, max_hp))
+
+
+def attacker_power(move: Any, attacker: Any) -> int | None:
+    """Exact power of a move whose power is the USER's own HP, or ``None`` for any other move.
+
+    The ROM stores 1 (Flail) or the full 150 (Eruption, Water Spout) in the move table. The damage is right for the HP the user has when the
+    plan is made; a later turn in a search uses the same figure, which is exact for the first turn and close for the next.
+    """
+
+    effect = _effect(move)
+    if effect not in {"FLAIL", "ERUPTION"}:
+        return None
+    hp = _hp_pair(attacker)
+    if hp is None:
+        return None
+    return flail_power(*hp) if effect == "FLAIL" else eruption_power(*hp)
+
+
 def fixed_damage(move: Any, attacker: Any, defender: Any) -> tuple[int, int] | None:
     """Return (min, max) HP for fixed or HP-relative damage moves, else None.
 
@@ -87,6 +133,13 @@ def fixed_damage(move: Any, attacker: Any, defender: Any) -> tuple[int, int] | N
         return level, level
     if effect == "PSYWAVE":
         return level, level * 3 // 2
+    if effect == "ENDEAVOR":
+        # Brings the target down to the user's HP (nothing when the target already has no more than the user).
+        user, target = _hp_pair(attacker), _hp_pair(defender)
+        if user is None or target is None:
+            return None
+        damage = max(0, target[0] - user[0])
+        return damage, damage
     if effect == "SUPER_FANG":
         hp = int(getattr(defender, "current_hp", 0) or 0)
         return max(1, hp // 2), max(1, hp // 2)

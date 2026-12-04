@@ -36,7 +36,7 @@ class Battle(BaseConfig):
         "Sky Attack",
         "Razor Wind",
         "Doom Desire",
-        "Solar Beam",
+        "Solarbeam",  # the move table spells it this way; "Solar Beam" never matched, so the ban did nothing
         # Inconsistent
         "Fake Out",
         "False Swipe",

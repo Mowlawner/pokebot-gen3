@@ -3401,15 +3401,14 @@ def plan_battle_state(
                 damage_min = damage_max = 0
             else:
                 range_ = util.calculate_move_damage_range(real_move, active, opponent)
-                damage_min = range_.min
-                damage_max = range_.max
+                damage_min, damage_max = _mechanic_damage(real_move, range_.min, range_.max, opponent_moves)
             moves.append(
                 PlannerMove(
                     index,
                     learned.move.name,
                     damage_min,
                     damage_max,
-                    _mechanics_supported(real_move),
+                    _player_mechanics_supported(real_move, _foe_type_names(opponent)),
                     getattr(real_move, "accuracy", 1.0),
                     getattr(real_move, "priority", 0),
                     getattr(real_move, "effect", None),
@@ -3475,15 +3474,16 @@ def plan_battle_state(
                             replacement_min = replacement_max = 0
                         else:
                             replacement_range = util.calculate_move_damage_range(real_move, pokemon, opponent)
-                            replacement_min = replacement_range.min
-                            replacement_max = replacement_range.max
+                            replacement_min, replacement_max = _mechanic_damage(
+                                real_move, replacement_range.min, replacement_range.max, opponent_moves
+                            )
                         replacement_moves.append(
                             PlannerMove(
                                 len(replacement_moves),
                                 learned.move.name,
                                 replacement_min,
                                 replacement_max,
-                                _mechanics_supported(real_move),
+                                _player_mechanics_supported(real_move, _foe_type_names(opponent)),
                                 getattr(real_move, "accuracy", 1.0),
                                 getattr(real_move, "priority", 0),
                                 getattr(real_move, "effect", None),
@@ -3843,6 +3843,56 @@ def _readiness_plan_hint(battle_state, opponent, active_party_index, switches) -
     if any(getattr(switch, "party_index", None) == member for switch in switches):
         return ("switch", member)
     return None
+
+
+def _foe_type_names(opponent: Any) -> frozenset:
+    try:
+        types = opponent.species.types if hasattr(opponent, "species") and hasattr(opponent.species, "types") else opponent.types
+        return frozenset(str(getattr(item, "name", item)) for item in types)
+    except (AttributeError, TypeError):
+        return frozenset()
+
+
+_REFLECT_IMMUNITY = {"COUNTER": "Ghost", "MIRROR_COAT": "Dark"}
+
+
+def _player_mechanics_supported(move: Any, foe_types: frozenset = frozenset()) -> bool:
+    """``_mechanics_supported`` for a move the PLAYER uses: Counter, Mirror Coat and Endeavor are modelled by the search for the player's side.
+
+    The opponent's use of them stays unsupported (the response facts would be wrong), so ``_mechanics_supported`` itself is unchanged.
+    A reflecting move against the type that is immune to it is not usable.
+    """
+
+    effect = str(getattr(move, "effect", "") or "").upper()
+    if effect in _REFLECT_IMMUNITY and _REFLECT_IMMUNITY[effect] in foe_types:
+        return False
+    if effect in {"COUNTER", "MIRROR_COAT", "ENDEAVOR"}:
+        return True
+    return _mechanics_supported(move)
+
+
+def _mechanic_damage(move: Any, damage_min: int, damage_max: int, foe_moves: Any) -> tuple[int, int]:
+    """Damage figures for the moves whose number the search cannot take from the move table.
+
+    * Selfdestruct and Explosion halve the target's Defense in Gen III: about twice the table figure.
+    * Counter and Mirror Coat return twice the damage taken, which the search resolves exactly during a turn. The figure here only makes the
+      move a candidate (it stands for twice the foe's strongest hit of the matching kind) and is zero when the foe has nothing to reflect.
+    """
+
+    effect = str(getattr(move, "effect", "") or "").upper()
+    if effect == "EXPLOSION":
+        return damage_min * 2, damage_max * 2
+    if effect in _REFLECT_IMMUNITY:
+        special = effect == "MIRROR_COAT"
+        pool = [
+            candidate
+            for candidate in (foe_moves or ())
+            if getattr(candidate, "damage_max", 0) > 0 and (getattr(candidate, "damage_stat", None) == "special_attack") == special
+        ]
+        if not pool:
+            return 0, 0
+        return 2 * min(c.damage_min for c in pool), 2 * max(c.damage_max for c in pool)
+    return damage_min, damage_max
 
 
 def _mechanics_supported(move: Any) -> bool:

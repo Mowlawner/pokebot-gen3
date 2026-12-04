@@ -45,6 +45,9 @@ class DamageRange:
 def _get_move_type_and_power(move: "Move", pokemon: "BattlePokemon", defender=None) -> tuple["Type", int]:
     if move.effect == "HIDDEN_POWER":
         return pokemon.hidden_power_type, pokemon.hidden_power_damage
+    exact = variable_damage.attacker_power(move, pokemon)
+    if exact is not None:
+        return move.type, exact
     bounds = variable_damage.power_range(move, defender)
     if bounds is not None:
         # Hidden-state power (Low Kick weight, Flail HP, ...): the placeholder
@@ -291,7 +294,7 @@ class BattleStrategyUtil:
         # todo: Helping Hand
 
         minimum = max(1, _percentage(damage, 85))
-        bounds = variable_damage.power_range(move, defender)
+        bounds = None if variable_damage.attacker_power(move, attacker) is not None else variable_damage.power_range(move, defender)
         if bounds is not None:
             minimum = max(1, _percentage(damage * bounds[0] // bounds[1], 85))
         return DamageRange(minimum, damage)

@@ -904,6 +904,10 @@ def _secondary_effect_is_modelled(move: SearchMove) -> bool:
         or effect in _SELF_HEAL_EFFECTS
         or effect in _TRAP_EFFECTS
         or _is_bide_move(move)
+        # Moves with their own mechanic (a sacrifice, a reaction to the hit taken, a cap on the damage) are never copies of a plain attack.
+        or effect in _SELF_FAINT_EFFECTS
+        or effect in _REACTIVE_EFFECTS
+        or effect == "FALSE_SWIPE"
     )
 
 
@@ -1279,6 +1283,70 @@ def _move_outcomes_for_state(
     )
 
 
+def _move_effect(move: SearchMove) -> str:
+    """The ROM effect name the planner carried into ``secondary_effect`` (upper case, ``_`` for spaces)."""
+
+    return str(move.secondary_effect or "").strip().upper().replace(" ", "_")
+
+
+# Moves whose user faints as part of using them: the planner models them as a deliberate sacrifice (owner, 2026-12-04: a member can be a
+# memorable sacrifice if needed). Selfdestruct and Explosion share one ROM effect.
+_SELF_FAINT_EFFECTS = frozenset({"EXPLOSION"})
+# Moves that react to the damage the user took this turn (they move last: Focus Punch -3, Revenge -4, Counter -5, Mirror Coat -5).
+_REACTIVE_EFFECTS = frozenset({"COUNTER", "MIRROR_COAT", "FOCUS_PUNCH", "REVENGE"})
+# What a deliberate sacrifice costs, taken off the value of the win it buys. A clean win (about 98k) beats a sacrifice-win, which beats losing
+# the fight (-100k): the move is the last resort that still wins, not a way to speed a fight up.
+SACRIFICE_PENALTY = 60000.0
+
+
+def _is_self_faint_move(move: SearchMove) -> bool:
+    return _move_effect(move) in _SELF_FAINT_EFFECTS
+
+
+def _reactive_outcomes(
+    move: SearchMove, damage_taken: int, taken_category: str | None
+) -> tuple[_MoveOutcome, ...] | None:
+    """Outcomes of a reactive move used AFTER the foe's hit, or ``None`` when the move is not reactive (use the ordinary outcomes).
+
+    ``damage_taken`` is the HP the user lost to that hit and ``taken_category`` its damage stat (``special_attack`` for a special move, else
+    physical). Counter returns twice a physical hit, Mirror Coat twice a special one; Focus Punch is lost when the user was hit; Revenge
+    doubles after a hit. Accuracy is applied as for any other move.
+    """
+
+    effect = _move_effect(move)
+    if effect not in _REACTIVE_EFFECTS:
+        return None
+    special = str(taken_category or "").startswith("special")
+    if effect in {"COUNTER", "MIRROR_COAT"}:
+        works = damage_taken > 0 and (special if effect == "MIRROR_COAT" else not special)
+        damage = 2 * damage_taken if works else 0
+        accuracy = _clamp_probability(move.accuracy)
+        if damage <= 0:
+            return (_MoveOutcome(1.0, 0, label="REACTIVE_FAILED", hit=False),)
+        return tuple(
+            outcome
+            for outcome in (
+                _MoveOutcome(1.0 - accuracy, 0, label="MISS", hit=False) if accuracy < 1 else None,
+                _MoveOutcome(accuracy, damage, label=effect) if accuracy > 0 else None,
+            )
+            if outcome is not None
+        )
+    if effect == "FOCUS_PUNCH":
+        if damage_taken > 0:
+            return (_MoveOutcome(1.0, 0, label="FOCUS_BROKEN", hit=False),)
+        return None
+    # Revenge
+    if damage_taken > 0:
+        return tuple(replace(outcome, damage=outcome.damage * 2) for outcome in _move_outcomes(move, attacker_is_player=True))
+    return None
+
+
+def _reactive_fails_when_first(move: SearchMove) -> bool:
+    """Counter and Mirror Coat do nothing when used before the foe has hit the user."""
+
+    return _move_effect(move) in {"COUNTER", "MIRROR_COAT"}
+
+
 def _resolved_move_damage(
     state: SearchState,
     move: SearchMove,
@@ -1535,6 +1603,9 @@ def _apply_move_damage(
         outcome,
         attacker_is_player=attacker_is_player,
     )
+    if _move_effect(move) == "FALSE_SWIPE":
+        # False Swipe leaves its target on at least 1 HP (Gen III), so it can weaken a foe to the brink and never faint it.
+        damage = min(damage, max(0, (state.opponent_hp if attacker_is_player else state.player_hp) - 1))
     if attacker_is_player:
         before_hp = state.opponent_hp
         target_hp = max(0, before_hp - damage)
@@ -4017,9 +4088,37 @@ class Expectiminimax:
             ]
         )
 
+    def _sacrifice_value(self, state: SearchState, line: tuple[str, ...]) -> _Value:
+        """Value a move whose user faints with it (Selfdestruct, Explosion): a win it buys costs ``SACRIFICE_PENALTY``; a foe left standing is a faint."""
+
+        if state.opponent_hp > 0:
+            return self._faint_value(state, line + ("SACRIFICE",))
+        win = self._opponent_defeated_value(state, line + ("KO", "SACRIFICE"))
+        return replace(win, score=win.score - SACRIFICE_PENALTY)
+
+    def _player_outcomes(
+        self,
+        state: SearchState,
+        move: SearchMove,
+        *,
+        damage_taken: int = 0,
+        taken_category: str | None = None,
+        moved_first: bool = False,
+    ) -> tuple[_MoveOutcome, ...]:
+        """The player's move outcomes, with the reactive moves resolved against what the foe has done so far this turn."""
+
+        if _move_effect(move) in _REACTIVE_EFFECTS:
+            if moved_first and _reactive_fails_when_first(move):
+                return (_MoveOutcome(1.0, 0, label="REACTIVE_FAILED", hit=False),)
+            if not moved_first:
+                reactive = _reactive_outcomes(move, damage_taken, taken_category)
+                if reactive is not None:
+                    return reactive
+        return _move_outcomes_for_state(state, move, attacker_is_player=True)
+
     def _player_first_without_response(self, state: SearchState, move: SearchMove, depth: int) -> _Value:
         branches = []
-        for outcome in _move_outcomes_for_state(state, move, attacker_is_player=True):
+        for outcome in self._player_outcomes(state, move, moved_first=True):
             next_state = _apply_move_effect(
                 _apply_move_damage(state, move, outcome, attacker_is_player=True),
                 move,
@@ -4027,7 +4126,9 @@ class Expectiminimax:
                 attacker_is_player=True,
                 target_is_player=False,
             )
-            if next_state.opponent_hp <= 0:
+            if _is_self_faint_move(move):
+                value = self._sacrifice_value(replace(next_state, player_hp=0), (move.name,))
+            elif next_state.opponent_hp <= 0:
                 value = self._opponent_defeated_value(next_state, (move.name, "KO"))
             else:
                 value = self._prepend((move.name,), self._next_turn(next_state, depth + 1))
@@ -4042,7 +4143,7 @@ class Expectiminimax:
         depth: int,
     ) -> _Value:
         branches = []
-        for outcome in _move_outcomes_for_state(state, player_move, attacker_is_player=True):
+        for outcome in self._player_outcomes(state, player_move, moved_first=True):
             next_state = _apply_move_effect(
                 _apply_move_damage(state, player_move, outcome, attacker_is_player=True),
                 player_move,
@@ -4050,7 +4151,9 @@ class Expectiminimax:
                 attacker_is_player=True,
                 target_is_player=False,
             )
-            if next_state.opponent_hp <= 0:
+            if _is_self_faint_move(player_move):
+                value = self._sacrifice_value(replace(next_state, player_hp=0), (player_move.name,))
+            elif next_state.opponent_hp <= 0:
                 value = self._opponent_defeated_value(next_state, (player_move.name, "KO"))
             else:
                 value = self._prepend(
@@ -4121,10 +4224,25 @@ class Expectiminimax:
                 attacker_is_player=False,
                 target_is_player=True,
             )
-            for player_outcome in _move_outcomes_for_state(next_state, player_move, attacker_is_player=True):
+            for player_outcome in self._player_outcomes(
+                next_state,
+                player_move,
+                damage_taken=max(0, state.player_hp - after_damage.player_hp),
+                taken_category=response_move.damage_stat,
+            ):
                 after_player = _apply_move_damage(
                     next_state, player_move, player_outcome, attacker_is_player=True
                 )
+                if _is_self_faint_move(player_move):
+                    branches.append(
+                        (
+                            action_probability * outcome.probability * player_outcome.probability,
+                            self._sacrifice_value(
+                                replace(after_player, player_hp=0), (response_move.name, player_move.name)
+                            ),
+                        )
+                    )
+                    continue
                 if after_player.opponent_hp <= 0:
                     value = self._opponent_defeated_value(
                         after_player,

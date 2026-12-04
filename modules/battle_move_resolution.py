@@ -12,7 +12,20 @@ fight in progress. When either cannot be read the move is unusable, as before; u
 
 from __future__ import annotations
 
-PLANNER_MODELLED_MOVES = frozenset({"Bide", "Nature Power"})
+# Moves the campaign planner models, so the shared ban list does not apply to them there (owner, 2026-12-04):
+#   Bide, Nature Power ................ stored damage; the terrain move from the ROM
+#   False Swipe ....................... leaves 1 HP (search: damage capped)
+#   Flail, Eruption ................... power from the user's HP (damage calculator)
+#   Endeavor .......................... target brought down to the user's HP (damage calculator)
+#   Counter, Mirror Coat, Focus Punch,
+#   Revenge ........................... reactive: resolved against the damage taken in the turn (search)
+#   Selfdestruct, Explosion ........... deliberate sacrifice (search: SACRIFICE_PENALTY)
+PLANNER_MODELLED_MOVES = frozenset(
+    {
+        "Bide", "Nature Power", "False Swipe", "Flail", "Eruption", "Endeavor",
+        "Counter", "Mirror Coat", "Focus Punch", "Revenge", "Selfdestruct", "Explosion",
+    }
+)
 NATURE_POWER_EFFECT = "NATURE_POWER"
 
 
