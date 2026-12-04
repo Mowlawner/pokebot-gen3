@@ -138,6 +138,7 @@ def _can_attack(pokemon) -> bool:
 
     moves = getattr(pokemon, "moves", None)
     if not moves:  # a real member always knows a move: none listed means the moves were not read
+        return True
     try:
         known = [item.move for item in moves if item is not None and getattr(item, "move", None) is not None]
         return any(int(getattr(move, "base_power", 0) or 0) > 0 for move in known)
