@@ -1423,7 +1423,32 @@ def print_campaign_snapshot(
             if tuple(getattr(trainer_readiness, "lead_assessments", ()) or ()):
                 trainer_plan.add_row("Candidate lines", assessments)
         details.add_row("Trainer plan", trainer_plan)
+    if not _panel_allowed("campaign snapshot", 1, 5.0):
+        return
     console.print(Panel(details, title="[bold cyan]Campaign Snapshot[/]", border_style="cyan", expand=True))
+
+
+_PANEL_WINDOWS: dict = {}
+
+
+def _panel_allowed(key: str, limit: int, window_seconds: float = 1.0) -> bool:
+    """At most ``limit`` panels of one kind per wall-clock window; one line says how many were held back.
+
+    Run 231152 printed 58,000 pathfinding panels and a full readiness panel per handoff (1.5 GB of stdout in 35 minutes) and the run slowed to about a
+    fifth of its speed rendering them. The events file still records every one; this only bounds what the console draws.
+    """
+
+    now = perf_counter_ns() / 1e9
+    started, count, dropped = _PANEL_WINDOWS.get(key, (now, 0, 0))
+    if now - started >= window_seconds:
+        if dropped:
+            console.print(f"[dim]{key}: {dropped} more panels in the last {window_seconds:g}s were not drawn (see the events file)[/]")
+        started, count, dropped = now, 0, 0
+    if count >= limit:
+        _PANEL_WINDOWS[key] = (started, count, dropped + 1)
+        return False
+    _PANEL_WINDOWS[key] = (started, count + 1, dropped)
+    return True
 
 
 def print_navigation_pathfinding(
@@ -1504,6 +1529,8 @@ def print_navigation_pathfinding(
         details.add_row("Duration", escape(f"{duration_ms:.3f} ms"))
     if error is not None:
         details.add_row("Error", escape(compact(error)))
+    if not _panel_allowed("navigation pathfinding", 20):
+        return
     console.print(Panel(details, title="[bold cyan]Navigation Pathfinding[/]", border_style="cyan", expand=True))
     file = getattr(console, "file", None)
     if file is not None:

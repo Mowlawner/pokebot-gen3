@@ -6098,6 +6098,17 @@ class CampaignController:
             )
         )
 
+    def _sticky_objective(self, objective):
+        """The objective for the loop watchdogs: a moment with no objective (a fight, a handoff) is not a different objective.
+
+        Run 231152 alternated ``complete_petalburg_woods`` and ``None`` 161 times in 26 minutes between two Woods tiles; every flip restarted both loop
+        windows, so neither ever reported. Only a different, real objective restarts them.
+        """
+
+        if objective is not None:
+            self._last_real_objective = objective
+        return getattr(self, "_last_real_objective", None)
+
     def _observe_revisit(self) -> float | None:
         """Feed the revisit watchdog from the same sample as the confinement watchdog (once per sample)."""
 
@@ -6114,7 +6125,7 @@ class CampaignController:
             return None
         self._revisit_sample_at = sample
         location, exp, _state, objective = sample
-        return watchdog.observe(location, (exp, objective))
+        return watchdog.observe(location, (exp, self._sticky_objective(objective)))
 
     def _observe_confinement(self) -> float | None:
         """Feed the confinement watchdog from the sample ``_observe_no_progress`` just took (once per sample, not per frame)."""
@@ -6133,7 +6144,7 @@ class CampaignController:
             return None
         self._confinement_sample_at = sample
         location, exp, _state, objective = sample
-        return watchdog.observe(location, (exp, objective))
+        return watchdog.observe(location, (exp, self._sticky_objective(objective)))
 
     def step(self) -> CampaignControllerState:
         """Advance one mounted capability and return its current status."""

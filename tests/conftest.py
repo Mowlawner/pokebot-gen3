@@ -70,3 +70,14 @@ def _unit_tests_see_no_derived_gates(request, monkeypatch):
     except ImportError:
         return
     monkeypatch.setattr(derived_gates, "_graph", lambda: WorldMapGraph())
+
+
+@pytest.fixture(autouse=True)
+def _console_panels_are_not_rate_limited_across_tests():
+    try:
+        from modules import console
+    except ImportError:
+        yield
+        return
+    console._PANEL_WINDOWS.clear()
+    yield

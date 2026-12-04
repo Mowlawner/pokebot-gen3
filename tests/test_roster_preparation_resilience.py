@@ -547,6 +547,7 @@ class FakeFailureController:
     _observe_no_progress = cc.CampaignController._observe_no_progress
     _observe_confinement = cc.CampaignController._observe_confinement
     _observe_revisit = cc.CampaignController._observe_revisit
+    _sticky_objective = cc.CampaignController._sticky_objective
 
     def __init__(self):
         self.current_objective_id = "complete_petalburg_woods"
@@ -766,6 +767,34 @@ def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state()
             controller._observe_no_progress()
     assert captured == ["confined_loop"]
     assert any("CAMPAIGN_NO_PROGRESS" in line and "never left" in line for line in printed)
+
+
+def test_a_moment_without_an_objective_does_not_hide_a_two_tile_bounce():
+    """Run 231152: complete_petalburg_woods flipped to None 161 times between two Woods tiles and every flip restarted the window."""
+
+    controller = FakeFailureController()
+    clock = [0.0]
+    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
+    controller._confinement_sample_at = None
+    controller._progress_sample_age = 10_000
+    controller._progress_sample = None
+    position = [(6, 33)]
+    printed, captured = [], []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "_sample_player_location", lambda: ("woods", position[0])),
+        patch.object(cc, "_sample_party_exp", lambda: 500),
+        patch.object(cc, "_live_game_state", lambda: "OVERWORLD"),
+        patch("modules.state_capture.capture_stall_state", lambda reason: captured.append(reason)),
+    ):
+        for step in range(0, 400, 10):
+            clock[0] = float(step)
+            position[0] = (6 + 2 * ((step // 10) % 2), 33)
+            controller.current_objective_id = None if (step // 10) % 3 == 0 else "complete_petalburg_woods"
+            controller._progress_sample_age = 10_000
+            controller._observe_no_progress()
+    assert captured == ["confined_loop"]
 
 
 # --- the revisit watchdog: a loop longer than the confinement area (run supervised_1201 101833: Petalburg City, 1.3 million frames) ---
