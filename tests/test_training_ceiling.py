@@ -96,3 +96,11 @@ def test_the_loop_relaxes_the_weakest_blocked_member_and_restarts_the_count():
     assert targets[identities["James"]] == 11 and targets[identities["Lanny"]] == 10  # the weaker blocked member, one level
     assert tc.shared_tracker.fruitless == 0 and stub._lead_stale is False
     printed.assert_called_once()
+
+
+def test_the_ceiling_waits_for_the_weakest_trainee_before_rising():
+    from modules.nuzlocke.training_ceiling import next_preparation_target
+
+    assert next_preparation_target(10, [8, 15, 15]) == 10  # a trainee is still below the ceiling: hold
+    assert next_preparation_target(10, [10, 12, 15]) == 11  # everyone has reached it: one level up
+    assert next_preparation_target(10, []) == 11  # nobody left to wait for

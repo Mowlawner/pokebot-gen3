@@ -141,7 +141,11 @@ def _can_attack(pokemon) -> bool:
         return True
     try:
         known = [item.move for item in moves if item is not None and getattr(item, "move", None) is not None]
-        return any(int(getattr(move, "base_power", 0) or 0) > 0 for move in known)
+        # Bide (base power 1) and Nature Power (resolved from the terrain in battle) are attacks the planner models.
+        return any(
+            int(getattr(move, "base_power", 0) or 0) > 0 or str(getattr(move, "effect", "") or "").upper() == "NATURE_POWER"
+            for move in known
+        )
     except (AttributeError, TypeError, ValueError):
         return True
 

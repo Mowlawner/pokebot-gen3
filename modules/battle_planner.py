@@ -29,6 +29,7 @@ from modules.battle_expectiminimax import (
     search_planner_context,
 )
 from modules.battle_kind import BattleKind, classify_battle
+from modules.battle_move_resolution import effective_banned_moves, resolve_nature_power
 from modules.console import diagnostic_print, print_always
 from modules.context import context
 from modules.trainer_checkpoints import known_moves_for_battle
@@ -3386,16 +3387,20 @@ def plan_battle_state(
     unsupported_opponent_moves = tuple(unsupported_opponent_moves)
     opponent_damage_max = max((candidate.damage_max for candidate in opponent_moves), default=None)
     moves = []
+    banned_moves = effective_banned_moves(context.config.battle.banned_moves)
     for index, learned in enumerate(active_moves):
-        if learned is None or learned.pp <= 0 or learned.move.name in context.config.battle.banned_moves:
+        if learned is None or learned.pp <= 0 or learned.move.name in banned_moves:
             continue
         try:
             if active.disabled_move is learned.move or getattr(active.disabled_move, "name", None) == learned.move.name:
                 continue
-            if _is_bide_move(learned.move):
+            real_move = resolve_nature_power(learned.move)
+            if real_move is None:
+                continue  # Nature Power with an unreadable terrain: not usable, never guessed
+            if _is_bide_move(real_move):
                 damage_min = damage_max = 0
             else:
-                range_ = util.calculate_move_damage_range(learned.move, active, opponent)
+                range_ = util.calculate_move_damage_range(real_move, active, opponent)
                 damage_min = range_.min
                 damage_max = range_.max
             moves.append(
@@ -3404,13 +3409,13 @@ def plan_battle_state(
                     learned.move.name,
                     damage_min,
                     damage_max,
-                    _mechanics_supported(learned.move),
-                    getattr(learned.move, "accuracy", 1.0),
-                    getattr(learned.move, "priority", 0),
-                    getattr(learned.move, "effect", None),
-                    damage_stat=_damage_stat_for_move(learned.move),
-                    turns_required=2 if getattr(learned.move, "effect", None) == "SEMI_INVULNERABLE" else 1,
-                    secondary_chance=getattr(learned.move, "secondary_accuracy", 0.0),
+                    _mechanics_supported(real_move),
+                    getattr(real_move, "accuracy", 1.0),
+                    getattr(real_move, "priority", 0),
+                    getattr(real_move, "effect", None),
+                    damage_stat=_damage_stat_for_move(real_move),
+                    turns_required=2 if getattr(real_move, "effect", None) == "SEMI_INVULNERABLE" else 1,
+                    secondary_chance=getattr(real_move, "secondary_accuracy", 0.0),
                     pp=learned.pp,
                 )
             )
@@ -3454,20 +3459,22 @@ def plan_battle_state(
         offensive = []
         replacement_moves = []
         for learned in pokemon.moves:
+            real_move = resolve_nature_power(learned.move) if learned is not None else None
             if (
                 learned is not None
+                and real_move is not None
                 and learned.pp > 0
-                and learned.move.base_power > 0
-                and learned.move.name not in context.config.battle.banned_moves
+                and real_move.base_power > 0
+                and learned.move.name not in banned_moves
             ):
-                value = damage(pokemon, opponent, learned.move.name)
+                value = 0 if _is_bide_move(real_move) else damage(pokemon, opponent, real_move.name)
                 if value is not None:
                     offensive.append(value)
                     try:
-                        if _is_bide_move(learned.move):
+                        if _is_bide_move(real_move):
                             replacement_min = replacement_max = 0
                         else:
-                            replacement_range = util.calculate_move_damage_range(learned.move, pokemon, opponent)
+                            replacement_range = util.calculate_move_damage_range(real_move, pokemon, opponent)
                             replacement_min = replacement_range.min
                             replacement_max = replacement_range.max
                         replacement_moves.append(
@@ -3476,15 +3483,15 @@ def plan_battle_state(
                                 learned.move.name,
                                 replacement_min,
                                 replacement_max,
-                                _mechanics_supported(learned.move),
-                                getattr(learned.move, "accuracy", 1.0),
-                                getattr(learned.move, "priority", 0),
-                                getattr(learned.move, "effect", None),
-                                damage_stat=_damage_stat_for_move(learned.move),
+                                _mechanics_supported(real_move),
+                                getattr(real_move, "accuracy", 1.0),
+                                getattr(real_move, "priority", 0),
+                                getattr(real_move, "effect", None),
+                                damage_stat=_damage_stat_for_move(real_move),
                                 turns_required=2
-                                if getattr(learned.move, "effect", None) == "SEMI_INVULNERABLE"
+                                if getattr(real_move, "effect", None) == "SEMI_INVULNERABLE"
                                 else 1,
-                                secondary_chance=getattr(learned.move, "secondary_accuracy", 0.0),
+                                secondary_chance=getattr(real_move, "secondary_accuracy", 0.0),
                                 pp=learned.pp,
                             )
                         )

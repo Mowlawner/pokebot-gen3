@@ -58,6 +58,21 @@ def relax_weakest_blocked(levels: dict, targets: dict, cap: int | None, names: d
     return None
 
 
+def next_preparation_target(last_target: int, trainee_levels) -> int:
+    """The ceiling for the next preparation round: one level up only once every member that can still train has reached the current one.
+
+    The ceiling used to rise by one every round the party changed, so it climbed to the cap while a weak member stayed far below it (run 101632: five
+    members at Lv15, the Seedot trainee at Lv8; owner, 2026-12-04: stop a little before the cap until the others reach the same point). A member counts
+    in ``trainee_levels`` when it is alive, is not benched and can attack; with none of them left there is nobody to wait for. If the party stops
+    changing at a held ceiling the stall rule hands the fight to the battle plan, so holding cannot loop forever.
+    """
+
+    levels = [int(level) for level in trainee_levels]
+    if not levels or min(levels) >= int(last_target):
+        return int(last_target) + 1
+    return int(last_target)
+
+
 # -- process-wide state, owned by one objective -------------------------------------------------------------------------
 
 _objective = None

@@ -112,6 +112,20 @@ class TrainerPreparationTests(unittest.TestCase):
             assert safe is True
 
 
+    def test_bide_and_nature_power_count_as_attacks(self):
+        from modules.nuzlocke.trainer_preparation import _can_attack
+
+        def with_moves(*moves):
+            return SimpleNamespace(moves=tuple(SimpleNamespace(move=move) for move in moves))
+
+        bide = SimpleNamespace(base_power=1, effect="BIDE")
+        nature_power = SimpleNamespace(base_power=0, effect="NATURE_POWER")
+        growth = SimpleNamespace(base_power=0, effect="ATTACK_UP")
+        assert _can_attack(with_moves(growth, bide))
+        assert _can_attack(with_moves(growth, nature_power))
+        assert not _can_attack(with_moves(growth))
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -130,6 +130,28 @@ def trainer_engagement_declined(trainer_id) -> bool:
     return declined is not None and declined == tuple(_preparation_party_signature())
 
 
+def _escalated_preparation_target(last_target: int) -> int:
+    """``training_ceiling.next_preparation_target`` over the members that can still train (alive, not benched, able to attack)."""
+
+    try:
+        from modules.nuzlocke import training_ceiling
+        from modules.nuzlocke.benching import is_benched
+        from modules.nuzlocke.trainer_preparation import _can_attack
+        from modules.pokemon_party import get_party
+
+        levels = [
+            int(pokemon.level)
+            for pokemon in get_party()
+            if not getattr(pokemon, "is_egg", False)
+            and getattr(pokemon, "current_hp", 0) > 0
+            and not is_benched(pokemon)
+            and _can_attack(pokemon)
+        ]
+        return training_ceiling.next_preparation_target(last_target, levels)
+    except Exception:  # an aid: unreadable party facts keep the old rule
+        return int(last_target) + 1
+
+
 def _preparation_stall_decision(
     same_checkpoint: bool, previous_signature, signature, stalled_rounds: int, limit: int = 2
 ) -> tuple[int, bool]:
@@ -1136,6 +1158,10 @@ _REVISIT_MIN_RATIO = 6.0
 # Re-walking needs walking: at least this share of the samples must differ from the one before. Standing in a Center or waiting on an assessment
 # repeats one tile and is the progress watchdog's business, not a loop (run 113248 was ended by a revisit report over a window that was mostly a Center stay).
 _REVISIT_MIN_MOVE_SHARE = 0.5
+# A heal-and-train cycle (Route 116, a Center, back) re-walks the same tiles and gains experience only when the one member that can still train wins a
+# fight, which can be minutes apart: run 101632 was stopped by a 301-second window while Seedot was levelling. A true loop repeats for hours
+# (run 101833: 1.3 million frames), so the revisit window is three times the confinement window.
+_REVISIT_WINDOW_SECONDS = 900.0
 
 
 class _RevisitWatchdog:
@@ -5299,7 +5325,7 @@ class CampaignController:
                     return self.state
                 self._trainer_preparation_party_signature = party_signature
                 if escalating:
-                    target_level = self._trainer_preparation_last_target + 1
+                    target_level = _escalated_preparation_target(self._trainer_preparation_last_target)
                 if level_cap is not None and target_level > level_cap:
                     # The target would pass the active level cap, so more training cannot be
                     # legal. A mandatory trainer with no explicitly safe line is fought on the
@@ -6115,7 +6141,7 @@ class CampaignController:
         watchdog = getattr(self, "_revisit_watchdog", None)
         if watchdog is None:
             watchdog = self._revisit_watchdog = _RevisitWatchdog(
-                window=_CONFINED_WINDOW_SECONDS,
+                window=_REVISIT_WINDOW_SECONDS,
                 clock=active_game_seconds,
                 min_wall_seconds=_WATCHDOG_MIN_WALL_SECONDS,
             )
