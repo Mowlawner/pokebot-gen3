@@ -2770,3 +2770,12 @@ Owner: relax the training ceiling dynamically, but observe the strongest and wea
 * **Changed anyway (exact, unproven as the cause):** `plan_many_locations` (the shared cross-map search the failing stack ran through) asked `_is_undesirable` twice per expanded tile, each scanning every trigger; it now keeps one answer per tile per question, as the main search already did.
 * **The projection log was silent a second time** because the controller's own preparation path hands the loop `trainer_checkpoint_ready_check`'s check, which had no `.checkpoint()` (only `boss_ready_check`'s wrapper did). Both paths expose it now, with a test for each.
 * Process: the 20:39 check never ran (the session restarted); a restart loses scheduled wake-ups.
+
+## Oldale / Route 103 oscillation: root cause (2026-12-03, run 211559)
+
+Tile-targeted staged travel (Petalburg City to a Route 104 tile that only the Woods' north exit reaches) used the lazy per-destination port search. After
+`_MAX_PORT_REJECTIONS=32` it returned its last candidate even though it failed the port check: east through Oldale and Route 103, and from Route 103 back west.
+Fix (`world_navigation.py`): `_PortTable.route_to(target, to_coordinate, reachability, capabilities)` picks the cheapest state on the target map whose arrival
+reaches the tile; `route()` uses it for tile destinations; `_route_with_ports` now raises when the rounds are exhausted instead of returning a violating route.
+Static check: a north-only Route 104 tile routes Petalburg, Route 104, Woods, Route 104; south tiles stay direct; non-standable tiles (e.g. (39,50)) give no route.
+Not yet validated live.

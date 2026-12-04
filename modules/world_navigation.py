@@ -400,7 +400,6 @@ class WorldMapGraph:
             raise WorldNavigationError(failure)
         if (
             check_ports
-            and to_coordinate is None
             and not prefer_interior
             and self.reachability is not None
             and source_map != target_map
@@ -409,7 +408,7 @@ class WorldMapGraph:
             # does not cover (a destination tile, an interior preference, the same map) and for the moments before a background table is ready.
             table = self._port_table(source_map, from_coordinate, capabilities)
             if table is not None:
-                route = table.route_to(target_map)
+                route = table.route_to(target_map, to_coordinate, self.reachability, capabilities)
                 if route is None:
                     raise WorldNavigationError(f"No port-checked map route from {source_map!r} to {target_map!r}")
                 return route
@@ -729,7 +728,11 @@ class WorldMapGraph:
                 forbidden_pairs.add((previous_edge, edge))
             else:
                 forbidden_ends.add(edge)
-        return route
+        # Out of rejection rounds: the last candidate FAILS the check. Returning it let a caller walk a route that is not one (east through Oldale to reach
+        # Route 104), and an unknown route must never be read as an open one.
+        raise WorldNavigationError(
+            f"No port-checked map route from {source_map!r} to {target_map!r} within {self._MAX_PORT_REJECTIONS} rejections"
+        )
 
     def _first_port_violation(
         self,
@@ -820,11 +823,12 @@ class WorldMapGraph:
 class _PortTable:
     """Dijkstra over (map, incoming edge) states with the port check applied as edges are expanded (see ``WorldMapGraph._port_table``)."""
 
-    __slots__ = ("source_map", "best", "came_from", "states", "_routes")
+    __slots__ = ("source_map", "best", "came_from", "states", "_routes", "distances")
 
     def __init__(self, source_map: MapId):
         self.source_map = source_map
-        self._routes: dict[MapId, WorldRoute] = {}
+        self._routes: dict = {}
+        self.distances: dict = {}
         self.best: dict[MapId, tuple[int, tuple]] = {}  # map -> (distance, the first state that reached it)
         self.came_from: dict[tuple, tuple | None] = {}
         self.states = 0
@@ -834,7 +838,8 @@ class _PortTable:
         table = cls(source_map)
         reachability = graph.reachability
         start = (source_map, None)
-        distances: dict[tuple, int] = {start: 0}
+        distances: dict[tuple, int] = table.distances
+        distances[start] = 0
         came_from = table.came_from
         came_from[start] = None
         queue: list[tuple[int, int, tuple]] = [(0, 0, start)]
@@ -863,11 +868,31 @@ class _PortTable:
                 heapq.heappush(queue, (next_distance, order, next_state))
         return table
 
-    def route_to(self, target_map: MapId) -> "WorldRoute | None":
-        route = self._routes.get(target_map)
+    def route_to(self, target_map: MapId, to_coordinate=None, reachability=None, capabilities: frozenset = frozenset()) -> "WorldRoute | None":
+        """The cheapest port-checked route to ``target_map``; with ``to_coordinate`` the arrival must also walk to that tile.
+
+        A map can be entered by more than one edge (Route 104's south half from Petalburg, its north half out of the Woods), and which entry reaches a given tile is the
+        whole question, so every state that stands on ``target_map`` is a candidate, cheapest first. The per-destination search used to settle this with
+        rejection rounds and, after 32, to return its last candidate even though it failed the check: a route from Petalburg City to a Route 104 tile that went east
+        through Oldale and Route 103, and from Route 103 one that went back west (the Oldale / Route 103 loop of runs 160059, 174845 and 211559).
+        """
+
+        key = (target_map, to_coordinate)
+        route = self._routes.get(key)
         if route is not None:
             return route  # the same object each time, as the cached per-destination search returned
-        found = self.best.get(target_map)
+        if to_coordinate is None:
+            found = self.best.get(target_map)
+        else:
+            found = None
+            candidates = sorted(
+                ((distance, state) for state, distance in self.distances.items() if state[0] == target_map and state[1] is not None),
+                key=lambda item: item[0],
+            )
+            for distance, state in candidates:
+                if reachability is None or reachability.arrival_reaches(target_map, state[1].destination_coordinates, to_coordinate, capabilities) is not False:
+                    found = (distance, state)
+                    break
         if found is None:
             return None
         distance, state = found
@@ -878,7 +903,7 @@ class _PortTable:
             walker = self.came_from[walker]
         edges.reverse()
         route = WorldRoute((self.source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance)
-        self._routes[target_map] = route
+        self._routes[key] = route
         return route
 
 
