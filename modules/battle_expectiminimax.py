@@ -2731,6 +2731,8 @@ class Expectiminimax:
         if not planned or any(candidate is selected for candidate in planned):
             return selected
         plan = max(planned, key=lambda candidate: candidate[0].score)
+        if kind == "switch" and self._would_overshoot_cap(state, plan[2], selected):
+            return selected
         config = self.config
         value = plan[0]
         if (
@@ -2752,6 +2754,35 @@ class Expectiminimax:
         ):
             return selected
         return plan
+
+    @staticmethod
+    def _would_overshoot_cap(state: SearchState, switch_index, selected) -> bool:
+        """Whether handing the fight to ``switch_index`` would put it past the level cap while the selected root would not.
+
+        The readiness plan names the member that answers a foe; it knows nothing about experience. In an optional fight (experience management
+        is on: ``experience_values`` is published, and cleared for a mandatory fight without a ready line) that member must not be moved in front
+        of the foe if its share would carry it past the cap, which benches it. Run 214859: the plan handed a gym trainer's Geodude to Cory at
+        the cap (Lv 15), the planner's own first choice was Wingull's Water Gun at the same win probability, and Cory reached Lv 16 before the boss.
+        A fight that is a boss or mandatory battle without a ready line has no ``experience_values``, so the plan stands there.
+        """
+
+        if not state.experience_values or state.experience_reward <= 0:
+            return False
+        rooms = dict(state.experience_cap_rooms)
+        if switch_index not in rooms:
+            return False
+        participants = set(state.experience_participants)
+        if state.player_party_index is not None:
+            participants.add(state.player_party_index)
+        participants.add(switch_index)
+        share = float(state.experience_reward) / len(participants)
+        if share <= rooms[switch_index]:
+            return False
+        # The selected root must itself be free of the problem, or there is nothing better to fall back to.
+        if selected[1] == "switch" and selected[2] in rooms:
+            selected_participants = set(participants - {switch_index}) | {selected[2]}
+            return float(state.experience_reward) / len(selected_participants) <= rooms[selected[2]]
+        return True
 
     def _prefer_clearly_better_attack(self, state: SearchState, candidates, selected):
         """Replace a selected switch or item by a damaging move that leads clearly in score and stays inside every safety bound."""

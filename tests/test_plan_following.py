@@ -198,3 +198,24 @@ def test_without_a_plan_every_root_gets_the_same_share_in_the_original_order():
     limits = [limit for _kind, _index, limit in seen[:3]]
     assert [kind for kind, _i, _l in seen[:3]] == ["move", "move", "switch"]
     assert len(set(limits)) == 1
+
+
+# --- the readiness plan must not carry a member past the level cap in an optional fight (run 214859, Cory at the cap) ----------------------
+
+def cap_state(rooms, values=((0, 500.0), (5, 0.0)), reward=150, **changes):
+    return state(hint=("switch", 5), experience_values=values, experience_reward=reward, experience_cap_rooms=rooms, player_party_index=0, **changes)
+
+
+def test_the_plan_does_not_hand_an_optional_fight_to_a_member_it_would_push_past_the_cap():
+    attack = candidate("move", 0, "Water Gun", TERMINAL, score=100422.0, win=1.0)
+    plan_switch = candidate("switch", 5, "Cory", TERMINAL, score=99261.0, win=1.0)
+    rooms = ((0, 4000.0), (5, 20.0))  # Cory has 20 experience left before Lv 16; his share would be 75
+    assert SEARCH._prefer_the_readiness_plan(cap_state(rooms), [attack, plan_switch], attack) is attack
+
+
+def test_the_plan_stands_when_the_planned_member_has_room_or_no_experience_facts_exist():
+    attack = candidate("move", 0, "Water Gun", TERMINAL, score=100422.0, win=1.0)
+    plan_switch = candidate("switch", 5, "Cory", TERMINAL, score=99261.0, win=1.0)
+    assert SEARCH._prefer_the_readiness_plan(cap_state(((0, 4000.0), (5, 500.0))), [attack, plan_switch], attack) is plan_switch
+    # A mandatory fight without a ready line publishes no experience values: the boss fight keeps following the plan.
+    assert SEARCH._prefer_the_readiness_plan(cap_state(((5, 20.0),), values=()), [attack, plan_switch], attack) is plan_switch
