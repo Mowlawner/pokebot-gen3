@@ -912,12 +912,10 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         return SafariTurnAction.switch_to_manual()
 
     def _move_is_usable(self, move: LearnedMove):
-        return (
-            move is not None
-            and move.move.base_power > 0
-            and move.pp > 0
-            and move.move.name not in context.config.battle.banned_moves
-        )
+        # Bide and Nature Power are attacks the planner models (``battle_move_resolution``): a member whose only attack is one of them can battle.
+        from modules.nuzlocke.tag_only import move_can_attack
+
+        return move_can_attack(move, context.config.battle.banned_moves)
 
     def _pokemon_has_enough_hp(self, pokemon: Pokemon | BattlePokemon):
         return pokemon.current_hp_percentage > context.config.battle.hp_threshold

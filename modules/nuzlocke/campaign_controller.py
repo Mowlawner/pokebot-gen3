@@ -131,12 +131,12 @@ def trainer_engagement_declined(trainer_id) -> bool:
 
 
 def _escalated_preparation_target(last_target: int) -> int:
-    """``training_ceiling.next_preparation_target`` over the members that can still train (alive, not benched, able to attack)."""
+    """``training_ceiling.next_preparation_target`` over the members that can still train (alive, not benched). A member with no attack is one of
+    them: it is trained by being tagged, and the ceiling waits for it like any other."""
 
     try:
         from modules.nuzlocke import training_ceiling
         from modules.nuzlocke.benching import is_benched
-        from modules.nuzlocke.trainer_preparation import _can_attack
         from modules.pokemon_party import get_party
 
         levels = [
@@ -145,7 +145,6 @@ def _escalated_preparation_target(last_target: int) -> int:
             if not getattr(pokemon, "is_egg", False)
             and getattr(pokemon, "current_hp", 0) > 0
             and not is_benched(pokemon)
-            and _can_attack(pokemon)
         ]
         return training_ceiling.next_preparation_target(last_target, levels)
     except Exception:  # an aid: unreadable party facts keep the old rule

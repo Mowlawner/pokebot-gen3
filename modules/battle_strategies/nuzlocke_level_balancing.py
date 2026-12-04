@@ -1206,6 +1206,14 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         self._pending_exp_chain_index = None
         self._opening_considered = False
 
+    def _can_be_tagged(self, pokemon) -> bool:
+        """A member with no attack but enough HP: it can lead, be swapped out, and gain its share while a partner finishes (``nuzlocke.tag_only``)."""
+
+        from modules.nuzlocke.tag_only import is_tag_only
+
+        enough_hp = getattr(self, "_pokemon_has_enough_hp", lambda member: member.current_hp > 0)
+        return is_tag_only(pokemon, context.config.battle.banned_moves) and bool(enough_hp(pokemon))
+
     @slow_call('field_lead_candidate')
     def _field_lead_candidate(self, field_context: CampaignFieldLeadContext | None = None) -> int | None:
         """Choose a training lead for a local or campaign-provided envelope.
@@ -1235,7 +1243,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         for index in _eligible_indices(only_non_fainted=True):
             try:
                 pokemon = get_party()[index]
-                if not self.pokemon_can_battle(pokemon):
+                if not self.pokemon_can_battle(pokemon) and not self._can_be_tagged(pokemon):
                     continue
                 profile = _field_coverage_profile(pokemon, threats)
                 current_hp = getattr(pokemon, "current_hp", 0)
