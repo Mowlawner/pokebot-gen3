@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from modules.battle_observation import default_battle_recorder, observe_current_battle
+from modules import battle_search_pool
 from modules.battle_planner import (
     BattlePlanner,
     PlanPending,
@@ -59,6 +60,7 @@ class _PendingPlan:
     planner_context: object
     started: float
     started_frame: int = 0
+    via: str = "thread"
 
 
 def _plan_executor() -> ThreadPoolExecutor:
@@ -66,6 +68,16 @@ def _plan_executor() -> ThreadPoolExecutor:
     if _PLAN_EXECUTOR is None:
         _PLAN_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nuzbot-battle-plan")
     return _PLAN_EXECUTOR
+
+
+def _search_process_enabled() -> bool:
+    """The campaign searches in a worker process unless ``context.campaign_search_process`` is False (it is the live-campaign path only)."""
+
+    return (
+        getattr(context, "bot_mode", None) == "Campaign Progression"
+        and bool(getattr(context, "campaign_search_process", True))
+        and battle_search_pool.disabled_reason() is None
+    )
 
 
 def _background_planning_enabled() -> bool:
@@ -101,6 +113,8 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
     """
 
     def __init__(self):
+        if _search_process_enabled():
+            battle_search_pool.start()  # warm the worker now, so the first search of a fight does not wait on it
         try:
             first_non_fainted = get_party().first_non_fainted
             self._first_non_fainted_party_index_before_battle = first_non_fainted.index
@@ -555,14 +569,22 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                     battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
                 )
             else:
-                decision = pending.future.result()
+                try:
+                    decision = pending.future.result()
+                except Exception as error:
+                    # A worker process that died or could not return its answer: the pool is switched off and the thread path decides this turn.
+                    battle_search_pool.disable(f"search failed: {type(error).__name__}: {str(error)[:120]}")
+                    print_always(lambda: f"BATTLE_SEARCH_POOL: worker search failed ({error!r}); using the thread path from now on")
+                    return plan_battle_state(
+                        battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                    )
                 finish_planner_decision(decision, pending.planner_context)
                 # How long the battle menu waited for this answer: the game idles (frames, no input) until the search returns, which is the
                 # in-battle "standing around" a viewer sees. Run 74's wild battles had 22% of their frames in unusually long waits at this point.
                 print_always(
                     lambda: (
                         "BATTLE_PLAN_LATENCY: "
-                        f"wall_s={age:.2f} frames={max(0, int(getattr(context, 'frame', 0) or 0) - pending.started_frame)} "
+                        f"wall_s={age:.2f} via={pending.via} frames={max(0, int(getattr(context, 'frame', 0) or 0) - pending.started_frame)} "
                         f"objective={getattr(pending.planner_context, 'battle_objective', None)!r}"
                     )
                 )
@@ -572,8 +594,11 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             # A capture search calls back into live reads (ball multipliers read the map and the Pokédex); it stays synchronous.
             if getattr(planner_context, "capture_probability_for_state", None) is not None:
                 return BattlePlanner().plan(planner_context)
-            future = _plan_executor().submit(BattlePlanner().plan, planner_context)
-            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0))
+            future = battle_search_pool.submit(planner_context) if _search_process_enabled() else None
+            via = "process"
+            if future is None:
+                future, via = _plan_executor().submit(BattlePlanner().plan, planner_context), "thread"
+            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0), via)
             raise PlanPending
 
         return plan_battle_state(
