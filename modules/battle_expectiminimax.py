@@ -405,6 +405,10 @@ class SearchConfig:
     # Nincada switch (the model judged it affordable: 30 HP and 5 Potions against about 74 HP of expected cost) and, once trapped, it chose Scratch over the
     # last Leech Life PP to keep its damage rate up (tools/audit_battle_decisions.py, 4 of 38 decisions differed). Kept as an experiment.
     trapped_attrition: bool = False
+    # Points the horizon gives a line for the share of the foe's HP it took off (the battle's win is worth 100,000 and a faint costs the same). At the
+    # stock 100 any chance of fainting (5% is 5,000 points) outweighs any amount of progress, so a line that is safe inside the search window and
+    # does nothing beats one that is slightly risky and winning. A larger weight lets progress stand for the win it leads to.
+    horizon_progress_weight: float = 100.0
     # Useful EXP is a secondary objective among otherwise comparable safe
     # lines.  Safety and objective success retain dominant terminal values.
     experience_weight: float = 0.0
@@ -4640,7 +4644,7 @@ class Expectiminimax:
             score = 10 * player_ratio
         else:
             # Progress matters at the horizon, but survival dominates it by design.
-            progress_weight = 60 if state.battle_objective == "capture" else 100
+            progress_weight = 60 if state.battle_objective == "capture" else self.config.horizon_progress_weight
             score = progress_weight * objective_progress + 10 * player_ratio
             score += self.config.experience_weight * experience_utility * objective_progress
         attrition_faint = self._trapped_attrition_faint(state)
