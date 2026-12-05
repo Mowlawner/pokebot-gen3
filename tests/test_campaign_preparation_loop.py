@@ -151,3 +151,62 @@ def test_the_lead_is_settled_after_the_walk_and_assessed_before_it_is_swapped():
 
     assert calls[:5] == ["assess", "ensure", "travel", "assess", "ensure"]
     assert calls.index("activity") > 4
+
+
+def _loop_patches(position):
+    spot = SimpleNamespace(local_position=position, has_encounters=True, is_surfable=False)
+    return (
+        patch("modules.nuzlocke.campaign_preparation_loop.get_map_data_for_current_position", return_value=spot),
+        patch("modules.nuzlocke.campaign_preparation_loop.find_closest_pokemon_center", return_value=PokemonCenter.OldaleTown),
+        patch("modules.nuzlocke.campaign_preparation_loop.get_map_enum", return_value=MapRSE.ROUTE101),
+        patch("modules.nuzlocke.campaign_preparation_loop.apply_white_flute_if_available", return_value=iter(())),
+    )
+
+
+def test_an_activity_off_encounter_terrain_sends_the_loop_back_to_its_spot():
+    """Run 131851: the activity gave no input on a no-encounter tile and nothing ended it, so the avatar stood there for 11,000 frames."""
+
+    from contextlib import ExitStack
+
+    walks = []
+    controller = None
+
+    def travel(map_enum, position):
+        walks.append(position)
+        return iter(())
+
+    asked = []
+
+    def activity():
+        if not asked:
+            asked.append(True)
+            controller.request_return_to_spot()
+
+    with ExitStack() as stack:
+        for patcher in _loop_patches((4, 13)):
+            stack.enter_context(patcher)
+        controller = CampaignPreparationLoopController(activity_handler=activity, travel_handler=travel)
+        frames = list(controller.run(stop_condition=lambda: len(asked) > 0 and len(walks) >= 2))
+    assert len(walks) >= 2  # the first walk, then the walk back after the request
+    assert frames  # a frame passed between them: the loop never spins without yielding
+
+
+def test_a_tile_that_keeps_asking_to_go_back_ends_the_loop_with_an_error():
+    from contextlib import ExitStack
+
+    import pytest
+
+    from modules.exceptions import BotModeError
+
+    controller = None
+
+    def activity():
+        controller.request_return_to_spot()
+
+    with ExitStack() as stack:
+        for patcher in _loop_patches((4, 6)):
+            stack.enter_context(patcher)
+        controller = CampaignPreparationLoopController(activity_handler=activity, travel_handler=lambda m, p: iter(()))
+        with pytest.raises(BotModeError):
+            for _ in controller.run(stop_condition=lambda: False):
+                pass

@@ -101,6 +101,11 @@ class CampaignPreparationLoopController:
         self._lead_provider = lead_provider
         self._lead_check_frames = 0
         self._lead_stale = False
+        # The activity found the avatar off encounter terrain with no roll to undo: it asks the loop to walk back to the spot (run 131851
+        # stood on a no-encounter tile for 11,000 frames, because the activity issued no input there and nothing ended it).
+        self._off_encounter_terrain = False
+        self._off_terrain_strikes = 0
+        self._off_terrain_position = None
         self._cap_relead: int | None = None
         self._center_finder = center_finder or find_closest_pokemon_center
         self._activity_handler = activity_handler
@@ -170,6 +175,27 @@ class CampaignPreparationLoopController:
                     close()
                 return True
         return False
+
+    def request_return_to_spot(self) -> None:
+        """Ask the loop to leave its activity and walk back to the encounter spot (called by an activity that cannot act where the avatar stands)."""
+
+        self._off_encounter_terrain = True
+
+    def _return_after_off_terrain(self):
+        """After an activity asked to return to the spot: give the walk one frame, and fail loudly when the same tile keeps asking."""
+
+        self._off_encounter_terrain = False
+        position = tuple(get_map_data_for_current_position().local_position)
+        if position == self._off_terrain_position:
+            self._off_terrain_strikes += 1
+        else:
+            self._off_terrain_position, self._off_terrain_strikes = position, 1
+        if self._off_terrain_strikes >= 3:
+            self._off_terrain_strikes = 0
+            raise BotModeError(
+                f"the training spot cannot be reached as an encounter tile: the avatar stays at {position} off encounter terrain"
+            )
+        yield None
 
     def _respond_to_poison(self):
         """Run the poison handler once when poison was noted; ``"center"`` means heal there (the walk is survivable)."""
@@ -482,6 +508,7 @@ class CampaignPreparationLoopController:
                     or self._unsafe_reason is not None
                     or self._leave_pokemon_center
                     or self._lead_is_stale()
+                    or self._off_encounter_terrain
                     or (stop_condition is not None and stop_condition())
                 )
 
@@ -495,3 +522,5 @@ class CampaignPreparationLoopController:
                     while not activity_stop_condition():
                         self._activity_handler()
                         yield
+            if self._off_encounter_terrain:
+                yield from self._return_after_off_terrain()

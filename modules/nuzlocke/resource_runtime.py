@@ -5225,6 +5225,11 @@ def _execute_campaign_preparation(
             _issue_encounter_roll_input(direction)
             last_preparation_roll_direction = direction
             return
+        if reason == "not_on_encounter_terrain" and last_preparation_roll_direction is None and loop is not None:
+            # Nothing to roll and nothing to undo: this tile is not the training patch. Without this the activity returned without an input
+            # on every frame and the avatar stood there for good (run 131851, Route 116 (4, 6)). The loop walks back to its spot.
+            loop.request_return_to_spot()
+            return
         if reason == "not_on_encounter_terrain" and last_preparation_roll_direction is not None:
             # The preceding bounded input stepped off a one-tile patch. The
             # opposite fresh edge returns to that tile and is itself a legal
