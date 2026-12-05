@@ -61,3 +61,9 @@ def test_an_unpicklable_context_falls_back_and_is_reported_once(monkeypatch, cap
     assert pool.submit(context) is None
     assert pool.submit(context) is None
     assert len(pool._reported) == 1
+
+
+def test_the_trapped_attrition_experiment_is_off_unless_asked_for():
+    from modules.battle_expectiminimax import SearchConfig
+
+    assert SearchConfig().trapped_attrition is False

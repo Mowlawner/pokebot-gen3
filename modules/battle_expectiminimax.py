@@ -399,6 +399,12 @@ class SearchConfig:
     attack_over_switch_margin: float | None = None
     # A wall-clock ceiling that always applies, so CPU-time accounting can never leave a search running while the thread is starved.
     max_wall_seconds: float | None = None
+    # A line whose active member is trapped (Block, Mean Look, Wrap) cannot be rescued by a switch, so the horizon asks whether that member can win
+    # the exchange it is stuck in: its expected damage against what finishing the foe costs it, with its healing items. A member that cannot is
+    # scored by how much of the cost it cannot cover, as a projected faint. OFF by default: replayed on a recorded Roxanne fight it did not change the
+    # Nincada switch (the model judged it affordable: 30 HP and 5 Potions against about 74 HP of expected cost) and, once trapped, it chose Scratch over the
+    # last Leech Life PP to keep its damage rate up (tools/audit_battle_decisions.py, 4 of 38 decisions differed). Kept as an experiment.
+    trapped_attrition: bool = False
     # Useful EXP is a secondary objective among otherwise comparable safe
     # lines.  Safety and objective success retain dominant terminal values.
     experience_weight: float = 0.0
@@ -4637,6 +4643,9 @@ class Expectiminimax:
             progress_weight = 60 if state.battle_objective == "capture" else 100
             score = progress_weight * objective_progress + 10 * player_ratio
             score += self.config.experience_weight * experience_utility * objective_progress
+        attrition_faint = self._trapped_attrition_faint(state)
+        if attrition_faint > 0.0:
+            score -= 100000.0 * attrition_faint
         capture_projection = 0.0
         # A remaining-ball projection is valid after a ball has been thrown
         # or after the current line has made measurable weakening/status
@@ -4667,10 +4676,59 @@ class Expectiminimax:
             capture=capture_projection,
             experience_utility=experience_utility,
             category=SearchResultCategory.HORIZON_PROJECTION,
-            projection_safe=projection_safe,
+            projection_safe=projection_safe and attrition_faint <= 0.0,
             objective_failed=bool(state.capture_failed and state.capture_target),
             objective_progress=objective_progress,
+            active_faint=attrition_faint,
         )
+
+    def _trapped_attrition_faint(self, state: SearchState) -> float:
+        """Share of the cost of finishing the foe that a trapped active member cannot cover (0.0 when it can, or when it is not trapped).
+
+        Expected rates from the move facts: the member's best expected damage per turn (average roll times accuracy) and the foe's (its strongest
+        move, critical hits weighted in). Turns to win = foe HP over the first; HP needed = turns times the second. Each healing item adds its heal
+        minus the hit taken on the turn it is used. Foe healing is not known to the model, so a foe that heals makes this optimistic.
+        """
+
+        if (
+            not self.config.trapped_attrition
+            or not state.player_trapped
+            or state.battle_objective not in {"defeat", "training"}
+            or state.opponent_hp <= 0
+        ):
+            return 0.0
+        own_rate = max(
+            (
+                (move.damage_min + move.damage_max) / 2 * move.accuracy
+                for move in state.player_moves
+                if move.damage_max > 0 and not _is_bide_move(move) and (move.pp is None or move.pp > 0)
+            ),
+            default=0.0,
+        )
+        foe_rate = max(
+            (
+                move.accuracy
+                * (
+                    (1 - move.critical_hit_chance) * (move.damage_min + move.damage_max) / 2
+                    + move.critical_hit_chance * (move.critical_damage_max if move.critical_damage_max is not None else move.damage_max)
+                )
+                for move in state.opponent_moves
+                if move.damage_max > 0 and not _is_bide_move(move)
+            ),
+            default=0.0,
+        )
+        if foe_rate <= 0.0:
+            return 0.0
+        if own_rate <= 0.0:
+            return 1.0
+        needed = state.opponent_hp / own_rate * foe_rate
+        available = float(state.player_hp)
+        for item in state.player_items:
+            if item.quantity > 0 and not item.is_capture_ball and item.heal_amount > foe_rate:
+                available += item.quantity * (item.heal_amount - foe_rate)
+        if available >= needed:
+            return 0.0
+        return min(1.0, 1.0 - available / needed)
 
 
 def search_planner_context(planner_context, *, config: SearchConfig | None = None) -> SearchResult | None:

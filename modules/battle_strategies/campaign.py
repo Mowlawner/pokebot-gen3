@@ -10,6 +10,8 @@ being reached through ``super()``.
 
 from __future__ import annotations
 
+import os
+import pickle
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -68,6 +70,21 @@ def _plan_executor() -> ThreadPoolExecutor:
     if _PLAN_EXECUTOR is None:
         _PLAN_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="nuzbot-battle-plan")
     return _PLAN_EXECUTOR
+
+
+def _dump_planner_context(planner_context) -> None:
+    """With ``NUZBOT_DUMP_PLAN_CONTEXTS=<directory>`` set, keep every campaign planner context as a pickle (``tools/audit_battle_decisions.py`` replays them)."""
+
+    directory = os.environ.get("NUZBOT_DUMP_PLAN_CONTEXTS")
+    if not directory:
+        return
+    try:
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, f"plan_{int(getattr(context, 'frame', 0) or 0):09d}.pkl")
+        with open(path, "wb") as handle:
+            pickle.dump(planner_context, handle)
+    except Exception as error:  # a diagnostic never fails a decision
+        print_always(lambda: f"PLAN_CONTEXT_DUMP_FAILED: {error!r}")
 
 
 def _search_process_enabled() -> bool:
@@ -591,6 +608,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 return decision
 
         def run(planner_context):
+            _dump_planner_context(planner_context)
             # A capture search calls back into live reads (ball multipliers read the map and the Pokédex); it stays synchronous.
             if getattr(planner_context, "capture_probability_for_state", None) is not None:
                 return BattlePlanner().plan(planner_context)
