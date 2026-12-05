@@ -548,6 +548,7 @@ class FakeFailureController:
     _observe_confinement = cc.CampaignController._observe_confinement
     _observe_revisit = cc.CampaignController._observe_revisit
     _sticky_objective = cc.CampaignController._sticky_objective
+    _observe_no_experience = cc.CampaignController._observe_no_experience
 
     def __init__(self):
         self.current_objective_id = "complete_petalburg_woods"
@@ -904,3 +905,30 @@ def test_a_loop_report_says_what_the_window_held():
         watchdog.observe(("woods", ((step // 10) % 25, 12)), (500, "o"))
     text = watchdog.describe()
     assert "moved=" in text and "still=" in text and "woods=" in text
+
+
+# --- the experience-only watchdog: a preparation that fights and flees without gaining anything (run 123032: 233 fled battles, no report) ---
+
+
+def test_a_preparation_without_experience_is_reported_wherever_the_avatar_is():
+    clock = [0.0]
+    watchdog = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
+    reports = []
+    for step in range(0, 4000, 10):
+        clock[0] = float(step)
+        seconds = watchdog.observe(1234, "prepare_roxanne", preparing=True)
+        if seconds is not None:
+            reports.append(step)
+    assert reports and reports[0] >= 1800
+
+
+def test_experience_a_new_objective_or_a_non_preparation_never_trips_it():
+    clock = [0.0]
+    gaining = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
+    for step in range(0, 6000, 10):
+        clock[0] = float(step)
+        assert gaining.observe(100 + step // 300, "prepare_roxanne", preparing=True) is None  # experience arrives every five minutes
+    idle = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
+    for step in range(0, 6000, 10):
+        clock[0] = float(step)
+        assert idle.observe(5, "travel", preparing=False) is None  # not a preparation

@@ -1231,6 +1231,45 @@ class _RevisitWatchdog:
         self._next_report = now + self._window
 
 
+# Training that gains nothing, however much walking and fighting it does: run 123032 fled 233 wild battles in a row (270,000 frames) and no
+# watchdog fired, because the loop watchdogs need the avatar to move and this one stood in battle. Experience is the one thing a preparation
+# exists to produce, so the window watches it alone (the objective restarts it).
+_NO_EXPERIENCE_WINDOW_SECONDS = 1800.0
+
+
+class _NoExperienceWatchdog:
+    """Report when a preparation has gained no party experience for a long window, wherever the avatar is."""
+
+    def __init__(self, *, window: float, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic) -> None:
+        self._window = window
+        self._clock = clock
+        self._min_wall = min_wall_seconds
+        self._wall_clock = wall_clock
+        self._context: object = None
+        self._since: float | None = None
+        self._since_wall: float | None = None
+        self._next_report = 0.0
+
+    def observe(self, experience: object, objective: object, *, preparing: bool) -> float | None:
+        now = self._clock()
+        if not preparing or experience is None:
+            self._since = None
+            return None
+        context_signature = (experience, objective)
+        if self._since is None or context_signature != self._context:
+            self._context = context_signature
+            self._since = now
+            self._since_wall = self._wall_clock()
+            self._next_report = now + self._window
+            return None
+        if now < self._next_report:
+            return None
+        if self._since_wall is not None and self._wall_clock() - self._since_wall < self._min_wall:
+            return None
+        self._next_report = now + self._window
+        return now - self._since
+
+
 def _sample_party_exp():
     """Total experience of the party, or ``None`` when unreadable: training progress for the stall watchdog."""
 
@@ -5854,8 +5893,29 @@ class CampaignController:
             trace=True,
             prefix="CAMPAIGN_RECOVERY_FAILURE:",
         )
+        if self._recovery_failure_repeats == 1:
+            # Always logged (not only under --trace): run 163259 reached BLOCKED and nothing outside the trace said what recovery had been doing.
+            print_always(
+                lambda: (
+                    "CAMPAIGN_RECOVERY_FAILURE_FIRST: "
+                    f"objective={self.current_objective_id!r} error={type(error).__name__}: {normalized} "
+                    f"phase={self._execution_phase!r} recovery_status={self._recovery_status!r} "
+                    f"loop_mounted={self._tactical_loop is not None} "
+                    f"loop_cleared_by={self.__dict__.get('_loop_cleared_by', 'never mounted')!r}"
+                )
+            )
         if self._recovery_failure_repeats < _RECOVERY_FAILURE_ESCALATION_LIMIT:
             return False
+        print_always(
+            lambda: (
+                "CAMPAIGN_RECOVERY_ESCALATED_STATE: "
+                f"objective={self.current_objective_id!r} repeated={self._recovery_failure_repeats!r} "
+                f"loop_cleared_by={self.__dict__.get('_loop_cleared_by', 'never mounted')!r} signature={signature!r}"
+            )
+        )
+        from modules.state_capture import capture_stall_state
+
+        capture_stall_state("recovery_escalated")  # the state the blocked controller is standing in, replayable offline
         self._tactical_loop = None
         self._execution_phase = "BLOCKED"
         self._recovery_status = "ESCALATED"
@@ -6100,13 +6160,18 @@ class CampaignController:
         seconds = watchdog.observe(self._progress_sample, active=True)
         confined = False
         revisiting = False
+        fruitless = False
         if seconds is None:
             seconds = self._observe_confinement()
             if seconds is None:
                 seconds = self._observe_revisit()
                 if seconds is None:
-                    return
-                revisiting = True
+                    seconds = self._observe_no_experience()
+                    if seconds is None:
+                        return
+                    fruitless = True
+                else:
+                    revisiting = True
             else:
                 confined = True
         pending_age = background_assessment_age()
@@ -6120,7 +6185,9 @@ class CampaignController:
             return
         from modules.state_capture import capture_stall_state
 
-        capture_stall_state("confined_loop" if confined else "revisit_loop" if revisiting else "no_progress")
+        capture_stall_state(
+            "confined_loop" if confined else "revisit_loop" if revisiting else "training_without_experience" if fruitless else "no_progress"
+        )
         print_always(
             lambda: (
                 "CAMPAIGN_NO_PROGRESS: "
@@ -6129,6 +6196,8 @@ class CampaignController:
                     if confined
                     else f"the player kept re-walking the same {len(self._revisit_watchdog._tiles)} tiles ({self._revisit_watchdog._samples} samples; {self._revisit_watchdog.describe()}), gained no experience and kept one objective "
                     if revisiting
+                    else "the preparation gained no party experience, whatever the avatar did, and kept one objective "
+                    if fruitless
                     else "nothing the game shows has changed "
                 )
                 + f"for {seconds:.0f} seconds sample={self._progress_sample!r} phase={self._execution_phase!r} "
@@ -6149,6 +6218,25 @@ class CampaignController:
         if objective is not None:
             self._last_real_objective = objective
         return getattr(self, "_last_real_objective", None)
+
+    def _observe_no_experience(self) -> float | None:
+        """Feed the experience-only watchdog from the same sample (once per sample); it applies only while preparing."""
+
+        watchdog = getattr(self, "_no_experience_watchdog", None)
+        if watchdog is None:
+            watchdog = self._no_experience_watchdog = _NoExperienceWatchdog(
+                window=_NO_EXPERIENCE_WINDOW_SECONDS,
+                clock=active_game_seconds,
+                min_wall_seconds=_WATCHDOG_MIN_WALL_SECONDS,
+            )
+            self._no_experience_sample_at = None
+        sample = self._progress_sample
+        if sample is None or self._no_experience_sample_at is sample:
+            return None
+        self._no_experience_sample_at = sample
+        _location, exp, _state, objective = sample
+        preparing = self._execution_phase == "PREPARATION" or str(self.current_objective_id or "").startswith("prepare_")
+        return watchdog.observe(exp, self._sticky_objective(objective), preparing=preparing)
 
     def _observe_revisit(self) -> float | None:
         """Feed the revisit watchdog from the same sample as the confinement watchdog (once per sample)."""
