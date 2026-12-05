@@ -134,7 +134,7 @@ def test_an_unanswered_search_is_abandoned_for_a_synchronous_decision():
     def go():
         with pytest.raises(PlanPending):
             strategy._plan_without_blocking(state)
-        strategy._pending_plan.started -= campaign_module._BACKGROUND_PLAN_TIMEOUT_SECONDS + 1
+        strategy._pending_plan.started -= strategy._background_plan_timeout(strategy._pending_plan.planner_context) + 1
         return strategy._plan_without_blocking(state)
 
     assert _run(harness, go) == "sync-decision"

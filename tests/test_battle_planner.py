@@ -1738,3 +1738,17 @@ def test_the_cap_guard_only_flees_when_the_escape_can_be_counted_on():
     assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.INSUFFICIENT)) is None
     assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.HIGH, can_run=False)) is None
     assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.HIGH, illegal=False)) is None
+
+
+def test_the_background_plan_wait_outlasts_the_searchs_own_ceiling():
+    """Every Roxanne fight abandoned its search at 8.0 s and re-ran it on the frame thread: five to eight freezes of 9 to 10 seconds."""
+
+    from types import SimpleNamespace
+
+    from modules.battle_strategies.campaign import CampaignExpectiminimaxStrategy as Strategy
+
+    ordinary = Strategy._background_plan_timeout(SimpleNamespace(search_budget_scale=1.0))
+    boss = Strategy._background_plan_timeout(SimpleNamespace(search_budget_scale=3.0))
+    assert ordinary > 8.0  # the campaign search's wall ceiling is 8 s: the wait must not expire the instant it does
+    assert boss > 24.0  # the boss budget is three times that
+    assert Strategy._background_plan_timeout(SimpleNamespace()) == ordinary

@@ -493,6 +493,18 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         )
         return True
 
+    @staticmethod
+    def _background_plan_timeout(planner_context) -> float:
+        """How long to wait for a background search before giving up on it: longer than the search's own wall-clock ceiling.
+
+        The campaign search ends by its own CPU budget or its wall ceiling (8 s, three times that for a boss), whichever comes first. Waiting a flat
+        8 s abandoned every boss search a moment before it answered and ran it again on the frame thread: five to eight freezes of 9 to 10 seconds in
+        every Roxanne fight (Ruby v8, Emerald e1 and e4, each with ``search still unanswered after 8.0s``). The wait costs no frames: the game idles.
+        """
+
+        scale = max(1.0, float(getattr(planner_context, "search_budget_scale", 1.0) or 1.0))
+        return _BACKGROUND_PLAN_TIMEOUT_SECONDS * scale + 2.0
+
     def _plan_without_blocking(self, battle_state: BattleState, *, incoming_opponent=None, free_switch: bool = False):
         """The planner decision for this boundary; raises ``PlanPending`` while a background search is still running.
 
@@ -530,7 +542,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                     prefix="CAMPAIGN_BACKGROUND_PLAN",
                 )
             elif not pending.future.done():
-                if age <= _BACKGROUND_PLAN_TIMEOUT_SECONDS:
+                if age <= self._background_plan_timeout(pending.planner_context):
                     self._pending_plan = pending
                     raise PlanPending
                 print_always(
