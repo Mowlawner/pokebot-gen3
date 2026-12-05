@@ -90,3 +90,45 @@ def test_each_decision_is_logged_once(monkeypatch):
     assert text.count("event='remembered'") == 1
     assert text.count("event='restored'") == 1
     assert text.count("event='forgotten'") == 1 and "reason='on_the_trainers_map'" in text
+
+
+# --- split maps and alternating selections (run 215025: Route 104's south half and the Woods chose different trainers and the avatar walked between them) ---
+
+OTHER = "trainer:(0, 31):17"
+
+
+@pytest.fixture
+def both_facts():
+    facts = (SimpleNamespace(trainer_affordance_id=TRAINER), SimpleNamespace(trainer_affordance_id=OTHER))
+    with patch.object(campaign.context, "campaign_trainer_facts", facts, create=True):
+        yield
+
+
+def test_a_different_selection_does_not_displace_a_held_trainer_that_cannot_be_reached_from_here(both_facts):
+    _apply_sticky_engagement(OBJECTIVE, at(WOODS), TRAINER, now=0.0)
+    with patch.object(campaign, "_trainer_reachable_from_here", return_value=False):
+        # back on Route 104's south half the selection names a Route 116 trainer; the Route 104 trainer is held
+        assert _apply_sticky_engagement(OBJECTIVE, at(ROUTE), OTHER, now=60.0) == TRAINER
+        assert _apply_sticky_engagement(OBJECTIVE, at(ROUTE), None, now=61.0) == TRAINER  # and still restored on its own map
+
+
+def test_once_the_held_trainer_is_reachable_the_new_selection_wins(both_facts):
+    _apply_sticky_engagement(OBJECTIVE, at(WOODS), TRAINER, now=0.0)
+    with patch.object(campaign, "_trainer_reachable_from_here", return_value=True):
+        assert _apply_sticky_engagement(OBJECTIVE, at(ROUTE), OTHER, now=60.0) == OTHER
+
+
+def test_a_held_trainer_that_is_defeated_or_expired_never_holds(both_facts):
+    _apply_sticky_engagement(OBJECTIVE, at(WOODS), TRAINER, now=0.0)
+    with patch.object(campaign, "_trainer_reachable_from_here", return_value=False), patch.object(
+        campaign, "_trainer_checkpoint_is_defeated", return_value=True
+    ):
+        assert _apply_sticky_engagement(OBJECTIVE, at(ROUTE), OTHER, now=60.0) == OTHER
+    clear_sticky_engagements()
+    _apply_sticky_engagement(OBJECTIVE, at(WOODS), TRAINER, now=0.0)
+    with patch.object(campaign, "_trainer_reachable_from_here", return_value=False):
+        assert _apply_sticky_engagement(OBJECTIVE, at(ROUTE), OTHER, now=campaign._STICKY_ENGAGEMENT_SECONDS + 1) == OTHER
+
+
+def test_reachability_is_unknown_without_a_trigger_and_that_means_reachable():
+    assert campaign._trainer_reachable_from_here(SimpleNamespace(map_id=ROUTE, player_coordinates=(1, 1), triggers=()), TRAINER) is True

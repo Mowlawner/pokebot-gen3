@@ -761,33 +761,38 @@ def clear_sticky_engagements() -> None:
     _sticky_engagements.clear()
 
 
-def _apply_sticky_engagement(objective, overworld, selected, *, now: float | None = None):
-    """Keep a promoted trainer engagement while the way to the trainer leaves its map, then hand back to the normal selection.
+def _trainer_reachable_from_here(overworld, trainer_id) -> bool:
+    """Whether the trainer's tile can be walked to from where the player stands on this map; unknown is True (the old, map-level meaning).
 
-    Route-risk promotion is recomputed from the player's current map. A trainer on the other half of a split map (Route 104's north half
-    from its south half) is reached through another map (the Woods); there the trainer is not on any route, the selection came back empty,
-    and preparation took over and walked the player straight back out (supervised run 174252: 130k frames between the two maps). The
-    choice is remembered per objective and restored only while the player is off the trainer's map, the trainer is not defeated or declined,
-    and for ``_STICKY_ENGAGEMENT_SECONDS``. On the trainer's own map the normal selection is authoritative again.
+    A split map (Route 104's two halves) has the player and the trainer on one map and still apart: sharing a map is not being able to get there.
     """
 
-    objective_id = str(getattr(objective, "objective_id", "") or "")
-    if not (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter:")):
-        return selected
-    now = time.monotonic() if now is None else now
-    if selected is not None:
-        previous = _sticky_engagements.get(objective_id)
-        _sticky_engagements[objective_id] = (canonical_trainer_id(selected), now)
-        if previous is None or previous[0] != canonical_trainer_id(selected):
-            log_once(
-                ("sticky", objective_id, canonical_trainer_id(selected), "remembered", int(now // 60)),
-                f"CAMPAIGN_STICKY_ENGAGEMENT: event='remembered' objective={objective_id!r} trainer={canonical_trainer_id(selected)!r}",
-            )
-        return selected
-    remembered = _sticky_engagements.get(objective_id)
-    if remembered is None:
-        return None
-    trainer_id, since = remembered
+    try:
+        from modules.nuzlocke.resource_runtime import _target_reachable_here
+        from modules.world_navigation import get_world_map_graph
+
+        map_id = getattr(overworld, "map_id", None)
+        coordinates = getattr(overworld, "player_coordinates", None)
+        trigger = next(
+            (
+                item
+                for item in tuple(getattr(overworld, "triggers", ()) or ())
+                if trainer_ids_match(getattr(item, "affordance_id", None), trainer_id)
+            ),
+            None,
+        )
+        tiles = tuple(getattr(trigger, "locations", ()) or ()) if trigger is not None else ()
+        if map_id is None or coordinates is None or not tiles:
+            return True
+        tile = tiles[0]
+        return bool(_target_reachable_here(get_world_map_graph(), map_id, coordinates, (tile[0], tuple(tile[1]))))
+    except Exception:  # an unreadable map stays "reachable": the earlier behaviour
+        return True
+
+
+def _sticky_forget_reason(trainer_id, since, overworld, now) -> str | None:
+    """Why a remembered engagement no longer holds, or ``None`` while it does (valid, and the player is off its map or cannot reach it from here)."""
+
     parsed = parse_trainer_affordance(trainer_id)
     current_map = getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None))
     fact = next(
@@ -798,15 +803,68 @@ def _apply_sticky_engagement(objective, overworld, selected, *, now: float | Non
         ),
         None,
     )
-    reason = (
+    return (
         "expired" if now - since > _STICKY_ENGAGEMENT_SECONDS
         else "unparsed" if parsed is None
-        else "on_the_trainers_map" if current_map == parsed[0]
+        else "on_the_trainers_map" if current_map == parsed[0] and _trainer_reachable_from_here(overworld, trainer_id)
         else "no_trainer_fact" if fact is None
         else "defeated" if _trainer_checkpoint_is_defeated(fact)
         else "declined" if trainer_engagement_declined(trainer_id)
+        else "unreachable" if _trainer_is_excluded_as_unreachable(trainer_id)
         else None
     )
+
+
+def _trainer_is_excluded_as_unreachable(trainer_id) -> bool:
+    """A trainer whose route failed repeatedly since the campaign last made progress is not held (the walk to it has already been given up on)."""
+
+    try:
+        from modules.nuzlocke.resource_runtime import persistently_unreachable_trainers
+
+        return any(trainer_ids_match(trainer_id, other) for other in persistently_unreachable_trainers())
+    except Exception:
+        return False
+
+
+def _apply_sticky_engagement(objective, overworld, selected, *, now: float | None = None):
+    """Keep a promoted trainer engagement while the way to the trainer leaves the player's side of the map, then hand back to the normal selection.
+
+    Route-risk promotion is recomputed from where the player stands. A trainer on the other half of a split map (Route 104's north half from
+    its south half) is reached through another map (the Woods); there the trainer is not on any route, the selection came back empty, and
+    preparation took over and walked the player straight back out (supervised run 174252: 130k frames between the two maps). The choice is
+    remembered per objective and restored while the trainer is not defeated or declined, for ``_STICKY_ENGAGEMENT_SECONDS``, and while the
+    player is off the trainer's map OR on it but cannot walk to the trainer from here. A different selection does not displace a held one
+    (run 215025: the south half chose a Route 116 trainer, the Woods chose a Route 104 trainer, and the avatar walked between them for 17,000
+    frames). On a side of the map that reaches the trainer, the normal selection is authoritative again.
+    """
+
+    objective_id = str(getattr(objective, "objective_id", "") or "")
+    if not (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter:")):
+        return selected
+    now = time.monotonic() if now is None else now
+    remembered = _sticky_engagements.get(objective_id)
+    if selected is not None:
+        if remembered is not None and remembered[0] != canonical_trainer_id(selected):
+            if _sticky_forget_reason(remembered[0], remembered[1], overworld, now) is None:
+                log_once(
+                    ("sticky", objective_id, remembered[0], "held", canonical_trainer_id(selected)),
+                    f"CAMPAIGN_STICKY_ENGAGEMENT: event='held' objective={objective_id!r} trainer={remembered[0]!r} "
+                    f"over={canonical_trainer_id(selected)!r} reason='the held trainer cannot be reached from this side yet'",
+                )
+                return remembered[0]
+        previous = remembered
+        _sticky_engagements[objective_id] = (canonical_trainer_id(selected), now)
+        if previous is None or previous[0] != canonical_trainer_id(selected):
+            log_once(
+                ("sticky", objective_id, canonical_trainer_id(selected), "remembered", int(now // 60)),
+                f"CAMPAIGN_STICKY_ENGAGEMENT: event='remembered' objective={objective_id!r} trainer={canonical_trainer_id(selected)!r}",
+            )
+        return selected
+    if remembered is None:
+        return None
+    trainer_id, since = remembered
+    current_map = getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None))
+    reason = _sticky_forget_reason(trainer_id, since, overworld, now)
     if reason is not None:
         _sticky_engagements.pop(objective_id, None)
         log_once(
