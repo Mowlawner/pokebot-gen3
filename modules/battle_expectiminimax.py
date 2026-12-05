@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field as _dataclass_field, fields as _dataclass_fields, replace as _dataclass_replace
 from enum import Enum
 from functools import lru_cache
+from operator import attrgetter as _attrgetter
 from time import monotonic, thread_time
 from typing import Callable
 
@@ -40,11 +41,13 @@ def _cache_hash(cls):
     """
 
     names = tuple(item.name for item in _dataclass_fields(cls) if item.compare)
+    # ``attrgetter`` reads every field in C and returns the same tuple the generator built (always two or more fields here).
+    read_fields = _attrgetter(*names)
 
     def __hash__(self) -> int:
         cached = self._hash_cache
         if cached is None:
-            cached = hash(tuple(getattr(self, name) for name in names))
+            cached = hash(read_fields(self))
             object.__setattr__(self, "_hash_cache", cached)
         return cached
 
@@ -92,6 +95,7 @@ class SearchMove:
     """Planner-facing move facts used by the stochastic search."""
 
     _hash_cache: int | None = _dataclass_field(default=None, init=False, repr=False, compare=False)
+    _bide_cache: bool | None = _dataclass_field(default=None, init=False, repr=False, compare=False)
 
     index: int
     name: str
@@ -1226,10 +1230,18 @@ def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tup
 
 
 def _is_bide_move(move: SearchMove) -> bool:
+    # Asked about the same few moves millions of times per search: the answer lives on the move (a slot outside equality and the hash).
     try:
-        return _is_bide_move_cached(move)
-    except TypeError:
-        return _compute_is_bide_move(move)
+        cached = move._bide_cache
+    except AttributeError:
+        try:
+            return _is_bide_move_cached(move)
+        except TypeError:
+            return _compute_is_bide_move(move)
+    if cached is None:
+        cached = _compute_is_bide_move(move)
+        object.__setattr__(move, "_bide_cache", cached)
+    return cached
 
 
 @lru_cache(maxsize=4096)
@@ -4530,20 +4542,33 @@ class Expectiminimax:
         total = sum(probability for probability, _ in branches)
         if total <= 0:
             return branches[0][1]
-        score = sum(probability * value.score for probability, value in branches) / total
-        win = sum(probability * value.win for probability, value in branches) / total
-        loss = sum(probability * value.loss for probability, value in branches) / total
-        capture = sum(probability * value.capture for probability, value in branches) / total
-        encounter_loss = sum(probability * value.encounter_loss for probability, value in branches) / total
-        expected_experience = sum(probability * value.expected_experience for probability, value in branches) / total
-        experience_utility = sum(probability * value.experience_utility for probability, value in branches) / total
-        active_faint = sum(probability * value.active_faint for probability, value in branches) / total
-        party_wipe = sum(probability * value.party_wipe for probability, value in branches) / total
-        run_loss = sum(probability * value.run_loss for probability, value in branches) / total
-        objective_progress = sum(
-            probability * value.objective_progress
-            for probability, value in branches
-        ) / total
+        # One pass for the eleven weighted means (it was eleven passes with their own generators). Accumulation order and arithmetic are the same
+        # as ``sum(p * v.x ...) / total``, so every result is bit-for-bit what it was.
+        score = win = loss = capture = encounter_loss = expected_experience = experience_utility = 0
+        active_faint = party_wipe = run_loss = objective_progress = 0
+        for probability, value in branches:
+            score += probability * value.score
+            win += probability * value.win
+            loss += probability * value.loss
+            capture += probability * value.capture
+            encounter_loss += probability * value.encounter_loss
+            expected_experience += probability * value.expected_experience
+            experience_utility += probability * value.experience_utility
+            active_faint += probability * value.active_faint
+            party_wipe += probability * value.party_wipe
+            run_loss += probability * value.run_loss
+            objective_progress += probability * value.objective_progress
+        score /= total
+        win /= total
+        loss /= total
+        capture /= total
+        encounter_loss /= total
+        expected_experience /= total
+        experience_utility /= total
+        active_faint /= total
+        party_wipe /= total
+        run_loss /= total
+        objective_progress /= total
         live_branches = tuple((probability, value) for probability, value in branches if probability > 0)
         line = max((value.line for _, value in live_branches), key=len, default=())
         categories = tuple(value.category for _, value in live_branches)
