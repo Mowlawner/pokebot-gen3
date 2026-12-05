@@ -196,7 +196,7 @@ def test_a_tile_that_keeps_asking_to_go_back_ends_the_loop_with_an_error():
 
     import pytest
 
-    from modules.exceptions import BotModeError
+    from modules.modes import BotModeError
 
     controller = None
 
