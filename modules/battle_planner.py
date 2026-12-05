@@ -1430,6 +1430,11 @@ class BattlePlanner:
 
         if not context.cap_illegal_win or not context.can_run:
             return None
+        if context.escape_confidence not in (PlannerConfidence.HIGH, PlannerConfidence.MEDIUM):
+            # A flee the planner cannot count on is not a decision the campaign may execute (``is_safe_to_execute`` needs HIGH or MEDIUM): returning it
+            # sent run 205913 into six empty-root retries and then Manual mode (a Taillow fight, Torchic at the cap, escape chance below one half).
+            # Fall through to the ordinary decision, whose search already knows the cap rooms and has "run" among its roots.
+            return None
         return PlannerDecision(
             PlannerAction.RunAway,
             None,

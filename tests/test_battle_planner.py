@@ -1651,9 +1651,12 @@ if __name__ == "__main__":
 
 
 def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_cap():
-    from modules.battle_planner import BattlePlanner, PlannerAction, PlannerContext
+    from modules.battle_planner import BattlePlanner, PlannerAction, PlannerConfidence, PlannerContext
 
-    base = dict(active_name="Torchic", active_hp=41, active_max_hp=41, opponent_name="Nincada", opponent_hp=21, is_wild=True, can_run=True)
+    base = dict(
+        active_name="Torchic", active_hp=41, active_max_hp=41, opponent_name="Nincada", opponent_hp=21, is_wild=True, can_run=True,
+        escape_confidence=PlannerConfidence.HIGH,
+    )
     legal = PlannerContext(**base)
     illegal = PlannerContext(**base, cap_illegal_win=True)
     assert BattlePlanner._cap_illegal_training_decision(legal) is None
@@ -1662,6 +1665,10 @@ def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_ca
     assert "level cap" in decision.rationale
     # No legal escape: nothing to decide here, the ordinary training decision stands.
     assert BattlePlanner._cap_illegal_training_decision(PlannerContext(**{**base, "can_run": False}, cap_illegal_win=True)) is None
+    # A flee that cannot be counted on (the default INSUFFICIENT confidence) is left to the ordinary decision (run 205913 stopped in Manual mode on it).
+    assert BattlePlanner._cap_illegal_training_decision(
+        PlannerContext(**{**base, "escape_confidence": PlannerConfidence.INSUFFICIENT}, cap_illegal_win=True)
+    ) is None
 
 
 # -- members above the level cap are benched (owner, 2026-11-30) --------------------------------------------------------------
@@ -1711,3 +1718,23 @@ def test_an_ordinary_roster_is_left_to_the_ordinary_decision():
 
     assert BattlePlanner._benched_roster_decision(_roster_context()) is None
     assert BattlePlanner._benched_roster_decision(_roster_context(active_benched=True, can_switch=False)) is None
+
+
+def test_the_cap_guard_only_flees_when_the_escape_can_be_counted_on():
+    """Run 205913: the guard returned a flee with INSUFFICIENT confidence, the campaign refused it, and the run stopped in Manual mode."""
+
+    from types import SimpleNamespace
+
+    from modules.battle_planner import BattlePlanner, PlannerAction, PlannerConfidence
+
+    def context(confidence, can_run=True, illegal=True):
+        return SimpleNamespace(
+            cap_illegal_win=illegal, can_run=can_run, escape_confidence=confidence, opponent_name="Taillow", active_name="Torchic"
+        )
+
+    decision = BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.HIGH))
+    assert decision.action is PlannerAction.RunAway and decision.is_safe_to_execute
+    assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.MEDIUM)).is_safe_to_execute
+    assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.INSUFFICIENT)) is None
+    assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.HIGH, can_run=False)) is None
+    assert BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.HIGH, illegal=False)) is None
