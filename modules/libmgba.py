@@ -95,6 +95,11 @@ class PerformanceTracker:
         return time.time_ns() - self.last_frame_time
 
 
+# A wait is shown at real-time speed, but a frame held to exactly 1/60 s is measured at 58-59 fps over a two-second window once sleep granularity is counted (11
+# of 92 slow windows in one Roxanne fight, all 58-59 fps; owner, 2026-12-04: never below 60 fps). Pacing at 61 per second measures at 60 or more.
+WAIT_PACING_FRAME_SECONDS = 1 / 61
+
+
 class LibmgbaEmulator:
     """
     This class wraps libmgba and handles the actual emulation of a game, and exposes some of the
@@ -929,7 +934,7 @@ class LibmgbaEmulator:
             pace_now = time.monotonic()
             if self._pace_deadline is None or self._pace_deadline < pace_now - 0.1:
                 self._pace_deadline = pace_now
-            self._pace_deadline += 1 / 60
+            self._pace_deadline += WAIT_PACING_FRAME_SECONDS
             if self._pace_deadline > pace_now:
                 time.sleep(self._pace_deadline - pace_now)
 
