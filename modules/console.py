@@ -1494,6 +1494,16 @@ def print_navigation_pathfinding(
     # Keep the stable machine-readable marker in the panel body. Existing
     # console/log consumers can still locate a call by ``id=`` and ``frame=``
     # while the surrounding rows make a long ReachWarp repr readable.
+    if phase == "complete":
+        # Remembered before the panel throttle, for the stall report (``recent_activity``): what was asked, by whom, and what came back.
+        from modules import recent_activity
+
+        recent_activity.note(
+            "nav",
+            f"{location_text(start)} -> {goal_type}:{compact(goal, 70)} "
+            f"{'found' if path_found else 'not_found' if path_found is False else '?'} actions={action_count} by {caller or recent_activity.caller_summary()}",
+            frame,
+        )
     summary = f"NAVIGATION_PATHFINDING phase={phase} id={call_id} frame={frame!r}"
     if duration_ms is not None:
         summary += f" duration_ms={duration_ms!r}"

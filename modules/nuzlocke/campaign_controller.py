@@ -7,6 +7,8 @@ from enum import Enum
 from typing import Callable, Generator, Iterator, Any
 import json
 import traceback
+
+from modules import recent_activity
 from time import monotonic
 from modules.trainer_readiness import BACKGROUND_ASSESSMENT_SECONDS, background_assessment_age
 from functools import lru_cache
@@ -6204,7 +6206,8 @@ class CampaignController:
                 f"status={self.status.value!r} refresh_required={self._refresh_required!r} "
                 f"refresh_reason={self._refresh_required_reason!r} reason={self.transition_reason!r} "
                 f"tactical_failure={self._current_tactical_failure()!r} "
-                f"{_stall_context(self)}"
+                f"{_stall_context(self)} "
+                f"recent_activity=[{recent_activity.summary()}]"
             )
         )
 
