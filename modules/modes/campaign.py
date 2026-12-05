@@ -147,6 +147,9 @@ _RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS = 15.0
 # observation a bounded number of times, waiting a little longer each time.
 _RECOVERY_FAILED_RETRIES = 3
 _RECOVERY_FAILED_RETRY_SECONDS = 2.0
+# An opportunistic (non-critical) recovery route is advisory: how far the Center is hardly changes with one step. It is not searched again from every tile
+# of a walk (run 221001: eleven 0.6 s searches in 440 frames, 4-18 fps); a result younger than this, on the same map, answers instead.
+_RECOVERY_REUSE_SECONDS = 3.0
 _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS = 120.0
 # Advisory route comparisons are preference work. After a timeout or worker
 # cancellation, wait briefly before retrying the same envelope so the frame
@@ -2313,6 +2316,7 @@ class CampaignProgressionMode(BotMode):
         self._route_analysis_anchor = None
         self._prepared_recovery_request = None
         self._prepared_recovery_anchor = None
+        self._recovery_reusable = None
         self._last_recovery_request_panel_key = None
         self._last_recovery_destination_panel_key = None
         self._last_recovery_calculation_panel_key = None
@@ -2333,6 +2337,7 @@ class CampaignProgressionMode(BotMode):
         self._route_analysis_anchor = None
         self._prepared_recovery_request = None
         self._prepared_recovery_anchor = None
+        self._recovery_reusable = None
         self._last_recovery_calculation_panel_key = None
         getattr(self, "_advisory_route_retry_deadlines", {}).clear()
         getattr(self, "_advisory_route_retry_notices", set()).clear()
@@ -2442,6 +2447,15 @@ class CampaignProgressionMode(BotMode):
                 observation_error="recovery_retry_waiting",
                 calculation_pending=True,
             )
+        reusable = getattr(self, "_recovery_reusable", None)
+        if (
+            not critical
+            and reusable is not None
+            and anchor is not None
+            and reusable[0] == anchor[:2]
+            and time.monotonic() - reusable[1] < _RECOVERY_REUSE_SECONDS
+        ):
+            return reusable[2]
         prepared = self._prepared_recovery_request
         prepared_key = ("recovery", prepared.key) if hasattr(prepared, "key") else None
         same_map = (
@@ -2672,6 +2686,10 @@ class CampaignProgressionMode(BotMode):
         if destination_panel_key != self._last_recovery_destination_panel_key:
             self._last_recovery_destination_panel_key = destination_panel_key
             print_recovery_destinations(destination_diagnostics)
+        if not critical and anchor is not None and getattr(result, "center_available", False) and not getattr(result, "calculation_timed_out", False):
+            self._recovery_reusable = (anchor[:2], time.monotonic(), result)
+        else:
+            self._recovery_reusable = None
         return result
 
     @staticmethod

@@ -48,7 +48,7 @@ from modules.world_navigation import WorldEdge, WorldMapGraph, WorldNavigationEr
 from modules.search_telemetry import note_search, note_yield
 from modules.stutter_trace import background_work_suppressed, traced
 from modules.context import context
-from modules.console import diagnostic_print, print_navigation_pathfinding
+from modules.console import diagnostic_print, print_always, print_navigation_pathfinding
 from modules.profiler import profiled
 from modules.profiler import (
     enabled as profiling_enabled,
@@ -704,6 +704,9 @@ def static_navigation_tile_snapshot(
     return tuple(_static_navigation_tiles[map_id][1].items())
 
 
+_reported_player_tile_blocks: set[str] = set()
+
+
 @dataclass(frozen=True)
 class NavigationWorld:
     tiles: Mapping[Location, NavigableTile]
@@ -815,6 +818,22 @@ class NavigationWorld:
             | frozenset(getattr(observation, "static_blocked_coordinates", ()))
             | object_blocked_coordinates
         )
+        player_tile = getattr(observation, "player_coordinates", None)
+        if player_tile is not None and player_tile in blocked_coordinates:
+            # A search from a start tile that is itself blocked expands nothing (``neighbors``): run 221001's receive_pokedex failed twice this way on
+            # Route 101. Say which source held the player's own tile.
+            from modules import recent_activity
+
+            holders = (
+                f"dynamic={player_tile in frozenset(observation.dynamic_blocked_coordinates)} "
+                f"static={player_tile in frozenset(getattr(observation, 'static_blocked_coordinates', ()))} "
+                f"objects={[(o.local_id, o.script, o.movement_type) for o in getattr(observation, 'objects', ()) if o.location[1] == player_tile]!r}"
+            )
+            text = f"{map_id} {player_tile} {holders}"
+            recent_activity.note("player_tile_blocked", text)
+            if text not in _reported_player_tile_blocks:
+                _reported_player_tile_blocks.add(text)
+                print_always(lambda: f"PLAYER_TILE_BLOCKED: {text}")
         tiles: Mapping[Location, NavigableTile] = static_tiles
         if blocked_coordinates:
             tiles = _DynamicTileMapping(static_tiles, blocked_coordinates)

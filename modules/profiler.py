@@ -14,12 +14,25 @@ _pathfinding_searches: list[dict[str, object]] = []
 _cross_map_goal_evaluations: list[dict[str, object]] = []
 
 
+_context = None
+
+
 def enabled() -> bool:
-    """Return whether performance instrumentation is currently enabled."""
-    from modules.context import context
+    """Return whether performance instrumentation is currently enabled.
+
+    Called for every tile lookup in a route search, so the flag is read first (two imports and a thread check per call showed up as 10% of a
+    3 s frame-thread search with profiling off).
+    """
+    global _context
+    if _context is None:
+        from modules.context import context
+
+        _context = context
+    if not getattr(_context, "debug_profile", False):
+        return False
     from modules.stutter_trace import background_work_suppressed
 
-    return bool(getattr(context, "debug_profile", False)) and not background_work_suppressed()
+    return not background_work_suppressed()
 
 
 def now() -> int:

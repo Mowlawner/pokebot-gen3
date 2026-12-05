@@ -1929,6 +1929,28 @@ class _MovementBatch:
         return self.actions[self.index]
 
 
+_MOVEMENT_WAIT_FRAMES_PER_TILE = 24
+
+
+def _movement_span(action: NavigationAction) -> int:
+    """Tiles an action covers: more than one for a ledge hop or other forced move (the pathfinder emits it as one action)."""
+
+    if action.destination is None or action.destination[0] != action.source[0]:
+        return 1
+    return max(1, abs(action.destination[1][0] - action.source[1][0]) + abs(action.destination[1][1] - action.source[1][1]))
+
+
+def _movement_wait_limit(action: NavigationAction) -> int:
+    """Frames a cached move may show no progress before its destination is judged blocked.
+
+    A ledge hop covers two tiles in one animation and reports no coordinate change for longer than a step; with the one-tile limit it was judged
+    "no progress", its landing tile was learned as blocked, and the player landed on a tile the search then refused to leave (run 221001 receive_pokedex,
+    twice on Route 101).
+    """
+
+    return _MOVEMENT_WAIT_FRAMES_PER_TILE * _movement_span(action)
+
+
 def _is_intermediate_move_location(location, action: NavigationAction) -> bool:
     """Return whether ``location`` is progress along a skipped move.
 
@@ -3140,6 +3162,11 @@ class AgentControlLoop:
                 self._cancel_movement_batch("map_transition")
                 return False
             if location == action.destination:
+                if _movement_span(action) > 1:
+                    self._report(
+                        f"FORCED_MOVE_FRAMES: source={action.source!r} destination={action.destination!r} "
+                        f"frames={batch.frames_waiting} limit={_movement_wait_limit(action)}"
+                    )
                 _gate_observer_call(
                     "record_navigation_outcome",
                     action,
@@ -3200,7 +3227,7 @@ class AgentControlLoop:
                 return False
 
             batch.frames_waiting += 1
-            if batch.frames_waiting > 24:
+            if batch.frames_waiting > _movement_wait_limit(action):
                 count("cached_route_fast_path_fallback_frames")
                 self._movement_failure_count += 1
                 _gate_observer_call(

@@ -8,7 +8,7 @@ repeats folded into a count, so a loop such as "zero-action map goal, 11,000 tim
 from __future__ import annotations
 
 import os
-import traceback
+import sys
 from collections import deque
 
 _records: deque = deque(maxlen=60)
@@ -18,14 +18,15 @@ _SKIP_FILES = ("console.py", "navigation.py", "world_navigation.py", "stutter_tr
 def caller_summary(limit: int = 2) -> str:
     """The nearest code, outside the navigation machinery, that asked for a search: ``file:function`` for the first ``limit`` frames."""
 
+    # Walk the live frames. ``traceback.extract_stack`` stats every file in the stack (``linecache.checkcache``): 7% of a 3 s frame-thread search.
     names = []
-    for frame in reversed(traceback.extract_stack()[:-1]):
-        base = os.path.basename(frame.filename)
-        if base in _SKIP_FILES or "site-packages" in frame.filename or "concurrent" in frame.filename:
-            continue
-        names.append(f"{base.removesuffix('.py')}.{frame.name}")
-        if len(names) >= limit:
-            break
+    frame = sys._getframe(1)
+    while frame is not None and len(names) < limit:
+        filename = frame.f_code.co_filename
+        base = os.path.basename(filename)
+        if base not in _SKIP_FILES and "site-packages" not in filename and "concurrent" not in filename:
+            names.append(f"{base.removesuffix('.py')}.{frame.f_code.co_name}")
+        frame = frame.f_back
     return "<-".join(names) or "unknown"
 
 
