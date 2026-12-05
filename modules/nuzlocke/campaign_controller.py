@@ -6187,9 +6187,10 @@ class CampaignController:
             return
         from modules.state_capture import capture_stall_state
 
-        capture_stall_state(
-            "confined_loop" if confined else "revisit_loop" if revisiting else "training_without_experience" if fruitless else "no_progress"
-        )
+        kind = "confined_loop" if confined else "revisit_loop" if revisiting else "training_without_experience" if fruitless else "no_progress"
+        if self._try_soft_reset_for_stall(kind, seconds):
+            return
+        capture_stall_state(kind)
         print_always(
             lambda: (
                 "CAMPAIGN_NO_PROGRESS: "
@@ -6210,6 +6211,53 @@ class CampaignController:
                 f"recent_activity=[{recent_activity.summary()}]"
             )
         )
+
+    # A stall's memory, not its position, was the loop: runs 131851, 194517 and 202707 each stalled, and each resume from the captured state (same tile, same
+    # party, a fresh process) carried on at once. So the first report of a stall drops the capability and the campaign's remembered failures and re-selects from
+    # the live game; the same stall twice within two windows is a real one and is reported (and stops a supervised run) as before.
+    _SOFT_RESET_WINDOWS = 2.0
+
+    def _try_soft_reset_for_stall(self, kind: str, seconds: float) -> bool:
+        """Drop the mounted capability and the remembered failures once per stall; ``False`` when the stall must be reported instead."""
+
+        sample = getattr(self, "_progress_sample", None)
+        game_state = sample[2] if sample is not None and len(sample) > 2 else None
+        if str(getattr(game_state, "name", game_state)) != "OVERWORLD":
+            return False
+        now = active_game_seconds()
+        last = getattr(self, "_last_soft_reset_at", None)
+        if last is not None and now - last < self._SOFT_RESET_WINDOWS * _CONFINED_WINDOW_SECONDS:
+            return False
+        self._last_soft_reset_at = now
+        from modules.state_capture import capture_stall_state
+
+        capture_stall_state(f"soft_reset_{kind}")
+        print_always(
+            lambda: (
+                "CAMPAIGN_STALL_SOFT_RESET: "
+                f"kind={kind!r} seconds={seconds:.0f} objective={self.current_objective_id!r} phase={self._execution_phase!r} "
+                f"sample={self._progress_sample!r} action='drop the capability and the remembered failures, then re-select' "
+                f"recent_activity=[{recent_activity.summary()}]"
+            )
+        )
+        self._close_tactical_loop("stall_soft_reset")
+        try:
+            from modules.modes.campaign import clear_sticky_engagements
+            from modules.nuzlocke import resource_runtime, training_ceiling
+
+            clear_sticky_engagements()
+            resource_runtime._engagement_route_failures.clear()
+            training_ceiling.reset()
+        except (ImportError, AttributeError):
+            pass
+        context.campaign_scripted_route = None
+        self._execution_phase = "CAMPAIGN"
+        self.status = CampaignControllerStatus.READY
+        self.transition_reason = f"stall soft reset ({kind})"
+        for name in ("_confinement_watchdog", "_revisit_watchdog", "_no_experience_watchdog", "_progress_watchdog"):
+            setattr(self, name, None)
+        self.request_readiness_recheck("stall_soft_reset")
+        return True
 
     def _sticky_objective(self, objective):
         """The objective for the loop watchdogs: a moment with no objective (a fight, a handoff) is not a different objective.

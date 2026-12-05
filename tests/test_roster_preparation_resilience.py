@@ -550,6 +550,9 @@ class FakeFailureController:
     _sticky_objective = cc.CampaignController._sticky_objective
     _observe_no_experience = cc.CampaignController._observe_no_experience
 
+    def _try_soft_reset_for_stall(self, kind, seconds):  # these tests are about the report; the soft reset has its own tests below
+        return False
+
     def __init__(self):
         self.current_objective_id = "complete_petalburg_woods"
         self.current_tactical_goal = "goal"
@@ -932,3 +935,63 @@ def test_experience_a_new_objective_or_a_non_preparation_never_trips_it():
     for step in range(0, 6000, 10):
         clock[0] = float(step)
         assert idle.observe(5, "travel", preparing=False) is None  # not a preparation
+
+
+# --- the first report of a stall is a soft reset (runs 131851, 194517, 202707: every resume from the captured state carried on) ---
+
+
+class SoftResetController:
+    _SOFT_RESET_WINDOWS = cc.CampaignController._SOFT_RESET_WINDOWS
+    _try_soft_reset_for_stall = cc.CampaignController._try_soft_reset_for_stall
+
+    def __init__(self):
+        self.current_objective_id = "prepare_roxanne"
+        self._execution_phase = "PREPARATION"
+        self._progress_sample = (("route104", (10, 38)), 100, "OVERWORLD", "prepare_roxanne")
+        self.status = None
+        self.transition_reason = None
+        self.closed = []
+        self.rechecks = []
+        self._confinement_watchdog = object()
+        self._revisit_watchdog = object()
+        self._no_experience_watchdog = object()
+        self._progress_watchdog = object()
+
+    def _close_tactical_loop(self, reason):
+        self.closed.append(reason)
+
+    def request_readiness_recheck(self, reason):
+        self.rechecks.append(reason)
+
+
+def _soft_reset(controller, clock, kind="confined_loop"):
+    printed, captured = [], []
+    with (
+        patch.object(cc, "active_game_seconds", lambda: clock[0]),
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch("modules.state_capture.capture_stall_state", lambda reason: captured.append(reason)),
+    ):
+        return controller._try_soft_reset_for_stall(kind, 300.0), printed, captured
+
+
+def test_the_first_stall_drops_the_capability_and_the_memory_and_is_not_reported():
+    controller, clock = SoftResetController(), [1000.0]
+    done, printed, captured = _soft_reset(controller, clock)
+    assert done and controller.closed == ["stall_soft_reset"] and controller.rechecks == ["stall_soft_reset"]
+    assert captured == ["soft_reset_confined_loop"] and any("CAMPAIGN_STALL_SOFT_RESET" in line for line in printed)
+    assert controller._confinement_watchdog is None and controller._revisit_watchdog is None
+
+
+def test_the_same_stall_again_within_two_windows_is_a_real_one_and_is_reported():
+    controller, clock = SoftResetController(), [1000.0]
+    assert _soft_reset(controller, clock)[0]
+    clock[0] = 1000.0 + 300.0
+    assert _soft_reset(controller, clock)[0] is False
+    clock[0] = 1000.0 + 2 * 300.0 + 1.0
+    assert _soft_reset(controller, clock)[0] is True
+
+
+def test_a_stall_outside_the_overworld_is_never_soft_reset():
+    controller = SoftResetController()
+    controller._progress_sample = (("route104", (10, 38)), 100, "BATTLE", "prepare_roxanne")
+    assert _soft_reset(controller, [1000.0])[0] is False
