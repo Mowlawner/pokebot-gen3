@@ -182,6 +182,9 @@ class CampaignObservationLifecycle(Enum):
 # Their save-block reads are therefore not campaign facts, but they are still
 # part of the executable new-game flow and must keep the opening capability
 # mounted.
+BATTLE_STYLE_SET_BIT = 0x0200
+
+
 _FRESH_START_GAME_STATE_NAMES = frozenset(
     {
         "TITLE_SCREEN",
@@ -533,11 +536,10 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
         campaign_variables = tuple(NamedVariable(name, get_event_var(name)) for name in variable_names)
         options = unpack_uint16(get_save_block(2, offset=0x14, size=2))
         text_speed = options & 0x07
-        # SaveBlock2.optionsBattleStyle is bit 4 in Emerald's packed options
-        # byte: 0 is Shift and 1 is Set.
-        # FireRed and LeafGreen: Battle Style is bit 1 of the byte after the text speed byte (``0x0200`` of this u16), measured on the FireRed Rev 1 ROM by changing it in the
-        # game's own options menu and reading which bit moved.
-        battle_style_set = bool(options & 0x10) if family == "rse" else bool(options & 0x0200)
+        # ``SaveBlock2.optionsBattleStyle`` is bit 9 of this u16 (``0x0200``: text speed bits 0-2, window frame 3-7, sound 8, battle style 9, battle scene off 10), in
+        # Emerald, FireRed and LeafGreen as measured on the ROMs by changing the option in the game's own menu, and in Ruby's and Sapphire's decompilations. This read used
+        # ``0x10`` for Emerald, which is inside the window-frame field and read as "Shift" after the menu set it to "Set".
+        battle_style_set = bool(options & BATTLE_STYLE_SET_BIT)
         # ``get_game_state()`` is also non-None on the title and main-menu
         # callbacks.  Those callbacks can expose an uninitialised save block
         # (typically all 0xff after mGBA opens an empty save file), which

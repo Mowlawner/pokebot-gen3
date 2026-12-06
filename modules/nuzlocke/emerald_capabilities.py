@@ -2942,7 +2942,7 @@ def _observed_battle_style_set() -> bool | None:
             task = get_task(task_name)
             if task is not None:
                 return task.data_value(3) == 1
-        return bool(unpack_uint16(get_save_block(2, offset=0x14, size=2)) & 0x10)
+        return bool(unpack_uint16(get_save_block(2, offset=0x14, size=2)) & 0x0200)  # optionsBattleStyle: bit 9 (0x10 is inside the window frame field)
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError, KeyError):
         return None
 
