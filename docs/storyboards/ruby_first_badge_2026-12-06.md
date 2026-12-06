@@ -1,0 +1,34 @@
+# Nuzlocke storyboard: Ruby, first badge (run supervised_1206_134200)
+
+Source: `profiles/supervised_1206_134200/chronicle.jsonl` (+ pending), 93 entries, 2 h 50 min of game time (badge at 10,226 s); 1,777 s of wall time.
+Starter Treecko. Times are game time (h:mm:ss). Lines marked (inferred) are my reading, not a recorded fact.
+
+**Caveat on trainer labels.** The chronicle's trainer-class table is Emerald's. On Ruby it mislabels ordinary trainers (Calvin "Elite Four", Lyle and James and Jose "Magma Leader", the Woods Grunt "Rival", Billy "Elite Four") and does not mark Roxanne as a boss. Use the trainer *names* only. (Logged as a port bug.)
+
+## Cast
+| Nickname | Species | Joined | Where | End of run |
+|---|---|---|---|---|
+| Hubert | Treecko (starter) | 0:02:55 | Route 101 | Lv15 |
+| Linda | Wurmple → Silcoon (Lv7) → Beautifly (Lv10) | 0:08:53 | Route 101 | Lv15 |
+| Wilburn | Shroomish | 0:34:24 | Petalburg Woods | Lv15 |
+
+A small party: three real members. Seven balls and a Great Ball were thrown on Routes 104 and 116 and in the Woods; only the Woods catch landed. Four encounters were burned (Route 102 Seedot ran away; Route 103 Zigzagoon was knocked out; Route 104 and Route 116 ran away after 3 and 4 balls). "ZIGZAGOON" at 0:16:55 and Hubert's "re-join" at 0:18:07 are Wally's tutorial swapping the party out and back (not real).
+
+## Panels
+1. **Rescue (0:02:32 – 0:03:45).** The rival is met, Birch is saved on Route 101, Treecko joins; starter obtained in the lab at 0:03:45.
+2. **First rival fight (0:05:33, Route 103).** May is beaten, no loss. Nuzlocke starts and the Pokédex arrives at 0:06:44.
+3. **First catch (0:08:34).** One Poké Ball on Route 101: Wurmple, nicknamed Linda, at Lv2.
+4. **Burned encounters (0:10 – 0:14).** Route 102's Seedot flees after a hit from Hubert's Absorb. Route 103's Zigzagoon is knocked out by a critical Pound (Hubert at Lv6), which ends that route's chance. Calvin on Route 102 falls at 0:12:54.
+5. **Petalburg (0:16:25 – 0:18:23).** Wally's catch tutorial plays; the party is swapped out and restored.
+6. **Route 104 (0:19:21 – 0:19:46).** Three Poké Balls, none hold; it runs. Another burned route.
+7. **Petalburg Woods (0:34:05 – 0:51:59).** One ball catches Wilburn (Shroomish) at 0:34:24. Lyle (six down), a Team Aqua Grunt and James fall; the Devon researcher scene ends at 0:49:49. Hubert gets critical hits on Wurmples at 0:44:06, 0:46:23 and 0:51:47.
+8. **Rustboro (0:54:57).** "Roxanne available." The Route 116 catch tries (Great Ball + 3 Poké Balls, 0:56:59 – 0:57:35) all fail.
+9. **The long wait (≈ 1 – 2:50).** Linda evolves to Silcoon (1:05:41) and Beautifly (1:49:39); Jose falls on Route 116 at 2:22:40 (Linda gets a critical on his Wurmple at 2:19:55).
+10. **Roxanne – plan (≈ 2:50).** Before the fight the bot records its intent: Hubert (Treecko) opens with Absorb on the Geodudes; Nosepass is predicted at 99% no-faint, 0.01 expected faints, over about 9 turns.
+11. **Roxanne – the fight (2:50:16).** Hubert's Absorb takes the Geodudes. Against Nosepass the plan is revised once, from Hubert to "switch to Wilburn (Shroomish) and attack with Absorb": the special Grass attack that Harden does not blunt. The fight's recorded totals: 9 Absorb hits dealt; Nosepass's 5 Rock Throws and 1 Rock Tomb dealt 70 to Hubert (heaviest single hit 12). No Pokémon lost.
+12. **Badge (2:50:26).** `BADGE01_GET`. The Devon Goods theft is logged at 2:50:52.
+
+## Notes for the artist / for me
+- This is the run the earlier crit, Focus Energy and Harden-then-switch fixes were in for. The previous Ruby run (a different team) stalled on Nosepass and died in manual mode.
+- The chronicle records only 8 pokemon_joined entries and the wild-capture list is thin: boxed captures and the tutorial are the known gaps (queued).
+- `our_knockouts: 2` for Roxanne is under-counted: her roster has three Pokémon (two Geodudes and Nosepass); the roster is empty because her trainer class is not recognised on Ruby (same port bug).
