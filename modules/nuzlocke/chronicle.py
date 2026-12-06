@@ -738,10 +738,10 @@ class ChronicleRecorder:
         ]
 
     def _on_capture(self, snapshot, event) -> None:
-        """A capture is a story fact whether the Pokémon joins the party or goes to a box; Wally's tutorial catch is not one."""
+        """A capture is a story fact whether the Pokémon joins the party or goes to a box; a tutorial catch is not one (Wally's in Petalburg; FireRed and LeafGreen's old man in Viridian City is the same battle flag, ``BATTLE_TYPE_OLD_MAN_TUTORIAL``)."""
 
         battle = self._battle
-        if battle is not None and any("wally" in name.casefold() for name in battle.battle_type):
+        if battle is not None and any("tutorial" in name.casefold() for name in battle.battle_type):
             return
         self._recent_captures[event.identity] = event.frame
         balls = [entry for entry in (battle.items_used if battle else ()) if str(entry.get("item", "")).endswith("Ball")]

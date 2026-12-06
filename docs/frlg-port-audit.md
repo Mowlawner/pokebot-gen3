@@ -1,0 +1,68 @@
+# FireRed / LeafGreen port audit (first pass, 2026-12-06)
+
+Scope is the first-badge slice: new game, starter, rival, the parcel and the Pokédex, the first catches, Viridian Forest, and **Brock** in Pewter City. Everything here
+is either read from a ROM in `roms/` (marked *ROM*), read from `pret/pokefirered` at commit `ce6406d8c2eaf46d543c8a2606de0c3cb1951982` (marked *source*), or
+marked *not verified*. Nothing in the campaign layer runs on FireRed or LeafGreen yet: `game_data` has no implementation for either, so the campaign refuses them
+(the fail-closed rule). Ruby and Sapphire are done through the first badge and are the model for the steps below.
+
+## 1. Verified now
+
+Both ROMs boot offline (`tools/profile_map_build.boot`, its own process, no bot run): FireRed (USA, Europe) **Rev 1** (BPRE v1) and LeafGreen (USA) **Rev 0** (BPGE v0).
+
+*ROM*, identical in both:
+
+* `gTrainers` is 743 records of 40 bytes. The strict party parse (`parse_trainer_catalog` with entry sizes 8, 16, 8, 16) rejects none.
+* `gTrainerClassNames` is 107 entries of 13 bytes. Class 84 is `LEADER`, class 81 is `RIVAL`, class 23 `ELITE FOUR`, class 30 `CHAMPION`.
+* **Brock** is trainer 414, class 84, party flags 1 (custom moves), AI flags 0x7, **no items**: Geodude 12 and Onix 14. *Source*: Geodude has Tackle and Defense Curl,
+  Onix has Tackle, Bind and Rock Tomb, all with IV 0. Roxanne carries two Potions; Brock carries none, so the foe-potion modelling has nothing to do here.
+* The Pewter gym holds Brock, one trainer (Camper Liam) and the Gym Guy (*source*, `data/maps/PewterCity_Gym/map.json`).
+
+Recorded in `game_profile.FIREREAD`/`LEAFGREEN`: record size, party entry sizes, gym leader class, rival class. The trainer-class labels and boss flags of the chronicle come from
+the ROM's own class table, so no FRLG-specific table is needed there.
+
+## 2. The slice, from the source
+
+| Step | Where | Evidence (*source*) |
+|---|---|---|
+| New game, name entry, no clock to set | opening | FRLG has no real-time clock; the Emerald `set_wall_clock` objective has no counterpart |
+| Oak stops the player at the grass; starter choice in the lab (three balls on a table); the rival takes the one that beats it | `PalletTown_ProfessorOaksLab` | `..._ChooseStarterScene`, `..._EventScript_RivalBattle{Squirtle,Charmander,Bulbasaur}` |
+| Rival battle in the lab | same map | `..._EventScript_RivalBattleTrigger{Left,Mid,Right}`, ends with `..._EndRivalBattle` |
+| Oak's Parcel from the Viridian Mart | `ViridianCity_Mart` | `..._EventScript_ParcelScene`, `VAR_MAP_SCENE_VIRIDIAN_CITY_MART` |
+| Deliver it: Pokédex and **five Poké Balls** (no balls before this) | Oak's lab | `..._EventScript_ReceiveDexScene`, `FLAG_SYS_POKEDEX_GET`, `ITEM_POKE_BALL` x5 |
+| The old man blocks Viridian's road until the scene var moves; talking to him plays a **catching tutorial battle** | `ViridianCity` | `VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN` (0 blocking, 1 standing by the road, 2 normal), `special StartOldManTutorialBattle` |
+| Route 1, Route 2, Viridian Forest (trainers), Route 2's north entrance, Pewter City | maps `Route1`, `Route2`, `ViridianForest`, `PewterCity` | |
+| Brock | `PewterCity_Gym` | `PewterCity_Gym_EventScript_Brock` |
+
+Things that differ from Ruby, Sapphire and Emerald in ways the Nuzlocke layer has to handle:
+
+* **The catching tutorial is the same flag as Wally's.** `BATTLE_TYPE_OLD_MAN_TUTORIAL` is bit 9, the bit the repo already calls `WallyTutorial`. The chronicle now ignores any
+  battle type whose name contains "tutorial", so the old man's lent party and his Weedle catch are not recorded as joins or captures. The rules layer still has to be checked.
+* **No Poké Balls until the Pokédex.** The first encounters (Route 1) cannot be captured before the parcel is delivered, so the objective order differs: parcel and Pokédex come
+  before the first `obtain_encounter`.
+* **The rival is Oak's grandson in a lab battle**, not a Route 103 scene; his class is `RIVAL` (81), so `rival_class_ids` marks him a boss from the ROM class.
+* **Brock has no Potions and uses Bind.** Onix's Bind traps for several turns. The rollout model only knows Block (`MEAN_LOOK`) as a trap: Bind and Wrap are not modelled
+  (*not yet built*). Geodude and Onix are Rock and Ground, so Water and Grass are four times effective on Onix.
+* **Starter**: Bulbasaur and Squirtle are strong against Brock, Charmander is not. `start_game.starter` is `Random`, so a Charmander run is possible; that is the planner's
+  problem, not a rule to hard-code.
+
+## 3. What has to exist (none of it does yet)
+
+Each Emerald-only module below has a Ruby counterpart or an Emerald original; FRLG needs its own. The step order follows the Ruby port:
+
+1. **Profile** (done above).
+2. **`game_data` providers** for `firered` and `leafgreen`: objective registry, boss table (Brock; cap = his highest level, 14), Pokémon Center and Mart catalogs (Pewter and
+   Viridian; Pallet has neither), scene executors. *Not started.*
+3. **Opening observers**: title screen, Oak's speech, the gender menu, the naming screen (FRLG's keyboard layout is not Emerald's), the confirmation, dialogue. Symbols come
+   from `pokefirered.sym` and `pokeleafgreen.sym`; `game_symbols.py` already carries the FRLG names it relies on. *Not verified.*
+4. **Source-derived objective registry** from `data/maps/*` scripts (the existing `tools/derive_*.py` and the gate compiler take a source tree; they have only been run on
+   `pokeemerald` and `pokeruby`). `frlg.txt` flags and variables are already compiled. *Not run.*
+5. **Scene executors** for the opening, the starter table, the lab rival battle, the parcel, the Pokédex scene and the old man. *Not started.*
+6. **Offline observation tests** per scene, as for Ruby (`tests/test_ruby_opening_observers.py`).
+7. **Live validation** on FireRed Rev 1 and LeafGreen Rev 0, then the other revisions each ROM family ships (the symbol tables for `pokefirered.sym`, `pokefirered_rev1.sym`,
+   `pokeleafgreen.sym` and `pokeleafgreen_rev1.sym` all exist).
+
+## 4. Questions for the owner
+
+* Should the slice include the old man's catching tutorial? It is optional in the game and is the FRLG counterpart of Wally's tutorial; skipping it is simpler and loses nothing.
+* The rival can be fought again on Route 22 before Brock. Optional; I would leave it out of the slice as with other optional fights.
+* Which revisions count as supported: FireRed Rev 1 and LeafGreen Rev 0 (the ROMs on hand), or all four?

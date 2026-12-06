@@ -49,7 +49,8 @@ def test_only_emerald_can_run_the_campaign_and_everything_else_fails_closed():
 def test_an_unverified_layout_raises_instead_of_guessing():
     assert EMERALD.party_entry_size(0) == 8 and EMERALD.party_entry_size(1) == 16 and EMERALD.party_entry_size(3 | 4) == 16  # only the low two bits count
     with pytest.raises(UnverifiedLayoutError):
-        FIRERED.party_entry_size(0)
+        GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False).party_entry_size(0)
+    assert FIRERED.party_entry_size(0) == 8 and FIRERED.party_entry_size(1) == 16  # read from the FireRed Rev 1 ROM
     assert SAPPHIRE.party_entry_size(0) == 8 and SAPPHIRE.party_entry_size(1) == 16  # read from the Sapphire Rev 0 ROM
     assert GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False).trainer_party_entry_sizes == (None, None, None, None)
 
