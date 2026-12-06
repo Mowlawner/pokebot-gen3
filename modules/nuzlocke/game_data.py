@@ -53,6 +53,49 @@ def _emerald_capabilities():
     return emerald_capabilities
 
 
+def _frlg_registry():
+    """FireRed and LeafGreen's registry under the names the seam reads (the module's own functions are not named after Emerald)."""
+
+    from types import SimpleNamespace
+
+    from . import frlg_campaign_registry as frlg
+    from .emerald_campaign_registry import EmeraldBossProgression
+
+    return SimpleNamespace(
+        emerald_bosses=frlg.frlg_bosses,
+        emerald_objectives=frlg.frlg_objectives,
+        emerald_capability_definition=frlg.frlg_capability_definition,
+        emerald_map_access_requirements=frlg.frlg_map_access_requirements,
+        evaluate_emerald_fact=frlg.evaluate_frlg_fact,
+        active_emerald_boss=frlg.active_frlg_boss,
+        EmeraldBossProgression=EmeraldBossProgression,
+    )
+
+
+def _frlg_healing():
+    from types import SimpleNamespace
+
+    from . import frlg_healing_catalog as frlg
+
+    return SimpleNamespace(
+        emerald_healing_sources=frlg.healing_sources,
+        emerald_healing_sources_for_map=frlg.healing_sources_for_map,
+        emerald_healing_source_for_destination=frlg.healing_source_for_destination,
+    )
+
+
+def _frlg_pokeball():
+    from types import SimpleNamespace
+
+    from . import frlg_pokeball_catalog as frlg
+
+    return SimpleNamespace(emerald_pokeball_sources=frlg.pokeball_sources)
+
+
+# FireRed and LeafGreen have their data (registry, healing, pokeball) but no scene executors ("capabilities") yet, so ``campaign_capability`` raises
+# ``UnsupportedGameError`` for them: the campaign stops at the first executor it needs instead of running another game's.
+_FRLG_DATA: dict[str, Callable[[], object]] = {"registry": _frlg_registry, "healing": _frlg_healing, "pokeball": _frlg_pokeball}
+
 # profile id -> loaders of the module that implements each kind of data for that game
 _IMPLEMENTATIONS: dict[str, dict[str, Callable[[], object]]] = {
     "emerald": {
@@ -78,6 +121,8 @@ _IMPLEMENTATIONS: dict[str, dict[str, Callable[[], object]]] = {
         "pokeball": _emerald_pokeball,
         "capabilities": _emerald_capabilities,
     },
+    "firered": dict(_FRLG_DATA),
+    "leafgreen": dict(_FRLG_DATA),
 }
 
 

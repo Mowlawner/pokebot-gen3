@@ -86,7 +86,7 @@ class CampaignRulesConfig:
     # The capture odds a species needs to count as carried: a number from 0.5 to 0.99, ``"run"`` or ``"encounter"`` (see ``capture_odds_policy``).
     capture_min_odds: float | str = 0.5
     # Whether to fight the rival's optional second battle on Route 22 (FireRed and LeafGreen): ``"always"``, ``"never"`` or ``"random"`` (see ``optional_fight_policy``).
-    rival_route22_fight: str = "never"
+    rival_route22_fight: str = "random"
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -129,7 +129,7 @@ class CampaignRulesConfig:
         capture_coverage_required_fraction: float = 0.9,
         wurmple_clause: str | WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
         capture_min_odds: float | str = 0.5,
-        rival_route22_fight: str = "never",
+        rival_route22_fight: str = "random",
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 

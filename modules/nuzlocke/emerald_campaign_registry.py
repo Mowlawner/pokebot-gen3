@@ -19,58 +19,14 @@ from modules.goals import (
 )
 from modules.map_data import MapRSE
 
+from .campaign_registry_types import (  # noqa: F401  (re-exported: other modules import these names from here)
+    EmeraldBossDefinition,
+    EmeraldBossProgression,
+    EmeraldCapabilityDefinition,
+    EmeraldObjectiveDefinition,
+)
 from .campaign_state import CampaignFacts, CampaignState, Fact, FactStatus
 from .campaign_access import CampaignAccessRequirement
-
-
-@dataclass(frozen=True, slots=True)
-class EmeraldBossDefinition:
-    """ROM-specific metadata for one implemented Emerald boss objective."""
-
-    boss_id: str
-    objective_id: str
-    display_name: str
-    level_cap: int
-    completion_fact: str
-    # The level preparation aims for: the boss's highest level, which is also the level cap (grinding the party to the cap is
-    # common practice; owner 2026-11-20). ``minimum_level`` is the boss's lowest level: nobody should go in below it.
-    preparation_level: int = 0
-    minimum_level: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class EmeraldBossProgression:
-    """Observed status of the next boss in the registered Emerald sequence."""
-
-    active_boss: EmeraldBossDefinition | None
-    status: FactStatus
-
-
-@dataclass(frozen=True, slots=True)
-class EmeraldObjectiveDefinition:
-    """ROM-owned completion and availability facts for one objective."""
-
-    objective_id: str
-    completion_fact: str
-    semantic_target: str | None = None
-    availability_facts: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class EmeraldCapabilityDefinition:
-    """Registry-owned execution contract for an Emerald objective.
-
-    The campaign selector remains generic: it chooses an objective ID.  This
-    table is the ROM capability registry that tells the execution adapter
-    which observation-driven executor owns that ID and, where useful, which
-    semantic target should be used for readiness/navigation.
-    """
-
-    objective_id: str
-    capability_id: str = "emerald_observation"
-    semantic_target: SemanticTarget | None = None
-    readiness_goal: Goal | None = None
-    preparation_level: int | None = None
 
 
 EMERALD_MAP_ACCESS_REQUIREMENTS: tuple[CampaignAccessRequirement, ...] = (

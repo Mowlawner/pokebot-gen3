@@ -56,8 +56,13 @@ Things that differ from Ruby, Sapphire and Emerald in ways the Nuzlocke layer ha
 Each Emerald-only module below has a Ruby counterpart or an Emerald original; FRLG needs its own. The step order follows the Ruby port:
 
 1. **Profile** (done above).
-2. **`game_data` providers** for `firered` and `leafgreen`: objective registry, boss table (Brock; cap = his highest level, 14), Pokémon Center and Mart catalogs (Pewter and
-   Viridian; Pallet has neither), scene executors. *Not started.*
+2. **`game_data` providers** for `firered` and `leafgreen`. **Partly done (2026-12-06):** the registry (Brock, level cap 14 and minimum 12 read from the ROM party, the slice's
+   milestones, two map-access gates, execution contracts), the Center catalog (12 sources: the player's mother and eleven Centers) and the Mart catalog (8 ordinary Marts) are in
+   `frlg_campaign_registry.py`, `frlg_healing_catalog.py` and `frlg_pokeball_catalog.py`, served through `game_data`; `tools/verify_frlg_catalogs.py` checks every nurse, clerk and
+   warp against a booted ROM (all 20 sources and Brock's party pass on FireRed Rev 1 and LeafGreen Rev 0; Saffron's Center door is (24, 38), one tile off the repo's
+   `PokemonCenter.SaffronCity` value, so the catalog states it itself). The record types moved to `campaign_registry_types.py` so a second game does not import Emerald's module.
+   **Not done:** the scene executors (`campaign_capability` raises `UnsupportedGameError` for both games), and the facts the registry names (`oak_parcel_obtained`,
+   `viridian_old_man_tutorial_complete`) are not computed anywhere: `CampaignFacts` has no field for them and no FRLG code reads the flags and variables (`frlg.txt` has them).
 3. **Opening observers**: title screen, Oak's speech, the gender menu, the naming screen (FRLG's keyboard layout is not Emerald's), the confirmation, dialogue. Symbols come
    from `pokefirered.sym` and `pokeleafgreen.sym`; `game_symbols.py` already carries the FRLG names it relies on. *Not verified.*
 4. **Source-derived objective registry** from `data/maps/*` scripts (the existing `tools/derive_*.py` and the gate compiler take a source tree; they have only been run on
@@ -70,7 +75,7 @@ Each Emerald-only module below has a Ruby counterpart or an Emerald original; FR
 ## 4. Decisions
 
 * **The old man's tutorial**: mandatory (section 2), so it is part of the slice. The earlier draft of this audit called it optional; that was wrong.
-* **The rival on Route 22**: optional, controlled by `nuzlocke_rules.rival_route22_fight` = `always`, `never` (default) or `random` (the bot decides once when the run starts and keeps
+* **The rival on Route 22**: optional, controlled by `nuzlocke_rules.rival_route22_fight` = `always`, `never` or `random` (**the default**, so that the draw gets validated) (the bot decides once when the run starts and keeps
   the answer in the profile's `optional_fights.json`, announced as `OPTIONAL_FIGHT_DRAWN`). Built and tested (`modules/nuzlocke/optional_fight_policy.py`); nothing consumes it yet,
   because the objective that would is part of step 4.
 * **Revisions**: the goal is all four (FireRed Rev 0 and Rev 1, LeafGreen Rev 0 and Rev 1). `game.set_rom` already loads the matching symbol table for each. Only FireRed Rev 1

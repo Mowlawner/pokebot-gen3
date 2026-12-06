@@ -39,12 +39,12 @@ def test_a_corrupt_file_is_a_fresh_run(tmp_path):
     assert isinstance(FightDecisions(path).should_fight("rival_route22", "random", random.Random(1)), bool)
 
 
-def test_settings_are_validated_and_the_default_is_never():
+def test_settings_are_validated_and_the_default_is_random():
     assert validate_fight_setting(" Random ") == "random"
     with pytest.raises(ValueError):
         validate_fight_setting("sometimes")
-    assert NuzlockeRules().rival_route22_fight == "never" and CampaignRulesConfig().rival_route22_fight == "never"
-    assert NuzlockeRules(rival_route22_fight="random").rival_route22_fight == "random"
+    assert NuzlockeRules().rival_route22_fight == "random" and CampaignRulesConfig().rival_route22_fight == "random"
+    assert NuzlockeRules(rival_route22_fight="never").rival_route22_fight == "never"
     with pytest.raises(Exception):
         NuzlockeRules(rival_route22_fight="sometimes")
     assert CampaignRulesConfig.from_names((), rival_route22_fight="Always").rival_route22_fight == "always"
