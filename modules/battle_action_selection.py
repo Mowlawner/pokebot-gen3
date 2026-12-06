@@ -59,6 +59,10 @@ _BATTLE_ITEM_TRANSITION_TIMEOUT = 180
 _BATTLE_ITEM_RESOLUTION_TIMEOUT = 240
 _BATTLE_ITEM_BACKOUT_FRAMES = 90
 _BATTLE_ITEM_MAX_CONSECUTIVE_FAILURES = 3
+# The callbacks that mean "the move list is up and takes input". FireRed's and LeafGreen's first rival battle (Oak's lab) gives the player the Oak controller
+# (``SetControllerToOakOrOldMan``, chosen for ``BATTLE_TYPE_FIRST_BATTLE``), whose move menu is ``OakOldManHandleInputChooseMove``; its action menu is the ordinary one.
+_MOVE_MENU_CALLBACKS = ("HandleInputChooseMove", "HandleAction_ChooseMove", "OakOldManHandleInputChooseMove")
+
 _BATTLE_MOVE_CALLBACK_TIMEOUT = 180
 _BATTLE_TARGET_SELECTION_TIMEOUT = 120
 _BATTLE_NO_PROGRESS_LIMIT = 3
@@ -1441,12 +1445,9 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             context.battle_decision_detail = None
             action, index = strategy.decide_turn_in_double_battle(battle_state, 1)
 
-        elif get_battle_controller_callback(0) in (
-            "HandleInputChooseMove",
-            "HandleAction_ChooseMove",
-        ) or (
+        elif get_battle_controller_callback(0) in _MOVE_MENU_CALLBACKS or (
             battle_state.is_double_battle
-            and get_battle_controller_callback(2) in ("HandleInputChooseMove", "HandleAction_ChooseMove")
+            and get_battle_controller_callback(2) in _MOVE_MENU_CALLBACKS
         ):
             context.emulator.press_button("B")
             yield
@@ -2268,10 +2269,7 @@ def battle_action_use_move(
         yield
 
     # Choose the 'Fight' option.
-    if get_battle_controller_callback(battler_index) not in (
-        "HandleInputChooseMove",
-        "HandleAction_ChooseMove",
-    ):
+    if get_battle_controller_callback(battler_index) not in _MOVE_MENU_CALLBACKS:
         yield from scroll_to_battle_action(0, battler_index > 1)
         yield
         context.emulator.press_button("A")
@@ -2282,15 +2280,12 @@ def battle_action_use_move(
     # if the Pokémon is completely out of PP. In that case we only get a message saying that
     # Struggle is being used. So we just want to confirm that message and then stop the further
     # execution of this function.
-    if get_battle_controller_callback(battler_index) not in (
-        "HandleInputChooseMove",
-        "HandleAction_ChooseMove",
-    ):
+    if get_battle_controller_callback(battler_index) not in _MOVE_MENU_CALLBACKS:
         for _ in range(_BATTLE_MOVE_CALLBACK_TIMEOUT):
             if not (
                 get_main_battle_callback() in ("HandleTurnActionSelectionState", "sub_8012324")
                 and get_battle_controller_callback(battler_index)
-                not in ("HandleInputChooseMove", "HandleAction_ChooseMove")
+                not in _MOVE_MENU_CALLBACKS
             ):
                 break
             context.emulator.press_button("A")
@@ -2320,10 +2315,7 @@ def battle_action_use_move(
         tuple(range(move_count)) if 0 < move_count < 4 else None,
     )
     for _ in range(_BATTLE_MOVE_CALLBACK_TIMEOUT):
-        if get_battle_controller_callback(battler_index) not in (
-            "HandleInputChooseMove",
-            "HandleAction_ChooseMove",
-        ):
+        if get_battle_controller_callback(battler_index) not in _MOVE_MENU_CALLBACKS:
             break
         context.emulator.press_button("A")
         yield

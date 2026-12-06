@@ -3,9 +3,9 @@
 Each executor is a generator that re-observes every frame, presses at most one button, and yields; it can be mounted at any point of its scene and ends when the game's own
 state says the scene is over. They use the readers of ``frlg_opening_observation`` and return no hidden state.
 
-Written so far: the new-game opening (``execute_new_game_setup``) and the starter (``execute_obtain_starter``). Every other objective of the slice raises ``UnsupportedGameError``
+Written so far: the new-game opening (``execute_new_game_setup``), the starter (``execute_obtain_starter``) and the lab rival (``execute_complete_intro_rival``). Every other objective of the slice raises ``UnsupportedGameError``
 from ``frlg_campaign_capability``, so the campaign stops at the first executor that does not exist instead of running another game's. The slice's remaining scenes, in the order the
-game plays them: the lab rival battle, Oak's Parcel at the Viridian Mart, the Pokédex scene, the old man's catching tutorial, then restocking, preparation and Brock.
+game plays them: Oak's Parcel at the Viridian Mart, the Pokédex scene, the old man's catching tutorial, then restocking, preparation and Brock.
 
 How a scripted scene is driven (all measured on the ROMs): while ``get_global_script_context().is_active`` the game owns the player, and A advances every text box and answers
 the default (YES) of a yes/no; the script stack names exactly which script is running (``PalletTown_ProfessorOaksLab_EventScript_ConfirmBulbasaur``), so a scene can be told apart
@@ -263,6 +263,53 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
         yield
 
 
+LAB_RIVAL_TRIGGER_TILE = (6, 8)  # the middle of the lab's row of three rival triggers (``..._RivalBattleTriggerMid``; x = 5, 6 and 7 at y = 8), while the lab variable is 3
+
+
+def _lab_rival_beaten() -> bool:
+    from modules.memory import get_event_flag
+
+    return _lab_state() >= 4 or get_event_flag("BEAT_RIVAL_IN_OAKS_LAB")
+
+
+def execute_complete_intro_rival() -> Iterator[object]:
+    """From the lab after the starter: walk toward the exit; the rival stops the player on the trigger row, the battle runs (the campaign's battle layer owns it), and the scene ends.
+
+    The executor only presses A in the scripted text around the battle. During the battle it yields and presses nothing. The scene ends once the lab variable is 4
+    (``..._EndRivalBattle`` sets it and ``FLAG_BEAT_RIVAL_IN_OAKS_LAB`` whether the player won or lost, after healing the party).
+    """
+
+    from modules.map_data import MapFRLG
+    from modules.memory import GameState, get_game_state
+    from modules.player import player_avatar_is_controllable
+    from modules.tasks import get_global_script_context
+
+    quiet = frame = 0
+    while True:
+        frame += 1
+        if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
+            quiet = 0
+            yield
+            continue
+        script = get_global_script_context()
+        if script.is_active or not player_avatar_is_controllable():
+            quiet = 0
+            _scene_frame(script, frame)
+            yield
+            continue
+        quiet += 1
+        if quiet < QUIET_FRAMES_BEFORE_ACTING:
+            yield
+            continue
+        if _lab_rival_beaten():
+            return
+        if _current_map() == MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value:
+            yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, LAB_RIVAL_TRIGGER_TILE)
+        else:
+            raise UnsupportedGameError(f"the lab rival executor was mounted on map {_current_map()}, which is not part of its scene")
+        yield
+
+
 def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
     """Mount the executor of a FireRed/LeafGreen objective; one that has not been written raises ``UnsupportedGameError``."""
 
@@ -271,5 +318,8 @@ def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
         return
     if objective_id == "obtain_starter":
         yield from execute_obtain_starter()
+        return
+    if objective_id == "complete_intro_rival":
+        yield from execute_complete_intro_rival()
         return
     raise UnsupportedGameError(f"the FireRed/LeafGreen scene executor for {objective_id!r} is not written yet")

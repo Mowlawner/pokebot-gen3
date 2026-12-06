@@ -3740,6 +3740,7 @@ class EmeraldIntroRivalBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
     """
 
     _balances_experience = False  # a formality that is entered with the best lead, never an experience opportunity
+    _rollout_planning = True  # keeps stat-only roots (Growl) in the search, as the docstring promises; without it they are filtered for a defeat objective
 
     def allows_legacy_fallback(self) -> bool:
         """Keep the scripted rival battle on the planner-owned path."""

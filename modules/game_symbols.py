@@ -122,6 +122,9 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_ShowStartMenu": SymbolAlias("Task_StartMenuHandleInput", _UPSTREAM),
         "Task_BagMenu_HandleInput": _same("Task_BagMenu_HandleInput"),
         "Task_FieldItemContextMenuHandleInput": _same("Task_FieldItemContextMenuHandleInput"),
+        # The player's battle controller (``battle_controller_player.c`` in pret/pokefirered carries the same functions under Emerald's names).
+        "HandleInputChooseTarget": _same("HandleInputChooseTarget"),
+        "OpenPartyMenuToChooseMon": _same("OpenPartyMenuToChooseMon"),
     },
 }
 
