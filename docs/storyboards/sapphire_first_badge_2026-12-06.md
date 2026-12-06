@@ -23,9 +23,9 @@ A full party of six. Seven captures are logged in the event store; the seventh, 
 3. **One catch per route (0:08:56 – 0:14:26).** Hugh (Wurmple), Joann (Zigzagoon) and Michael (Poochyena) on Routes 101 – 103. Three Poké Balls on Route 103 for the Poochyena.
 4. **Route 102 trainers (0:38 – 0:54).** Calvin (0:38:31), Rick (0:41:12), Tiana and Allen fall; no losses.
 5. **Petalburg (0:42:03 – 0:44:17).** Wally's catch tutorial plays and the party is swapped out and restored.
-6. **Route 104 (0:49:28).** Four Poké Balls to land Carmen (Wingull). Her critical-hit Wing Attack beats a Taillow of Billy's (0:53:35). Billy falls at 0:58:26.
-7. **Petalburg Woods (1:15:02 – 1:30:38).** One ball for Joshua (Silcoon). Andrew's critical hit on a Wurmple (1:27:38) takes a Lyle member down; Lyle (six down), a Team Aqua Grunt and James fall; the Devon researcher scene ends at 1:28:49.
-8. **Rustboro (2:18:21).** "Roxanne available." The long training stretch follows: Hugh evolves to Cascoon (2:16:14, Route 104) and Dustox (3:22:59, Route 116); Joshua to Beautifly (3:46:13). Four Antidotes are used on the road (1:42 – 2:25).
+6. **Route 104 (0:49:28).** Four Poké Balls to land Carmen (Wingull). Her critical-hit Wing Attack beats a Taillow of Billy's (0:53:35). Billy falls at 1:01:46.
+7. **Petalburg Woods (1:15:02 – 1:30:38).** One ball for Joshua (Silcoon). Andrew's critical hit on a Wurmple (1:25:58) takes a Lyle member down; Lyle (six down, 1:27:27), a Team Aqua Grunt (1:28:32) and James (1:30:38) fall; the Devon researcher scene ends at 1:28:49.
+8. **Rustboro (2:18:21).** "Roxanne available." The long training stretch follows: Hugh evolves to Cascoon (2:16:14, Route 104) and Dustox (3:22:59, Route 116); Joshua to Beautifly (3:46:13). Four Antidotes are used on the road (1:42 – 2:38).
 9. **Gym trainers (3:54 – 3:55).** Josh and Tommy fall in the gym.
 10. **Roxanne – plan (≈ 5:47).** The bot records one idea for both of her Pokémon: Andrew (Mudkip) attacks with Water Gun; predicted chance of no faint 100%.
 11. **Roxanne – the fight (5:47:10).** Six Water Guns, 114 damage in total (one for 37, the heaviest): the Geodude and Nosepass go down, and the chronicle records **no damage taken** by Andrew. (inferred) Water Gun is super effective on both and Andrew outpaces them, so they rarely act.
