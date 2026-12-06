@@ -866,6 +866,7 @@ class PlanSummary:
     next_target: object  # party index for a switch, move name for a move, None for a potion
     assumptions: str
     next_label: str = ""  # the next step in words: "use Sand-attack", "switch to Shelly (Nincada)", "use a Potion"
+    foe: str = ""  # the opposing Pokémon this plan is for (a trainer has several; each gets its own plan)
 
     def headline(self) -> str:
         """One short line: the idea and what it is expected to cost."""
@@ -916,6 +917,9 @@ def choose_live_plan(
     """Rank whole plans from this state, take the safest (then quickest within ``tolerance`` faints), and summarise it. ``None`` when no plan exists."""
 
     labels = labels or {}
+    if labels:
+        # Contexts name the active member by species and the bench by nickname; one stable name per member keeps a plan's identity the same from turn to turn.
+        scenario = rename_by_party_index(scenario, labels)
     plans = generate_plans(scenario)
     if not plans:
         return None
@@ -957,5 +961,5 @@ def choose_live_plan(
         finisher=plan.finisher, handoff=plan.handoff, handoff_party_index=by_name[plan.handoff].party_index if plan.handoff in by_name else None,
         expected_faints=best.mean_faints, faint_chances=chances, turns=best.turns / best.n, potions=best.potions / best.n, clean_chance=best.clean / best.n,
         sacrifice=sacrifice, stay_in_label=stay.plan.label() if stay else "", stay_in_faints=stay.mean_faints if stay else 0.0,
-        next_kind=kind, next_target=target, assumptions=assumptions, next_label=next_label,
+        next_kind=kind, next_target=target, assumptions=assumptions, next_label=next_label, foe=scenario.foe.name,
     )

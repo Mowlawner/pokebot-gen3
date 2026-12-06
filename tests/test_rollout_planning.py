@@ -37,7 +37,7 @@ def test_setup_comes_before_the_finisher_and_a_handoff_after_it():
 def test_choose_live_plan_names_members_by_nickname_and_species_and_states_its_idea():
     scenario = duel(can_switch=True)
     summary = choose_live_plan(scenario, {0: "Andres (Wingull)", 5: "Shelly (Nincada)"}, rollouts=200, screen=40, budget_seconds=5.0)
-    assert summary is not None and summary.opener == "Shelly" and summary.setup == "Sand-attack"
+    assert summary is not None and summary.opener == "Shelly (Nincada)" and summary.setup == "Sand-attack"
     assert "Shelly (Nincada)" in summary.intent and "foe's accuracy" in summary.intent
     assert summary.next_kind == "switch" and summary.next_target == 5  # a party index, ready to become the switch action
     assert summary.expected_faints <= summary.stay_in_faints
@@ -60,3 +60,16 @@ def test_the_plans_next_step_is_matched_to_the_search_root_for_it():
     assert find(context, available, SimpleNamespace(next_kind="potion", next_target=None)).action_index == 1
     assert find(context, available, SimpleNamespace(next_kind="move", next_target="Missing")) is None
     assert find(context, roots(("move", 0)), SimpleNamespace(next_kind="switch", next_target=5)) is None
+
+
+def test_a_plan_keeps_one_name_per_member_whether_it_is_the_active_one_or_on_the_bench():
+    """Contexts call the active member by species and the bench by nickname; the plan's name for it must not change when it moves between them."""
+
+    from dataclasses import replace
+
+    labels = {0: "Andres (Wingull)", 5: "Shelly (Nincada)"}
+    on_bench = choose_live_plan(duel(can_switch=True), labels, rollouts=120, screen=30, budget_seconds=5.0)
+    active = Scenario(duel().mons, duel().foe, "Shelly", foe_policy="worst", can_switch=True)
+    on_field = choose_live_plan(active, labels, rollouts=120, screen=30, budget_seconds=5.0)
+    assert "Shelly (Nincada)" in on_bench.label and "Shelly (Nincada)" in on_field.label
+    assert on_bench.foe == on_field.foe == "Nosepass"

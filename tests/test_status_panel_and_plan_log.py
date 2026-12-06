@@ -6,11 +6,11 @@ from modules import battle_plan_log
 from modules.nuzlocke.campaign_status import PANEL_WIDTH, CampaignStatus, format_status_panel, next_badge_text
 
 
-def summary(label="Shelly: Sand-attack x6, then Leech Life", faints=0.1, sacrifice=None, intent="Shelly (Nincada) uses Sand-attack 6 times (lowers the foe's accuracy), then fights on with Leech Life"):
+def summary(label="Shelly: Sand-attack x6, then Leech Life", faints=0.1, sacrifice=None, foe="Nosepass", intent="Shelly (Nincada) uses Sand-attack 6 times (lowers the foe's accuracy), then fights on with Leech Life"):
     return SimpleNamespace(
         label=label, intent=intent, expected_faints=faints, turns=78.0, potions=3.3, clean_chance=0.9, sacrifice=sacrifice,
         faint_chances=(("Shelly (Nincada)", 0.07),), stay_in_label="Andres (Wingull): Water Gun", stay_in_faints=1.5,
-        assumptions="foe follows its ROM trainer AI", next_label="use Sand-attack",
+        assumptions="foe follows its ROM trainer AI", next_label="use Sand-attack", foe=foe,
     )
 
 
@@ -68,8 +68,21 @@ def test_the_log_records_the_first_plan_as_intent_and_a_later_one_only_when_it_c
     revised = battle_plan_log.take_pending()
     assert [entry["kind"] for entry in revised] == ["battle_plan_revised"] and revised[0]["was"].startswith("Shelly")
     record = battle_plan_log.finish()
-    assert record["plan"].startswith("Shelly") and record["final_plan"] == "Andres: Water Gun" and record["revisions"] == 1
+    assert len(record["foes"]) == 1 and record["revisions"] == 1
+    assert record["foes"][0]["plan"].startswith("Shelly") and record["foes"][0]["final_plan"] == "Andres: Water Gun"
     assert battle_plan_log.current() is None and battle_plan_log.take_pending() == []
+
+
+def test_each_opposing_pokemon_gets_its_own_plan_and_a_new_foe_is_not_a_revision():
+    battle_plan_log.clear()
+    battle_plan_log.publish(summary(label="Andres: Water Gun", foe="Geodude", faints=0.0, intent="Andres (Wingull) attacks with Water Gun"), frame=10)
+    battle_plan_log.publish(summary(label="John: Absorb", foe="Nosepass", faints=0.4), frame=20)
+    battle_plan_log.publish(summary(label="John: Growl x2, then Absorb", foe="Nosepass", faints=0.3), frame=30)
+    kinds = [(entry["kind"], entry["foe"]) for entry in battle_plan_log.take_pending()]
+    assert kinds == [("battle_plan", "Geodude"), ("battle_plan", "Nosepass"), ("battle_plan_revised", "Nosepass")]
+    record = battle_plan_log.finish()
+    assert [item["foe"] for item in record["foes"]] == ["Geodude", "Nosepass"]
+    assert record["revisions"] == 1 and record["expected_faints"] == 0.4  # 0.0 for the Geodude plus 0.4 for the Nosepass opening plan
 
 
 def test_a_stale_plan_is_not_shown_against_a_later_fight():
@@ -100,6 +113,7 @@ def test_the_chronicle_writes_the_plan_entries_and_attaches_the_plan_to_the_batt
     assert [entry["kind"] for entry in store.entries] == ["battle_plan"]
     assert store.entries[0]["details"]["intent"].startswith("Shelly (Nincada) uses Sand-attack")
     assert store.entries[0]["frame"] == 480 and store.entries[0]["location"]["map_name"] == "RUSTBORO_CITY_GYM"
+    assert store.entries[0]["details"]["foe"] == "Nosepass"
     record = recorder._finish_battle_plan()
     assert record["expected_faints"] == 0.1 and record["revisions"] == 0
     assert recorder._finish_battle_plan() is None  # taken once

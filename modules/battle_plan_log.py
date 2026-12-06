@@ -1,32 +1,32 @@
-"""What the bot intends in the current battle: the plan, when it changed, and the numbers it was expected to cost.
+"""What the bot intends in the current battle: the plan for each opposing Pokémon, when it changed, and the numbers it was expected to cost.
 
 The planner builds a ``battle_rollout.PlanSummary`` each turn (in a worker process). The campaign strategy publishes it here in the main process;
 the GUI reads ``current()`` and the chronicle drains ``take_pending()`` to record the intent as it forms and ``finish()`` to compare it with how the
-fight went. Pure bookkeeping: nothing here reads the emulator or changes a decision.
+fight went. A trainer sends out several Pokémon and each one is planned for on its own: a new opposing Pokémon starts a new plan record, and only a
+change of plan against the *same* foe counts as a revision. Pure bookkeeping: nothing here reads the emulator or changes a decision.
 """
 
 from __future__ import annotations
 
 _current = None  # the latest PlanSummary
-_initial = None  # the first plan of this battle
-_revisions: list[dict] = []
-_pending: list[dict] = []
-_turns = 0
 _frame: int | None = None
+_record: dict | None = None  # the plan record of the foe now on the field
+_done: list[dict] = []  # records of foes already finished
+_pending: list[dict] = []
 
 
 def clear() -> None:
-    global _current, _initial, _turns, _frame
+    global _current, _frame, _record
     _current = None
-    _initial = None
-    _turns = 0
     _frame = None
-    _revisions.clear()
+    _record = None
+    _done.clear()
     _pending.clear()
 
 
 def _brief(summary) -> dict:
     return {
+        "foe": summary.foe,
         "plan": summary.label,
         "intent": summary.intent,
         "expected_faints": round(summary.expected_faints, 2),
@@ -40,23 +40,35 @@ def _brief(summary) -> dict:
     }
 
 
-def publish(summary, *, frame: int | None = None) -> None:
-    """Record this turn's plan. The first plan of a battle is its intent; a later plan is recorded only when it differs from the one before."""
+def _close_record() -> None:
+    global _record
+    if _record is not None:
+        _done.append(_record)
+        _record = None
 
-    global _current, _initial, _turns, _frame
+
+def publish(summary, *, frame: int | None = None) -> None:
+    """Record this turn's plan. The first plan against a foe is its intent; a later plan against the same foe is recorded only when it differs."""
+
+    global _current, _frame, _record
     if summary is None:
         return
-    _turns += 1
-    _frame = frame
     previous = _current
     _current = summary
-    if _initial is None:
-        _initial = summary
+    _frame = frame
+    if _record is None or _record["foe"] != summary.foe:
+        _close_record()
+        _record = {
+            "foe": summary.foe, "intent": summary.intent, "plan": summary.label, "expected_faints": round(summary.expected_faints, 2),
+            "expected_turns": round(summary.turns), "likely_loss": summary.sacrifice, "final_plan": summary.label, "revisions": 0, "turns_planned": 1,
+        }
         _pending.append({"kind": "battle_plan", "frame": frame, **_brief(summary)})
-    elif previous is not None and previous.label != summary.label:
-        entry = {"kind": "battle_plan_revised", "frame": frame, "was": previous.label, **_brief(summary)}
-        _revisions.append(entry)
-        _pending.append(entry)
+        return
+    _record["turns_planned"] += 1
+    _record["final_plan"] = summary.label
+    if previous is not None and previous.label != summary.label:
+        _record["revisions"] += 1
+        _pending.append({"kind": "battle_plan_revised", "frame": frame, "was": previous.label, **_brief(summary)})
 
 
 def current(now_frame: int | None = None, max_age_frames: int = 3600):
@@ -78,19 +90,17 @@ def take_pending() -> list[dict]:
 
 
 def finish() -> dict | None:
-    """The battle's plan record for its closing chronicle entry (and forget it): what was intended first, what it ended as, and how often it changed."""
+    """The battle's plan record for its closing chronicle entry (and forget it): per opposing Pokémon what was intended first, what it ended as, and how often it changed."""
 
-    if _initial is None:
+    _close_record()
+    if not _done:
         return None
+    foes = list(_done)
     record = {
-        "intent": _initial.intent,
-        "plan": _initial.label,
-        "expected_faints": round(_initial.expected_faints, 2),
-        "expected_turns": round(_initial.turns),
-        "likely_loss": _initial.sacrifice,
-        "final_plan": _current.label if _current is not None else _initial.label,
-        "revisions": len(_revisions),
-        "planned_turns_seen": _turns,
+        "foes": foes,
+        "expected_faints": round(sum(item["expected_faints"] for item in foes), 2),
+        "revisions": sum(item["revisions"] for item in foes),
+        "likely_losses": [item["likely_loss"] for item in foes if item["likely_loss"]],
     }
     clear()
     return record
