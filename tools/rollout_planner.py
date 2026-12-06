@@ -130,6 +130,7 @@ class Scenario:
     can_switch: bool = True
     foe_policy: str = "ai"
     speed: str = "real"
+    free_opener: bool = False  # lead selection: whoever opens is simply the first one out, so no free foe action on a switch
 
 
 @dataclass
@@ -138,6 +139,7 @@ class Outcome:
     faints: tuple
     turns: int
     hp_lost: int
+    potions_used: int = 0
 
 
 def _move_from_context(move, *, physical: bool | None = None) -> SimMove:
@@ -410,7 +412,7 @@ class Rollout:
         scripted_member = plan.opener
         setup_left = plan.count if plan.setup else 0
         turns, start_hp = 0, sum(self.hp.values())
-        if active != s.active:  # voluntary switch: the foe gets a free action on the incoming member
+        if active != s.active and not s.free_opener:  # voluntary switch: the foe gets a free action on the incoming member
             turns += 1
             mon = self.mons[active]
             self.foe_act(mon, self.foe_choice(mon))
@@ -432,8 +434,18 @@ class Rollout:
                 move = "potion"
             else:
                 move = self.choose_move(mon, scripted)
-            if move is None:
-                break
+            if move is None:  # out of damaging PP: this member is spent, bring in the next one (a free foe action) unless trapped
+                replacement = None if self.trapped else self.next_member(active)
+                if replacement is None:
+                    break
+                active = replacement
+                scripted_member = None
+                self.foe_act(self.mons[active], self.foe_choice(self.mons[active]))
+                if self.hp[active] <= 0:
+                    self.alive.remove(active)
+                    self.faints.append(active)
+                    active = self.next_member(active)
+                continue
             my_priority = 6 if move == "potion" else move.priority
             foe_choice = self.foe_choice(mon)
             foe_priority = 0 if foe_choice in (None, "potion") else foe_choice.priority
@@ -459,7 +471,7 @@ class Rollout:
                 self.trapped = False
                 self.my_stage.pop(active, None)
                 active = self.next_member(active)
-        return Outcome(self.foe_hp <= 0, tuple(self.faints), turns, start_hp - sum(self.hp.values()))
+        return Outcome(self.foe_hp <= 0, tuple(self.faints), turns, start_hp - sum(self.hp.values()), s.potions - self.potions)
 
 
 @dataclass
@@ -472,6 +484,7 @@ class PlanStats:
     clean: int = 0
     turns: int = 0
     hp_lost: int = 0
+    potions: int = 0
     faint_by: dict = field(default_factory=dict)
 
     def add(self, outcome: Outcome) -> None:
@@ -483,6 +496,7 @@ class PlanStats:
         self.clean += outcome.won and not outcome.faints
         self.turns += outcome.turns
         self.hp_lost += outcome.hp_lost
+        self.potions += outcome.potions_used
         for name in outcome.faints:
             self.faint_by[name] = self.faint_by.get(name, 0) + 1
 
@@ -517,11 +531,81 @@ def evaluate(scenario: Scenario, rollouts: int = 1500, screen: int = 150, keep: 
 
 
 def format_table(stats: list[PlanStats], limit: int = 10) -> str:
-    rows = [f"{'plan':58s} {'faints':>7s} {'±':>5s} {'clean':>6s} {'win':>5s} {'turns':>6s}  who faints"]
+    rows = [f"{'plan':58s} {'faints':>7s} {'±':>5s} {'clean':>6s} {'win':>5s} {'turns':>6s} {'pots':>5s}  who faints"]
     for item in stats[:limit]:
         who = ", ".join(f"{name} {count / item.n:.0%}" for name, count in sorted(item.faint_by.items(), key=lambda pair: -pair[1])[:4])
-        rows.append(f"{item.plan.label():58s} {item.mean_faints:7.2f} {item.stderr:5.2f} {item.clean / item.n:6.0%} {item.wins / item.n:5.0%} {item.turns / item.n:6.1f}  {who}")
+        rows.append(f"{item.plan.label():58s} {item.mean_faints:7.2f} {item.stderr:5.2f} {item.clean / item.n:6.0%} {item.wins / item.n:5.0%} {item.turns / item.n:6.1f} {item.potions / item.n:5.1f}  {who}")
     return "\n".join(rows)
+
+
+ASSUMPTIONS = tuple((policy, speed) for policy in ("ai", "worst", "random") for speed in ("real", "last"))
+
+
+def robust_table(scenario: Scenario, plans: list[Plan], rollouts: int = 600, seed: int = 1) -> list[dict]:
+    """Every plan under every foe-policy/speed assumption, same seeds. Regret = faints above the best plan under that assumption."""
+
+    from dataclasses import replace as dc_replace
+
+    table = {plan: {} for plan in plans}
+    for policy, speed in ASSUMPTIONS:
+        variant = dc_replace(scenario, foe_policy=policy, speed=speed)
+        for plan in plans:
+            stats = PlanStats(plan)
+            for index in range(rollouts):
+                stats.add(Rollout(variant, plan, random.Random(seed * 1_000_003 + index)).run())
+            table[plan][(policy, speed)] = stats.mean_faints
+    best = {key: min(values[key] for values in table.values()) for key in ASSUMPTIONS}
+    rows = [{
+        "plan": plan, "faints": values, "mean": sum(values.values()) / len(values),
+        "worst": max(values.values()), "regret": max(values[key] - best[key] for key in ASSUMPTIONS),
+    } for plan, values in table.items()]
+    rows.sort(key=lambda row: (row["regret"], row["mean"]))
+    return rows
+
+
+def format_robust(rows: list[dict], limit: int = 8) -> str:
+    header = f"{'plan':58s} " + " ".join(f"{policy[:2]}/{speed[:2]}" for policy, speed in ASSUMPTIONS) + "   mean  worst regret"
+    lines = [header]
+    for row in rows[:limit]:
+        cells = " ".join(f"{row['faints'][key]:5.2f}" for key in ASSUMPTIONS)
+        lines.append(f"{row['plan'].label():58s} {cells}  {row['mean']:5.2f} {row['worst']:5.2f} {row['regret']:5.2f}")
+    return "\n".join(lines)
+
+
+def critique(item: PlanStats, scenario: Scenario, rows: list[dict] | None = None) -> str:
+    """A plain reading of one plan: how it fails, not just its average."""
+
+    lines = [f"critique of: {item.plan.label()}"]
+    lines.append(f"  mean {item.mean_faints:.2f} faints; fights won {item.wins / item.n:.0%}; no faint at all {item.clean / item.n:.0%}; avg {item.turns / item.n:.1f} turns")
+    if item.wins < item.n:
+        lines.append(f"  {1 - item.wins / item.n:.0%} of fights never finish: the foe is left on a few HP while my member is out of PP and trapped (Block/Mean Look)")
+    opener = item.faint_by.get(item.plan.opener, 0) / item.n
+    if item.plan.setup and opener > 0.5:
+        lines.append(f"  the opener ({item.plan.opener}) faints {opener:.0%} of the time: this plan spends it deliberately as the cost of the setup")
+    elif opener > 0.5:
+        lines.append(f"  the opener ({item.plan.opener}) faints {opener:.0%} of the time even without a setup: nothing here protects it")
+    others = {name: count / item.n for name, count in item.faint_by.items() if name != item.plan.opener}
+    if others:
+        worst = max(others, key=others.get)
+        lines.append(f"  collateral: {worst} faints {others[worst]:.0%} of the time (next-most at risk after the opener)")
+    if rows:
+        mine = next((row for row in rows if row["plan"] == item.plan), None)
+        if mine:
+            losing = [f"{p[:2]}/{s[:2]}" for (p, s), value in mine["faints"].items() if value > mine["mean"] + 0.3]
+            lines.append(f"  across the foe/speed assumptions: mean {mine['mean']:.2f}, worst {mine['worst']:.2f}, max regret {mine['regret']:.2f}" + (f"; weakest under {', '.join(losing)}" if losing else ""))
+    return "\n".join(lines)
+
+
+def lead_table(scenario: Scenario, rollouts: int = 800, seed: int = 1) -> list[PlanStats]:
+    """Who should open? Each member starts on the field (no free foe action), with its own best plan; one row per opener."""
+
+    from dataclasses import replace as dc_replace
+
+    free = dc_replace(scenario, free_opener=True, can_switch=True)
+    best = {}
+    for item in evaluate(free, rollouts=rollouts, screen=100, keep=60, seed=seed):
+        best.setdefault(item.plan.opener, item)
+    return sorted(best.values(), key=PlanStats.key)
 
 
 def main(argv=None) -> int:
@@ -535,6 +619,8 @@ def main(argv=None) -> int:
     parser.add_argument("--my-potions", action="store_true", help="my side may spend a turn on its best healing item when one hit could kill")
     parser.add_argument("--borrow", type=int, help="frame of a later context: members that are active there contribute their FULL move list (the bench list drops status moves)")
     parser.add_argument("--planner", action="store_true", help="also run the expectiminimax planner on this state and print its choice")
+    parser.add_argument("--robust", action="store_true", help="score the best plans under every foe-policy/speed assumption and critique the leader")
+    parser.add_argument("--lead", action="store_true", help="rank which member should open (each with its own best plan, no switch cost)")
     parser.add_argument("--limit", type=int, default=10)
     args = parser.parse_args(argv)
     context = pickle.loads((Path(args.directory) / f"plan_{args.frame:09d}.pkl").read_bytes())
@@ -558,6 +644,17 @@ def main(argv=None) -> int:
     stay = [item for item in stats if item.plan.opener == scenario.active and not item.plan.setup]
     if stay:
         print(f"  best 'stay in' plan: {stay[0].plan.label()}  faints {stay[0].mean_faints:.2f}")
+    if args.lead:
+        print("\nlead choice (best plan per opener, no free foe action):")
+        print(format_table(lead_table(scenario, rollouts=args.rollouts), 8))
+    if args.robust:
+        rows = robust_table(scenario, [item.plan for item in stats[:12]])
+        print("\nrobustness: mean faints under each assumption (foe policy / speed), regret vs the best plan under that assumption")
+        print(format_robust(rows))
+        print()
+        print(critique(stats[0], scenario, rows))
+        if rows[0]["plan"] != stats[0].plan:
+            print(f"  most robust plan instead: {rows[0]['plan'].label()} (max regret {rows[0]['regret']:.2f})")
     if args.planner:
         from tools.battle_quiz import reveal
 

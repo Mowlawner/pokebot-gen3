@@ -245,3 +245,50 @@ def test_plan_battle_state_reads_the_active_and_party_truant_state_from_the_live
     assert (context.player_truant, context.player_loafing) == (True, True)
     assert (context.opponent_truant, context.opponent_loafing) == (False, False)
     assert {switch.name: switch.truant for switch in context.switches} == {"Slaking": True, "Treecko": False}
+
+
+def test_bench_members_list_their_stat_moves_for_the_search():
+    """Sand-Attack has no base power, but it is a real option once the member is in; the bench list used to drop it."""
+
+    from unittest.mock import Mock
+
+    from modules.battle_observation import BattleKnowledge, KnowledgePolicy
+    from modules.battle_planner import plan_battle_state
+
+    moves = {
+        "Scratch": SimpleNamespace(name="Scratch", base_power=40, effect="HIT", accuracy=1.0, priority=0),
+        "Sand-attack": SimpleNamespace(name="Sand-attack", base_power=0, effect="ACCURACY_DOWN", accuracy=1.0, priority=0),
+        "Splash": SimpleNamespace(name="Splash", base_power=0, effect="SPLASH", accuracy=1.0, priority=0),
+        "Tackle": SimpleNamespace(name="Tackle", base_power=35, effect="HIT", accuracy=1.0, priority=0),
+    }
+    active = SimpleNamespace(
+        party_index=0, species=SimpleNamespace(name="Wingull"), current_hp=20, total_hp=20, moves=(SimpleNamespace(move=moves["Scratch"], pp=10),),
+        disabled_move=None, ability=SimpleNamespace(name="Keen Eye"), is_loafing_around=False,
+    )
+    opponent = SimpleNamespace(species=SimpleNamespace(name="Nosepass"), current_hp=30, moves=(), ability=SimpleNamespace(name="Sturdy"), is_loafing_around=False)
+    battle_state = SimpleNamespace(own_side=SimpleNamespace(active_battler=active), opponent=SimpleNamespace(active_battler=opponent), is_trainer_battle=False)
+
+    class PartyMember:
+        def __init__(self, name, learned):
+            self.name, self.current_hp, self.total_hp, self.is_egg = name, 20, 20, False
+            self.moves = tuple(SimpleNamespace(move=moves[move], pp=10) for move in learned)
+            self.ability = SimpleNamespace(name="Shed Skin")
+
+    party = [PartyMember("Wingull", ["Scratch"]), PartyMember("Nincada", ["Scratch", "Sand-attack", "Splash"])]
+    util = SimpleNamespace(calculate_move_damage_range=lambda *args: SimpleNamespace(min=3, max=4), can_switch=lambda: True, get_escape_chance=lambda: 0)
+    captured = []
+    knowledge = BattleKnowledge("battle-2", KnowledgePolicy.HUMAN_KNOWLEDGE, revealed_opponent_moves=((("opponent", None, None), "Tackle"),))
+    with (
+        patch("modules.pokemon_party.get_party", return_value=party),
+        patch("modules.battle_strategies._util.BattleStrategyUtil", return_value=util),
+        patch("modules.pokemon.get_move_by_name", side_effect=lambda name: moves[name]),
+        patch("modules.battle_planner.search_planner_context", side_effect=lambda context, config=None: captured.append(context)),
+    ):
+        plan_battle_state(battle_state, knowledge)
+
+    bench = next(switch for switch in captured[0].switches if switch.name == "Nincada")
+    listed = {move.name: (move.damage_min, move.damage_max, move.effect) for move in bench.moves}
+    assert listed["Scratch"][1] > 0
+    assert listed["Sand-attack"] == (0, 0, "ACCURACY_DOWN")
+    assert "Splash" not in listed  # an effect the search does not model stays off the list
+    assert bench.offensive_damage_max == 4  # the matchup ceiling still comes from damaging moves only

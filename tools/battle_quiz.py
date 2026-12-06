@@ -67,17 +67,42 @@ def reveal(context, nodes: int) -> str:
     return "\n".join(rows)
 
 
+def rollout_view(context, args) -> str:
+    """The rollout planner's ranking under the AI foe model, with the best 'stay in' plan and the robustness spread of the leader."""
+
+    from tools import rollout_planner as rp
+
+    scenario = rp.scenario_from_context(context, foe_potions=args.foe_potions, my_potions=args.my_potions)
+    if args.borrow:
+        later = pickle.loads((Path(args.directory) / f"plan_{args.borrow:09d}.pkl").read_bytes())
+        full = {later.active_party_index: tuple(rp._move_from_context(move) for move in later.moves)}
+        scenario = rp.Scenario(**{**scenario.__dict__, "mons": tuple(rp.SimMon(**{**mon.__dict__, "moves": full.get(mon.party_index, mon.moves)}) for mon in scenario.mons)})
+    stats = rp.evaluate(scenario, rollouts=args.rollouts)
+    rows = rp.robust_table(scenario, [item.plan for item in stats[:8]])
+    lines = ["rollout planner (foe = ROM trainer AI model, real speed):", rp.format_table(stats, 6), rp.critique(stats[0], scenario, rows)]
+    stay = next((item for item in stats if item.plan.opener == scenario.active and not item.plan.setup), None)
+    if stay:
+        lines.append(f"  best 'stay in' plan: {stay.plan.label()}  {stay.mean_faints:.2f} faints")
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
     parser.add_argument("frame", type=int)
     parser.add_argument("--reveal", action="store_true")
     parser.add_argument("--nodes", type=int, default=3000)
+    parser.add_argument("--rollouts", type=int, default=0, help="with --reveal: also rank whole plans by Monte Carlo rollouts (tools/rollout_planner.py)")
+    parser.add_argument("--foe-potions", type=int, default=0, help="rollouts: Potions the foe trainer holds (from ROM trainer data)")
+    parser.add_argument("--my-potions", action="store_true", help="rollouts: my side may heal with its best item")
+    parser.add_argument("--borrow", type=int, help="rollouts: a later frame whose active member contributes its full move list")
     args = parser.parse_args(argv)
     context = pickle.loads((Path(args.directory) / f"plan_{args.frame:09d}.pkl").read_bytes())
     print(render(context))
     if args.reveal:
         print(reveal(context, args.nodes))
+        if args.rollouts:
+            print(rollout_view(context, args))
     return 0
 
 

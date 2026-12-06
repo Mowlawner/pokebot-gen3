@@ -52,3 +52,33 @@ def test_evaluate_prefers_the_plan_that_loses_fewer_members():
     scn = scenario([mon("A", 40, [sand, poke]), mon("B", 40, [poke])], [move("Hit", 8, 8)], foe_hp=60, foe_speed=1)
     ranked = evaluate(scn, rollouts=200, screen=50, keep=20)
     assert ranked[0].plan.setup == "Sand"
+
+
+def test_free_opener_skips_the_free_foe_action_on_a_switch():
+    from dataclasses import replace
+
+    poke = move("Poke", 40, 40)
+    scn = scenario([mon("A", 50, [poke]), mon("B", 50, [poke])], [move("Hit", 5, 5)], foe_hp=30)
+    plan = Plan("B", None, 0, "Poke")
+    paid = Rollout(scn, plan, random.Random(1)).run()
+    free = Rollout(replace(scn, free_opener=True), plan, random.Random(1)).run()
+    assert paid.hp_lost > free.hp_lost == 0
+
+
+def test_lead_table_has_one_row_per_opener_best_first():
+    from tools.rollout_planner import lead_table
+
+    strong, weak = move("Strong", 40, 40), move("Weak", 1, 1)
+    scn = scenario([mon("Weak", 50, [weak]), mon("Strong", 50, [strong])], [move("Hit", 5, 5)], foe_hp=30)
+    rows = lead_table(scn, rollouts=100)
+    assert [row.plan.opener for row in rows][0] == "Strong"
+    assert len({row.plan.opener for row in rows}) == len(rows) == 2
+
+
+def test_robust_table_gives_the_dominant_plan_zero_regret():
+    from tools.rollout_planner import robust_table
+
+    strong, weak = move("Strong", 40, 40), move("Weak", 1, 1)
+    scn = scenario([mon("A", 50, [strong, weak])], [move("Hit", 5, 5)], foe_hp=30)
+    rows = robust_table(scn, generate_plans(scn), rollouts=50)
+    assert rows[0]["plan"].finisher == "Strong" and rows[0]["regret"] == 0

@@ -28,6 +28,7 @@ from modules.battle_expectiminimax import (
     SearchSwitch,
     search_planner_context,
 )
+from modules.battle_expectiminimax import _STAT_EFFECTS as _SEARCH_STAT_EFFECTS
 from modules.battle_kind import BattleKind, classify_battle
 from modules.battle_move_resolution import effective_banned_moves, resolve_nature_power
 from modules.console import diagnostic_print, print_always
@@ -3464,18 +3465,26 @@ def plan_battle_state(
         replacement_moves = []
         for learned in pokemon.moves:
             real_move = resolve_nature_power(learned.move) if learned is not None else None
+            # A stat-changing move (Sand-Attack, Growl, Harden) has no base power but is a real option once the member is in: the search can only
+            # weigh "switch in, then lower the foe's accuracy" if the bench list carries it. Only effects the search models are listed.
+            is_stat_move = (
+                real_move is not None
+                and real_move.base_power <= 0
+                and str(getattr(real_move, "effect", "") or "").upper() in _SEARCH_STAT_EFFECTS
+            )
             if (
                 learned is not None
                 and real_move is not None
                 and learned.pp > 0
-                and real_move.base_power > 0
+                and (real_move.base_power > 0 or is_stat_move)
                 and learned.move.name not in banned_moves
             ):
-                value = 0 if _is_bide_move(real_move) else damage(pokemon, opponent, real_move.name)
+                value = 0 if (is_stat_move or _is_bide_move(real_move)) else damage(pokemon, opponent, real_move.name)
                 if value is not None:
-                    offensive.append(value)
+                    if not is_stat_move:
+                        offensive.append(value)
                     try:
-                        if _is_bide_move(real_move):
+                        if is_stat_move or _is_bide_move(real_move):
                             replacement_min = replacement_max = 0
                         else:
                             replacement_range = util.calculate_move_damage_range(real_move, pokemon, opponent)
