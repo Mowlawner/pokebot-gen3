@@ -91,7 +91,13 @@ SAPPHIRE = GameProfile(
     source_repo="pret/pokeruby",
     source_revision=None,
     campaign_supported=False,
-    notes="No ROM to verify against; expected to match Ruby.",
+    trainer_record_size=40,
+    trainer_party_entry_sizes=(8, 16, 8, 16),
+    gym_leader_class_id=25,
+    notes=(
+        "Verified on Sapphire (USA) Rev 0 only (2026-12-06, read from the ROM): gTrainers is 694 records of 40 bytes, the strict party parse rejects none, "
+        "Roxanne (trainer 265) and Norman (269) are class 25, Roxanne is Geodude 14 and Nosepass 15 with two Potions and AI flags 0x7; the same as Ruby Rev 2."
+    ),
 )
 
 FIRERED = GameProfile(

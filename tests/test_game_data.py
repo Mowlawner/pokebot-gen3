@@ -60,7 +60,7 @@ def test_the_generic_campaign_modules_no_longer_import_the_emerald_catalogs_dire
 
 
 def test_each_games_screen_readers_come_from_its_own_profile():
-    from modules.game_profile import RUBY, SAPPHIRE
+    from modules.game_profile import FIRERED, RUBY, SAPPHIRE
     from modules.nuzlocke import ruby_opening_observation as ruby
     from modules.nuzlocke.emerald_menu_observation import observe_emerald_menu
 
@@ -69,8 +69,9 @@ def test_each_games_screen_readers_come_from_its_own_profile():
     ruby_readers = game_data.observers(RUBY)
     assert ruby_readers.menu is ruby.observe_ruby_menu and ruby_readers.gender_task is ruby.ruby_active_gender_task
     assert ruby_readers.confirmation is ruby.observe_ruby_confirmation
+    assert game_data.observers(SAPPHIRE).menu is ruby.observe_ruby_menu  # Sapphire's opening screens are Ruby's
     with pytest.raises(UnsupportedGameError):
-        game_data.observers(SAPPHIRE)
+        game_data.observers(FIRERED)
 
 
 def test_the_stories_first_scenes_differ_where_the_games_scripts_do():

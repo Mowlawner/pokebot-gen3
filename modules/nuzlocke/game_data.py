@@ -70,6 +70,14 @@ _IMPLEMENTATIONS: dict[str, dict[str, Callable[[], object]]] = {
         "pokeball": _emerald_pokeball,
         "capabilities": _emerald_capabilities,
     },
+    # Sapphire is Ruby's twin through the first badge (same maps, scripts and trainers; verified on the Rev 0 ROM, see ``game_profile.SAPPHIRE``), so it reads the
+    # same data. Reachable only through ``POKEBOT_EXPERIMENTAL_GAME_PROFILES=sapphire``.
+    "sapphire": {
+        "registry": _emerald_registry,
+        "healing": _emerald_healing,
+        "pokeball": _emerald_pokeball,
+        "capabilities": _emerald_capabilities,
+    },
 }
 
 
@@ -86,7 +94,10 @@ def _implementation(kind: str):
 
 # Where a game's boss differs from the Emerald table. Ruby's Roxanne has Geodude 14 and Nosepass 15, no pair of Geodude 12 (the ROM trainer catalog, read by
 # ``tools/verify_ruby_catalogs.py``: trainer 265, class 25, party [(74, 14), (320, 15)]), so nobody should enter below 14 there; her highest level, the cap, is 15 in both.
-_BOSS_OVERRIDES: dict[str, dict[str, dict[str, int]]] = {"ruby": {"roxanne": {"minimum_level": 14}}}
+_BOSS_OVERRIDES: dict[str, dict[str, dict[str, int]]] = {
+    "ruby": {"roxanne": {"minimum_level": 14}},
+    "sapphire": {"roxanne": {"minimum_level": 14}},  # the Sapphire Rev 0 ROM trainer catalog gives the same party: [(74, 14), (320, 15)]
+}
 
 
 def bosses():
@@ -201,7 +212,7 @@ def _ruby_observers() -> Observers:
     )
 
 
-_OBSERVERS: dict[str, Callable[[], Observers]] = {"emerald": _emerald_observers, "ruby": _ruby_observers}
+_OBSERVERS: dict[str, Callable[[], Observers]] = {"emerald": _emerald_observers, "ruby": _ruby_observers, "sapphire": _ruby_observers}
 
 
 def observers(profile: GameProfile | None = None) -> Observers:
@@ -233,8 +244,8 @@ def story_rules(profile: GameProfile | None = None) -> StoryRules:
         # pokeemerald: the rival's room holds the Poké Ball (``LittlerootTown_*House_2F_EventScript_RivalsPokeBall``), and the 1F coordinate script
         # ``..._EventScript_GoSeeRoom`` precedes the walk to the rival's house.
         return StoryRules("_EventScript_GoSeeRoom", "_EventScript_RivalsPokeBall")
-    if profile.profile_id == "ruby":
-        # pokeruby: after the clock (``VAR_LITTLEROOT_INTRO_STATE`` 6) the mother's gym-report scene is a map frame script (``map_script_2``) that plays by
+    if profile.profile_id in ("ruby", "sapphire"):
+        # pokeruby (Sapphire shares the script): after the clock (``VAR_LITTLEROOT_INTRO_STATE`` 6) the mother's gym-report scene is a map frame script (``map_script_2``) that plays by
         # itself, and the rival is a person in the room upstairs: ``RivalsHouse_2F_EventScript_Rival`` sets ``VAR_LITTLEROOT_RIVAL_STATE`` to 3.
         return StoryRules(None, "RivalsHouse_2F_EventScript_Rival")
     raise UnsupportedGameError(f"{profile.display_name} has no story rules")
