@@ -24,11 +24,11 @@ A small party: three real members. Nine balls were thrown (eight Poké Balls and
 7. **Petalburg Woods (0:34:05 – 0:51:59).** One ball catches Wilburn (Shroomish) at 0:34:24. Lyle (six down), a Team Aqua Grunt and James fall; the Devon researcher scene ends at 0:49:49. Hubert lands critical hits on Wurmple at 0:44:06 and 0:46:23 and on Nincada at 0:51:47.
 8. **Rustboro (0:54:57).** "Roxanne available." The Route 116 catch tries (Great Ball + 3 Poké Balls, 0:56:59 – 0:57:35) all fail.
 9. **The long wait (≈ 1 – 2:50).** Linda evolves to Silcoon (1:05:41) and Beautifly (1:49:39); Jose falls on Route 116 at 2:22:40 (Linda gets a critical on his Wurmple at 2:19:55).
-10. **Roxanne – plan (≈ 2:50).** Before the fight the bot records its intent: Hubert (Treecko) opens with Absorb on the Geodudes; Nosepass is predicted at 99% no-faint, 0.01 expected faints, over about 9 turns.
-11. **Roxanne – the fight (2:50:16).** Hubert's Absorb takes the Geodudes. Against Nosepass the plan is revised once, from Hubert to "switch to Wilburn (Shroomish) and attack with Absorb": the special Grass attack that Harden does not blunt. The fight's recorded totals: 9 Absorb hits dealt; Nosepass's 5 Rock Throws and 1 Rock Tomb dealt 70 to Hubert (heaviest single hit 12). No Pokémon lost.
+10. **Roxanne – plan (≈ 2:50).** Before the fight the bot records its intent: Hubert (Treecko) opens with Absorb on the Geodude; Nosepass is predicted at 99% no-faint, 0.01 expected faints, over about 9 turns.
+11. **Roxanne – the fight (2:50:16).** Hubert's Absorb takes the Geodude (one Pokémon in Ruby, Lv14). Against Nosepass the plan is revised once, from Hubert to "switch to Wilburn (Shroomish) and attack with Absorb": the special Grass attack that Harden does not blunt. The fight's recorded totals: 9 Absorb hits dealt; Nosepass's 5 Rock Throws and 1 Rock Tomb dealt 70 to Hubert (heaviest single hit 12). No Pokémon lost.
 12. **Badge (2:50:26).** `BADGE01_GET`. The Devon Goods theft is logged at 2:50:52.
 
 ## Notes for the artist / for me
 - This is the run the earlier crit, Focus Energy and Harden-then-switch fixes were in for. The previous Ruby run (a different team) stalled on Nosepass and died in manual mode.
 - The chronicle records only 8 pokemon_joined entries and the wild-capture list is thin: boxed captures and the tutorial are the known gaps (queued).
-- `our_knockouts: 2` for Roxanne is under-counted: her roster has three Pokémon (two Geodudes and Nosepass); the roster is empty because her trainer class is not recognised on Ruby (same port bug).
+- `our_knockouts: 2` for Roxanne is correct: in Ruby she has two Pokémon (Geodude 14 and Nosepass 15). What the class bug does cost is her boss flag, her class label and her roster in the chronicle entry.
