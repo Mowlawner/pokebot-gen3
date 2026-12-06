@@ -130,6 +130,7 @@ class Scenario:
     potions: int = 0
     foe_potions: int = 0
     foe_potion_heal: int = 20
+    foe_berry: int = 0  # HP a held Oran/Sitrus berry restores once when the foe is at or below half HP (0 = none)
     can_switch: bool = True
     foe_policy: str = "ai"
     speed: str = "real"
@@ -249,6 +250,7 @@ class Rollout:
         self.pp = {(mon.name, move.name): move.pp for mon in scenario.mons for move in mon.moves}
         self.foe_pp = {move.name: move.pp for move in scenario.foe.moves}
         self.foe_potions = scenario.foe_potions
+        self.berry = scenario.foe_berry
         self.potions = scenario.potions
         self.trapped = False
         self.faints: list[str] = []
@@ -388,6 +390,9 @@ class Rollout:
             return
         damage = self.my_hit(mon, move)
         self.foe_hp = max(0, self.foe_hp - damage)
+        if self.berry and 0 < self.foe_hp <= self.s.foe.max_hp // 2:  # the held berry is eaten at the end of the hit that took it to half
+            self.foe_hp = min(self.s.foe.max_hp, self.foe_hp + self.berry)
+            self.berry = 0
         if move.effect == "STRUGGLE":
             self.hp[mon.name] = max(0, self.hp[mon.name] - max(1, damage // 4))
         if move.effect == "ABSORB" and damage:
@@ -411,8 +416,11 @@ class Rollout:
         damaging = [move for move in mon.moves if move.damaging and self.usable(mon, move)]
         if damaging:
             return max(damaging, key=lambda move: move.mean)
-        if any(not move.pp or self.pp[(mon.name, move.name)] > 0 for move in mon.moves):
-            return None  # it still has PP, just nothing that damages: the caller brings someone else in
+        spare = [move for move in mon.moves if (not move.pp or self.pp[(mon.name, move.name)] > 0)]
+        if spare:
+            if self.trapped or self.next_member(mon.name) is None:
+                return spare[0]  # cannot leave: it burns a turn on a move that does nothing until the PP is gone, then Struggles
+            return None  # nothing left that damages: the caller brings someone else in
         return self.struggle(mon)
 
     def struggle(self, mon):
@@ -823,6 +831,83 @@ def format_team_table(stats: list[TeamStats], limit: int = 8) -> str:
     return "\n".join(rows)
 
 
+SYMBOL_FILES = {"BPEE": "pokeemerald.sym"}  # other games: add the matching modules/data/symbols file once its trainer layout is verified
+
+
+def load_rom_trainer(trainer_id: int, rom_path: str):
+    """One trainer record read offline from a ROM file: items, AI flags and party with held items (``modules.trainer_catalog`` does the parsing)."""
+
+    import re
+
+    from modules.game_profile import profile_for_game_code
+    from modules.trainer_catalog import parse_trainer_catalog
+
+    rom = Path(rom_path).read_bytes()
+    code = rom[0xAC:0xB0].decode("ascii", "replace")
+    symbols = Path(__file__).resolve().parents[1] / "modules" / "data" / "symbols" / SYMBOL_FILES[code]
+    match = re.search(r"^([0-9a-f]{8}) g ([0-9a-f]{8}) gTrainers$", symbols.read_text(), re.M)
+    start, size = int(match.group(1), 16) - 0x08000000, int(match.group(2), 16)
+    profile = profile_for_game_code(code)
+    catalog = parse_trainer_catalog(
+        rom[start : start + size],
+        party_reader=lambda address, length: rom[address - 0x08000000 : address - 0x08000000 + length],
+        entry_sizes=profile.trainer_party_entry_sizes,
+    )
+    return catalog[trainer_id]
+
+
+def apply_rom_trainer(scenario: Scenario, trainer, *, first_stage: bool = True) -> Scenario:
+    """Give the foe its ROM items: Potions the AI will use (shared by the whole team, so only the first stage sets the count) and a held healing berry."""
+
+    import json
+    from dataclasses import replace as dc_replace
+
+    from modules.pokemon import get_species_by_index
+
+    items = {entry["index"]: entry for entry in json.loads((Path(__file__).resolve().parents[1] / "modules" / "data" / "items.json").read_text())}
+    heals = [items[index]["parameter"] for index in trainer.items if items.get(index, {}).get("battle_use") == "healing" and items[index].get("parameter")]
+    changes: dict = {}
+    if heals:
+        changes["foe_potion_heal"] = heals[0]
+        if first_stage:
+            changes["foe_potions"] = len(heals)
+    for entry in trainer.party:
+        if get_species_by_index(entry.species_index).name == scenario.foe.name and entry.held_item_index:
+            name = items.get(entry.held_item_index, {}).get("name", "")
+            changes["foe_berry"] = {"Oran Berry": 10, "Sitrus Berry": 30}.get(name, 0)
+            break
+    return dc_replace(scenario, **changes)
+
+
+def parse_plan(text: str) -> Plan:
+    """``OPENER/SETUP/COUNT/FINISHER[/HANDOFF]``; leave SETUP and COUNT empty for a plan with no setup, e.g. ``Wingull///Water Gun``."""
+
+    parts = (text.split("/") + ["", "", "", "", ""])[:5]
+    opener, setup, count, finisher, handoff = parts
+    return Plan(opener, setup or None, int(count) if count else 0, finisher, handoff or None)
+
+
+def assess_plan(scenario: Scenario, plan: Plan, rollouts: int = 800, seed: int = 1, tolerance: float = 0.05) -> dict:
+    """Is the plan I am executing still right from THIS state? It is scored against every plan generated from the current state (same seeds).
+
+    Rerunning the whole ranking from the live state after each foe is just ``evaluate`` on the new scenario; this answers the narrower question of
+    whether the plan in hand needs to change, and by how much.
+    """
+
+    plans = generate_plans(scenario)
+    if plan not in plans:
+        plans.append(plan)
+    ranked = evaluate(scenario, rollouts=rollouts, screen=rollouts, keep=len(plans), seed=seed, plans=plans)
+    mine = next(item for item in ranked if item.plan == plan)
+    best = recommend(ranked, tolerance)
+    regret = mine.mean_faints - min(item.mean_faints for item in ranked)
+    slack = max(tolerance, 2 * mine.stderr)
+    return {
+        "mine": mine, "best": best, "safest": min(ranked, key=lambda item: item.mean_faints), "regret": regret,
+        "advice": "keep" if regret <= slack else "change", "ranked": ranked,
+    }
+
+
 def run_team_cli(args, first_context) -> int:
     from dataclasses import replace as dc_replace
 
@@ -831,6 +916,10 @@ def run_team_cli(args, first_context) -> int:
     stages = [scenario_from_context(item, foe_policy=args.foe_policy, speed=args.speed, foe_potions=args.foe_potions, my_potions=args.my_potions) for item in contexts]
     names = canonical_names(stages[0])
     stages = [rename_by_party_index(stage, names) for stage in stages]
+    if args.rom_trainer is not None:
+        trainer = load_rom_trainer(args.rom_trainer, args.rom)
+        stages = [apply_rom_trainer(stage, trainer, first_stage=(index == 0)) for index, stage in enumerate(stages)]
+        print(f"  ROM trainer {trainer.name}: items {trainer.items} (Potions are shared across the team and carry between fights)")
     if args.borrow:
         later = rename_by_party_index(scenario_from_context(pickle.loads((directory / f"plan_{args.borrow:09d}.pkl").read_bytes())), names)
         stages = [with_status_moves_from(stage, later) for stage in stages]
@@ -862,6 +951,9 @@ def main(argv=None) -> int:
     parser.add_argument("--planner", action="store_true", help="also run the expectiminimax planner on this state and print its choice")
     parser.add_argument("--robust", action="store_true", help="score the best plans under every foe-policy/speed assumption and critique the leader")
     parser.add_argument("--lead", action="store_true", help="rank which member should open (each with its own best plan, no switch cost)")
+    parser.add_argument("--rom-trainer", type=int, help="ROM trainer id (e.g. 265 = Roxanne in Emerald): the foe's Potions and held berry come from the ROM record")
+    parser.add_argument("--rom", default="roms/Pokemon - Emerald Version (USA, Europe).gba", help="ROM file for --rom-trainer")
+    parser.add_argument("--current-plan", help="OPENER/SETUP/COUNT/FINISHER[/HANDOFF]: is this plan still right from this state?")
     parser.add_argument("--team", help="comma-separated later frames, one per remaining foe: rank whole-team plans with HP, PP and Potions carried between fights")
     parser.add_argument("--limit", type=int, default=10)
     args = parser.parse_args(argv)
@@ -869,17 +961,29 @@ def main(argv=None) -> int:
     scenario = scenario_from_context(context, foe_policy=args.foe_policy, speed=args.speed, foe_potions=args.foe_potions, my_potions=args.my_potions)
     if args.team:
         return run_team_cli(args, context)
+    if args.rom_trainer is not None:
+        trainer = load_rom_trainer(args.rom_trainer, args.rom)
+        scenario = apply_rom_trainer(scenario, trainer)
+        print(f"  ROM trainer {trainer.name}: items {trainer.items}, foe Potions {scenario.foe_potions} (+{scenario.foe_potion_heal}), held berry heals {scenario.foe_berry}")
     if args.borrow:
         later = pickle.loads((Path(args.directory) / f"plan_{args.borrow:09d}.pkl").read_bytes())
         full = {later.active_party_index: tuple(_move_from_context(move) for move in later.moves)}
         scenario = Scenario(**{**scenario.__dict__, "mons": tuple(SimMon(**{**mon.__dict__, "moves": full.get(mon.party_index, mon.moves)}) for mon in scenario.mons)})
         print("  borrowed full move list for: " + ", ".join(mon.name for mon in scenario.mons if mon.party_index in full))
+    if args.current_plan:
+        verdict = assess_plan(scenario, parse_plan(args.current_plan), rollouts=args.rollouts)
+        mine, best, safest = verdict["mine"], verdict["best"], verdict["safest"]
+        print(f"{context.active_name} {context.active_hp}/{context.active_max_hp} vs {context.opponent_name} {context.opponent_hp}/{context.opponent_max_hp}")
+        print(format_table([mine], 1))
+        print(f"  safest plan from here: {safest.plan.label()}  {safest.mean_faints:.2f} faints; safety-then-speed pick: {best.plan.label()}  {best.mean_faints:.2f} faints, {best.turns / best.n:.1f} turns")
+        print(f"  current plan costs {verdict['regret']:+.2f} faints against the safest from this state: {verdict['advice'].upper()}")
+        return 0
     started = time.monotonic()
     plans = generate_plans(scenario)
     stats = evaluate(scenario, rollouts=args.rollouts, plans=plans)
     elapsed = time.monotonic() - started
     print(f"{context.active_name} {context.active_hp}/{context.active_max_hp} vs {context.opponent_name} {context.opponent_hp}/{context.opponent_max_hp}   "
-          f"foe={args.foe_policy} speed={args.speed} foe potions={args.foe_potions} my potions={args.my_potions}")
+          f"foe={args.foe_policy} speed={args.speed} foe potions={scenario.foe_potions} berry={scenario.foe_berry} my potions={args.my_potions}")
     unmodelled = unmodelled_effects(scenario)
     if unmodelled:
         print("  unmodelled effects (ignored): " + ", ".join(unmodelled))

@@ -28,6 +28,19 @@ class TrainerCatalogTests(unittest.TestCase):
         self.assertEqual(records[0].party[0].held_item_index, 0)
         self.assertEqual(records[1].party, ())
 
+    def test_trainer_items_are_read_from_the_record_and_empty_slots_dropped(self):
+        table = bytearray(40)
+        table[16:24] = (13).to_bytes(2, "little") * 2 + bytes(4)  # two Potions, two empty slots
+        table[32:36] = (1).to_bytes(4, "little")
+        table[36:40] = (0x08000100).to_bytes(4, "little")
+        party = bytearray(8)
+        party[2:4] = (5).to_bytes(2, "little")
+        party[4:6] = (286).to_bytes(2, "little")
+
+        records = parse_trainer_catalog(bytes(table), party_reader=lambda address, size: bytes(party[:size]))
+
+        self.assertEqual(records[0].items, (13, 13))
+
     def test_parse_custom_moves_and_rejects_invalid_party(self):
         table = bytearray(40)
         table[0] = 1

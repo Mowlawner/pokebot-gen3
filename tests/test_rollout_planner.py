@@ -126,3 +126,34 @@ def test_team_members_are_matched_by_party_index_not_by_name():
     scn = scenario([SimMon("Nincada", 10, 10, 5, (strike,), {}, party_index=5), SimMon("Other", 10, 10, 5, (strike,), {}, party_index=1)], [move("Hit", 1, 1)])
     renamed = rename_by_party_index(scn, {5: "Shelly", 1: "Other"})
     assert [mon.name for mon in renamed.mons] == ["Shelly", "Other"] and renamed.active == "Shelly"
+
+
+def test_a_held_berry_heals_once_when_the_foe_drops_to_half():
+    from dataclasses import replace
+
+    poke = move("Poke", 10, 10)
+    base = scenario([mon("A", 1000, [poke])], [move("Hit", 1, 1)], foe_hp=40, foe_speed=1)
+    plain = Rollout(base, Plan("A", None, 0, "Poke"), random.Random(1)).run().turns
+    berried = Rollout(replace(base, foe_berry=10), Plan("A", None, 0, "Poke"), random.Random(1)).run().turns
+    assert plain == 4 and berried == 5  # one extra hit to undo the single 10 HP heal
+
+
+def test_parse_plan_round_trips_the_compact_form():
+    from tools.rollout_planner import parse_plan
+
+    assert parse_plan("Shelly/Sand-attack/6/Leech Life") == Plan("Shelly", "Sand-attack", 6, "Leech Life")
+    assert parse_plan("Wingull///Water Gun") == Plan("Wingull", None, 0, "Water Gun")
+    assert parse_plan("A/Sand/2/Poke/B") == Plan("A", "Sand", 2, "Poke", "B")
+
+
+def test_assess_plan_says_keep_for_the_best_plan_and_change_for_a_clearly_worse_one():
+    from tools.rollout_planner import assess_plan
+
+    strong, weak = move("Strong", 40, 40), move("Weak", 1, 1)
+    scn = scenario(
+        [mon("A", 30, [strong, weak], incoming={"Hit": (12, 12)}), mon("B", 200, [strong], incoming={"Hit": (12, 12)})], [move("Hit", 12, 12)], foe_hp=80, foe_speed=30
+    )
+    good = assess_plan(scn, Plan("A", None, 0, "Strong"), rollouts=200)
+    bad = assess_plan(scn, Plan("A", None, 0, "Weak"), rollouts=200)
+    assert good["advice"] == "keep"
+    assert bad["advice"] == "change" and bad["regret"] > good["regret"]

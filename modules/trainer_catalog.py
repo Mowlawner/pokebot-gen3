@@ -38,6 +38,9 @@ class CatalogTrainer:
     # ``struct Trainer.doubleBattle`` (a bool8 at offset 24, between the item list and the AI flags). The
     # party is fought as a two-on-two battle when it is set.
     double_battle: bool = False
+    # ``struct Trainer.items[4]`` (four u16 item indices at offset 16, zero = empty slot): what the trainer's AI may use during the battle.
+    # Roxanne's record holds two Potions. Verified against the Emerald ROM and the recorded Nosepass fight (heals only at 16 HP or less).
+    items: tuple[int, ...] = ()
 
     @property
     def party_size(self) -> int:
@@ -188,6 +191,7 @@ def parse_trainer_catalog(
             name = decoder(record[4:28])
             ai_flags = _u32(record, 28)
             double_battle = record[24] != 0
+            items = tuple(item for item in (_u16(record, 16 + 2 * slot) for slot in range(4)) if item)
             party_count = _u32(record, 32)
             party_pointer = _u32(record, 36)
             if party_count == 0:
@@ -252,6 +256,7 @@ def parse_trainer_catalog(
                     ai_flags,
                     party,
                     double_battle,
+                    items,
                 )
             )
         except (IndexError, TypeError, ValueError):
