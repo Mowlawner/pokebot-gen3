@@ -21,6 +21,9 @@ class OpponentPolicy(Enum):
 
     CONSERVATIVE = "conservative"
     RULE_BASED = "rule_based"
+    # The foe picks one of its moves uniformly at random each turn. This is what the game does for a wild Pokémon (OpponentHandleChooseMove draws a
+    # random move slot), so with a known moveset it is the true model rather than an assumption. Never use it for a trainer: trainers run the AI.
+    UNIFORM = "uniform"
 
 
 class SearchResultCategory(Enum):
@@ -3193,6 +3196,8 @@ class Expectiminimax:
 
             if self.config.opponent_policy is OpponentPolicy.CONSERVATIVE:
                 return min(response_values, default=0.0)
+            if self.config.opponent_policy is OpponentPolicy.UNIFORM:
+                return sum(response_values) / len(response_values) if response_values else 0.0
             return response_values[0] if response_values else 0.0
 
         def sequence(current: SearchState) -> float:
@@ -4605,13 +4610,14 @@ class Expectiminimax:
     def _opponent_choices(self, state: SearchState, player_move: SearchMove | None) -> tuple[SearchMove, ...]:
         if not state.opponent_moves:
             return ()
-        opponent_moves = _deduplicate_moves(state.opponent_moves)
+        # Uniform choice weighs every move slot once, so identical-looking moves must not be merged.
+        opponent_moves = state.opponent_moves if self.config.opponent_policy is OpponentPolicy.UNIFORM else _deduplicate_moves(state.opponent_moves)
         if state.opponent_bide_turns > 0:
             # Gen III locks the opponent to Bide until its storing/release
             # sequence is complete. This also prevents the conservative
             # response policy from treating the lock as a fresh free choice.
             return tuple(move for move in opponent_moves if _is_bide_move(move))
-        if self.config.opponent_policy is OpponentPolicy.CONSERVATIVE:
+        if self.config.opponent_policy in (OpponentPolicy.CONSERVATIVE, OpponentPolicy.UNIFORM):
             return _by_expected_damage(opponent_moves)  # the hardest-hitting response is searched first
         if self.opponent_selector is not None:
             selected = self.opponent_selector(state, opponent_moves, player_move)
@@ -4628,6 +4634,8 @@ class Expectiminimax:
             return _Value(0.0, 0.0, 0.0, ())
         if self.config.opponent_policy is OpponentPolicy.CONSERVATIVE:
             return min(choices, key=lambda value: value.score)
+        if self.config.opponent_policy is OpponentPolicy.UNIFORM:
+            return self._weighted([(1.0, value) for value in choices])
         return choices[0]
 
     @staticmethod

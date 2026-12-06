@@ -767,6 +767,9 @@ class PlannerContext:
     # The member on the field is above the level cap (benched, owner 2026-11-30), and whether every member left is: see ``nuzlocke.benching``.
     active_benched: bool = False
     roster_forced: bool = False
+    # The opponent's response list is its exact ROM moveset (a wild Pokémon's last four level-up moves), so a uniform random choice among them is
+    # what the game does. False for trainers and whenever a move outside that set was seen.
+    opponent_moveset_exact: bool = False
 
 
 class BattlePlanner:
@@ -949,6 +952,8 @@ class BattlePlanner:
         )
         if context.campaign_owned:
             search_config = _scaled_campaign_config(search_config, context)
+        if context.opponent_moveset_exact and context.is_wild and not context.is_trainer:
+            search_config = replace(search_config, opponent_policy=OpponentPolicy.UNIFORM)
         diagnostic_print(
             lambda: (
                 "BATTLE_PLANNER_INPUT: "
@@ -2834,6 +2839,7 @@ def opponent_response_move_names(
     knowledge: BattleKnowledge | None = None,
     *,
     include_hidden_live_moves: bool = False,
+    exact_wild_moveset: bool = False,
 ) -> tuple[str, ...]:
     """Return the response envelope used by battle safety policies.
 
@@ -2854,7 +2860,10 @@ def opponent_response_move_names(
     opponent = getattr(getattr(battle_state, "opponent", None), "active_battler", None)
     is_trainer = bool(getattr(battle_state, "is_trainer_battle", False))
     if not is_trainer:
-        names.update(_wild_level_up_move_names(opponent))
+        # The exact ROM moveset when the caller trusts it; the wider level-up envelope (every move up to its level) otherwise, which is what the
+        # Nuzlocke emergency gate keeps using.
+        exact = _wild_initial_moveset_names(opponent) if exact_wild_moveset else set()
+        names.update(exact or _wild_level_up_move_names(opponent))
 
     if include_hidden_live_moves and opponent is not None:
         try:
@@ -2868,6 +2877,33 @@ def opponent_response_move_names(
         except (AttributeError, TypeError, ValueError, IndexError):
             pass
     return tuple(sorted(name for name in names if name))
+
+
+def _wild_initial_moveset_names(opponent: Any) -> set[str]:
+    """The moves a wild Pokémon is created with, from the ROM's rule (``GiveBoxMonInitialMoveset``).
+
+    Each level-up move up to its level is learned in order; a fifth pushes out the oldest. A move it already knows is skipped. The result is exact
+    for an ordinary wild encounter: nothing else (TMs, egg moves) is ever added. Empty when the learnset cannot be read.
+    """
+
+    if opponent is None:
+        return set()
+    try:
+        level = int(getattr(opponent, "level", 0) or 0)
+        learnset = getattr(getattr(opponent.species, "learnset", None), "level_up", ())
+        known: list[str] = []
+        for entry in learnset:
+            if int(getattr(entry, "level", 0) or 0) > level:
+                break
+            name = getattr(getattr(entry, "move", None), "name", None)
+            if not name or name in known:
+                continue
+            if len(known) == 4:
+                known.pop(0)
+            known.append(name)
+        return set(known)
+    except (AttributeError, TypeError, ValueError):
+        return set()
 
 
 def _wild_level_up_move_names(opponent: Any) -> set[str]:
@@ -3301,12 +3337,22 @@ def plan_battle_state(
     util = BattleStrategyUtil(battle_state)
     visible = knowledge_for_planner(knowledge)
     revealed = {name for _, name in visible.revealed_opponent_moves} if visible is not None else set()
+    is_wild_encounter = not getattr(battle_state, "is_trainer_battle", False)
+    try:
+        from modules.battle_state import BattleType
+
+        first_battle_scripted = BattleType.FirstBattle in getattr(battle_state, "type", BattleType(0))
+    except (AttributeError, ImportError, TypeError, ValueError):
+        first_battle_scripted = False
+    # The first battle (Birch's rescue) and any other scripted encounter run the AI, not the wild random choice.
+    wild_foe_model = is_wild_encounter and not first_battle_scripted and bool(getattr(context, "campaign_wild_foe_model", True))
+    exact_moveset = _wild_initial_moveset_names(opponent) if wild_foe_model else set()
     species_move_names: set[str] = (
-        _wild_level_up_move_names(opponent)
-        if not getattr(battle_state, "is_trainer_battle", False)
+        (exact_moveset or _wild_level_up_move_names(opponent))
+        if is_wild_encounter
         else set()
     )
-    response_names = set(opponent_response_move_names(battle_state, visible))
+    response_names = set(opponent_response_move_names(battle_state, visible, exact_wild_moveset=wild_foe_model))
     known_trainer_moves = set()
     if getattr(battle_state, "is_trainer_battle", False):
         known_trainer_moves = set(known_moves_for_battle(battle_state, opponent))
@@ -3704,6 +3750,7 @@ def plan_battle_state(
         cap_illegal_win=bool(getattr(context, "battle_cap_illegal_win", False)),
         active_benched=roster.active_benched,
         roster_forced=roster.forced,
+        opponent_moveset_exact=bool(wild_foe_model and exact_moveset and response_facts_complete and response_names <= exact_moveset | revealed),
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (
