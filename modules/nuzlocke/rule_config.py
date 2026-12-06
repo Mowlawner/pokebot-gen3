@@ -85,6 +85,8 @@ class CampaignRulesConfig:
     wurmple_clause: WurmpleClausePolicy = WurmpleClausePolicy.BRANCH
     # The capture odds a species needs to count as carried: a number from 0.5 to 0.99, ``"run"`` or ``"encounter"`` (see ``capture_odds_policy``).
     capture_min_odds: float | str = 0.5
+    # Whether to fight the rival's optional second battle on Route 22 (FireRed and LeafGreen): ``"always"``, ``"never"`` or ``"random"`` (see ``optional_fight_policy``).
+    rival_route22_fight: str = "never"
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -103,6 +105,9 @@ class CampaignRulesConfig:
         from .capture_odds_policy import validate_setting
 
         object.__setattr__(self, "capture_min_odds", validate_setting(self.capture_min_odds))
+        from .optional_fight_policy import validate_fight_setting
+
+        object.__setattr__(self, "rival_route22_fight", validate_fight_setting(self.rival_route22_fight))
         cap = self.species_clause_max_duplicates_per_area
         if cap is not None and (isinstance(cap, bool) or not isinstance(cap, int) or cap < 1):
             raise ValueError("species_clause_max_duplicates_per_area must be a positive integer or None")
@@ -124,6 +129,7 @@ class CampaignRulesConfig:
         capture_coverage_required_fraction: float = 0.9,
         wurmple_clause: str | WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
         capture_min_odds: float | str = 0.5,
+        rival_route22_fight: str = "never",
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 
@@ -142,6 +148,7 @@ class CampaignRulesConfig:
             capture_coverage_required_fraction,
             WurmpleClausePolicy(wurmple_clause),
             capture_min_odds,
+            rival_route22_fight,
         )
 
     @classmethod

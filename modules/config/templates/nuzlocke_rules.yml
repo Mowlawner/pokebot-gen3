@@ -48,3 +48,10 @@ capture_coverage_required_fraction: 0.9
 #   encounter: the bot draws a new number for each capture encounter (each area's wild table) and keeps it for that area.
 # The draw uses the operating system's random source, not the game's, and is announced in the log (CAPTURE_ODDS_DRAWN).
 capture_min_odds: 0.5
+
+# The rival's optional second battle on Route 22 (FireRed and LeafGreen), before the first gym. One of:
+#   always: fight him there;
+#   never:  skip it (default);
+#   random: the bot decides once when the run starts and keeps the answer (optional_fights.json in the profile), announced in the log (OPTIONAL_FIGHT_DRAWN).
+# The draw uses the operating system's random source, not the game's.
+rival_route22_fight: never

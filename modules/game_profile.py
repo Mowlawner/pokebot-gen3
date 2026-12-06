@@ -121,7 +121,7 @@ FIRERED = GameProfile(
     notes=(
         "Verified on FireRed (USA, Europe) Rev 1 only (2026-12-06, read from the ROM): gTrainers is 743 records of 40 bytes, the strict party parse rejects none, "
         "gTrainerClassNames has 107 entries of 13 bytes (class 84 'LEADER', class 81 'RIVAL'); Brock (trainer 414) is class 84 with Geodude 12 and Onix 14, party flags 1, "
-        "AI flags 0x7 and NO items (Roxanne has two Potions; Brock has none). Nothing else of the campaign is verified."
+        "AI flags 0x7 and NO items (Roxanne has two Potions; Brock has none). FireRed Rev 0 is expected to match (no ROM on hand). Nothing else of the campaign is verified."
     ),
 )
 
@@ -139,7 +139,7 @@ LEAFGREEN = GameProfile(
     rival_class_ids=(81,),
     notes=(
         "Verified on LeafGreen (USA) Rev 0 only (2026-12-06, read from the ROM): the same trainer table facts as FireRed Rev 1 (743 records of 40 bytes, no strict-parse "
-        "rejections, class 84 'LEADER', class 81 'RIVAL', Brock 414 Geodude 12 and Onix 14 with no items). Nothing else of the campaign is verified."
+        "rejections, class 84 'LEADER', class 81 'RIVAL', Brock 414 Geodude 12 and Onix 14 with no items). LeafGreen Rev 1 is expected to match (no ROM on hand). Nothing else of the campaign is verified."
     ),
 )
 

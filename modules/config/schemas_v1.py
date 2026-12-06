@@ -124,6 +124,9 @@ class NuzlockeRules(BaseConfig):
     # "branch": Wurmple's personality-chosen branch is its own line (Silcoon-line and Cascoon-line may both be owned,
     # never two Wurmple, never two of one branch). "family": the standard clause, one slot for the whole family.
     wurmple_clause: Literal["branch", "family"] = "branch"
+    # Optional fights the campaign may skip (see ``modules.nuzlocke.optional_fight_policy``). FireRed and LeafGreen: the rival's second battle on Route 22, before Brock.
+    # "always" fights it, "never" skips it, "random" lets the bot draw once when the run starts and keep the answer (``optional_fights.json`` in the profile).
+    rival_route22_fight: Literal["always", "never", "random"] = "never"
 
     @field_validator("capture_min_odds")
     @classmethod

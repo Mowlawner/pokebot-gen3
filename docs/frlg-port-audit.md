@@ -29,14 +29,20 @@ the ROM's own class table, so no FRLG-specific table is needed there.
 | Rival battle in the lab | same map | `..._EventScript_RivalBattleTrigger{Left,Mid,Right}`, ends with `..._EndRivalBattle` |
 | Oak's Parcel from the Viridian Mart | `ViridianCity_Mart` | `..._EventScript_ParcelScene`, `VAR_MAP_SCENE_VIRIDIAN_CITY_MART` |
 | Deliver it: Pokédex and **five Poké Balls** (no balls before this) | Oak's lab | `..._EventScript_ReceiveDexScene`, `FLAG_SYS_POKEDEX_GET`, `ITEM_POKE_BALL` x5 |
-| The old man blocks Viridian's road until the scene var moves; talking to him plays a **catching tutorial battle** | `ViridianCity` | `VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN` (0 blocking, 1 standing by the road, 2 normal), `special StartOldManTutorialBattle` |
+| The old man blocks Viridian's road until the scene var moves; **the catching tutorial is forced, not optional** (see below) | `ViridianCity` | `VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN` (0 blocking, 1 standing by the road, 2 done), coord triggers, `special StartOldManTutorialBattle` |
 | Route 1, Route 2, Viridian Forest (trainers), Route 2's north entrance, Pewter City | maps `Route1`, `Route2`, `ViridianForest`, `PewterCity` | |
 | Brock | `PewterCity_Gym` | `PewterCity_Gym_EventScript_Brock` |
 
 Things that differ from Ruby, Sapphire and Emerald in ways the Nuzlocke layer has to handle:
 
-* **The catching tutorial is the same flag as Wally's.** `BATTLE_TYPE_OLD_MAN_TUTORIAL` is bit 9, the bit the repo already calls `WallyTutorial`. The chronicle now ignores any
-  battle type whose name contains "tutorial", so the old man's lent party and his Weedle catch are not recorded as joins or captures. The rules layer still has to be checked.
+* **The catching tutorial is the same flag as Wally's, and it cannot be skipped.** `BATTLE_TYPE_OLD_MAN_TUTORIAL` is bit 9, the bit the repo already calls `WallyTutorial`.
+  The chronicle now ignores any battle type whose name contains "tutorial", so the old man's lent party and his Weedle catch are not recorded as joins or captures. The rules
+  layer still has to be checked. Skipping it is impossible in the game (checked 2026-12-06 in the source and on the FireRed ROM's map): with the Pokédex scene done
+  (`VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN` = 1) the old man is moved to (21, 8), the only tile of the corridor north that is not a coordinate trigger; the tiles either side,
+  (20, 8) and (22, 8), run `ViridianCity_EventScript_TutorialTrigger{Left,Right}`, and row 9 below them is walkable only at x = 20, 21 and 22. Every way north therefore steps
+  on a trigger or into the old man. The script has no yes/no prompt either (`ViridianCity_EventScript_DoTutorialBattle` shows its text and starts the battle), and before the
+  Pokédex the road is closed from the south by `ViridianCity_EventScript_RoadBlocked` at (22, 11). It ends with `VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN` = 2 and a Teachy TV.
+  So the tutorial is a mandatory objective of the slice, to be executed like Wally's scene.
 * **No Poké Balls until the Pokédex.** The first encounters (Route 1) cannot be captured before the parcel is delivered, so the objective order differs: parcel and Pokédex come
   before the first `obtain_encounter`.
 * **The rival is Oak's grandson in a lab battle**, not a Route 103 scene; his class is `RIVAL` (81), so `rival_class_ids` marks him a boss from the ROM class.
@@ -61,8 +67,11 @@ Each Emerald-only module below has a Ruby counterpart or an Emerald original; FR
 7. **Live validation** on FireRed Rev 1 and LeafGreen Rev 0, then the other revisions each ROM family ships (the symbol tables for `pokefirered.sym`, `pokefirered_rev1.sym`,
    `pokeleafgreen.sym` and `pokeleafgreen_rev1.sym` all exist).
 
-## 4. Questions for the owner
+## 4. Decisions
 
-* Should the slice include the old man's catching tutorial? It is optional in the game and is the FRLG counterpart of Wally's tutorial; skipping it is simpler and loses nothing.
-* The rival can be fought again on Route 22 before Brock. Optional; I would leave it out of the slice as with other optional fights.
-* Which revisions count as supported: FireRed Rev 1 and LeafGreen Rev 0 (the ROMs on hand), or all four?
+* **The old man's tutorial**: mandatory (section 2), so it is part of the slice. The earlier draft of this audit called it optional; that was wrong.
+* **The rival on Route 22**: optional, controlled by `nuzlocke_rules.rival_route22_fight` = `always`, `never` (default) or `random` (the bot decides once when the run starts and keeps
+  the answer in the profile's `optional_fights.json`, announced as `OPTIONAL_FIGHT_DRAWN`). Built and tested (`modules/nuzlocke/optional_fight_policy.py`); nothing consumes it yet,
+  because the objective that would is part of step 4.
+* **Revisions**: the goal is all four (FireRed Rev 0 and Rev 1, LeafGreen Rev 0 and Rev 1). `game.set_rom` already loads the matching symbol table for each. Only FireRed Rev 1
+  and LeafGreen Rev 0 are on hand, so only those two can be verified; the other two stay "expected to match" until ROMs for them are added to `roms/`.
