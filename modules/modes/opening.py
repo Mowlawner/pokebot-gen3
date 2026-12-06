@@ -384,6 +384,14 @@ def _active_clock_task() -> str | None:
         return None
 
 
+def withdraw_bedroom_pc_medicine() -> Generator:
+    """Take the starting Potion from the bedroom PC (the step is shared with FireRed and LeafGreen; imported late because the resource runtime imports this package)."""
+
+    from modules.nuzlocke.resource_runtime import withdraw_bedroom_pc_medicine as step
+
+    yield from step()
+
+
 def _clock_setting_complete() -> bool:
     """Return true only after Emerald has finished the wall-clock task chain."""
     try:
@@ -2160,6 +2168,11 @@ class EmeraldOpeningCapability(BotMode):
                             self._last_truck_decision = "wait: post-clock Mom sequence on player's house 2F"
                             yield
                             return
+                        if not getattr(self, "_bedroom_potion_done", False):
+                            self._bedroom_potion_done = True
+                            self._last_truck_decision = "act: take the starting Potion from the bedroom PC"
+                            yield from withdraw_bedroom_pc_medicine()
+                            return
                         self._last_truck_decision = "navigate: ROM-defined staircase warp back to player's house 1F"
                         yield from self._run_navigation_transaction(_warp_to(destination))
                         return
@@ -2188,6 +2201,11 @@ class EmeraldOpeningCapability(BotMode):
                 if get_event_flag("SET_WALL_CLOCK"):
                     # The staircase is the only supported route back down;
                     # walking to it lets the map/path system handle the warp.
+                    if not getattr(self, "_bedroom_potion_done", False) and _post_clock_2f_ready_for_stair_navigation():
+                        self._bedroom_potion_done = True
+                        self._last_truck_decision = "act: take the starting Potion from the bedroom PC"
+                        yield from withdraw_bedroom_pc_medicine()
+                        return
                     self._pending_house_warp_destination = player_1f
                     self._last_truck_decision = "navigate: ROM-defined staircase warp back to player's house 1F"
                     yield from self._run_navigation_transaction(_warp_to(player_1f))

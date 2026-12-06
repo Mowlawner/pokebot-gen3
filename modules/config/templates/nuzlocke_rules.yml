@@ -55,3 +55,8 @@ capture_min_odds: 0.5
 #   random: (default) the bot decides once when the run starts and keeps the answer (optional_fights.json in the profile), announced in the log (OPTIONAL_FIGHT_DRAWN).
 # The draw uses the operating system's random source, not the game's.
 rival_route22_fight: random
+
+# Whether a faint against the first rival (Route 103 in Ruby, Sapphire and Emerald; Oak's Lab in FireRed and LeafGreen) is a death like any other.
+#   true:  (default) losing that fight ends the run and the game is reset, as a whiteout there already does;
+#   false: faints in that one battle (and the whiteout after it) are ignored.
+intro_rival_loss_counts_as_death: true

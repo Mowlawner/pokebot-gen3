@@ -586,6 +586,7 @@ class TestEmeraldOpeningState(unittest.TestCase):
         mode._resolved_player_gender = "male"
         mode.phase = OpeningSequenceState.PLAYER_HOUSE_1F
         mode._pending_house_warp_destination = MapRSE.LITTLEROOT_TOWN_BRENDANS_HOUSE_1F
+        mode._bedroom_potion_done = True  # the starting Potion is taken first; see the next test
         with (
             patch(
                 "modules.modes.opening._current_map_id",
@@ -605,6 +606,38 @@ class TestEmeraldOpeningState(unittest.TestCase):
             mode._last_truck_decision,
             "navigate: ROM-defined staircase warp back to player's house 1F",
         )
+        warp.assert_called_once_with(MapRSE.LITTLEROOT_TOWN_BRENDANS_HOUSE_1F)
+
+    def test_post_clock_2f_takes_the_starting_potion_once_before_the_stairs(self):
+        from modules.map_data import MapRSE
+        from modules.memory import GameState
+        from modules.modes.opening import EmeraldOpeningMode, OpeningSequenceState
+
+        mode = EmeraldOpeningMode()
+        mode._resolved_player_gender = "male"
+        mode.phase = OpeningSequenceState.PLAYER_HOUSE_1F
+        mode._pending_house_warp_destination = MapRSE.LITTLEROOT_TOWN_BRENDANS_HOUSE_1F
+        steps = []
+
+        def fake_step():
+            steps.append("potion")
+            yield
+
+        with (
+            patch("modules.modes.opening._current_map_id", return_value=MapRSE.LITTLEROOT_TOWN_BRENDANS_HOUSE_2F.value),
+            patch("modules.modes.opening.get_event_flag", return_value=True),
+            patch("modules.modes.opening.get_game_state", return_value=GameState.OVERWORLD),
+            patch("modules.modes.opening.player_avatar_is_controllable", return_value=True),
+            patch("modules.modes.opening.is_waiting_for_input", return_value=False),
+            patch("modules.modes.opening.get_global_script_context", return_value=None),
+            patch("modules.modes.opening.withdraw_bedroom_pc_medicine", fake_step),
+            patch("modules.modes.opening._warp_to", return_value=iter(())) as warp,
+        ):
+            list(mode._advance_phase(OpeningSequenceState.PLAYER_HOUSE_2F))
+            warp.assert_not_called()
+            list(mode._advance_phase(OpeningSequenceState.PLAYER_HOUSE_2F))
+
+        self.assertEqual(steps, ["potion"])
         warp.assert_called_once_with(MapRSE.LITTLEROOT_TOWN_BRENDANS_HOUSE_1F)
 
     def test_house_1f_waits_for_non_animated_door_exit_before_navigation(self):

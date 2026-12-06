@@ -19,6 +19,7 @@ from modules.menuing import get_scroll_direction, is_fade_active, scroll_to_item
 from modules.modes import BotModeError
 from modules.modes.util import (
     wait_until_task_is_active,
+    wait_until_task_is_not_active,
     wait_for_n_frames,
     wait_for_no_script_to_run,
     wait_for_player_avatar_to_be_controllable,
@@ -736,6 +737,10 @@ def _do_select_box_actions(actions: list[PCAction]) -> Generator:
     yield from _back_to_pokemon_storage_menu()
 
 
+_ITEM_WITHDRAW_CONFIRM_FRAMES = 180
+_BEDROOM_PC_MENU_FRAMES = 900
+
+
 @debug.track
 def _do_withdraw_items_actions(actions: list[PCAction]) -> Generator:
     yield from _open_item_storage_menu(0)
@@ -758,10 +763,21 @@ def _do_withdraw_items_actions(actions: list[PCAction]) -> Generator:
                 yield
                 yield
             max_quantity = get_item_storage().items[target_slot].quantity
+            # FireRed/LeafGreen ignore input while the item screen's turn-on effect runs; a press (or the B that closes the list) before it ends is lost.
+            yield from wait_until_task_is_not_active("Task_PCScreenEffect_TurnOn")
             if max_quantity == 1:
+                bag_before = get_item_bag().quantity_of(action.item)
                 yield
-                context.emulator.press_button("A")
-                yield
+                # A selects the item (FireRed/LeafGreen then ask Withdraw / Give / Cancel, with Withdraw first), so it is pressed again every few frames until the bag
+                # shows the item: a press that arrives while the screen is still fading in is lost, and closing the list before the bag changes would cancel the withdrawal.
+                for frame in range(_ITEM_WITHDRAW_CONFIRM_FRAMES):
+                    if get_item_bag().quantity_of(action.item) > bag_before:
+                        break
+                    if frame % 10 == 0:
+                        context.emulator.press_button("A")
+                    yield
+                else:
+                    raise BotModeError(f"Withdrawing {action.item.name} from the PC was not observed in the bag.")
                 yield from wait_until_task_is_active(_get_item_withdraw_menu_task_name(), "A")
                 quantity_left -= 1
             else:
@@ -939,6 +955,57 @@ def interact_with_pc(actions: list[PCAction]) -> Generator:
         actions_for_withdraw_items_menu = [action for action in actions if action.section is PCStorageSection.WithdrawItem]
         if len(actions_for_withdraw_items_menu) > 0:
             yield from _do_withdraw_items_actions(actions_for_withdraw_items_menu)
+    except Exception:
+        yield from _abandon_pc_screens()
+        raise
+
+    yield from _close_pc_menu()
+    yield from wait_for_no_script_to_run("B")
+    yield from wait_for_player_avatar_to_be_controllable("B")
+
+
+def _bedroom_pc_top_menu_task_name() -> str:
+    """The task that reads the player-PC top menu (Item Storage, Mailbox, ...) a bedroom PC opens directly."""
+
+    return "Task_TopMenuHandleInput" if context.rom.is_frlg else "PlayerPCProcessMenuInput"
+
+
+@debug.track
+def interact_with_bedroom_pc(actions: list[PCAction]) -> Generator:
+    """Item actions at the PC in the player's own bedroom, which skips the Center PC's "Someone's PC" menu.
+
+    ``BedroomPC`` opens the player-PC top menu straight after its boot message (Item Storage is the first entry in all five games), so none of
+    ``EventScript_PCMainMenu`` is on the stack and ``interact_with_pc`` cannot be used. Only item withdrawals are supported: that is what the
+    campaign needs from the bedroom (the Potion every new game starts with in the PC).
+    """
+
+    # The caller faces the PC from its bg-event tile; the bedroom's PC metatile does not read as "PC" in every game (FireRed's is "Normal"), so unlike
+    # ``interact_with_pc`` the tile type is not checked, only that the player can act.
+    if not player_avatar_is_controllable():
+        raise BotModeError("Player is not controllable. Cannot interact with PC.")
+    if any(action.section is not PCStorageSection.WithdrawItem for action in actions):
+        raise BotModeError("The bedroom PC helper only withdraws items.")
+
+    try:
+        # A advances the boot message; the top menu's task marks its end. Bounded: A pressed at a wall (not facing the PC) opens nothing, and an
+        # unbounded wait there held a whole run in the bedroom.
+        for _ in range(_BEDROOM_PC_MENU_FRAMES):
+            if task_is_active(_bedroom_pc_top_menu_task_name()):
+                break
+            context.emulator.press_button("A")
+            yield
+        else:
+            raise BotModeError("The bedroom PC's menu did not open (the player may not be facing the PC).")
+        yield from wait_for_n_frames(5)
+        for _ in range(_BEDROOM_PC_MENU_FRAMES):
+            if task_is_active(_get_item_storage_menu_task_name()):
+                break
+            context.emulator.press_button("A")
+            yield
+        else:
+            raise BotModeError("The bedroom PC's Item Storage menu did not open.")
+        yield
+        yield from _do_withdraw_items_actions(actions)
     except Exception:
         yield from _abandon_pc_screens()
         raise

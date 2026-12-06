@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from uuid import uuid4
 from typing import TYPE_CHECKING
 
-from .events import BattleEnded, BattleStarted, Event, NuzlockeEventObserver, NuzlockeStarted, RunFailed
+from .events import BattleEnded, BattleStarted, Event, NuzlockeEventObserver, NuzlockeStarted, PokemonFainted, RunFailed, WhiteoutOccurred
 from .policy import EventSink, EventStatistics, PersistenceClass, classify_event
 from .snapshots import NuzlockeSnapshot, get_nuzlocke_snapshot
 from .campaign_state import Fact, derive_campaign_facts
@@ -89,6 +89,7 @@ class NuzlockeRuntime:
         # A run the campaign itself judges unrecoverable (for example a boss with nobody under the level cap): emitted as ``RunFailed`` by the
         # next ``update``, through the same path as a whiteout, so the failed-run reset handles it.
         self._forced_failure_reason: str | None = None
+        self._intro_rival_faint_ignored = False  # a faint was exempted by ``intro_rival_loss_counts_as_death=false``; the whiteout that follows is not run-ending
         self._campaign_history_checked = event_store is None
         self._campaign_history_compatible = True
         # Do not replay durable history until a complete ROM-backed campaign
@@ -514,6 +515,35 @@ class NuzlockeRuntime:
             personalities=personalities,
         ).eligible
 
+    def _without_exempt_intro_rival_faints(self, current, campaign_facts, events: list) -> list:
+        """With ``intro_rival_loss_counts_as_death`` off, drop faints (and the whiteout that follows) from the first rival battle.
+
+        The first rival is the first trainer battle of every game's campaign, so it is the trainer battle fought while the campaign fact
+        ``intro_rival_battle_complete`` is still known to be false.  An unknown fact never exempts anything.
+        """
+
+        if self._rule_config.intro_rival_loss_counts_as_death:
+            return events
+        fact = campaign_facts.intro_rival_battle_complete
+        battle = getattr(current, "battle", None)
+        in_intro_rival = (
+            battle is not None and getattr(battle, "is_trainer", False) and fact.is_known and fact.value is False
+        )
+        kept = []
+        for event in events:
+            if isinstance(event, PokemonFainted) and event.cause == "battle" and in_intro_rival:
+                self._intro_rival_faint_ignored = True
+                diagnostic_print(
+                    lambda event=event: f"NUZLOCKE_INTRO_RIVAL_FAINT_IGNORED: species={event.species!r} (intro_rival_loss_counts_as_death=false)",
+                    trace=False,
+                )
+                continue
+            if isinstance(event, WhiteoutOccurred) and getattr(self, "_intro_rival_faint_ignored", False):
+                self._intro_rival_faint_ignored = False
+                event = replace(event, run_ending=False)
+            kept.append(event)
+        return kept
+
     def declare_run_lost(self, reason: str) -> None:
         """Ask the next ``update`` to emit ``RunFailed(reason)``; the campaign's failed-run reset then restarts the run."""
 
@@ -592,6 +622,7 @@ class NuzlockeRuntime:
         events = list(self._observer.observe(current))
         if trace is not None:
             trace.duration("nuzlocke_observer_duration_ms", observer_started)
+        events = self._without_exempt_intro_rival_faints(current, campaign_facts, events)
         for event in events:
             if isinstance(event, BattleStarted) and event.encounter_eligible is None:
                 # Enrich the observer event before it reaches either the

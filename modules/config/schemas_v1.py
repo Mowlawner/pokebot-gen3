@@ -127,6 +127,9 @@ class NuzlockeRules(BaseConfig):
     # Optional fights the campaign may skip (see ``modules.nuzlocke.optional_fight_policy``). FireRed and LeafGreen: the rival's second battle on Route 22, before Brock.
     # "always" fights it, "never" skips it, "random" (the default) lets the bot draw once when the run starts and keep the answer (``optional_fights.json`` in the profile).
     rival_route22_fight: Literal["always", "never", "random"] = "random"
+    # A faint against the first rival (Route 103 in Ruby/Sapphire/Emerald, Oak's Lab in FireRed/LeafGreen) is a death like any other, so losing that fight ends the
+    # run and the game is reset. Set false to ignore faints in that one battle (and the whiteout after it).
+    intro_rival_loss_counts_as_death: bool = True
 
     @field_validator("capture_min_odds")
     @classmethod

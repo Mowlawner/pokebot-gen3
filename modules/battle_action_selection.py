@@ -1453,6 +1453,14 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             yield
             continue
 
+        elif any(str(get_battle_controller_callback(index) or "").startswith("PrintOakText") for index in range(4)):
+            # Oak's voiceovers in FireRed/LeafGreen's first battle ("keep an eye on HP", ...) print over a darkened screen and wait for a button held for a few frames
+            # (a one-frame fresh press never releases them). They are the ROM's, so hold A until the controller moves on.
+            unrecognized_controller_frames = 0
+            context.emulator.press_button("A")
+            yield
+            continue
+
         else:
             # Nothing here recognizes the controller's callback, and the ROM waits for input that is never sent. Most frames this branch is a transient (a controller
             # moving between commands), so wait; but never forever: a Ruby run stood here for seven game hours at a callback name that was Emerald's alone.
@@ -2120,6 +2128,36 @@ def _recover_failed_battle_item(item: Item, stage: str):
         yield
 
 
+_FIRST_BATTLE_VOICEOVER_FRAMES = 1200
+
+
+def _first_battle_party_voiceover_active() -> bool:
+    if not getattr(context.rom, "is_frlg", False):  # the voiceover exists only in FireRed and LeafGreen
+        return False
+    from modules.tasks import get_tasks
+
+    return any(str(task.symbol).startswith("Task_FirstBattleEnterParty") for task in get_tasks())
+
+
+def _wait_out_first_battle_party_voiceover():
+    """FireRed/LeafGreen's first battle (the rival in Oak's Lab) opens the party menu with Oak's voiceover ("This is a list of your POKéMON..."), and the menu takes no input until it ends.
+
+    Its paragraph pauses wait for a button that is held for a few frames: the one-frame fresh presses used everywhere else in the battle UI never release it (measured: three
+    consecutive frames of A do; fresh B every frame for 240 frames did not), so the item turn used to time out with the menu still printing. Holding A also answers the
+    pause; the button is released for a few frames afterwards so it does not select anything in the menu.
+    """
+
+    if not _first_battle_party_voiceover_active():
+        return
+    for _ in range(_FIRST_BATTLE_VOICEOVER_FRAMES):
+        if not _first_battle_party_voiceover_active() or not battle_is_active():
+            break
+        context.emulator.press_button("A")
+        yield
+    for _ in range(8):
+        yield
+
+
 @debug.track
 def battle_action_use_item(battle_state: BattleState, item: Item, target_index: int = 0, battler_index: int = 0):
     """Execute one battle-item turn with explicit ROM-state boundaries."""
@@ -2183,6 +2221,7 @@ def battle_action_use_item(battle_state: BattleState, item: Item, target_index: 
             )
             yield from _recover_failed_battle_item(item, "open the party menu")
             return
+        yield from _wait_out_first_battle_party_voiceover()
         try:
             in_battle_index = battle_state.map_battle_party_index(target_index)
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):

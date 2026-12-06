@@ -4985,7 +4985,8 @@ def _campaign_can_check_pc_supply(observation) -> bool:
         return False
 
     for trigger in getattr(overworld, "triggers", ()) or ():
-        if getattr(trigger, "kind", None) != "object_interaction":
+        # A Center's PC is an object event; the PC in a player's room is a background event (a sign with a script).
+        if getattr(trigger, "kind", None) not in ("object_interaction", "bg_script"):
             continue
         identity = getattr(trigger, "affordance_id", None) or getattr(trigger, "script_symbol", None) or ""
         if identity == "EventScript_PC" or identity.endswith("_EventScript_PC"):
@@ -5217,7 +5218,11 @@ def observation_driven_emerald_campaign(objective_id: str | None = None) -> Iter
             and _campaign_can_check_pc_supply(observation)
             and observation.map_id != pc_supply_checked_map
         ):
-            from .resource_runtime import _withdraw_pc_healing_item_at_current_location
+            from .resource_runtime import (
+                _is_bedroom_pc_trigger,
+                _withdraw_pc_healing_item_at_current_location,
+                withdraw_bedroom_pc_medicine,
+            )
 
             diagnostic_print(
                 lambda: (
@@ -5227,7 +5232,10 @@ def observation_driven_emerald_campaign(objective_id: str | None = None) -> Iter
                 trace=True,
                 prefix="CAMPAIGN_HEALING_SUPPLY",
             )
-            yield from _withdraw_pc_healing_item_at_current_location()
+            if any(_is_bedroom_pc_trigger(trigger) for trigger in getattr(observation.overworld, "triggers", ()) or ()):
+                yield from withdraw_bedroom_pc_medicine()  # the starting Potion; a failure there is logged, never fatal
+            else:
+                yield from _withdraw_pc_healing_item_at_current_location()
             pc_supply_checked_map = observation.map_id
             continue
         action = choose_emerald_observation_action(observation)

@@ -7383,8 +7383,11 @@ def use_best_bag_healing_item() -> Iterator[object]:
     yield from _use_field_recovery_item(item)
 
 
-def withdraw_best_pc_healing_item() -> Iterator[object]:
-    """Withdraw the most useful stored recovery item at a reached PC."""
+def withdraw_best_pc_healing_item(*, bedroom: bool = False) -> Iterator[object]:
+    """Withdraw the most useful stored recovery item at a reached PC.
+
+    ``bedroom`` is for the PC in the player's own room, whose script opens the player-PC menu directly instead of a Center's PC main menu.
+    """
     context.campaign_recovery_pc_status = "planning"
     snapshot = observe_resource_snapshot()
     status_candidates = [
@@ -7444,7 +7447,12 @@ def withdraw_best_pc_healing_item() -> Iterator[object]:
         trace=False,
     )
     try:
-        yield from interact_with_pc([PCAction.withdraw_item(item_object, 1)])
+        if bedroom:
+            from modules.modes.util.pc_interaction import interact_with_bedroom_pc
+
+            yield from interact_with_bedroom_pc([PCAction.withdraw_item(item_object, 1)])
+        else:
+            yield from interact_with_pc([PCAction.withdraw_item(item_object, 1)])
     except Exception:
         context.campaign_recovery_pc_status = "withdrawal_failed"
         diagnostic_print(
@@ -7493,7 +7501,8 @@ def withdraw_best_pc_healing_item() -> Iterator[object]:
 def _is_pc_trigger(trigger) -> bool:
     """Return whether an observed object trigger is a player PC."""
 
-    if getattr(trigger, "kind", None) != "object_interaction":
+    # A Center's PC is an object event; the PC in a room is a background event (a "sign" with a script), which FireRed/LeafGreen observe as ``bg_script``.
+    if getattr(trigger, "kind", None) not in ("object_interaction", "bg_script"):
         return False
     identity = (
         getattr(trigger, "affordance_id", None)
@@ -7501,6 +7510,21 @@ def _is_pc_trigger(trigger) -> bool:
         or ""
     )
     return identity == "EventScript_PC" or identity.endswith("_EventScript_PC")
+
+
+def _key_contains(key, coordinates) -> bool:
+    """Whether ``coordinates`` is the key itself or appears anywhere in a nested tuple key."""
+
+    if key == coordinates:
+        return True
+    return isinstance(key, tuple) and any(_key_contains(part, coordinates) for part in key)
+
+
+def _is_bedroom_pc_trigger(trigger) -> bool:
+    """Whether a PC trigger is the one in a player's room: its script is defined by the map (``..._House_2F_EventScript_PC``), where every Center uses the shared ``EventScript_PC``."""
+
+    identity = getattr(trigger, "affordance_id", None) or getattr(trigger, "script_symbol", None) or ""
+    return identity.endswith("_EventScript_PC") and identity != "EventScript_PC"
 
 
 def _observed_pc_trigger(observation):
@@ -7741,25 +7765,34 @@ def _withdraw_pc_healing_item_at_current_location() -> Iterator[object]:
         observation.overworld.map_id,
         observation.overworld.player_coordinates,
     )
-    target = next(
-        (location for location in activation_locations if location == current_location),
-        activation_locations[0],
-    )
-    context.campaign_recovery_pc_target = target
-    navigation_goal = NavigationGoal(
-        ReachLocation(target),
-        constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
-    )
-    context.campaign_status = recovery_status(
-        SemanticTarget.interaction(observation.overworld.map_id, trigger.trigger_id),
-        "Navigate to item PC",
-    )
-    yield from AgentControlLoop(
-        lambda: observe_agent(goal=navigation_goal),
-        goal=navigation_goal,
-        logger=_recovery_agent_logger,
-        use_movement_batch=False,
-    ).run()
+    # The observed activation tiles include ones a wall or the map edge makes unreachable (a room PC against the north wall lists all four sides), so the
+    # tile the player stands on comes first, then the rest in a stable order until one has a route.
+    candidates = sorted(activation_locations, key=lambda location: (location != current_location, repr(location)))
+    last_error: Exception | None = None
+    for target in candidates:
+        context.campaign_recovery_pc_target = target
+        navigation_goal = NavigationGoal(
+            ReachLocation(target),
+            constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+        )
+        context.campaign_status = recovery_status(
+            SemanticTarget.interaction(observation.overworld.map_id, trigger.trigger_id),
+            "Navigate to item PC",
+        )
+        try:
+            yield from AgentControlLoop(
+                lambda: observe_agent(goal=navigation_goal),
+                goal=navigation_goal,
+                logger=_recovery_agent_logger,
+                use_movement_batch=False,
+            ).run()
+        except NavigationError as error:
+            last_error = error
+            continue
+        last_error = None
+        break
+    if last_error is not None:
+        raise last_error
 
     # ReachLocation deliberately stops before sending the interaction input.
     # Orient from the observed activation requirement, then let the PC helper
@@ -7769,7 +7802,23 @@ def _withdraw_pc_healing_item_at_current_location() -> Iterator[object]:
     required_facing = dict(getattr(trigger, "activation_requirements", ())).get(
         (observation.overworld.map_id, observation.overworld.player_coordinates)
     )
-    if required_facing is not None and getattr(observation.overworld, "facing", None) is not required_facing:
+    if _is_bedroom_pc_trigger(trigger):
+        # A room PC is reached walking into a wall, which leaves the player facing along it; turn until the ROM reports the facing (one press is not enough).
+        # Emerald keys a background event's requirement with a nested location, so the facing is found by the player's coordinates anywhere in the key.
+        from modules.modes.util.walking import ensure_facing_direction
+
+        coordinates = observation.overworld.player_coordinates
+        bedroom_facing = next(
+            (
+                direction
+                for key, direction in getattr(trigger, "activation_requirements", ())
+                if _key_contains(key, coordinates)
+            ),
+            None,
+        )
+        if bedroom_facing is not None:
+            yield from ensure_facing_direction(bedroom_facing.button_name)
+    elif required_facing is not None and getattr(observation.overworld, "facing", None) is not required_facing:
         press_direction = getattr(context.emulator, "press_direction", None)
         if callable(press_direction):
             press_direction(required_facing.button_name, run=False, fresh=True)
@@ -7777,7 +7826,20 @@ def _withdraw_pc_healing_item_at_current_location() -> Iterator[object]:
             context.emulator.press_button(required_facing.button_name)
         yield
 
-    yield from withdraw_best_pc_healing_item()
+    yield from withdraw_best_pc_healing_item(bedroom=_is_bedroom_pc_trigger(trigger))
+
+
+def withdraw_bedroom_pc_medicine() -> Iterator[object]:
+    """Take the medicine every new game starts with in the player's PC (a Potion) before leaving the room, so the battle planner has it from the first fight.
+
+    A convenience, never a blocker: if the PC cannot be reached or the withdrawal is not observed, it is logged and the scene goes on without it.
+    """
+
+    from modules.console import print_always
+    try:
+        yield from _withdraw_pc_healing_item_at_current_location()
+    except Exception as error:  # noqa: BLE001 - the Potion is optional; the scene must not stop on it
+        print_always(lambda: f"CAMPAIGN_BEDROOM_PC_FAILED: {type(error).__name__}: {error}")
 
 
 FAINTED_POKEMON_BOX = 13

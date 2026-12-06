@@ -112,6 +112,7 @@ def main_loop() -> None:
             wurmple_clause=context.config.nuzlocke_rules.wurmple_clause,
             capture_min_odds=context.config.nuzlocke_rules.capture_min_odds,
             rival_route22_fight=context.config.nuzlocke_rules.rival_route22_fight,
+            intro_rival_loss_counts_as_death=context.config.nuzlocke_rules.intro_rival_loss_counts_as_death,
         )
         context.nuzlocke_runtime = NuzlockeRuntime(
             event_sink=nuzlocke_event_store,

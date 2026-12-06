@@ -87,6 +87,9 @@ class CampaignRulesConfig:
     capture_min_odds: float | str = 0.5
     # Whether to fight the rival's optional second battle on Route 22 (FireRed and LeafGreen): ``"always"``, ``"never"`` or ``"random"`` (see ``optional_fight_policy``).
     rival_route22_fight: str = "random"
+    # Whether a faint against the first rival (Route 103 in Ruby/Sapphire/Emerald, Oak's Lab in FireRed/LeafGreen) is a death like any other.  ``True`` (the default)
+    # counts it, so losing that fight ends the run and the game is reset; ``False`` ignores faints in that one battle (and the whiteout that follows it).
+    intro_rival_loss_counts_as_death: bool = True
 
     def __post_init__(self) -> None:
         """Keep direct callers subject to the same policy validation as config files."""
@@ -130,6 +133,7 @@ class CampaignRulesConfig:
         wurmple_clause: str | WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
         capture_min_odds: float | str = 0.5,
         rival_route22_fight: str = "random",
+        intro_rival_loss_counts_as_death: bool = True,
     ) -> "CampaignRulesConfig":
         """Build configuration from serialized rule identifier names."""
 
@@ -149,6 +153,7 @@ class CampaignRulesConfig:
             WurmpleClausePolicy(wurmple_clause),
             capture_min_odds,
             rival_route22_fight,
+            bool(intro_rival_loss_counts_as_death),
         )
 
     @classmethod

@@ -24,6 +24,7 @@ from modules.context import context
 from modules.game_profile import UnsupportedGameError
 from modules.start_game import PlayerGender, StartGameInitialization, resolve_start_game_initialization
 
+from .resource_runtime import withdraw_bedroom_pc_medicine  # noqa: F401  (the generic step; the FireRed/LeafGreen starter scene calls it)
 from .frlg_opening_observation import (
     FrlgMainMenuItem,
     FrlgNamingTarget,
@@ -223,6 +224,7 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
     ball = _ball_location(species)
     nickname = None
     quiet = frame = 0
+    bedroom_pc_done = False
     while True:
         frame += 1
         naming = observe_frlg_naming()
@@ -255,6 +257,9 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
                 _press("A")
             else:
                 yield  # Oak has just led the player in: the lab's own scene starts on the next frames
+        elif here == MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value and not bedroom_pc_done:
+            bedroom_pc_done = True
+            yield from withdraw_bedroom_pc_medicine()
         elif here in (MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value, MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F.value, MapFRLG.PALLET_TOWN.value):
             # Oak's trigger tile: he stops the player at the grass. The navigator crosses the house's stairs and door by itself.
             yield from _walk(MapFRLG.PALLET_TOWN, OAK_TRIGGER_TILE)
@@ -272,6 +277,34 @@ def _lab_rival_beaten() -> bool:
     return _lab_state() >= 4 or get_event_flag("BEAT_RIVAL_IN_OAKS_LAB")
 
 
+def _party_is_wiped() -> bool:
+    """Every party member is at 0 HP (read in the battle; the lab scene heals the party afterwards, so this is the only moment the loss is visible)."""
+
+    from modules.pokemon_party import get_party
+
+    try:
+        party = get_party()
+    except Exception:  # an unreadable party is not evidence of a loss
+        return False
+    return bool(party) and all(member.current_hp == 0 for member in party)
+
+
+def _lab_rival_lost() -> None:
+    """The lab battle was lost. FireRed and LeafGreen do not white out there, so the run is declared lost here when the config counts the faint as a death.
+
+    ``intro_rival_loss_counts_as_death`` (default true) makes it the same outcome as Ruby, Sapphire and Emerald, where the same loss whites out and the failed-run reset
+    restarts the game.  Set false and the loss is only logged: the faint is ignored (``NuzlockeRuntime`` drops it) and the campaign goes on with the healed starter.
+    """
+
+    from modules.console import print_always
+
+    runtime = getattr(context, "nuzlocke_runtime", None)
+    counts = True if runtime is None else runtime.rule_config.intro_rival_loss_counts_as_death
+    print_always(lambda: f"CAMPAIGN_LAB_RIVAL_LOST: counts_as_death={counts}")
+    if counts and runtime is not None:
+        runtime.declare_run_lost("lab_rival_lost")
+
+
 def execute_complete_intro_rival() -> Iterator[object]:
     """From the lab after the starter: walk toward the exit; the rival stops the player on the trigger row, the battle runs (the campaign's battle layer owns it), and the scene ends.
 
@@ -285,10 +318,12 @@ def execute_complete_intro_rival() -> Iterator[object]:
     from modules.tasks import get_global_script_context
 
     quiet = frame = 0
+    wiped_in_battle = False
     while True:
         frame += 1
         if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
             quiet = 0
+            wiped_in_battle = wiped_in_battle or _party_is_wiped()
             yield
             continue
         script = get_global_script_context()
@@ -302,6 +337,8 @@ def execute_complete_intro_rival() -> Iterator[object]:
             yield
             continue
         if _lab_rival_beaten():
+            if wiped_in_battle:
+                _lab_rival_lost()
             return
         if _current_map() == MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value:
             yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, LAB_RIVAL_TRIGGER_TILE)
