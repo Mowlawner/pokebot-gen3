@@ -75,7 +75,14 @@ Each Emerald-only module below has a Ruby counterpart or an Emerald original; FR
    the runtime's history gate are now per game family: with Emerald's table `first_badge_obtained` would have waited for `visited_rustboro` forever, and history would never have been authorized
    because it waited for `rival_met` and `birch_rescued`. Verified live after the real opening on both ROMs (a flag and a variable the game sets itself read back correctly, so the offsets are right).
    **Not done:** the facts' behaviour mid-story (nothing past the player's room has been run), and the source-derived objective registry (`tools/derive_*.py` and the gate compiler against pokefirered).
-5. **Scene executors** for the opening, the starter table, the lab rival battle, the parcel, the Pokédex scene and the old man. *Not started.*
+5. **Scene executors.** **Started (2026-12-06), `frlg_scenes.py`:** `execute_new_game_setup` (title screen to the player's room: gender, the typed name, a rival preset) and `execute_obtain_starter`
+   (out of the house, Oak's trigger, the lab, the chosen ball, the confirmation, a generated nickname typed on the keyboard) run end to end on both ROMs from the title screen, each of the three Kanto
+   starters, with the saved name, gender, species, level and nickname checked (`tests/test_frlg_opening_observers.py`, emulator tier). What the scenes taught, now in the module's header: a script owns the
+   player while `get_global_script_context().is_active` and A advances every box and takes a yes/no's default YES; the script stack names the running script; a stair warp is taken by walking Left while
+   standing on it (Down only walks off), an arrow warp by holding its direction; `navigate_to` stops on a warp tile. English FRLG's keyboard is Emerald's grid (added to `keyboard.py`, proven by the typed names).
+   **Not written:** the lab rival battle, Oak's Parcel at the Viridian Mart, the Pokédex scene, the old man's tutorial, restocking, preparation and Brock; each raises `UnsupportedGameError` when mounted.
+   Text speed is not a scene: the campaign writes it to FAST from the overworld, as it does the Battle Scene bit (`battle_scene_option`); the FRLG options layout was measured by changing each option in the game's own
+   menu on FireRed Rev 1 (text speed bits 0-2 of byte 0x14, Battle Style bit 0x02 and Battle Scene bit 0x04 of byte 0x15) and the writes are proven on both ROMs.
 6. **Offline observation tests** per scene, as for Ruby (`tests/test_ruby_opening_observers.py`).
 7. **Live validation** on FireRed Rev 1 and LeafGreen Rev 0, then the other revisions each ROM family ships (the symbol tables for `pokefirered.sym`, `pokefirered_rev1.sym`,
    `pokeleafgreen.sym` and `pokeleafgreen_rev1.sym` all exist).

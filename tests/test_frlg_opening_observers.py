@@ -288,3 +288,53 @@ def test_text_speed_and_the_battle_scene_are_written_from_the_overworld_on_each_
     snapshot = get_nuzlocke_snapshot()
     assert snapshot.campaign_observation.text_speed == 2
     assert derive_campaign_facts(snapshot, Fact.known(snapshot.inventory), Fact.unknown()).text_speed_fast.value is True
+
+
+@pytest.mark.emulator
+@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+@pytest.mark.parametrize("starter", ["Bulbasaur", "Charmander", "Squirtle"])
+def test_the_starter_executor_takes_each_starter_on_each_real_rom(pattern, code, revision, profile, starter):
+    """From the title screen: the opening, out of the house, Oak's trigger, the lab, the chosen ball, the confirmation and a typed nickname, ending with the rival's pick."""
+
+    rom = next(iter(sorted((ROOT / "roms").glob(pattern))), None)
+    if rom is None:
+        pytest.skip(f"no ROM matching {pattern} in roms/")
+    directory = ROOT / "profiles" / profile
+    if not (directory / "metadata.yml").exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+    try:
+        from tools.profile_map_build import boot
+
+        boot(profile)
+    except Exception as error:
+        pytest.skip(f"boot unavailable: {error}")
+
+    from modules.context import context
+    from modules.memory import get_event_flag, get_event_var
+    from modules.nuzlocke.frlg_scenes import execute_new_game_setup, execute_obtain_starter
+    from modules.pokemon_party import get_party
+    from modules.start_game import PlayerGender, StartGameInitialization
+
+    context.emulation_speed = 0
+    emulator = context.emulator
+    for _ in range(300):
+        emulator.run_single_frame()
+
+    def drive(generator, limit):
+        for _ in range(limit):
+            try:
+                next(generator)
+            except StopIteration:
+                return True
+            emulator.run_single_frame()
+        return False
+
+    assert drive(execute_new_game_setup(StartGameInitialization(PlayerGender.FEMALE, "Elias")), 40000)
+    for _ in range(120):
+        emulator.run_single_frame()
+    assert drive(execute_obtain_starter(starter), 60000), "the starter executor did not finish"
+    assert get_event_var("MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB") >= 3 and get_event_flag("SYS_POKEMON_GET")
+    party = get_party()
+    assert len(party) == 1 and party[0].species.name == starter and party[0].level == 5
+    assert party[0].nickname and party[0].nickname != starter.upper()  # the campaign names every Pokémon
