@@ -526,6 +526,9 @@ class PlannerDecision:
     # The whole-plan reading of this battle (``battle_rollout.PlanSummary``) when rollout planning chose this action: the idea, what it is expected
     # to cost, and who may be lost. ``None`` for every other decision.
     battle_plan: object | None = None
+    # Why a RunAway was chosen, as a short code: ``level_cap`` (every member is over the cap, or a win would push someone past it), ``safety`` (no line keeps
+    # the lead within the faint bound, or the search ranked running best), or ``no_balls`` (a capture target and nothing to catch it with). ``None`` otherwise.
+    flee_reason: str | None = None
 
     def __post_init__(self):
         if self.classification is PlannerDecisionClass.ABORT and self.safety is PlannerSafety.SAFE:
@@ -1318,7 +1321,8 @@ class BattlePlanner:
         )
 
         if stochastic.action_kind == "run":
-            return PlannerDecision(PlannerAction.RunAway, None, **common)
+            no_balls = bool(getattr(context, "capture_target", False)) and not bool(getattr(context, "capture_available", False))
+            return PlannerDecision(PlannerAction.RunAway, None, flee_reason="no_balls" if no_balls else "safety", **common)
         if stochastic.action_kind == "switch":
             replacement = next(
                 (candidate for candidate in context.switches if candidate.party_index == stochastic.action_index),
@@ -1484,6 +1488,7 @@ class BattlePlanner:
                     classification=PlannerDecisionClass.SAFE,
                     risk=PlannerRisk.LOW,
                     evaluation_method="benched_roster",
+                    flee_reason="level_cap",
                 )
             return None
         if context.active_benched and context.can_switch:
@@ -1546,6 +1551,7 @@ class BattlePlanner:
             classification=PlannerDecisionClass.SAFE,
             risk=PlannerRisk.LOW,
             evaluation_method="training_cap_guard",
+            flee_reason="level_cap",
         )
 
     def _training_decision(self, context: PlannerContext) -> PlannerDecision | None:
@@ -1672,6 +1678,7 @@ class BattlePlanner:
                 classification=PlannerDecisionClass.SAFE,
                 risk=PlannerRisk.LOW,
                 evaluation_method="capture_planner",
+                flee_reason="safety",
             )
         rationale = (
             f"capture planner (bounded exact plan comparison): chose {plan.summary()}. "

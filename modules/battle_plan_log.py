@@ -13,10 +13,27 @@ _frame: int | None = None
 _record: dict | None = None  # the plan record of the foe now on the field
 _done: list[dict] = []  # records of foes already finished
 _pending: list[dict] = []
+_flee: dict | None = None  # why the player's latest Run was chosen (the planner's reason and its rationale)
+
+
+def note_flee(reason: str | None, rationale: str | None, frame: int | None = None) -> None:
+    """Record why the planner chose to run this turn; the chronicle reads it if the battle ends with the player fleeing."""
+
+    global _flee
+    _flee = {"reason": reason or "unspecified", "rationale": (rationale or "")[:400], "frame": frame}
+
+
+def take_flee() -> dict | None:
+    """The reason for the player's flight (and forget it); ``None`` when no flee decision was recorded."""
+
+    global _flee
+    note, _flee = _flee, None
+    return note
 
 
 def clear() -> None:
-    global _current, _frame, _record
+    global _current, _frame, _record, _flee
+    _flee = None
     _current = None
     _frame = None
     _record = None

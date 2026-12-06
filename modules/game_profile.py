@@ -43,6 +43,9 @@ class GameProfile:
     # Bytes per trainer party entry for the low two party-flag bits (0 default moves, 1 custom moves, 2 held item, 3 both); ``None``: not verified.
     trainer_party_entry_sizes: tuple[int | None, int | None, int | None, int | None] = (None, None, None, None)
     gym_leader_class_id: int | None = None
+    # ``TRAINER_CLASS_*`` ids the rival's battles use. Emerald has a class of its own; in Ruby and Sapphire May, Brendan and Wally share ``POKEMON_TRAINER_3``
+    # (no other trainer uses it, read from pret/pokeruby's trainers_en.h), so the class id identifies them.
+    rival_class_ids: tuple[int, ...] = ()
     battle_scene_option: tuple[int, int] | None = None  # (byte offset in save block 2, bit mask) of ``optionsBattleSceneOff``
     notes: str = ""
 
@@ -66,6 +69,7 @@ EMERALD = GameProfile(
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=32,
+    rival_class_ids=(0x32,),
     battle_scene_option=(0x15, 0x04),
 )
 
@@ -80,6 +84,7 @@ RUBY = GameProfile(
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=25,
+    rival_class_ids=(46,),
     notes="Verified on Ruby Rev 2 only. Roxanne is Geodude 14 and Nosepass 15; the gym trainers differ from Emerald's.",
 )
 
@@ -94,6 +99,7 @@ SAPPHIRE = GameProfile(
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=25,
+    rival_class_ids=(46,),
     notes=(
         "Verified on Sapphire (USA) Rev 0 only (2026-12-06, read from the ROM): gTrainers is 694 records of 40 bytes, the strict party parse rejects none, "
         "Roxanne (trainer 265) and Norman (269) are class 25, Roxanne is Geodude 14 and Nosepass 15 with two Potions and AI flags 0x7; the same as Ruby Rev 2."

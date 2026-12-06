@@ -671,6 +671,13 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 return self._decide_turn_after_reconciliation(refreshed_state)
 
         self._last_planner_decision = planner_decision
+        if getattr(getattr(planner_decision, "action", None), "name", None) == "RunAway":
+            # Why the player is running, for the chronicle's account of a flight (``battle_plan_log.take_flee``).
+            battle_plan_log.note_flee(
+                getattr(planner_decision, "flee_reason", None),
+                getattr(planner_decision, "rationale", None),
+                getattr(context, "frame", None),
+            )
         battle_plan = getattr(planner_decision, "battle_plan", None)
         if battle_plan is not None:
             # The intent behind this turn's action: the status panel shows it and the chronicle records it (``battle_plan_log``).

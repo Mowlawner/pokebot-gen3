@@ -8,9 +8,49 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .chronicle import BOSS_TRAINER_CLASSES, ChronicleRecorder, ChronicleStore
+from .chronicle import ChronicleRecorder, ChronicleStore
 
 CHRONICLE_FILE = "chronicle.jsonl"
+
+
+# Class names (as the ROM spells them, upper-cased) whose battles are set pieces. Names, not ids: every game numbers its trainer classes differently.
+_BOSS_CLASS_NAMES = frozenset({"GYM LEADER", "LEADER", "ELITE FOUR", "CHAMPION", "AQUA LEADER", "MAGMA LEADER", "RIVAL"})
+_CLASS_NAME_SIZE = 13  # ``gTrainerClassNames[][13]`` in every game
+_class_names: dict = {}
+
+
+def rom_trainer_class_name(class_id) -> str | None:
+    """The ROM's own name for a trainer class (``GYM LEADER``), read from ``gTrainerClassNames``; ``None`` when it cannot be read."""
+
+    try:
+        from modules.context import context
+        from modules.game import decode_string
+        from modules.memory import read_symbol
+
+        key = getattr(getattr(context, "rom", None), "id", None)
+        table = _class_names.get(key)
+        if table is None:
+            table = read_symbol("gTrainerClassNames")
+            _class_names[key] = table
+        entry = table[int(class_id) * _CLASS_NAME_SIZE : (int(class_id) + 1) * _CLASS_NAME_SIZE]
+        if len(entry) < _CLASS_NAME_SIZE:
+            return None
+        return decode_string(entry).strip() or None
+    except Exception:
+        return None
+
+
+def trainer_class_facts(class_id, profile=None) -> tuple[str | None, bool]:
+    """``(label, is_boss)`` for a trainer class from the ROM's class names and the game profile, not from Emerald's numbering."""
+
+    name = rom_trainer_class_name(class_id) if class_id is not None else None
+    boss = bool(name and name.upper() in _BOSS_CLASS_NAMES)
+    if profile is not None and class_id is not None:
+        if class_id == profile.gym_leader_class_id:
+            boss, name = True, name or "Gym Leader"
+        if class_id in profile.rival_class_ids:
+            boss, name = True, "Rival"
+    return (name.title() if name and name.isupper() else name), boss
 
 
 def live_trainer_lookup() -> dict | None:
@@ -23,12 +63,20 @@ def live_trainer_lookup() -> dict | None:
         if checkpoint is None:
             return None
         class_id = getattr(checkpoint, "trainer_class", None)
+        try:
+            from modules.context import context
+            from modules.game_profile import profile_for_rom
+
+            profile = profile_for_rom(getattr(context, "rom", None))
+        except Exception:
+            profile = None
+        label, is_boss = trainer_class_facts(class_id, profile)
         return {
             "name": checkpoint.display_name,
             "trainer_id": getattr(checkpoint, "rom_trainer_id", None),
             "class_id": class_id,
-            "class_name": BOSS_TRAINER_CLASSES.get(class_id),
-            "is_boss": class_id in BOSS_TRAINER_CLASSES,
+            "class_name": label,
+            "is_boss": is_boss,
             "roster": [{"species": member.species, "level": member.level} for member in checkpoint.party],
         }
     except Exception:
