@@ -2926,6 +2926,15 @@ def _observed_heal_streak(knowledge: BattleKnowledge | None) -> int:
     )
 
 
+def _opponent_critical_chance(util, move, opponent) -> float:
+    """The foe's critical-hit chance for ``move`` right now (Focus Energy and high-critical moves raise it); 1/16 when it cannot be read."""
+
+    try:
+        return float(util.critical_hit_chance(move, opponent))
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+        return 1 / 16
+
+
 def opponent_response_move_names(
     battle_state: Any,
     knowledge: BattleKnowledge | None = None,
@@ -3628,7 +3637,7 @@ def plan_battle_state(
                         else "known"
                     ),
                     critical_damage_max,
-                    1 / 16,
+                    _opponent_critical_chance(util, move, opponent),
                     response_facts_complete,
                     getattr(move, "secondary_accuracy", 0.0),
                     getattr(move, "effect", None),

@@ -262,6 +262,20 @@ class BattleStrategyUtil:
         if damage == 0:
             return DamageRange(0)
 
+        # The game doubles for a critical hit (and for Charge) in ``Cmd_damagecalc``, right after the base damage and BEFORE ``Cmd_typecalc``
+        # applies STAB and type effectiveness. The order matters through integer rounding: base 3 at STAB and super effective is
+        # 3 -> 4 -> 8 (16 as a critical if doubled last) but 3 -> 6 -> 9 -> 18 in the game. Run 115348 read a 17 HP Shroomish as safe from a
+        # critical Peck whose true maximum was 18.
+        if is_critical_hit:
+            damage *= 2
+
+        if (
+            isinstance(attacker, BattlePokemon)
+            and TemporaryStatus.ChargedUp in attacker.status_temporary
+            and move_type.name == "Electric"
+        ):
+            damage *= 2
+
         # Same-type Attack Bonus
         if move_type in attacker_types:
             damage = _percentage(damage, 150)
@@ -280,16 +294,6 @@ class BattleStrategyUtil:
         fixed = variable_damage.fixed_damage(move, attacker, defender)
         if fixed is not None:
             return DamageRange(*fixed)
-
-        if is_critical_hit:
-            damage *= 2
-
-        if (
-            isinstance(attacker, BattlePokemon)
-            and TemporaryStatus.ChargedUp in attacker.status_temporary
-            and move_type.name == "Electric"
-        ):
-            damage *= 2
 
         # todo: Helping Hand
 
@@ -727,11 +731,22 @@ class BattleStrategyUtil:
             "POISON_TAIL",
         }
 
-    @staticmethod
-    def critical_hit_chance(move: "Move") -> float:
-        """Return the modeled Gen III critical-hit chance for a move."""
+    # ROM ``sCriticalHitChance``: one critical hit in 16, 8, 4, 3, 2 by critical stage.
+    _CRITICAL_ODDS = (16, 8, 4, 3, 2)
+    _HIGH_CRITICAL_EFFECTS = frozenset({"HIGH_CRITICAL", "SKY_ATTACK", "BLAZE_KICK", "POISON_TAIL"})
 
-        return 1 / 8 if getattr(move, "effect", None) == "HIGH_CRITICAL" else 1 / 16
+    @staticmethod
+    def critical_hit_chance(move: "Move", attacker: "Pokemon | BattlePokemon | None" = None) -> float:
+        """Return the modeled Gen III critical-hit chance for a move (``Cmd_critcalc``).
+
+        The stage is 2 with Focus Energy active (a wild Taillow that used it crits one time in four, not one in sixteen: run 115348) plus 1 for
+        a high-critical move. Held items (Scope Lens) are not modelled; the attacker's item is rarely known.
+        """
+
+        stage = 1 if getattr(move, "effect", None) in BattleStrategyUtil._HIGH_CRITICAL_EFFECTS else 0
+        if attacker is not None and TemporaryStatus.FocusEnergy in (getattr(attacker, "status_temporary", None) or ()):
+            stage += 2
+        return 1 / BattleStrategyUtil._CRITICAL_ODDS[min(stage, len(BattleStrategyUtil._CRITICAL_ODDS) - 1)]
 
     def pokemon_has_enough_hp(self, pokemon: Pokemon | BattlePokemon):
         return pokemon.current_hp_percentage > context.config.battle.hp_threshold
