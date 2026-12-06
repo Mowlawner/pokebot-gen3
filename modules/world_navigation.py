@@ -193,6 +193,22 @@ def _connection_coordinates(
     return tuple(pairs)
 
 
+def _warp_event_is_inert(source_map: MapId, warp) -> bool:
+    """Whether a warp event can never be started by walking: on FireRed and LeafGreen a warp event on a plain tile does nothing.
+
+    The games start a warp only from a door, ladder, escalator, cave, stair, arrow, pad or fall tile (``IsWarpMetatileBehavior`` and the directional checks in
+    ``field_control_avatar.c``), and 239 of Kanto's warp events sit on plain tiles beside the real doorway. A route through one never completes: the player's house
+    has one on its front mat, and the navigator walked onto it and waited. Other games keep every warp event (their data was never found to carry decoys).
+    """
+
+    if not getattr(getattr(context, "rom", None), "is_frlg", False):
+        return False
+    try:
+        return get_map_data(source_map, warp.local_coordinates).tile_type == "Normal"
+    except Exception:
+        return False
+
+
 class WorldMapGraph:
     # Pairs the port check may reject before the search gives up and keeps the last route (each rejection re-runs one small
     # search; real routes need one or two).
@@ -224,6 +240,8 @@ class WorldMapGraph:
         unresolved: list[tuple[MapId, int, str]] = []
         for source_map, map_data in maps.items():
             for warp_index, warp in enumerate(map_data.warps):
+                if _warp_event_is_inert(source_map, warp):
+                    continue
                 try:
                     destination = warp.destination_location
                     destination_map = destination.map_group_and_number

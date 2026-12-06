@@ -23,8 +23,8 @@ def test_the_seam_serves_each_kanto_game_its_own_data(profile):
 @pytest.mark.parametrize("profile", [FIRERED, LEAFGREEN])
 def test_an_executor_that_is_not_written_and_the_screen_readers_fail_closed(profile):
     with patch.object(game_data, "active_profile", lambda: profile):
-        with pytest.raises(UnsupportedGameError, match="obtain_starter"):
-            next(game_data.campaign_capability("obtain_starter"))  # a generator: the refusal comes when it is mounted
+        with pytest.raises(UnsupportedGameError, match="prepare_brock"):
+            next(game_data.campaign_capability("prepare_brock"))  # a generator: the refusal comes when it is mounted
         with pytest.raises(UnsupportedGameError):
             game_data.observers(profile)
         with pytest.raises(UnsupportedGameError):

@@ -385,6 +385,10 @@ def player_avatar_is_controllable() -> bool:
         or task_is_active("sub_8080B9C")
         or task_is_active("Task_ExitNonAnimDoor")
         or task_is_active("Task_ExitNonDoor")
+        # FireRed and LeafGreen's stairs: ``Task_StairWarp`` takes the player off the tile and ``Task_ExitStairs`` walks them off the arrival tile (about 15 frames). The
+        # avatar reads as controllable throughout, but input is ignored, so a navigator that steps then sees "movement blocked" and learns a wall that is not there.
+        or task_is_active("Task_StairWarp")
+        or task_is_active("Task_ExitStairs")
     ):
         return False
 

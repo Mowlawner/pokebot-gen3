@@ -1032,19 +1032,28 @@ def prewarm_static_map_observation(map_id: MapId) -> tuple[TileObservation, ...]
                 warp.destination_location.local_position,
             )
             path_tile = by_coordinate.get(warp.local_coordinates)
+            if (
+                getattr(getattr(context, "rom", None), "is_frlg", False)
+                and path_tile is not None
+                and getattr(path_tile, "tile_type", "") == "Normal"
+            ):
+                # An inert warp event. FireRed and LeafGreen only start a warp from a door, ladder, escalator, cave, stair, arrow or pad tile (``IsWarpMetatileBehavior``
+                # and the directional checks in ``field_control_avatar.c``); a plain tile carrying a warp event does nothing when stepped on, and 239 of Kanto's warp events
+                # are such decoys beside the real doorway. The navigator that believed them walked onto the player's front mat and waited forever.
+                continue
             required_facing = None
             activation = WarpActivation.STEP_ON
             activation_locations: frozenset[Location] = frozenset()
             activation_direction = None
             if path_tile is not None and path_tile.warps_to is not None:
                 required_facing = path_tile.warps_to[2]
-                if getattr(path_tile, "tile_type", "").endswith("Arrow Warp"):
+                if getattr(path_tile, "tile_type", "").endswith("Arrow Warp") or getattr(path_tile, "tile_type", "").startswith("Stair Warp "):
                     activation = WarpActivation.DIRECTIONAL_STEP
             tile_type = getattr(path_tile, "tile_type", "") if path_tile is not None else ""
             x, y = warp.local_coordinates
             mechanism = TransitionMechanism.ORDINARY_WARP
             activation_mode = TransitionActivationMode.ENTRY_TILE
-            if "Arrow Warp" in tile_type:
+            if "Arrow Warp" in tile_type or tile_type.startswith("Stair Warp "):
                 mechanism = TransitionMechanism.ARROW_WARP
                 activation_mode = TransitionActivationMode.DIRECTIONAL_INPUT
             elif "Door" in tile_type or "Exterior Door" in tile_type:

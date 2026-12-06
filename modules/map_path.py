@@ -380,6 +380,10 @@ class PathMap:
             if key in warp_cache:
                 for destination in warp_cache[key]:
                     extra_warp_direction = None
+                    if tile.tile_type.startswith("Stair Warp "):
+                        # FireRed and LeafGreen's directional stairs (``IsDirectionalStairWarpMetatileBehavior``): a left stair ("Up/Left", "Down/Left") is taken by
+                        # walking West while standing on it, a right stair by walking East. Walking up or down just leaves the tile.
+                        extra_warp_direction = Direction.West if "Left" in tile.tile_type else Direction.East
                     if tile.tile_type.endswith(" Arrow Warp"):
                         match tile.tile_type:
                             case "North Arrow Warp":

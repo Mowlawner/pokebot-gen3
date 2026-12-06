@@ -10,7 +10,7 @@ game plays them: the lab rival battle, Oak's Parcel at the Viridian Mart, the Po
 How a scripted scene is driven (all measured on the ROMs): while ``get_global_script_context().is_active`` the game owns the player, and A advances every text box and answers
 the default (YES) of a yes/no; the script stack names exactly which script is running (``PalletTown_ProfessorOaksLab_EventScript_ConfirmBulbasaur``), so a scene can be told apart
 from another by name. When no script is active for a few frames the player is free and the executor navigates. Warps: a stair warp is taken by walking in its direction while standing on
-it, an arrow warp by holding its direction; ``navigate_to`` stops on the warp tile and the executor adds that last step.
+it, an arrow warp by holding its direction; the campaign's goal-aware navigator (``campaign_walk.walk_to_tile``) knows both and crosses maps on its own.
 
 Text speed is not a scene: the campaign writes it to FAST from the overworld (``battle_scene_option.apply_text_speed_preference``).
 """
@@ -122,6 +122,7 @@ def execute_new_game_setup(initialization: StartGameInitialization | None = None
 
 
 KANTO_STARTERS = ("Bulbasaur", "Charmander", "Squirtle")
+OAK_TRIGGER_TILE = (12, 1)  # ``PalletTown_EventScript_OakTriggerLeft`` (the right one is (13, 1)): coord events of Pallet Town while ``VAR_MAP_SCENE_PALLET_TOWN_OAK`` is 0
 QUIET_FRAMES_BEFORE_ACTING = 40  # a script's gaps (a movement ending, a flag set) are not freedom: wait this long with no script before navigating
 POKEMON_NICKNAME_MAX_LENGTH = 10
 
@@ -139,15 +140,6 @@ def configured_kanto_starter(rng: random.Random | None = None) -> str:
     return rng.choice(KANTO_STARTERS)
 
 
-def _hold(button: str, frames: int = 24) -> Iterator[object]:
-    context.emulator.hold_button(button)
-    try:
-        for _ in range(frames):
-            yield
-    finally:
-        context.emulator.release_button(button)
-
-
 def _current_map() -> tuple[int, int] | None:
     from modules.player import get_player_avatar
 
@@ -155,45 +147,29 @@ def _current_map() -> tuple[int, int] | None:
     return avatar.map_group_and_number if avatar is not None else None
 
 
-def _warp_directions(map_id, coordinates) -> tuple[str, ...]:
-    """The directions to try on a warp tile, from its kind: a stair warp is taken in the directions its type names, an arrow warp in its own, a plain one by stepping on it."""
+def _walk(map_id, tile) -> Iterator[object]:
+    """Walk to ``tile`` with the campaign's navigator, but give the frame back the moment a script takes the player.
 
-    from modules.map_path import _get_map_metadata
+    The navigator waits out a script it did not expect for as long as it lasts and never presses A; a trigger tile (Oak's) is exactly such a script. So this stops
+    the walk as soon as a script is active () and returns to the executor, which drives the scene and then decides again from where
+    the scene left the player (it may be on another map).
+    """
 
+    from modules.nuzlocke.campaign_walk import walk_to_tile
+    from modules.tasks import get_global_script_context
+
+    walker = walk_to_tile(map_id, tile)
     try:
-        tile_type = _get_map_metadata(map_id).get_tile(coordinates).tile_type
-    except Exception:
-        return ("Down", "Left", "Right", "Up")
-    if tile_type.startswith("Stair Warp"):
-        return tuple(tile_type.split(" ", 2)[2].replace(" and ", "/").split("/"))
-    for direction in ("North", "South", "East", "West"):
-        if tile_type.startswith(direction):
-            return ({"North": "Up", "South": "Down", "East": "Right", "West": "Left"}[direction],)
-    return ("Down", "Left", "Right", "Up")
-
-
-def take_warp(map_id, coordinates) -> Iterator[object]:
-    """Walk onto the warp tile at ``coordinates`` and take it; ends when the map has changed (or after every direction was tried)."""
-
-    from modules.modes.util.walking import navigate_to
-
-    from modules.player import get_player_avatar
-
-    origin = _current_map()
-    yield from navigate_to(map_id, coordinates, expecting_script=True)
-    for _ in range(30):
-        if _current_map() != origin:
-            return
-        yield
-    # Horizontal directions first: on FireRed's house stairs ("Stair Warp Down/Left") Left takes the stairs while Down just walks off the tile.
-    for direction in sorted(_warp_directions(map_id, coordinates), key=lambda name: name not in ("Left", "Right")):
-        if tuple(get_player_avatar().local_coordinates) != tuple(coordinates):
-            yield from navigate_to(map_id, coordinates, expecting_script=True)  # the last try walked off the tile
-        yield from _hold(direction)
-        for _ in range(60):
-            if _current_map() != origin:
+        while True:
+            if get_global_script_context().is_active:
+                return
+            try:
+                next(walker)
+            except StopIteration:
                 return
             yield
+    finally:
+        walker.close()
 
 
 def _scene_frame(script_context, frame: int) -> None:
@@ -236,7 +212,7 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
 
     from modules.keyboard import type_in_naming_screen
     from modules.map_data import MapFRLG
-    from modules.modes.util.walking import ensure_facing_direction, navigate_to
+    from modules.modes.util.walking import ensure_facing_direction
     from modules.nuzlocke.pokemon_naming import generate_pokemon_nickname
     from modules.player import player_avatar_is_controllable
     from modules.tasks import get_global_script_context
@@ -272,19 +248,16 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
         here = _current_map()
         if here == MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value:
             if _lab_state() >= 2:
-                yield from navigate_to(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, (ball[0], ball[1] + 1), expecting_script=True)
+                yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, (ball[0], ball[1] + 1))
                 yield from ensure_facing_direction("Up")
                 for _ in range(20):
                     yield
                 _press("A")
             else:
                 yield  # Oak has just led the player in: the lab's own scene starts on the next frames
-        elif here == MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value:
-            yield from take_warp(MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F, (10, 2))
-        elif here == MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F.value:
-            yield from take_warp(MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F, (4, 8))
-        elif here == MapFRLG.PALLET_TOWN.value:
-            yield from navigate_to(MapFRLG.PALLET_TOWN, (12, 1), expecting_script=True)  # Oak's trigger: he stops the player at the grass
+        elif here in (MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value, MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F.value, MapFRLG.PALLET_TOWN.value):
+            # Oak's trigger tile: he stops the player at the grass. The navigator crosses the house's stairs and door by itself.
+            yield from _walk(MapFRLG.PALLET_TOWN, OAK_TRIGGER_TILE)
         else:
             raise UnsupportedGameError(f"the starter executor was mounted on map {here}, which is not part of its scene")
         yield
