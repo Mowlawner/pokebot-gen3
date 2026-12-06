@@ -63,10 +63,18 @@ Each Emerald-only module below has a Ruby counterpart or an Emerald original; FR
    `PokemonCenter.SaffronCity` value, so the catalog states it itself). The record types moved to `campaign_registry_types.py` so a second game does not import Emerald's module.
    **Not done:** the scene executors (`campaign_capability` raises `UnsupportedGameError` for both games), and the facts the registry names (`oak_parcel_obtained`,
    `viridian_old_man_tutorial_complete`) are not computed anywhere: `CampaignFacts` has no field for them and no FRLG code reads the flags and variables (`frlg.txt` has them).
-3. **Opening observers**: title screen, Oak's speech, the gender menu, the naming screen (FRLG's keyboard layout is not Emerald's), the confirmation, dialogue. Symbols come
-   from `pokefirered.sym` and `pokeleafgreen.sym`; `game_symbols.py` already carries the FRLG names it relies on. *Not verified.*
-4. **Source-derived objective registry** from `data/maps/*` scripts (the existing `tools/derive_*.py` and the gate compiler take a source tree; they have only been run on
-   `pokeemerald` and `pokeruby`). `frlg.txt` flags and variables are already compiled. *Not run.*
+3. **Opening observers.** **Done for the readers (2026-12-06), `frlg_opening_observation.py`:** the main menu, Oak's speech and the naming screen, checked live on FireRed Rev 1 and LeafGreen
+   Rev 0 from the title screen to the rival's naming screen (`tests/test_frlg_opening_observers.py`, emulator tier). Findings that shape the executor: the FRLG main menu has **no OPTION entry**
+   (NEW GAME, CONTINUE, MYSTERY GIFT only); the **player's name goes straight to the naming screen** while only the **rival's** name offers a menu (NEW NAME and four presets, driven by
+   `Task_OakSpeech_HandleRivalNameInput`); the naming screen's target (player 0, rival 4) is `templateNum` at 0x1E2C of `*sNamingScreen`; every gender, confirmation and rival-name cursor is
+   `sMenu.cursorPos`. All four revisions' symbol tables name the same 39 `Task_OakSpeech_*` tasks (tested). **Not done:** a policy that presses the buttons (it is the scene executor, step 5),
+   the Start-menu options screen for text speed, and the Oak's-lab and Viridian dialogues.
+4. **Facts reader. Done (2026-12-06):** `frlg_campaign_facts.py` reduces the save-backed flags and variables to the registry's facts, and `campaign_observation_names.py` gives each game family
+   its own names (an unknown name reads as clear or -1 with no error, so every FRLG name is tested against the compiled lists). Each boundary follows the script that sets it (the starter is not
+   obtained at `FLAG_SYS_POKEMON_GET`, which is set before the nickname prompt, but when the lab variable reaches 3). The controller's causal chain, its two-observation confirmation and
+   the runtime's history gate are now per game family: with Emerald's table `first_badge_obtained` would have waited for `visited_rustboro` forever, and history would never have been authorized
+   because it waited for `rival_met` and `birch_rescued`. Verified live after the real opening on both ROMs (a flag and a variable the game sets itself read back correctly, so the offsets are right).
+   **Not done:** the facts' behaviour mid-story (nothing past the player's room has been run), and the source-derived objective registry (`tools/derive_*.py` and the gate compiler against pokefirered).
 5. **Scene executors** for the opening, the starter table, the lab rival battle, the parcel, the Pokédex scene and the old man. *Not started.*
 6. **Offline observation tests** per scene, as for Ruby (`tests/test_ruby_opening_observers.py`).
 7. **Live validation** on FireRed Rev 1 and LeafGreen Rev 0, then the other revisions each ROM family ships (the symbol tables for `pokefirered.sym`, `pokefirered_rev1.sym`,

@@ -334,6 +334,54 @@ _CAMPAIGN_FACT_PREREQUISITES = {
     "first_badge_obtained": ("visited_rustboro",),
 }
 
+# FireRed and LeafGreen's story has its own causal chain (see ``frlg_campaign_facts``): the Emerald table above names Hoenn scenes that do not exist there, so applying
+# it would leave ``first_badge_obtained`` waiting for ``visited_rustboro`` forever.
+_FRLG_MONOTONIC_CAMPAIGN_FACTS = (
+    "text_speed_fast",
+    "new_game_setup_complete",
+    "wall_clock_set",
+    "starter_obtained",
+    "intro_rival_battle_complete",
+    "oak_parcel_obtained",
+    "pokedex_received",
+    "pokeballs_received",
+    "viridian_old_man_tutorial_complete",
+    "first_badge_obtained",
+)
+_FRLG_CAMPAIGN_FACT_PREREQUISITES = {
+    "starter_obtained": ("new_game_setup_complete",),
+    "intro_rival_battle_complete": ("starter_obtained",),
+    "oak_parcel_obtained": ("intro_rival_battle_complete",),
+    "pokedex_received": ("oak_parcel_obtained",),
+    "pokeballs_received": ("pokedex_received",),
+    "viridian_old_man_tutorial_complete": ("pokedex_received",),
+    "first_badge_obtained": ("viridian_old_man_tutorial_complete",),
+}
+_FRLG_CAMPAIGN_FACTS_REQUIRING_CONFIRMATION = frozenset(
+    {
+        "intro_rival_battle_complete",
+        "oak_parcel_obtained",
+        "pokedex_received",
+        "pokeballs_received",
+        "viridian_old_man_tutorial_complete",
+        "first_badge_obtained",
+    }
+)
+
+
+def _campaign_fact_tables() -> tuple[tuple[str, ...], frozenset, dict]:
+    """``(monotonic facts, facts needing two observations, causal prerequisites)`` of the game being played; Emerald's when the game cannot be told."""
+
+    try:
+        from .game_data import active_profile
+
+        if active_profile().family == "frlg":
+            return _FRLG_MONOTONIC_CAMPAIGN_FACTS, _FRLG_CAMPAIGN_FACTS_REQUIRING_CONFIRMATION, _FRLG_CAMPAIGN_FACT_PREREQUISITES
+    except Exception:
+        pass
+    return _MONOTONIC_CAMPAIGN_FACTS, _CAMPAIGN_FACTS_REQUIRING_CONFIRMATION, _CAMPAIGN_FACT_PREREQUISITES
+
+
 # Require two controller observations. This is intentionally small: the
 # controller is refreshed at event boundaries, not as a second emulator
 # simulation, and a genuine save-backed milestone remains cheap to confirm.
@@ -3012,7 +3060,8 @@ class CampaignController:
 
         facts = state.campaign_facts
         newly_confirmed = set()
-        for name in _MONOTONIC_CAMPAIGN_FACTS:
+        monotonic_facts, confirmation_facts, _prerequisites = _campaign_fact_tables()
+        for name in monotonic_facts:
             fact = getattr(facts, name, Fact.unavailable())
             if fact.status is not FactStatus.KNOWN or fact.value is not True:
                 self._pending_campaign_fact_confirmations.pop(name, None)
@@ -3033,7 +3082,7 @@ class CampaignController:
             observations = self._pending_campaign_fact_confirmations.get(name, 0) + 1
             required_observations = (
                 _CAMPAIGN_FACT_CONFIRMATION_OBSERVATIONS
-                if name in _CAMPAIGN_FACTS_REQUIRING_CONFIRMATION
+                if name in confirmation_facts
                 else 1
             )
             if observations >= required_observations:
@@ -3057,12 +3106,12 @@ class CampaignController:
         }
         suppressed = {
             name
-            for name in _MONOTONIC_CAMPAIGN_FACTS
+            for name in monotonic_facts
             if (
                 (fact := getattr(facts, name, Fact.unavailable())).status is FactStatus.KNOWN
                 and fact.value is True
                 and name not in self._confirmed_campaign_facts
-                and name in _CAMPAIGN_FACTS_REQUIRING_CONFIRMATION
+                and name in confirmation_facts
             )
         }
         if not retained and not suppressed:
@@ -3100,7 +3149,7 @@ class CampaignController:
                     and fact.value is True
                 )
             )
-            for prerequisite in _CAMPAIGN_FACT_PREREQUISITES.get(name, ())
+            for prerequisite in _campaign_fact_tables()[2].get(name, ())
         )
 
     def _note_readiness_evaluated(self, evaluated) -> None:

@@ -215,6 +215,8 @@ class NuzlockeRuntime:
                     "devon_corp_3f_scene_complete",
                     "visited_rustboro",
                     "first_badge_obtained",
+                    "oak_parcel_obtained",
+                    "viridian_old_man_tutorial_complete",
                 )
                 if getattr(facts, name).is_known
             },
@@ -231,9 +233,11 @@ class NuzlockeRuntime:
         observe both sides of each opening milestone; otherwise an absent
         field could make stale high-water history appear compatible.
         """
-        return all(
-            getattr(facts, name).is_known
-            for name in (
+        # FireRed and LeafGreen have no Birch rescue, rival meeting or clock (those facts are never available there): the boundary is the lab variable's story.
+        names = (
+            ("new_game_setup_complete", "starter_obtained", "intro_rival_battle_complete", "pokedex_received")
+            if getattr(facts, "oak_lab_state", None) is not None and getattr(facts.oak_lab_state, "is_known", False)
+            else (
                 "new_game_setup_complete",
                 "wall_clock_set",
                 "rival_met",
@@ -243,6 +247,7 @@ class NuzlockeRuntime:
                 "pokedex_received",
             )
         )
+        return all(getattr(facts, name).is_known for name in names)
 
     def _check_campaign_history(self, snapshot: NuzlockeSnapshot, facts) -> bool:
         """Authorize durable history only after checking the loaded ROM save."""

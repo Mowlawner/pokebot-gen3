@@ -1,0 +1,192 @@
+"""FireRed and LeafGreen opening observers: the pure tables, and (emulator tier) both real ROMs from the title screen to the rival's naming screen."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from modules.nuzlocke import frlg_opening_observation as fo
+
+ROOT = Path(__file__).resolve().parent.parent
+SYMBOLS = ROOT / "modules" / "data" / "symbols"
+
+
+def test_the_main_menu_items_follow_the_three_layouts():
+    item = fo.FrlgMainMenuItem
+    assert [fo.main_menu_item(0, c) for c in (0, 1)] == [item.NEW_GAME, None]
+    assert [fo.main_menu_item(1, c) for c in (0, 1, 2)] == [item.CONTINUE, item.NEW_GAME, None]
+    assert [fo.main_menu_item(2, c) for c in (0, 1, 2, 3)] == [item.CONTINUE, item.NEW_GAME, item.MYSTERY_GIFT, None]
+    assert fo.main_menu_item(None, 0) is None and fo.main_menu_item(0, None) is None and fo.main_menu_item(3, 0) is None
+
+
+@pytest.mark.parametrize("symbols", ["pokefirered.sym", "pokefirered_rev1.sym", "pokeleafgreen.sym", "pokeleafgreen_rev1.sym"])
+def test_every_oak_speech_task_of_each_revision_is_in_the_step_table(symbols):
+    """A task the table misses would read as 'no step' and stall the opening; the symbol tables of all four revisions name the same 39."""
+
+    names = set(re.findall(r"\b(Task_OakSpeech_\w+)$", (SYMBOLS / symbols).read_text(), re.MULTILINE))
+    assert names == set(fo._OAK_SPEECH_TASKS)
+
+
+def test_only_the_three_menus_take_input_and_the_rest_do_not():
+    taking_input = {task for task, (_step, ready) in fo._OAK_SPEECH_TASKS.items() if ready}
+    assert taking_input == {"Task_OakSpeech_HandleGenderInput", "Task_OakSpeech_HandleConfirmNameInput", "Task_OakSpeech_HandleRivalNameInput"}
+
+
+def test_the_naming_templates_follow_the_games_constants():
+    assert [target.value for target in (fo.FrlgNamingTarget.PLAYER, fo.FrlgNamingTarget.BOX, fo.FrlgNamingTarget.CAUGHT_POKEMON, fo.FrlgNamingTarget.NICKNAME, fo.FrlgNamingTarget.RIVAL)] == [0, 1, 2, 3, 4]
+
+
+@pytest.mark.emulator
+@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+def test_the_real_roms_are_observed_from_the_title_screen_to_the_rivals_naming_screen(pattern, code, revision, profile):
+    rom = next(iter(sorted((ROOT / "roms").glob(pattern))), None)
+    if rom is None:
+        pytest.skip(f"no ROM matching {pattern} in roms/")
+    directory = ROOT / "profiles" / profile
+    if not (directory / "metadata.yml").exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+    try:
+        from tools.profile_map_build import boot
+
+        boot(profile)
+    except Exception as error:
+        pytest.skip(f"boot unavailable: {error}")
+
+    from modules.context import context
+
+    context.emulation_speed = 0
+    emulator = context.emulator
+
+    def run(frames):
+        for _ in range(frames):
+            emulator.run_single_frame()
+
+    def tap(button, wait=8):
+        emulator.press_button(button)
+        run(2)
+        emulator.release_button(button)
+        run(wait)
+
+    def until(predicate, limit, press=None):
+        for index in range(limit):
+            run(1)
+            if predicate():
+                return True
+            if press and index % 20 == 0:
+                tap(press, 2)
+        return False
+
+    def step():
+        observed = fo.observe_frlg_opening()
+        return observed.step if observed else None
+
+    run(300)
+    assert until(lambda: fo.observe_frlg_main_menu() is not None, 4000, "Start")
+    menu = fo.observe_frlg_main_menu()
+    assert (menu.menu_type, menu.cursor, menu.selected) == (0, 0, fo.FrlgMainMenuItem.NEW_GAME)
+
+    tap("A")
+    assert until(lambda: step() is fo.FrlgOpeningStep.GENDER_MENU, 8000, "A")
+    assert fo.observe_frlg_opening().cursor == 0
+    tap("Down", 20)
+    run(30)
+    assert fo.observe_frlg_opening().cursor == 1
+    tap("Up", 20)
+    run(30)
+    assert fo.observe_frlg_opening().cursor == 0
+
+    tap("A")
+    assert until(lambda: (fo.observe_frlg_naming() is not None) and fo.observe_frlg_naming().keyboard_ready, 8000, "A")
+    assert fo.observe_frlg_naming().target is fo.FrlgNamingTarget.PLAYER
+    tap("Start", 20)
+    tap("A", 30)
+    assert until(lambda: step() is fo.FrlgOpeningStep.CONFIRM_NAME_MENU, 8000)
+    assert fo.observe_frlg_opening().cursor == 0
+    tap("Down", 20)
+    run(20)
+    assert fo.observe_frlg_opening().cursor == 1
+    tap("Up", 20)
+    run(20)
+
+    tap("A")
+    assert until(lambda: step() is fo.FrlgOpeningStep.RIVAL_NAME_MENU, 8000, "A")
+    assert fo.observe_frlg_opening().cursor == 0
+    tap("Down", 20)
+    run(20)
+    assert fo.observe_frlg_opening().cursor == 1
+    tap("Up", 20)
+    run(20)
+    tap("A")  # NEW NAME: the rival's naming screen
+    assert until(lambda: fo.observe_frlg_naming() is not None, 8000, "A")
+    assert fo.observe_frlg_naming().target is fo.FrlgNamingTarget.RIVAL
+
+
+@pytest.mark.emulator
+@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+def test_the_facts_are_read_live_after_the_opening_on_each_real_rom(pattern, code, revision, profile):
+    """Through Oak's speech to the player's room, then the campaign observation and facts: the family, the flag and variable offsets (two values the game sets itself)
+    and the fresh-game boundaries."""
+
+    rom = next(iter(sorted((ROOT / "roms").glob(pattern))), None)
+    if rom is None:
+        pytest.skip(f"no ROM matching {pattern} in roms/")
+    directory = ROOT / "profiles" / profile
+    if not (directory / "metadata.yml").exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+    try:
+        from tools.profile_map_build import boot
+
+        boot(profile)
+    except Exception as error:
+        pytest.skip(f"boot unavailable: {error}")
+
+    from modules.context import context
+    from modules.memory import get_game_state
+    from modules.nuzlocke.campaign_state import Fact, FactStatus, derive_campaign_facts
+    from modules.nuzlocke.snapshots import get_nuzlocke_snapshot
+
+    context.emulation_speed = 0
+    emulator = context.emulator
+
+    def run(frames):
+        for _ in range(frames):
+            emulator.run_single_frame()
+
+    def tap(button, wait=8):
+        emulator.press_button(button)
+        run(2)
+        emulator.release_button(button)
+        run(wait)
+
+    run(300)
+    reached = False
+    for index in range(6000):
+        run(6)
+        naming, opening = fo.observe_frlg_naming(), fo.observe_frlg_opening()
+        if naming is not None and naming.keyboard_ready:
+            tap("Start", 20)
+            tap("A", 30)
+        elif opening is not None and opening.step is fo.FrlgOpeningStep.RIVAL_NAME_MENU:
+            tap("Down", 12)
+            tap("A", 20)
+        elif index % 5 == 0:
+            tap("A" if index > 60 else "Start", 4)
+        if getattr(get_game_state(), "name", None) == "OVERWORLD":
+            reached = True
+            break
+    assert reached, "the opening did not reach the overworld"
+    run(240)
+
+    snapshot = get_nuzlocke_snapshot()
+    observation = snapshot.campaign_observation
+    assert observation.game_family == "frlg" and observation.available
+    flags = {flag.name: flag.value for flag in observation.flags}
+    variables = {variable.name: variable.value for variable in observation.variables}
+    assert flags["HIDE_ROUTE_22_RIVAL"] is True  # the game hides him until the story reveals him: proves the flag offsets
+    assert variables["MAP_SCENE_PALLET_TOWN_PLAYERS_HOUSE_2F"] == 1  # the game sets it on arrival in the player's room: proves the variable offsets
+    facts = derive_campaign_facts(snapshot, Fact.known(snapshot.inventory), Fact.unknown())
+    assert facts.new_game_setup_complete.value is True and facts.wall_clock_set.value is True
+    for name in ("starter_obtained", "intro_rival_battle_complete", "oak_parcel_obtained", "pokedex_received", "viridian_old_man_tutorial_complete", "first_badge_obtained"):
+        assert facts[name].status is FactStatus.KNOWN and facts[name].value is False, name

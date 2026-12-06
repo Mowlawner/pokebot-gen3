@@ -139,6 +139,13 @@ class CampaignFacts:
     route101_state: Fact[int] = dataclass_field(default_factory=Fact.unavailable)
     birch_lab_state: Fact[int] = dataclass_field(default_factory=Fact.unavailable)
     oldale_rival_state: Fact[int] = dataclass_field(default_factory=Fact.unavailable)
+    # FireRed and LeafGreen (``frlg_campaign_facts``): the parcel and the old man's catching tutorial are story gates there, with the scene variables behind them kept as
+    # diagnostics. Unavailable on every other game.
+    oak_parcel_obtained: Fact[bool] = dataclass_field(default_factory=Fact.unavailable)
+    viridian_old_man_tutorial_complete: Fact[bool] = dataclass_field(default_factory=Fact.unavailable)
+    oak_lab_state: Fact[int] = dataclass_field(default_factory=Fact.unavailable)
+    viridian_mart_state: Fact[int] = dataclass_field(default_factory=Fact.unavailable)
+    viridian_old_man_state: Fact[int] = dataclass_field(default_factory=Fact.unavailable)
 
     def __getitem__(self, name: str) -> Fact[bool]:
         """Access a named campaign fact using attribute-style semantics."""
@@ -208,6 +215,12 @@ def derive_campaign_facts(
     """
 
     observation = snapshot.campaign_observation
+    if getattr(observation, "game_family", None) == "frlg":
+        from .frlg_campaign_facts import derive_frlg_campaign_facts
+
+        return derive_frlg_campaign_facts(
+            snapshot, inventory, pokeball_policy=pokeball_policy, require_set_battle_style=require_set_battle_style
+        )
     pokeball_policy = pokeball_policy or PokeballRestockPolicy()
     available = observation.available
     raw_text_speed = (

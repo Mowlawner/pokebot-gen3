@@ -206,6 +206,9 @@ class CampaignObservationSnapshot:
     # text speed. Keep this separate from text speed so an optional startup
     # rule can require both settings without inferring from battle prompts.
     battle_style_set: bool | None = None
+    # ``"rse"`` or ``"frlg"``: which game family the flags and variables above were read for, so the fact reducer picks the matching rules. ``None``
+    # (older fixtures) means ``"rse"``.
+    game_family: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -522,49 +525,17 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
     try:
         from modules.memory import get_event_var, get_save_block, unpack_uint16
 
-        campaign_flags = tuple(
-            NamedFlag(name, get_event_flag(name))
-            for name in (
-                "SET_WALL_CLOCK",
-                "RESCUED_BIRCH",
-                "ADVENTURE_STARTED",
-                "DEFEATED_RIVAL_ROUTE103",
-                "HIDE_ROUTE_103_RIVAL",
-                "SYS_POKEMON_GET",
-                "SYS_POKEDEX_GET",
-                "RECEIVED_POKEDEX_FROM_BIRCH",
-                "VISITED_PETALBURG_CITY",
-                "DEVON_GOODS_STOLEN",
-                "RECOVERED_DEVON_GOODS",
-                "RETURNED_DEVON_GOODS",
-                "DELIVERED_DEVON_GOODS",
-                "INTERACTED_WITH_DEVON_EMPLOYEE_GOODS_STOLEN",
-                "VISITED_RUSTBORO_CITY",
-                "DEFEATED_RUSTBORO_GYM",
-            )
-        )
-        campaign_variables = tuple(
-            NamedVariable(name, get_event_var(name))
-            for name in (
-                "LITTLEROOT_INTRO_STATE",
-                "LITTLEROOT_RIVAL_STATE",
-                "LITTLEROOT_TOWN_STATE",
-                "ROUTE101_STATE",
-                "BIRCH_LAB_STATE",
-                "OLDALE_RIVAL_STATE",
-                "PETALBURG_CITY_STATE",
-                "PETALBURG_GYM_STATE",
-                "PETALBURG_WOODS_STATE",
-                "RUSTBORO_CITY_STATE",
-                "RUSTURF_TUNNEL_STATE",
-                "DEVON_CORP_3F_STATE",
-            )
-        )
+        from .campaign_observation_names import game_family, names_for
+
+        family = game_family(getattr(context, "rom", None))
+        flag_names, variable_names = names_for(family)
+        campaign_flags = tuple(NamedFlag(name, get_event_flag(name)) for name in flag_names)
+        campaign_variables = tuple(NamedVariable(name, get_event_var(name)) for name in variable_names)
         options = unpack_uint16(get_save_block(2, offset=0x14, size=2))
         text_speed = options & 0x07
         # SaveBlock2.optionsBattleStyle is bit 4 in Emerald's packed options
         # byte: 0 is Shift and 1 is Set.
-        battle_style_set = bool(options & 0x10)
+        battle_style_set = bool(options & 0x10) if family == "rse" else None  # FireRed and LeafGreen: the Set bit's position is not verified
         # ``get_game_state()`` is also non-None on the title and main-menu
         # callbacks.  Those callbacks can expose an uninitialised save block
         # (typically all 0xff after mGBA opens an empty save file), which
@@ -588,6 +559,7 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
             save_backed,
             lifecycle,
             battle_style_set,
+            family,
         )
     except (AttributeError, ImportError, KeyError, IndexError, RuntimeError, TypeError, ValueError):
         pass

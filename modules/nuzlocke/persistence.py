@@ -60,6 +60,8 @@ _PROVENANCE_CAMPAIGN_FACTS = (
     "devon_goods_recovered",
     "visited_rustboro",
     "first_badge_obtained",
+    "oak_parcel_obtained",
+    "viridian_old_man_tutorial_complete",
 )
 _EVENT_TYPES = {
     cls.__name__: cls
