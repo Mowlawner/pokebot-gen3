@@ -242,7 +242,9 @@ def _best_own_hit(moves: Any) -> int:
     return max((int(getattr(move, "damage_max", 0) or 0) for move in moves or () if _is_plain_damaging_move(move)), default=0)
 
 
-def _bide_opening(context: Any, *, own_hit: int, pre_actions: int = 0) -> tuple[tuple[DamageOutcome, ...], ...]:
+def _bide_opening(
+    context: Any, *, own_hit: int, pre_actions: int = 0, attacks: int | None = None
+) -> tuple[tuple[DamageOutcome, ...], ...]:
     """The opponent's actions while a Bide it has already begun runs out, one outcome set per action.
 
     Bide stores the damage the user takes and releases double of it on the action after its last waiting turn
@@ -260,6 +262,9 @@ def _bide_opening(context: Any, *, own_hit: int, pre_actions: int = 0) -> tuple[
     stored = int(getattr(context, "opponent_bide_damage", 0) or 0)
     opening = [(DamageOutcome(1.0, 0),)] * (turns - 1)
     attacks_before_release = max(0, turns - int(pre_actions))
+    if attacks is not None:
+        # A plan that makes only ``attacks`` attacks before the release (a plain ball throw makes none) feeds the release only that much.
+        attacks_before_release = min(attacks_before_release, max(0, int(attacks)))
     opening.append((DamageOutcome(1.0, 2 * (stored + int(own_hit) * attacks_before_release)),))
     return tuple(opening)
 
@@ -577,20 +582,30 @@ def evaluate_capture_plans(context: Any, config: CaptureConfig = CaptureConfig()
                 plans.append(_evaluate_plan_with_abort(context, config, balls, damage, move, turns, **kwargs))
         return plans, balls
 
-    faint = _faint_table(
-        int(context.active_hp),
-        damage,
-        config.max_weaken_turns + config.max_throws + 1,
-        truant=truant,
-        loafing=loafing,
-        opening=opening,
-    )
-    plans = [_evaluate_plan(context, config, balls, faint, None, 0)]
+    own_hit = _best_own_hit(getattr(context, "moves", ()))
+    tables: dict[int, Any] = {}
+
+    def faint_for(attacks: int):
+        # With a Bide running, the release grows with each attack WE make before it, so a plan that only throws balls faces a smaller release than one
+        # that weakens first. Judging every plan against the release of an attack it never makes burned Route 102's Seedot (live Ruby run 134200).
+        key = attacks if opening else 0
+        if key not in tables:
+            tables[key] = _faint_table(
+                int(context.active_hp),
+                damage,
+                config.max_weaken_turns + config.max_throws + 1,
+                truant=truant,
+                loafing=loafing,
+                opening=_bide_opening(context, own_hit=own_hit, attacks=attacks) if opening else opening,
+            )
+        return tables[key]
+
+    plans = [_evaluate_plan(context, config, balls, faint_for(0), None, 0)]
     for move in getattr(context, "moves", ()):
         if not _is_plain_damaging_move(move):
             continue
         for turns in range(1, config.max_weaken_turns + 1):
-            plans.append(_evaluate_plan(context, config, balls, faint, move, turns))
+            plans.append(_evaluate_plan(context, config, balls, faint_for(turns), move, turns))
     return plans, balls
 
 

@@ -3103,6 +3103,29 @@ def _opponent_is_loafing(opponent) -> bool:
         return False
 
 
+def _damage_taken_by_current_opponent(knowledge) -> int | None:
+    """Direct damage the foe now on the field has taken in this battle, from the battle events; ``None`` when there are no events to count.
+
+    The count restarts when an opposing Pokémon faints or a new one is sent out. It is the stored damage of a Bide whose own counter cannot be read
+    (an upper bound: it includes damage from before the Bide began and any poison or recoil).
+    """
+
+    if knowledge is None:
+        return None
+    events = tuple(getattr(knowledge, "events", ()) or ())
+    if not events:
+        return None
+    start = -1
+    for index, event in enumerate(events):
+        if isinstance(event, (PokemonFainted, PokemonSwitched)) and getattr(event, "side", None) == "opponent":
+            start = index
+    return sum(
+        int(event.amount)
+        for event in events[start + 1 :]
+        if isinstance(event, DamageOccurred) and event.side == "opponent" and event.amount > 0
+    )
+
+
 def _bide_facts(battler: Any) -> tuple[int, int]:
     """Read the optional live Bide timer and stored damage."""
 
@@ -3543,8 +3566,22 @@ def plan_battle_state(
     active_moves = _battle_moves(active, player_party)
     player_bide_turns, player_bide_damage = _bide_facts(active)
     opponent_bide_turns, opponent_bide_damage = _bide_facts(opponent)
-    if opponent_bide_turns == 1 and getattr(opponent, "bide_damage_known", True) is False:
-        # The release is next but its stored damage could not be read.  Zero
+    bide_damage_from_events = None
+    if opponent_bide_turns > 0 and getattr(opponent, "bide_damage_known", True) is False:
+        # Ruby and Sapphire have no ``gBideDmg`` symbol, so the stored damage is never readable there. Treating it as zero (while the Bide charges) let the bot
+        # attack into a Seedot as if nothing would be released; assuming the worst case on the release turn made it flee a release that could not have killed
+        # (live Ruby run 134200, Route 102: 9 damage dealt in the whole fight, a release of at most 18 against 22 HP, and the encounter was burned).
+        # What a Bide stores is the damage its user takes, and the battle events record exactly that, so use it: every point the foe on the field has taken
+        # since it came out is an upper bound on what it stored (it also counts damage from before the Bide began, and poison, so it never understates).
+        bide_damage_from_events = _damage_taken_by_current_opponent(knowledge_for_planner(knowledge))
+        if bide_damage_from_events is not None:
+            opponent_bide_damage = max(opponent_bide_damage, bide_damage_from_events)
+    if (
+        opponent_bide_turns == 1
+        and getattr(opponent, "bide_damage_known", True) is False
+        and bide_damage_from_events is None
+    ):
+        # The release is next, its stored damage could not be read and the events cannot say.  Zero
         # would make the release look harmless, so assume the worst case: a
         # release (twice the stored damage) that can faint the active Pokémon.
         opponent_bide_damage = max(opponent_bide_damage, (int(active_hp) + 1) // 2)

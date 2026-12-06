@@ -1057,6 +1057,20 @@ class OpponentBideTests(unittest.TestCase):
         attack = next(plan for plan in plans if plan.move_name == "Tackle" and plan.weaken_turns == 1)
         self.assertGreater(attack.active_faint_probability, 0.9)
 
+    def test_a_release_the_lead_survives_does_not_end_the_encounter(self):
+        """Live Ruby run 134200, Route 102: Hubert 22/22 against a Seedot at 9/18 with 9 damage stored (a release of 18). The planner assumed a release of
+        22 and ran, burning the route; with the true stored damage a ball is simply thrown."""
+
+        choice = choose_capture_plan(
+            self.bide_context(
+                active_hp=22, active_max_hp=22, opponent_hp=9, opponent_max_hp=18,
+                opponent_bide_turns=1, opponent_bide_damage=9, switches=(),
+            )
+        )
+        self.assertIsNotNone(choice)
+        self.assertFalse(choice.risk_accepted, choice.plan.summary())
+        self.assertLess(choice.plan.active_faint_probability, 0.03, choice.plan.summary())
+
     def test_without_a_bide_nothing_changes(self):
         plans, _ = evaluate_capture_plans(self.bide_context(opponent_bide_turns=0, opponent_bide_damage=0))
         self.assertTrue(all(plan.active_faint_probability < 0.01 for plan in plans))

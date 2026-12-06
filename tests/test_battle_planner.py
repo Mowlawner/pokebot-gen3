@@ -787,7 +787,7 @@ class BattlePlannerTests(unittest.TestCase):
         self.assertEqual(dict(planner_context.active_stat_stages)["defense"], -2)
         self.assertEqual(dict(planner_context.opponent_stat_stages)["defense"], -6)
 
-    def _planner_context_for_bide_opponent(self, **opponent_bide):
+    def _planner_context_for_bide_opponent(self, events=(), **opponent_bide):
         move = SimpleNamespace(
             name="Pound",
             base_power=40,
@@ -852,7 +852,7 @@ class BattlePlannerTests(unittest.TestCase):
             patch("modules.items.get_item_bag", return_value=SimpleNamespace(items=(), poke_balls=())),
             patch.object(BattlePlanner, "plan", autospec=True, side_effect=capture_plan),
         ):
-            plan_battle_state(battle_state, BattleKnowledge("battle", KnowledgePolicy.HUMAN_KNOWLEDGE))
+            plan_battle_state(battle_state, BattleKnowledge("battle", KnowledgePolicy.HUMAN_KNOWLEDGE, events=tuple(events)))
         return captured["context"]
 
     def test_unreadable_bide_damage_on_release_turn_is_assumed_lethal_not_zero(self):
@@ -883,6 +883,55 @@ class BattlePlannerTests(unittest.TestCase):
         )
 
         self.assertEqual(planner_context.opponent_bide_damage, 0)
+
+    @staticmethod
+    def _hit(amount, side="opponent"):
+        from modules.battle_observation import DamageOccurred
+
+        return DamageOccurred(1, side, 0, amount, 30, 30 - amount)
+
+    def test_unreadable_bide_damage_while_storing_is_the_damage_the_foe_has_taken(self):
+        """Ruby and Sapphire have no gBideDmg: the stored damage is the damage events (live Ruby run 134200: 4 + 3 dealt, the planner read 0)."""
+
+        planner_context = self._planner_context_for_bide_opponent(
+            events=(self._hit(4), self._hit(3), self._hit(5, side="player")),
+            bide_turns_remaining=2,
+            bide_damage=0,
+            bide_damage_known=False,
+        )
+        self.assertEqual(planner_context.opponent_bide_damage, 7)  # our own damage taken is not what the foe stores
+
+    def test_unreadable_bide_damage_on_the_release_turn_uses_the_events_not_the_worst_case(self):
+        """9 damage dealt in the whole fight: the release is at most 18, not the 22 the worst-case guess (half the lead's HP, plus one) invented."""
+
+        planner_context = self._planner_context_for_bide_opponent(
+            events=(self._hit(4), self._hit(3), self._hit(2)),
+            bide_turns_remaining=1,
+            bide_damage=0,
+            bide_damage_known=False,
+        )
+        self.assertEqual(planner_context.opponent_bide_damage, 9)
+        self.assertLess(planner_context.opponent_bide_damage * 2, planner_context.active_hp + 1)
+
+    def test_the_damage_count_restarts_with_a_new_foe(self):
+        from modules.battle_observation import PokemonFainted
+
+        planner_context = self._planner_context_for_bide_opponent(
+            events=(self._hit(12), PokemonFainted(1, "opponent", 0, "Seedot"), self._hit(3)),
+            bide_turns_remaining=2,
+            bide_damage=0,
+            bide_damage_known=False,
+        )
+        self.assertEqual(planner_context.opponent_bide_damage, 3)
+
+    def test_a_readable_counter_is_never_replaced_by_the_events(self):
+        planner_context = self._planner_context_for_bide_opponent(
+            events=(self._hit(9),),
+            bide_turns_remaining=2,
+            bide_damage=5,
+            bide_damage_known=True,
+        )
+        self.assertEqual(planner_context.opponent_bide_damage, 5)
 
     def test_safe_attack_is_high_confidence(self):
         decision = BattlePlanner().plan(context())
