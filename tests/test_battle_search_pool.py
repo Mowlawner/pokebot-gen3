@@ -67,3 +67,11 @@ def test_the_trapped_attrition_experiment_is_off_unless_asked_for():
     from modules.battle_expectiminimax import SearchConfig
 
     assert SearchConfig().trapped_attrition is False
+
+
+def test_the_setup_move_and_progress_experiments_default_to_the_stock_behaviour():
+    from modules.battle_expectiminimax import SearchConfig
+
+    config = SearchConfig()
+    assert config.keep_setup_moves is False
+    assert config.horizon_progress_weight == 100.0

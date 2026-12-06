@@ -409,6 +409,9 @@ class SearchConfig:
     # stock 100 any chance of fainting (5% is 5,000 points) outweighs any amount of progress, so a line that is safe inside the search window and
     # does nothing beats one that is slightly risky and winning. A larger weight lets progress stand for the win it leads to.
     horizon_progress_weight: float = 100.0
+    # Keep stat-only moves (Growl, Sand-Attack, Double Team) among the roots of a defeat or training fight. Off, they are dropped whenever a damaging move
+    # exists, which stopped Growl loops but also hides setup a person would use against a foe the party cannot out-damage.
+    keep_setup_moves: bool = False
     # Useful EXP is a secondary objective among otherwise comparable safe
     # lines.  Safety and objective success retain dominant terminal values.
     experience_weight: float = 0.0
@@ -1064,7 +1067,7 @@ def _critical_range(move: SearchMove) -> int:
     return move.critical_damage_max if move.critical_damage_max is not None else move.damage_max
 
 
-def _objective_move_candidates(state: SearchState) -> tuple[SearchMove, ...]:
+def _objective_move_candidates(state: SearchState, keep_setup: bool = False) -> tuple[SearchMove, ...]:
     """Keep defeat/training lines focused on actions that advance the KO.
 
     Stat-only setup can be useful for a specialized objective, but it is not
@@ -1084,7 +1087,7 @@ def _objective_move_candidates(state: SearchState) -> tuple[SearchMove, ...]:
         if (move.pp is None or move.pp > 0)
         and _move_has_effective_player_action(state, move)
     )
-    if state.campaign_owned and state.battle_objective in {"defeat", "training"}:
+    if state.campaign_owned and state.battle_objective in {"defeat", "training"} and not keep_setup:
         damaging = tuple(move for move in moves if move.damage_max > 0)
         if damaging:
             moves = damaging
@@ -1132,6 +1135,29 @@ def _move_outcomes_cached(move: SearchMove, attacker_is_player: bool) -> tuple[_
     return _compute_move_outcomes(move, attacker_is_player=attacker_is_player)
 
 
+# Hits of a multi-hit move (Fury Swipes, Comet Punch, ...): ``Cmd_setmultihitcounter`` draws 2 or 3 with probability 1/4 each, otherwise 2 to 5 with
+# probability 1/8 each, so 2 and 3 are 3/8 and 4 and 5 are 1/8.
+MULTI_HIT_COUNTS = ((2, 0.375), (3, 0.375), (4, 0.125), (5, 0.125))
+
+
+def multi_hit_damage_bounds(per_hit_min: int, per_hit_max: int) -> tuple[int, int]:
+    """Total damage range of a multi-hit move from its single-hit range (the adapter stores the total on the move)."""
+
+    return 2 * per_hit_min, 5 * per_hit_max
+
+
+def _multi_hit_outcomes(move: SearchMove, accuracy: float) -> tuple[_MoveOutcome, ...]:
+    """One accuracy roll, then the number of hits; each hit does the mean single-hit damage (the move stores 2x the single-hit minimum to 5x the maximum)."""
+
+    per_hit = max(0, round((move.damage_min / 2 + move.damage_max / 5) / 2))
+    outcomes = []
+    if accuracy < 1:
+        outcomes.append(_MoveOutcome(1 - accuracy, 0, label="MISS", hit=False))
+    if accuracy > 0:
+        outcomes.extend(_MoveOutcome(accuracy * share, per_hit * hits, label=f"HIT x{hits}") for hits, share in MULTI_HIT_COUNTS)
+    return tuple(outcomes)
+
+
 def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tuple[_MoveOutcome, ...]:
     """Return damage and secondary-effect branches without choosing one.
 
@@ -1168,6 +1194,8 @@ def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tup
                 outcomes.append(_MoveOutcome(accuracy, 0, effect, label="STATUS"))
             return tuple(outcomes)
         return (_MoveOutcome(1.0, 0, label="NO_DAMAGE"),)
+    if _move_effect(move) == "MULTI_HIT":
+        return _multi_hit_outcomes(move, accuracy)
     low = max(0, int(move.damage_min))
     high = max(low, int(move.damage_max))
     critical = max(low, int(move.critical_damage_max if move.critical_damage_max is not None else high))
@@ -1280,7 +1308,10 @@ def _move_outcomes_for_state(
     """Return move outcomes after applying stateful Gen III Bide rules."""
 
     if not _is_bide_move(move):
-        return _move_outcomes(move, attacker_is_player=attacker_is_player)
+        outcomes = _move_outcomes(move, attacker_is_player=attacker_is_player)
+        if state.player_stat_stages or state.opponent_stat_stages:
+            return _scale_for_accuracy_stages(state, move, outcomes, attacker_is_player=attacker_is_player)
+        return outcomes
 
     turns, stored_damage = _bide_state(state, attacker_is_player=attacker_is_player)
     if turns <= 0:
@@ -1303,6 +1334,49 @@ def _move_outcomes_for_state(
         _MoveOutcome(1.0 - accuracy, 0, label="MISS"),
         release,
     )
+
+
+# ``sAccuracyStageRatios`` from the ROM, stage -6 to +6: the move's accuracy is multiplied by numerator/denominator (integer percent, as the game does).
+_ACCURACY_STAGE_RATIOS = (
+    (33, 100), (36, 100), (43, 100), (50, 100), (60, 100), (75, 100), (1, 1), (133, 100), (166, 100), (2, 1), (233, 100), (133, 50), (3, 1)
+)
+
+
+def _checks_accuracy(move: SearchMove, *, attacker_is_player: bool) -> bool:
+    """Whether the game rolls this move's accuracy against the target's stages (never-miss moves and moves aimed at the user do not)."""
+
+    effect = _move_effect(move)
+    if effect == "ALWAYS_HIT" or effect in _SELF_HEAL_EFFECTS or effect in _SELF_FAINT_EFFECTS and move.damage_max <= 0:
+        return False
+    if move.damage_max > 0:
+        return True
+    stat_effect = _stat_effect_info(move, attacker_is_player=attacker_is_player)
+    if stat_effect is not None:
+        return stat_effect[0] != attacker_is_player  # aimed at the other side
+    return effect in _TRAP_EFFECTS or _secondary_status(effect) is not None
+
+
+def _scale_for_accuracy_stages(
+    state: SearchState, move: SearchMove, outcomes: tuple[_MoveOutcome, ...], *, attacker_is_player: bool
+) -> tuple[_MoveOutcome, ...]:
+    """Re-weight a move's outcomes for the attacker's accuracy stage against the target's evasion stage (Gen III ``AccuracyCheck``)."""
+
+    own = state.player_stat_stages if attacker_is_player else state.opponent_stat_stages
+    target = state.opponent_stat_stages if attacker_is_player else state.player_stat_stages
+    net = max(-6, min(6, _stage_value(own, "accuracy") - _stage_value(target, "evasion")))
+    if net == 0 or not _checks_accuracy(move, attacker_is_player=attacker_is_player):
+        return outcomes
+    numerator, denominator = _ACCURACY_STAGE_RATIOS[net + 6]
+    percent = int(round(_clamp_probability(move.accuracy) * 100))
+    scaled_percent = min(100, percent * numerator // denominator)
+    if percent <= 0 or scaled_percent == percent:
+        return outcomes
+    factor = scaled_percent / percent
+    landed = tuple(replace(outcome, probability=outcome.probability * factor) for outcome in outcomes if outcome.hit)
+    missed = 1.0 - sum(outcome.probability for outcome in landed)
+    if missed > 1e-12:
+        return (_MoveOutcome(missed, 0, label="MISS", hit=False), *landed)
+    return landed
 
 
 def _move_effect(move: SearchMove) -> str:
@@ -1407,12 +1481,28 @@ _STAT_EFFECTS = {
     "SPECIAL_DEFENSE_UP_2": ("self", "special_defense", 2),
     "SPECIAL_DEFENSE_DOWN": ("opponent", "special_defense", -1),
     "SPECIAL_DEFENSE_DOWN_2": ("opponent", "special_defense", -2),
+    # Accuracy and evasion stages change how often moves land (``_scale_for_accuracy_stages``): Sand-Attack, Smokescreen, Flash, Kinesis, Mud-Slap,
+    # Octazooka lower the foe's accuracy; Double Team and Minimize raise the user's evasion.
+    "ACCURACY_UP": ("self", "accuracy", 1),
+    "ACCURACY_UP_2": ("self", "accuracy", 2),
+    "ACCURACY_DOWN": ("opponent", "accuracy", -1),
+    "ACCURACY_DOWN_2": ("opponent", "accuracy", -2),
+    "EVASION_UP": ("self", "evasion", 1),
+    "EVASION_UP_2": ("self", "evasion", 2),
+    "EVASION_DOWN": ("opponent", "evasion", -1),
+    "EVASION_DOWN_2": ("opponent", "evasion", -2),
 }
 
 
 def _stat_effect_info(move: SearchMove, *, attacker_is_player: bool) -> tuple[bool, str, int] | None:
     effect = str(move.secondary_effect or "").upper().replace(" ", "_")
-    mapped = _STAT_EFFECTS.get(effect) or _STAT_EFFECTS.get(effect.removesuffix("_HIT"))
+    mapped = _STAT_EFFECTS.get(effect)
+    if mapped is None:
+        mapped = _STAT_EFFECTS.get(effect.removesuffix("_HIT"))
+        if mapped is not None and mapped[1] in {"accuracy", "evasion"}:
+            # A damaging move's side accuracy drop (Mud-Slap, Octazooka) stays unmodelled: it split Roxanne's Nosepass search into so many stage copies
+            # that it took 129,000 nodes. Stat-only moves (Sand-Attack, Smokescreen) are modelled.
+            mapped = None
     if mapped is None and move.stat_delta:
         mapped = (move.stat_target or "self", move.damage_stat or "attack", move.stat_delta)
     if mapped is None:
@@ -2001,7 +2091,7 @@ class Expectiminimax:
         # objective failures, but a fixed HP threshold must not decide the
         # capture policy before odds, remaining balls, crit risk, and the
         # resulting state have been compared.
-        capture_eligible_moves = _objective_move_candidates(state)
+        capture_eligible_moves = _objective_move_candidates(state, self.config.keep_setup_moves)
         move_candidates = _by_expected_damage(
             _deduplicate_moves(capture_eligible_moves)
             if state.capture_target and state.battle_objective == "capture"
@@ -3323,7 +3413,7 @@ class Expectiminimax:
 
         moves = tuple(
             move
-            for move in _objective_move_candidates(state)
+            for move in _objective_move_candidates(state, self.config.keep_setup_moves)
             if move.damage_max > 0 or move.stat_delta != 0 or move.secondary_effect
         )
         if not moves:
@@ -4452,7 +4542,7 @@ class Expectiminimax:
             value = self._horizon_value(state, line=())
             self._memo[key] = value
             return value
-        capture_eligible_moves = _objective_move_candidates(state)
+        capture_eligible_moves = _objective_move_candidates(state, self.config.keep_setup_moves)
         move_candidates = _by_expected_damage(
             _deduplicate_moves(capture_eligible_moves)
             if state.capture_target and state.battle_objective == "capture"
@@ -4735,6 +4825,14 @@ class Expectiminimax:
         return min(1.0, 1.0 - available / needed)
 
 
+def _search_damage_bounds(move) -> tuple[int, int]:
+    """The damage range the search uses for a planner move: the move's own, or the whole-move total for a multi-hit move (``MULTI_HIT``)."""
+
+    if str(getattr(move, "effect", "") or "").upper() == "MULTI_HIT":
+        return multi_hit_damage_bounds(move.damage_min, move.damage_max)
+    return move.damage_min, move.damage_max
+
+
 def search_planner_context(planner_context, *, config: SearchConfig | None = None) -> SearchResult | None:
     """Adapt normalized planner facts to expectiminimax.
 
@@ -4751,8 +4849,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         SearchMove(
             move.index,
             move.name,
-            move.damage_min,
-            move.damage_max,
+            *_search_damage_bounds(move),
             move.accuracy,
             move.priority,
             secondary_chance=getattr(move, "secondary_chance", 0.0),
@@ -4783,8 +4880,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         SearchMove(
             index,
             move.name,
-            move.damage_min,
-            move.damage_max,
+            *_search_damage_bounds(move),
             move.accuracy,
             move.priority,
             move.critical_damage_max,
@@ -4837,8 +4933,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
             SearchMove(
                 move.index,
                 move.name,
-                move.damage_min,
-                move.damage_max,
+                *_search_damage_bounds(move),
                 move.accuracy,
                 move.priority,
                 secondary_chance=getattr(move, "secondary_chance", 0.0),

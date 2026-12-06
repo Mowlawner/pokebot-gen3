@@ -3908,7 +3908,7 @@ def _mechanics_supported(move: Any) -> bool:
     # remaining reflected/dynamic-damage mechanics conservative until they
     # have equivalent stateful models.
     unsupported_names = {"Counter", "Mirror Coat", "Endeavor"}
-    unsupported_effects = {"COUNTER", "MIRROR_COAT", "ENDEAVOR", "MULTI_HIT", "TWO_TURNS"}
+    unsupported_effects = {"COUNTER", "MIRROR_COAT", "ENDEAVOR", "TWO_TURNS"}
     return (
         getattr(move, "name", None) not in unsupported_names
         and getattr(move, "effect", None) not in unsupported_effects
