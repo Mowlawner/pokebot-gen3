@@ -157,3 +157,26 @@ def test_assess_plan_says_keep_for_the_best_plan_and_change_for_a_clearly_worse_
     bad = assess_plan(scn, Plan("A", None, 0, "Weak"), rollouts=200)
     assert good["advice"] == "keep"
     assert bad["advice"] == "change" and bad["regret"] > good["regret"]
+
+
+def test_only_a_foe_lowering_setup_is_ever_followed_by_a_hand_off():
+    """Run 115348 planned 'Dustox uses Harden 3 times, then hands off to Seedot': a raised stage is lost on a switch, so those turns buy nothing."""
+
+    harden = move("Harden", effect="DEFENSE_UP")
+    growl = move("Growl", effect="ATTACK_DOWN")
+    poke = move("Poke", 3, 3)
+    plans = generate_plans(scenario([mon("A", 50, [harden, growl, poke]), mon("B", 50, [poke])], [move("Hit", 5, 5)]))
+    handoffs = [plan for plan in plans if plan.handoff]
+    assert handoffs and all(plan.setup == "Growl" for plan in handoffs)
+    assert any(plan.setup == "Harden" and not plan.handoff for plan in plans)  # staying in with Harden is still a plan
+
+
+def test_a_raised_stage_does_not_survive_a_switch_in_the_simulation():
+    harden = move("Harden", effect="DEFENSE_UP")
+    poke = move("Poke", 1, 1)
+    simulation = Rollout(
+        scenario([mon("A", 5000, [harden, poke]), mon("B", 5000, [poke])], [move("Hit", 1, 1)], foe_hp=5000),
+        Plan("A", "Harden", 2, "Poke", handoff="B"), random.Random(1),
+    )
+    simulation.run()  # nobody faints inside the turn guard, so A's table is what the switch left
+    assert simulation.my_stage.get("A") == {}

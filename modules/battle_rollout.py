@@ -234,7 +234,9 @@ def generate_plans(scenario: Scenario) -> list[Plan]:
                 for count in SETUP_COUNTS[setup.stat_effect[0]]:
                     plans.append(Plan(mon.name, setup.name, count, finisher_name))
         if setups and damaging and scenario.can_switch:
-            for setup in setups:
+            # A stat stage stays on the foe when I switch, but my own raised stage is lost the moment I leave the field (only Baton Pass
+            # carries it, and this model has no Baton Pass), so a self-raising setup followed by a hand-off is wasted turns.
+            for setup in (move for move in setups if move.stat_effect[0] == "opponent"):
                 for count in SETUP_COUNTS[setup.stat_effect[0]]:
                     for other in scenario.mons:
                         if other.name != mon.name:
@@ -481,6 +483,7 @@ class Rollout:
             if active == scripted_member:
                 scripted = plan.setup if setup_left > 0 else plan.finisher
             if plan.handoff and active == scripted_member and setup_left <= 0 and not self.trapped and plan.handoff in self.alive:
+                self.my_stage[active] = {}  # stages do not survive a switch
                 active = plan.handoff  # setup done: the fresh attacker comes in and takes the foe's free action
                 scripted_member = None
                 incoming = self.mons[active]
@@ -499,6 +502,7 @@ class Rollout:
                 replacement = None if self.trapped else self.next_member(active)
                 if replacement is None:
                     break
+                self.my_stage[active] = {}
                 active = replacement
                 scripted_member = None
                 self.foe_act(self.mons[active], self.foe_choice(self.mons[active]))
