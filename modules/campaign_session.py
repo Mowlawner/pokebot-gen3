@@ -202,6 +202,7 @@ NOT_SESSION_STATE: dict[str, str] = {
     "campaign_background_planner": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_search_process": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_wild_foe_model": "an operator opt-out read with getattr (never written by the bot)",
+    "campaign_rollout_planning": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_objective": "a diagnostic read of a name nothing sets (it prints None); not state",
 }
 

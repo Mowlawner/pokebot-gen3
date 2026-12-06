@@ -104,3 +104,37 @@ def test_the_operator_opt_out_restores_the_wide_envelope_and_clears_the_flag():
 
 def test_a_trainer_is_never_flagged_exact():
     assert not plan_wild(trainer=True).opponent_moveset_exact
+
+
+def test_the_roms_own_table_keeps_a_repeated_move_the_species_data_collapses():
+    """Cascoon lists Harden at levels 1 and 7: a level-5 wild Cascoon knows Harden, which the de-duplicated data would not give it."""
+
+    cascoon = SimpleNamespace(level=5, species=SimpleNamespace(name="Cascoon", index=293, learnset=learnset((7, "Harden"))))
+    with patch("modules.battle_planner._rom_level_up_entries", return_value=None):
+        assert _wild_initial_moveset_names(cascoon) == set()  # the species data alone: wrong
+    with patch("modules.battle_planner._rom_level_up_entries", return_value=((1, 106), (7, 106))), patch(
+        "modules.pokemon.get_move_by_index", side_effect=lambda index: SimpleNamespace(name={106: "Harden"}[index])
+    ):
+        assert _wild_initial_moveset_names(cascoon) == {"Harden"}
+
+
+def test_an_unreadable_rom_table_falls_back_to_the_species_data():
+    foo = SimpleNamespace(level=15, species=SimpleNamespace(name="Foo", index=1, learnset=learnset(*ENTRIES)))
+    with patch("modules.battle_planner._rom_level_up_entries", return_value=None):
+        assert _wild_initial_moveset_names(foo) == {"Growl", "Bite", "Ember", "Slash"}
+
+
+def test_the_rom_table_reader_stops_at_the_terminator_and_distrusts_a_truncated_table():
+    from modules.battle_planner import _rom_level_up_entries_cached
+
+    def table(entries, terminate=True):
+        words = [(level << 9) | move for level, move in entries] + ([0xFFFF] if terminate else [])
+        return b"".join(word.to_bytes(2, "little") for word in words).ljust(128, b"\x01" if not terminate else b"\x00")
+
+    pointer = (0x08300000).to_bytes(4, "little")
+    for terminate, expected in ((True, ((1, 106), (7, 106))), (False, None)):
+        _rom_level_up_entries_cached.cache_clear()
+        emulator = SimpleNamespace(read_bytes=lambda address, size, data=table(((1, 106), (7, 106)), terminate): data[:size])
+        with patch("modules.memory.read_symbol", return_value=pointer), patch("modules.context.context.emulator", emulator, create=True):
+            assert _rom_level_up_entries_cached("rom", 293) == expected
+    _rom_level_up_entries_cached.cache_clear()

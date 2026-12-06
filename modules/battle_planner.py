@@ -6,6 +6,7 @@ objects; this keeps strategic reasoning out of battle menu input code.
 """
 
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from enum import Enum
 from time import perf_counter
 from typing import Any
@@ -522,6 +523,9 @@ class PlannerDecision:
     # Single-battle roots are owned by expectiminimax. Keep the default
     # aligned with that contract for decision-like callers as well.
     evaluation_method: str = "expectiminimax"
+    # The whole-plan reading of this battle (``battle_rollout.PlanSummary``) when rollout planning chose this action: the idea, what it is expected
+    # to cost, and who may be lost. ``None`` for every other decision.
+    battle_plan: object | None = None
 
     def __post_init__(self):
         if self.classification is PlannerDecisionClass.ABORT and self.safety is PlannerSafety.SAFE:
@@ -770,6 +774,19 @@ class PlannerContext:
     # The opponent's response list is its exact ROM moveset (a wild Pokémon's last four level-up moves), so a uniform random choice among them is
     # what the game does. False for trainers and whenever a move outside that set was seen.
     opponent_moveset_exact: bool = False
+    # What the trainer foe carries, from the ROM record and the events seen so far (all zero for a wild foe): Potions its AI can still use and what
+    # one heals, the HP a held berry restores (0 when none or already eaten), its AI flag word, and how many of its Pokémon remain (this one included).
+    # Its AI uses a Potion when the foe is missing more than the Potion heals, and only while few enough Pokémon remain (pret ShouldUseItem).
+    opponent_potions: int = 0
+    opponent_items_total: int = 0  # the trainer's item count at battle start (pret itemsNo), which gates its second Potion
+    opponent_potion_heal: int = 0
+    opponent_berry_heal: int = 0
+    opponent_ai_flags: int | None = None
+    opponent_party_remaining: int = 1
+    # Rollout planning (boss fights): rank whole plans by Monte Carlo from this state, verify the next step against the search, and publish the intent.
+    rollout_planning: bool = False
+    # ``(party index, 'Nickname (Species)')`` for every party member, so a plan can name who it means.
+    party_labels: tuple = ()
 
 
 class BattlePlanner:
@@ -903,6 +920,63 @@ class BattlePlanner:
             return bool(context.can_run)
         return False
 
+    _ROLLOUT_FAINT_MARGIN = 0.10  # the plan's next step may carry this much more immediate faint risk than the search's own pick
+
+    def _rollout_choice(self, context: PlannerContext, stochastic):
+        """Rank whole plans from this state and return ``(root, summary)`` for the plan's next step, or ``(None, None)`` to keep the search's pick.
+
+        The plan proposes; the search verifies. The step must be a root the search evaluated, executable now, and no more than a small margin riskier
+        for the active member than the search's own choice. A plan that fails the check is dropped for this turn (and logged), never forced.
+        """
+
+        from modules import battle_rollout
+
+        try:
+            scenario = battle_rollout.scenario_from_context(context, my_potions=True)
+            summary = battle_rollout.choose_live_plan(scenario, dict(context.party_labels), budget_seconds=2.0)
+        except Exception as error:  # a planning aid never fails a battle decision
+            print_always(lambda: f"ROLLOUT_PLAN_FAILED: {type(error).__name__}: {error}")
+            return None, None
+        if summary is None:
+            return None, None
+        roots = tuple(getattr(stochastic, "root_evaluations", ()) or ())
+        root = self._root_for_step(context, roots, summary)
+        selected = next((r for r in roots if r.action_kind == stochastic.action_kind and r.action_index == stochastic.action_index), None)
+        verdict = "accepted"
+        if root is None:
+            verdict = "no matching search root"
+        elif not self._root_is_executable(context, root):
+            verdict = "root not executable now"
+        elif selected is not None and root.active_faint_probability > selected.active_faint_probability + self._ROLLOUT_FAINT_MARGIN:
+            verdict = f"search faint risk {root.active_faint_probability:.2f} vs {selected.active_faint_probability:.2f}"
+        print_always(
+            lambda: (
+                f"ROLLOUT_PLAN: verdict={verdict!r} plan={summary.label!r} next={summary.next_kind}:{summary.next_target!r} "
+                f"faints={summary.expected_faints:.2f} turns={summary.turns:.0f} potions={summary.potions:.1f} sacrifice={summary.sacrifice!r} "
+                f"stay_in={summary.stay_in_faints:.2f} intent={summary.intent!r}"
+            )
+        )
+        if verdict != "accepted":
+            return None, None
+        return root, summary
+
+    @staticmethod
+    def _root_for_step(context: PlannerContext, roots, summary):
+        """The search root that is the plan's next step, or ``None``."""
+
+        if summary.next_kind == "switch":
+            return next((r for r in roots if r.action_kind == "switch" and r.action_index == summary.next_target), None)
+        if summary.next_kind == "move":
+            index = next((m.index for m in context.moves if m.name == summary.next_target), None)
+            return next((r for r in roots if r.action_kind == "move" and r.action_index == index), None) if index is not None else None
+        if summary.next_kind == "potion":
+            healing = [(i, item) for i, item in enumerate(context.items) if item.quantity and item.heal_amount and not item.is_capture_ball]
+            if not healing:
+                return None
+            index = max(healing, key=lambda pair: pair[1].heal_amount)[0]
+            return next((r for r in roots if r.action_kind == "item" and r.action_index == index), None)
+        return None
+
     @staticmethod
     def _stochastic_for_root(stochastic, candidate):
         """Carry one alternate root's evidence through the planner contract."""
@@ -954,6 +1028,9 @@ class BattlePlanner:
             search_config = _scaled_campaign_config(search_config, context)
         if context.opponent_moveset_exact and context.is_wild and not context.is_trainer:
             search_config = replace(search_config, opponent_policy=OpponentPolicy.UNIFORM)
+        if context.rollout_planning:
+            # Setup moves (Sand-Attack, Growl) must be roots so a plan's first step has search evidence to check it against.
+            search_config = replace(search_config, keep_setup_moves=True)
         diagnostic_print(
             lambda: (
                 "BATTLE_PLANNER_INPUT: "
@@ -1084,6 +1161,15 @@ class BattlePlanner:
                     )
                 )
                 stochastic = self._stochastic_for_root(stochastic, fallback)
+
+        plan_summary = None
+        if context.rollout_planning:
+            rollout_root, plan_summary = self._rollout_choice(context, stochastic)
+            if rollout_root is not None:
+                stochastic = replace(
+                    self._stochastic_for_root(stochastic, rollout_root),
+                    reason=f"rollout plan {plan_summary.label!r}: {plan_summary.headline()}",
+                )
 
         safe = bool(getattr(stochastic, "is_safe", False))
         classification = PlannerDecisionClass.SAFE if safe else PlannerDecisionClass.BEST_AVAILABLE
@@ -1216,6 +1302,8 @@ class BattlePlanner:
         )
         if not rejected_candidates and not safe:
             rejected_candidates = ("selected line did not establish a safety proof",)
+        if plan_summary is not None:
+            rationale = f"plan: {plan_summary.headline()} [{plan_summary.assumptions}]. " + rationale
         common = dict(
             confidence=confidence,
             rationale=rationale,
@@ -1226,6 +1314,7 @@ class BattlePlanner:
             risk=risk,
             stochastic_result=stochastic,
             evaluation_method="expectiminimax",
+            battle_plan=plan_summary,
         )
 
         if stochastic.action_kind == "run":
@@ -2083,6 +2172,9 @@ class BattlePlanner:
         return move.mechanics_supported and (
             move.damage_max > 0
             or move.effect in cls._STAT_EFFECTS
+            # The search models accuracy and evasion stages (Sand-Attack, Double Team); this table did not list them, so the planner refused to
+            # execute a root the search had scored.
+            or str(move.effect or "").upper() in _SEARCH_STAT_EFFECTS
             or move.stat_delta != 0
             or is_bide
         )
@@ -2879,30 +2971,77 @@ def opponent_response_move_names(
     return tuple(sorted(name for name in names if name))
 
 
+_LEVEL_UP_WINDOW_BYTES = 128  # two bytes per entry; no species has more than about thirty
+
+
+def _rom_level_up_entries(species_index: int) -> tuple[tuple[int, int], ...] | None:
+    """The ROM's level-up table for one species as ``(level, move index)`` pairs in ROM order, duplicates kept; ``None`` when it cannot be read.
+
+    ``species.learnset`` keeps one entry per move, which loses a repeat: Cascoon lists Harden at levels 1 and 7, so the data says level 7 and a level-5
+    wild Cascoon would be given no moves, when the game gives it Harden. Evolved forms re-list earlier moves the same way (135 species differ).
+    """
+
+    from modules.context import context
+
+    rom_id = getattr(getattr(context, "rom", None), "id", None)
+    return _rom_level_up_entries_cached(rom_id, int(species_index))
+
+
+@lru_cache(maxsize=1024)
+def _rom_level_up_entries_cached(rom_id, species_index: int) -> tuple[tuple[int, int], ...] | None:
+    from modules.context import context
+    from modules.memory import read_symbol
+
+    try:
+        pointer = int.from_bytes(read_symbol("gLevelUpLearnsets", offset=4 * species_index, size=4), "little")
+        if not 0x08000000 <= pointer < 0x0A000000:
+            return None
+        data = bytes(context.emulator.read_bytes(pointer, _LEVEL_UP_WINDOW_BYTES))
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+        return None
+    entries = []
+    for offset in range(0, len(data) - 1, 2):
+        value = int.from_bytes(data[offset : offset + 2], "little")
+        if value == 0xFFFF:
+            return tuple(entries)
+        entries.append((value >> 9, value & 0x1FF))
+    return None  # no terminator inside the window: do not trust a truncated table
+
+
 def _wild_initial_moveset_names(opponent: Any) -> set[str]:
     """The moves a wild Pokémon is created with, from the ROM's rule (``GiveBoxMonInitialMoveset``).
 
     Each level-up move up to its level is learned in order; a fifth pushes out the oldest. A move it already knows is skipped. The result is exact
-    for an ordinary wild encounter: nothing else (TMs, egg moves) is ever added. Empty when the learnset cannot be read.
+    for an ordinary wild encounter: nothing else (TMs, egg moves) is ever added. The ROM's own table is read when possible (see
+    ``_rom_level_up_entries``); otherwise the species data is used. Empty when neither can be read.
     """
 
     if opponent is None:
         return set()
     try:
         level = int(getattr(opponent, "level", 0) or 0)
-        learnset = getattr(getattr(opponent.species, "learnset", None), "level_up", ())
+        entries = None
+        index = getattr(getattr(opponent, "species", None), "index", None)
+        if isinstance(index, int):
+            rom_entries = _rom_level_up_entries(index)
+            if rom_entries is not None:
+                from modules.pokemon import get_move_by_index
+
+                entries = [(lv, get_move_by_index(move).name) for lv, move in rom_entries]
+        if entries is None:
+            learnset = getattr(getattr(opponent.species, "learnset", None), "level_up", ())
+            entries = [(int(getattr(entry, "level", 0) or 0), getattr(getattr(entry, "move", None), "name", None)) for entry in learnset]
         known: list[str] = []
-        for entry in learnset:
-            if int(getattr(entry, "level", 0) or 0) > level:
+        for entry_level, name in entries:
+            if entry_level > level:
                 break
-            name = getattr(getattr(entry, "move", None), "name", None)
             if not name or name in known:
                 continue
             if len(known) == 4:
                 known.pop(0)
             known.append(name)
         return set(known)
-    except (AttributeError, TypeError, ValueError):
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
         return set()
 
 
@@ -3251,6 +3390,75 @@ def _swap_out_hazard_reason(active: Any, opponent: Any, response_names: Any, *, 
 
 class PlanPending(Exception):
     """Raised by a ``planner_runner`` that has handed the search to a background worker; the caller waits and asks again."""
+
+
+
+def _party_labels() -> tuple:
+    """``(party index, 'Nickname (Species)')`` for every party member; a plan names its members this way."""
+
+    try:
+        from modules.pokemon_party import get_party
+
+        labels = []
+        for index, member in enumerate(get_party()):
+            if getattr(member, "is_empty", False) or getattr(member, "is_egg", False):
+                continue
+            nickname = str(getattr(member, "nickname", "") or "")
+            species = str(getattr(getattr(member, "species", None), "name", "") or "")
+            labels.append((index, f"{nickname} ({species})" if nickname and nickname.casefold() != species.casefold() else species))
+        return tuple(labels)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return ()
+
+
+_BERRY_HEAL = {"Oran Berry": 10, "Sitrus Berry": 30}
+
+
+def trainer_item_facts(battle_state: Any, opponent: Any, visible: Any) -> dict:
+    """The current trainer foe's Potions, held berry, AI flags and remaining party, from the ROM checkpoint and the heals already seen.
+
+    Nothing here is a guess: the item list and held items are the ROM party record; a heal already observed this battle (a 20 HP heal is a Potion, a
+    smaller one the berry) is subtracted. Returns an empty dict when the trainer is not recognised.
+    """
+
+    try:
+        from modules.items import get_item_by_index
+        from modules.trainer_checkpoints import trainer_checkpoint_for_battle
+
+        checkpoint = trainer_checkpoint_for_battle(battle_state, opponent)
+        if checkpoint is None:
+            return {}
+        heals = []
+        for index in checkpoint.items:
+            item = get_item_by_index(index)
+            if getattr(getattr(item, "battle_use", None), "value", None) == "healing" and getattr(item, "parameter", 0):
+                heals.append(int(item.parameter))
+        species = getattr(getattr(opponent, "species", None), "name", None)
+        level = getattr(opponent, "level", None)
+        member = next((entry for entry in checkpoint.party if entry.species == species and entry.level == level), None)
+        berry = _BERRY_HEAL.get(getattr(member, "held_item", None) or "", 0)
+        potion_heal = heals[0] if heals else 0
+        potions = len(heals)
+        events = tuple(getattr(visible, "events", ()) or ()) if visible is not None else ()
+        faints = 0
+        for event in events:
+            if isinstance(event, PokemonFainted) and event.side == "opponent":
+                faints += 1
+            elif isinstance(event, HealingOccurred) and event.side == "opponent" and event.amount > 0:
+                if potion_heal and event.amount >= potion_heal:
+                    potions = max(0, potions - 1)
+                elif berry:
+                    berry = 0
+        return {
+            "opponent_potions": potions,
+            "opponent_items_total": len(heals),
+            "opponent_potion_heal": potion_heal,
+            "opponent_berry_heal": berry,
+            "opponent_ai_flags": checkpoint.ai_flags,
+            "opponent_party_remaining": max(1, len(checkpoint.party) - faints),
+        }
+    except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return {}
 
 
 def plan_battle_state(
@@ -3751,6 +3959,13 @@ def plan_battle_state(
         active_benched=roster.active_benched,
         roster_forced=roster.forced,
         opponent_moveset_exact=bool(wild_foe_model and exact_moveset and response_facts_complete and response_names <= exact_moveset | revealed),
+        **(trainer_item_facts(battle_state, opponent, visible) if getattr(battle_state, "is_trainer_battle", False) else {}),
+        rollout_planning=bool(
+            getattr(battle_state, "is_trainer_battle", False)
+            and getattr(context, "battle_rollout_planning", False)
+            and getattr(context, "campaign_rollout_planning", True)
+        ),
+        party_labels=_party_labels(),
     )
     _log_battle_kind(battle_state, knowledge, planner_context)
     objective_facts = (

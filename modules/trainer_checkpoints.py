@@ -117,6 +117,8 @@ class TrainerPokemon:
     species: str
     level: int
     moves: tuple[str, ...]
+    # The held item's name from the ROM party entry (Roxanne's Nosepass holds an Oran Berry), or ``None``.
+    held_item: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +133,8 @@ class TrainerCheckpoint:
     rom_trainer_id: int | None = None
     trainer_class: int | None = None
     ai_flags: int | None = None
+    # ROM ``struct Trainer.items``: the item indices the trainer's AI may use in battle (Roxanne: two Potions). Empty when not read from the ROM.
+    items: tuple[int, ...] = ()
     # ROM ``doubleBattle`` flag; ``None`` when the roster did not come from the active ROM table.
     double_battle: bool | None = None
     gym_trainer: bool = False
@@ -446,7 +450,15 @@ def _checkpoint_from_catalog_record(
                 # Gen III constructs a default trainer moveset from the
                 # latest four level-up moves available at the party level.
                 moves = tuple(entry.move.name for entry in learned[-4:])
-            party_members.append(TrainerPokemon(species.name, member.level, moves))
+            held_item = None
+            if getattr(member, "held_item_index", 0):
+                try:
+                    from modules.items import get_item_by_index
+
+                    held_item = get_item_by_index(member.held_item_index).name
+                except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+                    held_item = None
+            party_members.append(TrainerPokemon(species.name, member.level, moves, held_item))
         party = tuple(party_members)
         if not party:
             return None
@@ -461,6 +473,7 @@ def _checkpoint_from_catalog_record(
             rom_trainer_id=trainer_id,
             trainer_class=record.trainer_class,
             ai_flags=record.ai_flags,
+            items=tuple(getattr(record, "items", ()) or ()),
             double_battle=bool(getattr(record, "double_battle", False)),
             gym_trainer="gym" in record.name.casefold(),
         )

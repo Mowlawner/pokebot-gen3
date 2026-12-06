@@ -749,6 +749,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
     _uses_experience_tags = True
     _experience_cap_applies = True
     _search_budget_scale = 1.0
+    # Boss fights rank whole plans by Monte Carlo rollouts and check the next step against the search (``battle_rollout``); other fights do not.
+    _rollout_planning = False
 
     def allows_legacy_fallback(self) -> bool:
         """Require Campaign Progression to resolve turns through planning."""
@@ -2730,6 +2732,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         context.battle_experience_weight = self._experience_weight
         context.battle_search_budget_scale = self._search_budget_scale
+        context.battle_rollout_planning = self._rollout_planning
         experience_is_safe = _experience_management_is_safe()
         if not experience_is_safe:
             # A mandatory battle without a ready line is fought for the win alone (``exp_management_safety``).
@@ -3759,3 +3762,4 @@ class RoxanneBattleStrategy(NuzlockeLevelBalancingBattleStrategy):
     # campaign's 6.0 means a swap here must deliver a lot, or cost almost nothing, to be made.
     _experience_cap_applies = False
     _search_budget_scale = 3.0
+    _rollout_planning = True

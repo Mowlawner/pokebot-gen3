@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from modules.battle_observation import default_battle_recorder, observe_current_battle
-from modules import battle_search_pool
+from modules import battle_plan_log, battle_search_pool
 from modules.battle_planner import (
     BattlePlanner,
     PlanPending,
@@ -671,6 +671,10 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 return self._decide_turn_after_reconciliation(refreshed_state)
 
         self._last_planner_decision = planner_decision
+        battle_plan = getattr(planner_decision, "battle_plan", None)
+        if battle_plan is not None:
+            # The intent behind this turn's action: the status panel shows it and the chronicle records it (``battle_plan_log``).
+            battle_plan_log.publish(battle_plan, frame=getattr(context, "frame", None))
         context.battle_evaluation_method = getattr(planner_decision, "evaluation_method", "expectiminimax")
         stochastic_result = getattr(planner_decision, "stochastic_result", None)
         if stochastic_result is not None and getattr(battle_state, "is_trainer_battle", False):
