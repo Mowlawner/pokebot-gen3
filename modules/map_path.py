@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum, IntEnum, auto
 from queue import SimpleQueue, PriorityQueue
+import threading
 from typing import TypeAlias
 
 from modules.context import context
@@ -87,6 +88,9 @@ class PathTile:
         )
 
 
+_tile_build_lock = threading.RLock()
+
+
 @dataclass
 class PathMap:
     map_group_and_number: tuple[int, int]
@@ -98,332 +102,344 @@ class PathMap:
 
     @property
     def tiles(self) -> list[PathTile]:
-        if self._tiles is None:
-            map_data = get_map_data(self.map_group_and_number, (0, 0))
+        tiles = self._tiles
+        if tiles is not None:
+            return tiles
+        # Build under a lock and publish the finished list in one assignment. The old code stored ``[]`` first and filled it
+        # in place, so a reader on another thread (the route worker, the map warmer) saw an empty or half-built grid, and
+        # an exception mid-build left the empty list cached for the rest of the run (Petalburg City: ``tiles=0``, "avatar
+        # coordinate is not present in current overworld topology", every route "No legal route").
+        with _tile_build_lock:
+            if self._tiles is None:
+                self._tiles = self._build_tiles()
+            return self._tiles
 
-            def tile_index(x: int, y: int) -> int:
-                return y * map_data.map_size[0] + x
+    def _build_tiles(self) -> list[PathTile]:
+        map_data = get_map_data(self.map_group_and_number, (0, 0))
 
-            self._tiles = []
-            all_tiles = get_map_all_tiles(map_data)
+        def tile_index(x: int, y: int) -> int:
+            return y * map_data.map_size[0] + x
 
-            event_triggers: dict[int, list[tuple[int, int]]] = {}
-            for event in map_data.coord_events:
-                if event.type != "weather":
-                    key = tile_index(*event.local_coordinates)
-                    if key not in event_triggers:
-                        event_triggers[key] = []
-                    event_triggers[key].append((event.trigger_var_number, event.trigger_value))
+        built_tiles: list[PathTile] = []
+        all_tiles = get_map_all_tiles(map_data)
 
-            warp_cache: dict[int, list[MapLocation]] = {}
-            for warp in map_data.warps:
-                key = tile_index(*warp.local_coordinates)
-                if key not in warp_cache:
-                    warp_cache[key] = []
-                warp_cache[key].append(warp.destination_location)
+        event_triggers: dict[int, list[tuple[int, int]]] = {}
+        for event in map_data.coord_events:
+            if event.type != "weather":
+                key = tile_index(*event.local_coordinates)
+                if key not in event_triggers:
+                    event_triggers[key] = []
+                event_triggers[key].append((event.trigger_var_number, event.trigger_value))
 
-            for tile in all_tiles:
-                accessible_from_direction = [False, False, False, False]
-                waterfall_to = None
-                forced_movement_to: dict[Direction, tuple[tuple[int, int], tuple[int, int], int]] | None = None
-                muddy_slope_to = None
-                needs_acro_bike = False
-                needs_bunny_hop = False
-                if tile.collision != 0:
-                    if (
-                        tile.tile_type.startswith("Jump ")
-                        or tile.tile_type.startswith("Walk ")
-                        or tile.tile_type.startswith("Slide ")
-                    ):
-                        _, passable_directions = tile.tile_type.replace(" and ", "/").split(" ")
-                        for direction in passable_directions.split("/"):
-                            dir = Direction[direction]
-                            accessible_from_direction[dir] = True
-                        if tile.tile_type.startswith("Jump "):
-                            # A ledge is entered with one directional input
-                            # and the field engine carries the avatar to the
-                            # first non-ledge tile in that direction.  Model
-                            # that as one navigation edge so intermediate
-                            # ledge tiles cannot be mistaken for ordinary
-                            # walkable/encounter terrain.
-                            forced_movement_to = {}
-                            for direction in passable_directions.split("/"):
-                                movement_direction = Direction[direction]
-                                x, y = tile.local_position
-                                steps = 0
-                                while True:
-                                    if movement_direction is Direction.North:
-                                        y -= 1
-                                    elif movement_direction is Direction.East:
-                                        x += 1
-                                    elif movement_direction is Direction.South:
-                                        y += 1
-                                    else:
-                                        x -= 1
-                                    if not (0 <= x < tile.map_size[0] and 0 <= y < tile.map_size[1]):
-                                        break
-                                    next_tile = all_tiles[tile_index(x, y)]
-                                    steps += 1
-                                    if not next_tile.tile_type.startswith("Jump "):
-                                        break
-                                forced_movement_to[movement_direction] = (
-                                    tile.map_group_and_number,
-                                    (x, y),
-                                    steps,
-                                )
-                elif tile.tile_type.startswith("Impassable "):
-                    impassable_directions = tile.tile_type[11:].replace(" and ", "/").split("/")
-                    for direction in impassable_directions:
+        warp_cache: dict[int, list[MapLocation]] = {}
+        for warp in map_data.warps:
+            key = tile_index(*warp.local_coordinates)
+            if key not in warp_cache:
+                warp_cache[key] = []
+            warp_cache[key].append(warp.destination_location)
+
+        for tile in all_tiles:
+            accessible_from_direction = [False, False, False, False]
+            waterfall_to = None
+            forced_movement_to: dict[Direction, tuple[tuple[int, int], tuple[int, int], int]] | None = None
+            muddy_slope_to = None
+            needs_acro_bike = False
+            needs_bunny_hop = False
+            if tile.collision != 0:
+                if (
+                    tile.tile_type.startswith("Jump ")
+                    or tile.tile_type.startswith("Walk ")
+                    or tile.tile_type.startswith("Slide ")
+                ):
+                    _, passable_directions = tile.tile_type.replace(" and ", "/").split(" ")
+                    for direction in passable_directions.split("/"):
                         dir = Direction[direction]
-                        accessible_from_direction[dir.opposite()] = True
-                elif tile.tile_type == "Waterfall":
-                    tile_south = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] + 1)]
-                    if tile_south is not None:
-                        if tile_south.tile_type != "Waterfall":
-                            waterfall_to = tile
-                            while waterfall_to.tile_type == "Waterfall":
-                                if waterfall_to.local_position[1] == 0:
-                                    waterfall_to = None
-                                    break
+                        accessible_from_direction[dir] = True
+                    if tile.tile_type.startswith("Jump "):
+                        # A ledge is entered with one directional input
+                        # and the field engine carries the avatar to the
+                        # first non-ledge tile in that direction.  Model
+                        # that as one navigation edge so intermediate
+                        # ledge tiles cannot be mistaken for ordinary
+                        # walkable/encounter terrain.
+                        forced_movement_to = {}
+                        for direction in passable_directions.split("/"):
+                            movement_direction = Direction[direction]
+                            x, y = tile.local_position
+                            steps = 0
+                            while True:
+                                if movement_direction is Direction.North:
+                                    y -= 1
+                                elif movement_direction is Direction.East:
+                                    x += 1
+                                elif movement_direction is Direction.South:
+                                    y += 1
                                 else:
-                                    waterfall_to = all_tiles[
-                                        tile_index(
-                                            waterfall_to.local_position[0],
-                                            waterfall_to.local_position[1] - 1,
-                                        )
-                                    ]
-                    tile_north = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] - 1)]
-                    if tile_north is not None:
-                        if tile_north.tile_type != "Waterfall":
-                            waterfall_to = tile
-                            while waterfall_to.tile_type == "Waterfall":
-                                if waterfall_to.local_position[1] == map_data.map_size[1] - 1:
-                                    waterfall_to = None
+                                    x -= 1
+                                if not (0 <= x < tile.map_size[0] and 0 <= y < tile.map_size[1]):
                                     break
-                                else:
-                                    waterfall_to = all_tiles[
-                                        tile_index(
-                                            waterfall_to.local_position[0],
-                                            waterfall_to.local_position[1] + 1,
-                                        )
-                                    ]
-                elif tile.tile_type == "Muddy Slope":
-                    tile_south = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] + 1)]
-                    if tile_south is not None:
-                        if tile_south.tile_type != "Muddy Slope":
-                            muddy_slope_to = tile
-                            while muddy_slope_to.tile_type == "Muddy Slope":
-                                if muddy_slope_to.local_position[1] == 0:
-                                    muddy_slope_to = None
+                                next_tile = all_tiles[tile_index(x, y)]
+                                steps += 1
+                                if not next_tile.tile_type.startswith("Jump "):
                                     break
-                                else:
-                                    muddy_slope_to = all_tiles[
-                                        tile_index(
-                                            muddy_slope_to.local_position[0],
-                                            muddy_slope_to.local_position[1] - 1,
-                                        )
-                                    ]
-                    tile_north = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] - 1)]
-                    if tile_north is not None:
-                        if tile_north.tile_type != "Muddy Slope":
-                            muddy_slope_to = tile
-                            while muddy_slope_to.tile_type == "Muddy Slope":
-                                if muddy_slope_to.local_position[1] == map_data.map_size[1] - 1:
-                                    muddy_slope_to = None
-                                    break
-                                else:
-                                    muddy_slope_to = all_tiles[
-                                        tile_index(
-                                            muddy_slope_to.local_position[0],
-                                            muddy_slope_to.local_position[1] + 1,
-                                        )
-                                    ]
-                elif tile.tile_type in ("Horizontal Rail", "Isolated Horizontal Rail"):
-                    needs_acro_bike = True
-                    accessible_from_direction = [False, True, False, True]
-                elif tile.tile_type in ("Vertical Rail", "Isolated Vertical Rail"):
-                    needs_acro_bike = True
-                    accessible_from_direction = [True, False, True, False]
-                elif tile.tile_type == "Bumpy Slope":
-                    needs_acro_bike = True
-                    needs_bunny_hop = True
-                    accessible_from_direction = [True, False, False, False]
-                elif tile.tile_type.endswith(" Current"):
-                    if tile.tile_type == "Eastward Current":
-                        accessible_from_direction = [True, True, True, False]
-                    elif tile.tile_type == "Westward Current":
-                        accessible_from_direction = [True, False, True, True]
-                    elif tile.tile_type == "Northward Current":
-                        accessible_from_direction = [True, True, False, True]
-                    elif tile.tile_type == "Southward Current":
-                        accessible_from_direction = [False, True, True, True]
+                            forced_movement_to[movement_direction] = (
+                                tile.map_group_and_number,
+                                (x, y),
+                                steps,
+                            )
+            elif tile.tile_type.startswith("Impassable "):
+                impassable_directions = tile.tile_type[11:].replace(" and ", "/").split("/")
+                for direction in impassable_directions:
+                    dir = Direction[direction]
+                    accessible_from_direction[dir.opposite()] = True
+            elif tile.tile_type == "Waterfall":
+                tile_south = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] + 1)]
+                if tile_south is not None:
+                    if tile_south.tile_type != "Waterfall":
+                        waterfall_to = tile
+                        while waterfall_to.tile_type == "Waterfall":
+                            if waterfall_to.local_position[1] == 0:
+                                waterfall_to = None
+                                break
+                            else:
+                                waterfall_to = all_tiles[
+                                    tile_index(
+                                        waterfall_to.local_position[0],
+                                        waterfall_to.local_position[1] - 1,
+                                    )
+                                ]
+                tile_north = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] - 1)]
+                if tile_north is not None:
+                    if tile_north.tile_type != "Waterfall":
+                        waterfall_to = tile
+                        while waterfall_to.tile_type == "Waterfall":
+                            if waterfall_to.local_position[1] == map_data.map_size[1] - 1:
+                                waterfall_to = None
+                                break
+                            else:
+                                waterfall_to = all_tiles[
+                                    tile_index(
+                                        waterfall_to.local_position[0],
+                                        waterfall_to.local_position[1] + 1,
+                                    )
+                                ]
+            elif tile.tile_type == "Muddy Slope":
+                tile_south = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] + 1)]
+                if tile_south is not None:
+                    if tile_south.tile_type != "Muddy Slope":
+                        muddy_slope_to = tile
+                        while muddy_slope_to.tile_type == "Muddy Slope":
+                            if muddy_slope_to.local_position[1] == 0:
+                                muddy_slope_to = None
+                                break
+                            else:
+                                muddy_slope_to = all_tiles[
+                                    tile_index(
+                                        muddy_slope_to.local_position[0],
+                                        muddy_slope_to.local_position[1] - 1,
+                                    )
+                                ]
+                tile_north = all_tiles[tile_index(tile.local_position[0], tile.local_position[1] - 1)]
+                if tile_north is not None:
+                    if tile_north.tile_type != "Muddy Slope":
+                        muddy_slope_to = tile
+                        while muddy_slope_to.tile_type == "Muddy Slope":
+                            if muddy_slope_to.local_position[1] == map_data.map_size[1] - 1:
+                                muddy_slope_to = None
+                                break
+                            else:
+                                muddy_slope_to = all_tiles[
+                                    tile_index(
+                                        muddy_slope_to.local_position[0],
+                                        muddy_slope_to.local_position[1] + 1,
+                                    )
+                                ]
+            elif tile.tile_type in ("Horizontal Rail", "Isolated Horizontal Rail"):
+                needs_acro_bike = True
+                accessible_from_direction = [False, True, False, True]
+            elif tile.tile_type in ("Vertical Rail", "Isolated Vertical Rail"):
+                needs_acro_bike = True
+                accessible_from_direction = [True, False, True, False]
+            elif tile.tile_type == "Bumpy Slope":
+                needs_acro_bike = True
+                needs_bunny_hop = True
+                accessible_from_direction = [True, False, False, False]
+            elif tile.tile_type.endswith(" Current"):
+                if tile.tile_type == "Eastward Current":
+                    accessible_from_direction = [True, True, True, False]
+                elif tile.tile_type == "Westward Current":
+                    accessible_from_direction = [True, False, True, True]
+                elif tile.tile_type == "Northward Current":
+                    accessible_from_direction = [True, True, False, True]
+                elif tile.tile_type == "Southward Current":
+                    accessible_from_direction = [False, True, True, True]
 
-                    destination = all_tiles[tile_index(tile.local_position[0], tile.local_position[1])]
+                destination = all_tiles[tile_index(tile.local_position[0], tile.local_position[1])]
+                steps = 0
+                while destination.tile_type.endswith(" Current"):
+                    current_map = destination.map_group_and_number
+                    x, y = destination.local_position
+                    if destination.tile_type == "Eastward Current":
+                        if x >= destination.map_size[0] - 1:
+                            x = 0
+                            current_map, offset = _get_connection_for_direction(destination, "East")
+                            y += offset
+                        else:
+                            x += 1
+                    elif destination.tile_type == "Westward Current":
+                        if x <= 0:
+                            current_map, offset = _get_connection_for_direction(destination, "West")
+                            y += offset
+                            x = get_map_data(current_map, (0, 0)).map_size[0] - 1
+                        else:
+                            x -= 1
+                    elif destination.tile_type == "Southward Current":
+                        if y >= destination.map_size[1] - 1:
+                            y = 0
+                            current_map, offset = _get_connection_for_direction(destination, "South")
+                            x += offset
+                        else:
+                            y += 1
+                    elif destination.tile_type == "Northward Current":
+                        if y <= 0:
+                            current_map, offset = _get_connection_for_direction(destination, "North")
+                            x += offset
+                            y = get_map_data(current_map, (0, 0)).map_size[1] - 1
+                        else:
+                            y -= 1
+                    next_tile = get_map_data(current_map, (x, y))
+                    if next_tile.elevation == 1 and not next_tile.collision:
+                        destination = next_tile
+                        steps += 1
+                    else:
+                        break
+                forced_movement_to = {
+                    Direction.North: (
+                        destination.map_group_and_number,
+                        destination.local_position,
+                        steps,
+                    ),
+                    Direction.East: (
+                        destination.map_group_and_number,
+                        destination.local_position,
+                        steps,
+                    ),
+                    Direction.South: (
+                        destination.map_group_and_number,
+                        destination.local_position,
+                        steps,
+                    ),
+                    Direction.West: (
+                        destination.map_group_and_number,
+                        destination.local_position,
+                        steps,
+                    ),
+                }
+            elif tile.tile_type == "Ice":
+                accessible_from_direction = [True, True, True, True]
+                forced_movement_to = {}
+                for direction in (
+                    Direction.North,
+                    Direction.East,
+                    Direction.South,
+                    Direction.West,
+                ):
                     steps = 0
-                    while destination.tile_type.endswith(" Current"):
-                        current_map = destination.map_group_and_number
-                        x, y = destination.local_position
-                        if destination.tile_type == "Eastward Current":
-                            if x >= destination.map_size[0] - 1:
-                                x = 0
-                                current_map, offset = _get_connection_for_direction(destination, "East")
-                                y += offset
-                            else:
-                                x += 1
-                        elif destination.tile_type == "Westward Current":
-                            if x <= 0:
-                                current_map, offset = _get_connection_for_direction(destination, "West")
-                                y += offset
-                                x = get_map_data(current_map, (0, 0)).map_size[0] - 1
-                            else:
-                                x -= 1
-                        elif destination.tile_type == "Southward Current":
-                            if y >= destination.map_size[1] - 1:
-                                y = 0
-                                current_map, offset = _get_connection_for_direction(destination, "South")
-                                x += offset
-                            else:
-                                y += 1
-                        elif destination.tile_type == "Northward Current":
-                            if y <= 0:
-                                current_map, offset = _get_connection_for_direction(destination, "North")
-                                x += offset
-                                y = get_map_data(current_map, (0, 0)).map_size[1] - 1
-                            else:
-                                y -= 1
-                        next_tile = get_map_data(current_map, (x, y))
-                        if next_tile.elevation == 1 and not next_tile.collision:
+                    destination = all_tiles[tile_index(tile.local_position[0], tile.local_position[1])]
+                    x, y = destination.local_position
+                    while destination.tile_type == "Ice":
+                        if direction is Direction.North:
+                            y -= 1
+                        elif direction is Direction.East:
+                            x += 1
+                        elif direction is Direction.South:
+                            y += 1
+                        else:
+                            x -= 1
+                        next_tile = get_map_data(tile.map_group_and_number, (x, y))
+                        if next_tile.elevation in (0, tile.elevation) and not next_tile.collision:
                             destination = next_tile
                             steps += 1
                         else:
                             break
-                    forced_movement_to = {
-                        Direction.North: (
-                            destination.map_group_and_number,
-                            destination.local_position,
-                            steps,
-                        ),
-                        Direction.East: (
-                            destination.map_group_and_number,
-                            destination.local_position,
-                            steps,
-                        ),
-                        Direction.South: (
-                            destination.map_group_and_number,
-                            destination.local_position,
-                            steps,
-                        ),
-                        Direction.West: (
-                            destination.map_group_and_number,
-                            destination.local_position,
-                            steps,
-                        ),
-                    }
-                elif tile.tile_type == "Ice":
-                    accessible_from_direction = [True, True, True, True]
-                    forced_movement_to = {}
-                    for direction in (
-                        Direction.North,
-                        Direction.East,
-                        Direction.South,
-                        Direction.West,
-                    ):
-                        steps = 0
-                        destination = all_tiles[tile_index(tile.local_position[0], tile.local_position[1])]
-                        x, y = destination.local_position
-                        while destination.tile_type == "Ice":
-                            if direction is Direction.North:
-                                y -= 1
-                            elif direction is Direction.East:
-                                x += 1
-                            elif direction is Direction.South:
-                                y += 1
-                            else:
-                                x -= 1
-                            next_tile = get_map_data(tile.map_group_and_number, (x, y))
-                            if next_tile.elevation in (0, tile.elevation) and not next_tile.collision:
-                                destination = next_tile
-                                steps += 1
-                            else:
-                                break
-                        forced_movement_to[direction] = (
-                            destination.map_group_and_number,
-                            destination.local_position,
-                            steps,
-                        )
-                elif not self._is_optional_blocker(tile.local_position):
-                    accessible_from_direction = [True, True, True, True]
-
-                on_enter_event_triggers = {}
-                key = tile_index(*tile.local_position)
-                if key in event_triggers:
-                    for trigger_var_number, trigger_value in event_triggers[key]:
-                        on_enter_event_triggers[trigger_var_number] = trigger_value
-
-                warps_to = None
-                if key in warp_cache:
-                    for destination in warp_cache[key]:
-                        extra_warp_direction = None
-                        if tile.tile_type.endswith(" Arrow Warp"):
-                            match tile.tile_type:
-                                case "North Arrow Warp":
-                                    extra_warp_direction = Direction.North
-                                case "South Arrow Warp" | "Water South Arrow Warp":
-                                    extra_warp_direction = Direction.South
-                                case "East Arrow Warp":
-                                    extra_warp_direction = Direction.East
-                                case "West Arrow Warp":
-                                    extra_warp_direction = Direction.West
-                        warps_to = (
-                            (destination.map_group, destination.map_number),
-                            destination.local_position,
-                            extra_warp_direction,
-                        )
-
-                self._tiles.append(
-                    PathTile(
-                        self,
-                        tile.local_position,
-                        tile.elevation,
-                        tile.has_encounters,
-                        terrain_cost(tile.tile_type),
-                        accessible_from_direction,
-                        None,
-                        None,
-                        on_enter_event_triggers,
-                        warps_to,
-                        (waterfall_to.local_position if waterfall_to is not None else None),
-                        (muddy_slope_to.local_position if muddy_slope_to is not None else None),
-                        forced_movement_to,
-                        needs_acro_bike,
-                        needs_bunny_hop,
-                        cannot_run=(
-                            map_data.map_type == "Underwater"
-                            or not map_data.is_running_possible
-                            or tile.tile_type
-                            in (
-                                "Long Grass",
-                                "No Running",
-                                "Hot Springs",
-                                "Fortree Bridge",
-                            )
-                        ),
-                        tile_type=tile.tile_type,
-                        metatile_behavior=tile.metatile_behavior,
+                    forced_movement_to[direction] = (
+                        destination.map_group_and_number,
+                        destination.local_position,
+                        steps,
                     )
-                )
-            for map_object in map_data.objects:
-                try:
-                    tile = self._tiles[tile_index(*map_object.local_coordinates)]
-                except IndexError:
-                    # If loaded map object data is invalid, a map object's coordinates might be out of bounds.
-                    # This `except` block catches that case and pretends like the object is not loaded at all.
-                    continue
-                if map_object.flag_id != 0:
-                    tile.dynamic_collision_flag = map_object.flag_id
-                tile.dynamic_object_id = map_object.local_id
+            elif not self._is_optional_blocker(tile.local_position):
+                accessible_from_direction = [True, True, True, True]
 
-        return self._tiles
+            on_enter_event_triggers = {}
+            key = tile_index(*tile.local_position)
+            if key in event_triggers:
+                for trigger_var_number, trigger_value in event_triggers[key]:
+                    on_enter_event_triggers[trigger_var_number] = trigger_value
+
+            warps_to = None
+            if key in warp_cache:
+                for destination in warp_cache[key]:
+                    extra_warp_direction = None
+                    if tile.tile_type.endswith(" Arrow Warp"):
+                        match tile.tile_type:
+                            case "North Arrow Warp":
+                                extra_warp_direction = Direction.North
+                            case "South Arrow Warp" | "Water South Arrow Warp":
+                                extra_warp_direction = Direction.South
+                            case "East Arrow Warp":
+                                extra_warp_direction = Direction.East
+                            case "West Arrow Warp":
+                                extra_warp_direction = Direction.West
+                    warps_to = (
+                        (destination.map_group, destination.map_number),
+                        destination.local_position,
+                        extra_warp_direction,
+                    )
+
+            built_tiles.append(
+                PathTile(
+                    self,
+                    tile.local_position,
+                    tile.elevation,
+                    tile.has_encounters,
+                    terrain_cost(tile.tile_type),
+                    accessible_from_direction,
+                    None,
+                    None,
+                    on_enter_event_triggers,
+                    warps_to,
+                    (waterfall_to.local_position if waterfall_to is not None else None),
+                    (muddy_slope_to.local_position if muddy_slope_to is not None else None),
+                    forced_movement_to,
+                    needs_acro_bike,
+                    needs_bunny_hop,
+                    cannot_run=(
+                        map_data.map_type == "Underwater"
+                        or not map_data.is_running_possible
+                        or tile.tile_type
+                        in (
+                            "Long Grass",
+                            "No Running",
+                            "Hot Springs",
+                            "Fortree Bridge",
+                        )
+                    ),
+                    tile_type=tile.tile_type,
+                    metatile_behavior=tile.metatile_behavior,
+                )
+            )
+        for map_object in map_data.objects:
+            try:
+                tile = built_tiles[tile_index(*map_object.local_coordinates)]
+            except IndexError:
+                # If loaded map object data is invalid, a map object's coordinates might be out of bounds.
+                # This `except` block catches that case and pretends like the object is not loaded at all.
+                continue
+            if map_object.flag_id != 0:
+                tile.dynamic_collision_flag = map_object.flag_id
+            tile.dynamic_object_id = map_object.local_id
+
+        return built_tiles
 
     def get_tile(self, local_coordinates: tuple[int, int]) -> PathTile:
         return self.tiles[local_coordinates[1] * self.size[0] + local_coordinates[0]]
