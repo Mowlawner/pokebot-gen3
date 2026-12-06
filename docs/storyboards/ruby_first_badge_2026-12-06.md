@@ -12,7 +12,7 @@ Starter Treecko. Times are game time (h:mm:ss). Lines marked (inferred) are my r
 | Linda | Wurmple → Silcoon (Lv7) → Beautifly (Lv10) | 0:08:53 | Route 101 | Lv15 |
 | Wilburn | Shroomish | 0:34:24 | Petalburg Woods | Lv15 |
 
-A small party: three real members. Seven balls and a Great Ball were thrown on Routes 104 and 116 and in the Woods; only the Woods catch landed. Four encounters were burned (Route 102 Seedot ran away; Route 103 Zigzagoon was knocked out; Route 104 and Route 116 ran away after 3 and 4 balls). "ZIGZAGOON" at 0:16:55 and Hubert's "re-join" at 0:18:07 are Wally's tutorial swapping the party out and back (not real).
+A small party: three real members. Nine balls were thrown (eight Poké Balls and a Great Ball: Route 101 once, Route 104 three times, the Woods once, Route 116 four times); the Route 101 and Woods throws caught Wurmple and Shroomish and the other seven failed. Four encounters were burned (Route 102 Seedot ran away; Route 103 Zigzagoon was knocked out; Route 104 and Route 116 ran away after 3 and 4 balls). "ZIGZAGOON" at 0:16:55 and Hubert's "re-join" at 0:18:07 are Wally's tutorial swapping the party out and back (not real).
 
 ## Panels
 1. **Rescue (0:02:32 – 0:03:45).** The rival is met, Birch is saved on Route 101, Treecko joins; starter obtained in the lab at 0:03:45.
@@ -21,7 +21,7 @@ A small party: three real members. Seven balls and a Great Ball were thrown on R
 4. **Burned encounters (0:10 – 0:14).** Route 102's Seedot flees after a hit from Hubert's Absorb. Route 103's Zigzagoon is knocked out by a critical Pound (Hubert at Lv6), which ends that route's chance. Calvin on Route 102 falls at 0:12:54.
 5. **Petalburg (0:16:25 – 0:18:23).** Wally's catch tutorial plays; the party is swapped out and restored.
 6. **Route 104 (0:19:21 – 0:19:46).** Three Poké Balls, none hold; it runs. Another burned route.
-7. **Petalburg Woods (0:34:05 – 0:51:59).** One ball catches Wilburn (Shroomish) at 0:34:24. Lyle (six down), a Team Aqua Grunt and James fall; the Devon researcher scene ends at 0:49:49. Hubert gets critical hits on Wurmples at 0:44:06, 0:46:23 and 0:51:47.
+7. **Petalburg Woods (0:34:05 – 0:51:59).** One ball catches Wilburn (Shroomish) at 0:34:24. Lyle (six down), a Team Aqua Grunt and James fall; the Devon researcher scene ends at 0:49:49. Hubert lands critical hits on Wurmple at 0:44:06 and 0:46:23 and on Nincada at 0:51:47.
 8. **Rustboro (0:54:57).** "Roxanne available." The Route 116 catch tries (Great Ball + 3 Poké Balls, 0:56:59 – 0:57:35) all fail.
 9. **The long wait (≈ 1 – 2:50).** Linda evolves to Silcoon (1:05:41) and Beautifly (1:49:39); Jose falls on Route 116 at 2:22:40 (Linda gets a critical on his Wurmple at 2:19:55).
 10. **Roxanne – plan (≈ 2:50).** Before the fight the bot records its intent: Hubert (Treecko) opens with Absorb on the Geodudes; Nosepass is predicted at 99% no-faint, 0.01 expected faints, over about 9 turns.
