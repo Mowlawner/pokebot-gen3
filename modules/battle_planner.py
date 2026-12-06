@@ -2868,6 +2868,28 @@ def knowledge_for_planner(knowledge: BattleKnowledge | None) -> BattleKnowledge 
     return knowledge
 
 
+def _net_progress_index(events) -> int:
+    """Index of the last event that moved a fight forward: a foe fainting, or the foe's HP reaching a new low for the Pokémon it has out.
+
+    Any damage used to count, so a 1 HP chip the foe healed straight back (Nosepass with its Potions and berry) kept resetting the
+    no-progress streaks while nothing advanced: run 115348 spent 32,000 frames switching and healing against Nosepass at 33 to 37 HP.
+    Heals do not lower the bar, so only damage that gets below every HP the foe has been at since it came out counts.
+    """
+
+    progress_index = -1
+    lowest: int | None = None
+    for index, event in enumerate(events):
+        if isinstance(event, PokemonFainted) and event.side == "opponent":
+            progress_index = index
+            lowest = None
+        elif isinstance(event, DamageOccurred) and event.side == "opponent" and event.amount > 0:
+            after = event.hp_after
+            if lowest is None or after < lowest:
+                lowest = after
+                progress_index = index
+    return progress_index
+
+
 def _observed_switch_pressure(knowledge: BattleKnowledge | None) -> tuple[int, int]:
     """Return no-progress switch streak and repeated-slot pressure.
 
@@ -2881,12 +2903,7 @@ def _observed_switch_pressure(knowledge: BattleKnowledge | None) -> tuple[int, i
     if knowledge is None:
         return 0, 0
     events = tuple(getattr(knowledge, "events", ()) or ())
-    progress_index = -1
-    for index, event in enumerate(events):
-        if isinstance(event, DamageOccurred) and event.side == "opponent" and event.amount > 0:
-            progress_index = index
-        elif isinstance(event, PokemonFainted) and event.side == "opponent":
-            progress_index = index
+    progress_index = _net_progress_index(events)
     switches = tuple(
         event
         for event in events[progress_index + 1 :]
@@ -2913,12 +2930,7 @@ def _observed_heal_streak(knowledge: BattleKnowledge | None) -> int:
     if knowledge is None:
         return 0
     events = tuple(getattr(knowledge, "events", ()) or ())
-    progress_index = -1
-    for index, event in enumerate(events):
-        if isinstance(event, DamageOccurred) and event.side == "opponent" and event.amount > 0:
-            progress_index = index
-        elif isinstance(event, PokemonFainted) and event.side == "opponent":
-            progress_index = index
+    progress_index = _net_progress_index(events)
     return sum(
         1
         for event in events[progress_index + 1 :]

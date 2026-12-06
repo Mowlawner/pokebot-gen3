@@ -138,3 +138,25 @@ def test_the_rom_table_reader_stops_at_the_terminator_and_distrusts_a_truncated_
         with patch("modules.memory.read_symbol", return_value=pointer), patch("modules.context.context.emulator", emulator, create=True):
             assert _rom_level_up_entries_cached("rom", 293) == expected
     _rom_level_up_entries_cached.cache_clear()
+
+
+def test_a_chip_the_foe_heals_back_is_not_progress_for_the_stall_streaks():
+    """Run 115348's Nosepass fight: Poison Sting chipped 1-3 HP, Potions and a berry healed it back, and every chip reset the no-progress streaks."""
+
+    from modules.battle_observation import DamageOccurred, HealingOccurred
+    from modules.battle_planner import _net_progress_index, _observed_heal_streak
+    from types import SimpleNamespace
+
+    def chip(before, after):
+        return DamageOccurred(1, "opponent", 0, before - after, before, after)
+
+    events = (
+        chip(37, 33),  # a new low: progress
+        HealingOccurred(2, "opponent", 0, 20, 33, 37),
+        chip(37, 34),  # still above the 33 already reached: not progress
+        HealingOccurred(3, "player", 0, 20, 10, 30),
+        chip(37, 35),
+    )
+    assert _net_progress_index(events) == 0
+    assert _observed_heal_streak(SimpleNamespace(events=events)) == 1
+    assert _net_progress_index(events + (chip(35, 30),)) == 5  # a genuinely lower HP is progress again
