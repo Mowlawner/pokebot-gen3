@@ -17,7 +17,7 @@ Both ROMs boot offline (`tools/profile_map_build.boot`, its own process, no bot 
   Onix has Tackle, Bind and Rock Tomb, all with IV 0. Roxanne carries two Potions; Brock carries none, so the foe-potion modelling has nothing to do here.
 * The Pewter gym holds Brock, one trainer (Camper Liam) and the Gym Guy (*source*, `data/maps/PewterCity_Gym/map.json`).
 
-Recorded in `game_profile.FIREREAD`/`LEAFGREEN`: record size, party entry sizes, gym leader class, rival class. The trainer-class labels and boss flags of the chronicle come from
+Recorded in `game_profile.FIRERED`/`LEAFGREEN`: record size, party entry sizes, gym leader class, rival class. The trainer-class labels and boss flags of the chronicle come from
 the ROM's own class table, so no FRLG-specific table is needed there.
 
 ## 2. The slice, from the source
