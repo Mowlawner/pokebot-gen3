@@ -3859,6 +3859,8 @@ def format_battle_roots(decision: PlannerDecision, planner_context: "PlannerCont
         f"unsupported_ceiling={planner_context.unsupported_response_ceiling} "
         f"foe_damage_max={planner_context.opponent_damage_max} switch_streak={planner_context.switch_streak} "
         f"switch_blocked={getattr(planner_context, 'switch_blocked', None)!r} "
+        f"foe_model={'uniform' if getattr(planner_context, 'opponent_moveset_exact', False) and planner_context.is_wild else 'worst_case'} "
+        f"foe_moves={tuple(move.name for move in planner_context.opponent_moves)!r} "
         f"cycle_pressure={planner_context.switch_cycle_pressure} "
         f"stages={dict(planner_context.active_stat_stages)!r} "
         f"nodes={getattr(result, 'expanded_nodes', None)} budget={getattr(result, 'budget_exhaustion', None)} "
