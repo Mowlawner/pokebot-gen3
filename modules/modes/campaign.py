@@ -2160,6 +2160,38 @@ def _overworld_position_is_coherent(overworld) -> bool:
         return False
 
 
+_reported_incoherent_positions: set = set()
+
+
+def _report_incoherent_position(overworld) -> None:
+    """Say once per (map, tile) what the bot's tile model holds when it cannot find the avatar in it.
+
+    Stalls at the Petalburg Center door and outside it sat on "avatar coordinate is not present in current overworld topology" for the rest of the run
+    while an offline load of the same state found the tile. The live tile grid is what differs, so print its map, extent and size.
+    """
+
+    try:
+        coordinates = getattr(overworld, "player_coordinates", None)
+        map_id = getattr(overworld, "map_id", None)
+        key = (map_id, coordinates)
+        if key in _reported_incoherent_positions:
+            return
+        _reported_incoherent_positions.add(key)
+        tiles = tuple(getattr(overworld, "tiles", ()) or ())
+        xs = [tile.location[1][0] for tile in tiles if getattr(tile, "location", None)]
+        ys = [tile.location[1][1] for tile in tiles if getattr(tile, "location", None)]
+        maps = sorted({tile.location[0] for tile in tiles if getattr(tile, "location", None)})
+        print_always(
+            lambda: (
+                f"OVERWORLD_INCOHERENT_POSITION: map={map_id!r} player={coordinates!r} tiles={len(tiles)} tile_maps={maps!r} "
+                f"x={(min(xs), max(xs)) if xs else None} y={(min(ys), max(ys)) if ys else None} "
+                f"controllable={getattr(overworld, 'controllable', None)!r} transition={getattr(overworld, 'transition_in_progress', None)!r}"
+            )
+        )
+    except Exception:  # a diagnostic never changes a decision
+        pass
+
+
 class CampaignProgressionMode(BotMode):
     """Bot mode that delegates each frame to observation-driven campaign planning."""
 
@@ -3346,6 +3378,7 @@ class CampaignProgressionMode(BotMode):
             # executor can observe its postcondition.
             overworld_availability = Availability.UNKNOWN
             overworld_reason = "avatar coordinate is not present in current overworld topology"
+            _report_incoherent_position(overworld)
         else:
             # The avatar can become controllable before a post-battle native
             # script has released the field. Use the shared interaction

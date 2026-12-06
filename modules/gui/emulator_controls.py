@@ -138,7 +138,27 @@ class EmulatorControls:
         )
 
         self.bot_message.config(text=context.message)
-        self.campaign_status.config(text=format_campaign_status(context.campaign_status))
+        self.campaign_status.config(text=self._status_text())
+
+    def _status_text(self) -> str:
+        """The campaign status panel: next badge, step and reason in the overworld; the battle plan during a fight. Falls back to the plain status."""
+
+        try:
+            from modules import battle_plan_log
+            from modules.nuzlocke.campaign_status import format_status_panel
+
+            in_battle = get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING)
+            plan = battle_plan_log.current(getattr(context, "frame", None)) if in_battle else None
+            badges = None
+            snapshot = getattr(getattr(context, "nuzlocke_runtime", None), "latest_snapshot", None)
+            flags = getattr(getattr(snapshot, "progression", None), "badges", None)
+            if flags is not None:
+                badges = sum(1 for flag in flags if getattr(flag, "value", False))
+            return format_status_panel(
+                context.campaign_status, plan=plan, in_battle=in_battle, badges_earned=badges, readiness=getattr(context, "campaign_trainer_readiness", None)
+            )
+        except Exception:
+            return format_campaign_status(context.campaign_status)
 
     def on_frame_render(self):
         self._update_stats()
@@ -146,7 +166,7 @@ class EmulatorControls:
         # loop. Refresh this label every rendered frame so the GUI cannot
         # retain a stale objective/target/intent while the emulator advances.
         if self.campaign_status is not None:
-            self.campaign_status.config(text=format_campaign_status(context.campaign_status))
+            self.campaign_status.config(text=self._status_text())
         if context.bot_mode != self.last_known_bot_mode:
             self.last_known_bot_mode = context.bot_mode
             self.update()

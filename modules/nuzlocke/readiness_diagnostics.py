@@ -347,6 +347,11 @@ class ReadinessObservationScheduler:
                 can_reuse = self._cached_transient_context == transient_context
                 if not can_reuse:
                     cache_miss_reason = "transient_context_changed"
+                elif self._age >= self._unknown_max_age_ticks:
+                    # The avatar has not moved, and while this reading stands it will not: the controller idles waiting for it. A reading taken on the
+                    # arrival tile itself (the Pokémon Center door mat) would otherwise be reused forever; retake it after a bounded time.
+                    can_reuse = False
+                    cache_miss_reason = "transient_cache_expired_in_place"
             else:
                 # Lightweight embedders may not have a live coordinate
                 # callback. Keep their historical behavior bounded rather

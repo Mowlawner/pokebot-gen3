@@ -250,3 +250,48 @@ class PendingAssessmentTests(unittest.TestCase):
         # The settled answer is then reused as usual.
         self.assertIs(scheduler.observe("objective", "goal"), settled)
         self.assertEqual(len(calls), 3)
+
+
+class TransientReadinessDeadlockTests(unittest.TestCase):
+    """An "overworld unavailable" reading taken while the avatar already stands on its arrival tile must not be reused forever.
+
+    The scheduler refreshed a transient reading only when the avatar's tile changed. The controller was idle waiting for that reading, so the avatar never
+    moved and the reading never expired: three live runs sat on the Petalburg Center's door mat for the rest of the run.
+    """
+
+    def observation(self, available):
+        flag = Availability.KNOWN if available else Availability.UNKNOWN
+        return SimpleNamespace(overworld_availability=flag, resource_availability=Availability.KNOWN, party_availability=Availability.KNOWN)
+
+    def test_a_transient_reading_is_retaken_after_a_bounded_time_even_though_the_avatar_never_moves(self):
+        results = [self.observation(False), self.observation(True)]
+        calls = []
+        scheduler = ReadinessObservationScheduler(
+            lambda *_: calls.append(1) or results[min(len(calls) - 1, 1)],
+            lambda: ("OVERWORLD", (8, 4)),
+            max_age_ticks=15,
+            unknown_max_age_ticks=90,
+            transient_context=lambda: ((8, 4), (7, 8)),  # the avatar stays on the door mat
+        )
+        first = scheduler.observe("objective", "goal")
+        self.assertIs(first.overworld_availability, Availability.UNKNOWN)
+        for _ in range(60):  # still within the bound: reused, no expensive refresh
+            scheduler.observe("objective", "goal")
+        self.assertEqual(len(calls), 1)
+        latest = first
+        for _ in range(60):  # past the bound the reading is retaken and the stall clears
+            latest = scheduler.observe("objective", "goal")
+        self.assertEqual(len(calls), 2)
+        self.assertIs(latest.overworld_availability, Availability.KNOWN)
+
+    def test_a_stable_reading_is_still_reused_indefinitely(self):
+        calls = []
+        scheduler = ReadinessObservationScheduler(
+            lambda *_: calls.append(1) or self.observation(True),
+            lambda: ("OVERWORLD", (8, 4)),
+            unknown_max_age_ticks=90,
+            transient_context=lambda: ((8, 4), (7, 8)),
+        )
+        for _ in range(300):
+            scheduler.observe("objective", "goal")
+        self.assertEqual(len(calls), 1)

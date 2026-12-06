@@ -346,6 +346,7 @@ class ChronicleRecorder:
         for event in events:
             if type(event).__name__ != "BattleStarted":
                 self._on_event(snapshot, event, rules_state)
+        self._record_battle_plans(snapshot)
         self._diff_party(snapshot)
         self._diff_inventory(snapshot)
         self._diff_badges(snapshot)
@@ -380,6 +381,7 @@ class ChronicleRecorder:
             self._previous_hp = {}
             self._previous_status = {}
             self._previous_temporary = {}
+            self._forget_battle_plan()
         elif name == "BattleEnded":
             self._on_battle_ended(snapshot, event)
         elif name == "PokemonFainted":
@@ -388,6 +390,35 @@ class ChronicleRecorder:
             self._entry("whiteout", snapshot, {"run_ending": event.run_ending}, frame=event.frame)
         elif name == "RunFailed":
             self._entry("run_failed", snapshot, {"reason": event.reason}, frame=event.frame)
+
+    def _record_battle_plans(self, snapshot) -> None:
+        """Write the plan entries the planner published since the last frame: the intent when the fight's plan forms, and each time it changes."""
+
+        try:
+            from modules import battle_plan_log
+
+            for entry in battle_plan_log.take_pending():
+                kind = entry.pop("kind")
+                frame = entry.pop("frame", None)
+                self._entry(kind, snapshot, entry, frame=frame)
+        except Exception:  # the chronicle is a recording layer; it must never reach the run
+            pass
+
+    def _forget_battle_plan(self) -> None:
+        try:
+            from modules import battle_plan_log
+
+            battle_plan_log.clear()
+        except Exception:
+            pass
+
+    def _finish_battle_plan(self) -> dict | None:
+        try:
+            from modules import battle_plan_log
+
+            return battle_plan_log.finish()
+        except Exception:
+            return None
 
     def _is_boss(self, trainer: dict | None) -> bool:
         return bool(trainer and (trainer.get("is_boss") or trainer.get("class_id") in BOSS_TRAINER_CLASSES))
@@ -412,6 +443,8 @@ class ChronicleRecorder:
             if tags:
                 self._entry("critical_hit", snapshot, self._hit_details(hit, tags, battle, trainer), frame=hit.frame)
         report = self._battle_report(snapshot, battle) if event.is_trainer else None
+        # What the bot meant to do, next to how it went (``our_losses`` below is the outcome to compare with ``expected_faints``).
+        plan = self._finish_battle_plan() if event.is_trainer else None
         if event.is_trainer and outcome.casefold() == "won":
             self._entry(
                 "trainer_defeated",
@@ -427,6 +460,7 @@ class ChronicleRecorder:
                     "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
                     "items_used": list(battle.items_used),
                     "battle_report": report,
+                    "battle_plan": plan,
                 },
                 frame=event.frame,
             )
@@ -434,7 +468,7 @@ class ChronicleRecorder:
             self._entry(
                 "trainer_battle_ended",
                 snapshot,
-                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss, "battle_report": report},
+                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss, "battle_report": report, "battle_plan": plan},
                 frame=event.frame,
             )
         self._last_battle_summary = {
