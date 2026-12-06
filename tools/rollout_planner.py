@@ -108,10 +108,13 @@ class Plan:
     setup: str | None
     count: int
     finisher: str
+    handoff: str | None = None  # after the setup, switch to this member (if the foe has not trapped mine) and let it finish
 
     def label(self) -> str:
         head = f"{self.opener}"
-        if self.setup:
+        if self.setup and self.handoff:
+            head += f": {self.setup} x{self.count}, then hand off to {self.handoff}"
+        elif self.setup:
             head += f": {self.setup} x{self.count}, then {self.finisher}"
         else:
             head += f": {self.finisher}"
@@ -221,6 +224,12 @@ def generate_plans(scenario: Scenario) -> list[Plan]:
             for setup in setups:
                 for count in SETUP_COUNTS[setup.stat_effect[0]]:
                     plans.append(Plan(mon.name, setup.name, count, finisher_name))
+        if setups and damaging and scenario.can_switch:
+            for setup in setups:
+                for count in SETUP_COUNTS[setup.stat_effect[0]]:
+                    for other in scenario.mons:
+                        if other.name != mon.name:
+                            plans.append(Plan(mon.name, setup.name, count, damaging[0].name, handoff=other.name))
     return plans
 
 
@@ -259,7 +268,7 @@ class Rollout:
         rng = self.rng
         accuracy = move.accuracy
         stage = max(-6, min(6, self.my(mon.name).get("accuracy", 0) - self.foe_stage.get("evasion", 0)))
-        if move.effect != "ALWAYS_HIT" and accuracy < 1.0 or stage:
+        if move.effect not in ("ALWAYS_HIT", "STRUGGLE") and (accuracy < 1.0 or stage):
             if rng.random() * 100 >= accuracy * 100 * ACCURACY_RATIOS[stage] // 100:
                 return 0
         hits = rng.choice(MULTI_HIT_COUNTS) if move.effect == "MULTI_HIT" else 1
@@ -379,6 +388,8 @@ class Rollout:
             return
         damage = self.my_hit(mon, move)
         self.foe_hp = max(0, self.foe_hp - damage)
+        if move.effect == "STRUGGLE":
+            self.hp[mon.name] = max(0, self.hp[mon.name] - max(1, damage // 4))
         if move.effect == "ABSORB" and damage:
             self.hp[mon.name] = min(mon.max_hp, self.hp[mon.name] + max(1, damage // 2))
 
@@ -398,7 +409,21 @@ class Rollout:
             if move and self.usable(mon, move):
                 return move
         damaging = [move for move in mon.moves if move.damaging and self.usable(mon, move)]
-        return max(damaging, key=lambda move: move.mean) if damaging else None
+        if damaging:
+            return max(damaging, key=lambda move: move.mean)
+        if any(not move.pp or self.pp[(mon.name, move.name)] > 0 for move in mon.moves):
+            return None  # it still has PP, just nothing that damages: the caller brings someone else in
+        return self.struggle(mon)
+
+    def struggle(self, mon):
+        """Out of PP everywhere: Struggle is typeless, always hits and recoils for a quarter of the damage (pret: RECOIL_25). Power 50 against Scratch-like
+        40, so scale the member's strongest listed physical move by 50/40 as a stand-in for the figure the context does not carry."""
+
+        physical = [move for move in mon.moves if move.damaging and move.physical] or [move for move in mon.moves if move.damaging]
+        if not physical:
+            return None
+        base = max(physical, key=lambda move: move.high)
+        return SimMove("Struggle", max(1, int(base.low * 1.25)), max(1, int(base.high * 1.25)), 1.0, True, "STRUGGLE", crit_chance=1 / 16)
 
     def want_potion(self, mon):
         if not self.potions or not self.s.potion_heal:
@@ -430,6 +455,17 @@ class Rollout:
             scripted = None
             if active == scripted_member:
                 scripted = plan.setup if setup_left > 0 else plan.finisher
+            if plan.handoff and active == scripted_member and setup_left <= 0 and not self.trapped and plan.handoff in self.alive:
+                active = plan.handoff  # setup done: the fresh attacker comes in and takes the foe's free action
+                scripted_member = None
+                incoming = self.mons[active]
+                self.foe_act(incoming, self.foe_choice(incoming))
+                if self.hp[active] <= 0:
+                    self.alive.remove(active)
+                    self.faints.append(active)
+                    self.trapped = False
+                    active = self.next_member(active)
+                continue
             if self.want_potion(mon):
                 move = "potion"
             else:
@@ -471,6 +507,7 @@ class Rollout:
                 self.trapped = False
                 self.my_stage.pop(active, None)
                 active = self.next_member(active)
+        self.final_active = active
         return Outcome(self.foe_hp <= 0, tuple(self.faints), turns, start_hp - sum(self.hp.values()), s.potions - self.potions)
 
 
@@ -513,7 +550,7 @@ class PlanStats:
         return (self.mean_faints + (1 - self.wins / self.n) * 6, -self.clean / self.n, self.hp_lost / self.n)
 
 
-def evaluate(scenario: Scenario, rollouts: int = 1500, screen: int = 150, keep: int = 14, seed: int = 1, plans: list[Plan] | None = None) -> list[PlanStats]:
+def evaluate(scenario: Scenario, rollouts: int = 1500, screen: int = 150, keep: int = 24, seed: int = 1, plans: list[Plan] | None = None) -> list[PlanStats]:
     """Successive halving: every plan gets ``screen`` rollouts, the best ``keep`` get the rest. Seeds are shared across plans."""
 
     plans = plans if plans is not None else generate_plans(scenario)
@@ -528,6 +565,27 @@ def evaluate(scenario: Scenario, rollouts: int = 1500, screen: int = 150, keep: 
             item.add(Rollout(scenario, item.plan, random.Random(seed * 1_000_003 + index)).run())
     finalists.sort(key=PlanStats.key)
     return finalists
+
+
+def recommend(stats: list[PlanStats], tolerance: float = 0.05) -> PlanStats:
+    """Safety first, then speed: among plans within ``tolerance`` mean faints (and two standard errors) of the safest, take the one with the fewest turns."""
+
+    safest = min(stats, key=lambda item: item.mean_faints)
+    near = [item for item in stats if item.mean_faints <= safest.mean_faints + max(tolerance, 2 * safest.stderr, 2 * item.stderr)]
+    return min(near, key=lambda item: (item.turns / item.n, item.mean_faints))
+
+
+def frontier(stats: list[PlanStats]) -> list[PlanStats]:
+    """Plans no other plan beats on both mean faints and turns, safest first."""
+
+    ordered = sorted(stats, key=lambda item: (item.mean_faints, item.turns / item.n))
+    result, best_turns = [], float("inf")
+    for item in ordered:
+        turns = item.turns / item.n
+        if turns < best_turns:
+            result.append(item)
+            best_turns = turns
+    return result
 
 
 def format_table(stats: list[PlanStats], limit: int = 10) -> str:
@@ -608,6 +666,189 @@ def lead_table(scenario: Scenario, rollouts: int = 800, seed: int = 1) -> list[P
     return sorted(best.values(), key=PlanStats.key)
 
 
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+# Several foes in a row (a gym leader's team). HP, PP, Potions and who is on the field carry from one fight to the next; each foe starts fresh.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Team:
+    stages: tuple[Scenario, ...]  # one per foe, in order; members share names (matched by party index) across stages
+
+
+@dataclass
+class TeamOutcome:
+    won: bool
+    faints: tuple
+    turns: int
+    potions_used: int
+    stage_turns: tuple
+    foe_potions_left: int = 0
+
+
+def canonical_names(first: Scenario) -> dict[int, str]:
+    return {mon.party_index: mon.name for mon in first.mons}
+
+
+def rename_by_party_index(scenario: Scenario, names: dict[int, str]) -> Scenario:
+    """Contexts name the active member by species and the bench by nickname; party index is the stable identity."""
+
+    from dataclasses import replace as dc_replace
+
+    active_index = next((mon.party_index for mon in scenario.mons if mon.name == scenario.active), -1)
+    mons = tuple(dc_replace(mon, name=names.get(mon.party_index, mon.name)) for mon in scenario.mons)
+    return dc_replace(scenario, mons=mons, active=names.get(active_index, scenario.active))
+
+
+def with_status_moves_from(scenario: Scenario, later: Scenario) -> Scenario:
+    """Add the zero-damage moves a later recording shows for a member (old recordings dropped bench status moves; their effect does not depend on the foe)."""
+
+    from dataclasses import replace as dc_replace
+
+    extra = {mon.party_index: [move for move in mon.moves if not move.damaging] for mon in later.mons}
+    mons = []
+    for mon in scenario.mons:
+        have = {move.name for move in mon.moves}
+        added = tuple(move for move in extra.get(mon.party_index, []) if move.name not in have)
+        mons.append(dc_replace(mon, moves=mon.moves + added))
+    return dc_replace(scenario, mons=tuple(mons))
+
+
+def run_team(team: Team, plans: tuple, rng: random.Random) -> TeamOutcome:
+    from dataclasses import replace as dc_replace
+
+    first = team.stages[0]
+    hp = {mon.name: mon.hp for mon in first.mons}
+    pp = {(mon.name, move.name): move.pp for mon in first.mons for move in mon.moves if move.pp}
+    alive = set(hp)
+    active, potions, foe_potions = first.active, first.potions, first.foe_potions
+    faints, turns, stage_turns, potions_used = [], 0, [], 0
+    for index, base in enumerate(team.stages):
+        mons = []
+        for mon in base.mons:
+            if mon.name not in alive:
+                continue
+            moves = tuple(dc_replace(move, pp=(pp.get((mon.name, move.name), move.pp) or -1) if move.pp else 0) for move in mon.moves)
+            mons.append(dc_replace(mon, hp=hp[mon.name], moves=moves))
+        if not mons:
+            return TeamOutcome(False, tuple(faints), turns, potions_used, tuple(stage_turns))
+        if active not in alive:
+            active = mons[0].name
+        scenario = dc_replace(base, mons=tuple(mons), active=active, potions=potions, foe_potions=foe_potions, free_opener=base.free_opener)
+        plan = plans[index]
+        if plan is None or plan.opener not in alive:
+            plan = Plan(active, None, 0, "")
+        rollout = Rollout(scenario, plan, rng)
+        outcome = rollout.run()
+        turns += outcome.turns
+        stage_turns.append(outcome.turns)
+        faints.extend(outcome.faints)
+        potions_used += outcome.potions_used
+        potions, foe_potions = rollout.potions, rollout.foe_potions
+        for name in outcome.faints:
+            alive.discard(name)
+        for name, value in rollout.hp.items():
+            if name in hp:
+                hp[name] = value
+        for key, value in rollout.pp.items():
+            pp[key] = value
+        if not outcome.won:
+            return TeamOutcome(False, tuple(faints), turns, potions_used, tuple(stage_turns))
+        active = rollout.final_active if rollout.final_active in alive else None
+        if active is None:
+            active = next(iter(sorted(alive)), None)
+    return TeamOutcome(True, tuple(faints), turns, potions_used, tuple(stage_turns), foe_potions)
+
+
+@dataclass
+class TeamStats:
+    plans: tuple
+    n: int = 0
+    wins: int = 0
+    faint_total: int = 0
+    clean: int = 0
+    turns: int = 0
+    potions: int = 0
+    faint_by: dict = field(default_factory=dict)
+
+    def add(self, outcome: TeamOutcome) -> None:
+        self.n += 1
+        self.wins += outcome.won
+        self.faint_total += len(outcome.faints)
+        self.clean += outcome.won and not outcome.faints
+        self.turns += outcome.turns
+        self.potions += outcome.potions_used
+        for name in outcome.faints:
+            self.faint_by[name] = self.faint_by.get(name, 0) + 1
+
+    @property
+    def mean_faints(self) -> float:
+        return self.faint_total / self.n
+
+    def key(self):
+        return (self.mean_faints + (1 - self.wins / self.n) * 6, -self.clean / self.n, self.turns / self.n)
+
+    def label(self) -> str:
+        return "  |  ".join(plan.label() if plan else "(stay in)" for plan in self.plans)
+
+
+def stage_library(stage: Scenario, first: bool, per_stage: int = 3, rollouts: int = 300) -> list:
+    """Candidate plans for one foe: for the opening foe the best plan per opener (that is the lead choice), later the best few plus plain 'stay in'."""
+
+    if first:
+        return [item.plan for item in lead_table(stage, rollouts=rollouts)]
+    ranked = evaluate(stage, rollouts=rollouts, screen=60, keep=12)
+    plans = [item.plan for item in ranked[:per_stage]]
+    return plans + [None]
+
+
+def evaluate_team(team: Team, rollouts: int = 600, per_stage: int = 3, seed: int = 1, libraries: list | None = None) -> list[TeamStats]:
+    import itertools
+
+    libraries = libraries or [stage_library(stage, index == 0, per_stage) for index, stage in enumerate(team.stages)]
+    stats = [TeamStats(combo) for combo in itertools.product(*libraries)]
+    for item in stats:
+        for index in range(rollouts):
+            item.add(run_team(team, item.plans, random.Random(seed * 1_000_003 + index)))
+    stats.sort(key=TeamStats.key)
+    return stats
+
+
+def format_team_table(stats: list[TeamStats], limit: int = 8) -> str:
+    rows = []
+    for item in stats[:limit]:
+        who = ", ".join(f"{name} {count / item.n:.0%}" for name, count in sorted(item.faint_by.items(), key=lambda pair: -pair[1])[:3])
+        rows.append(f"faints {item.mean_faints:5.2f}  clean {item.clean / item.n:4.0%}  win {item.wins / item.n:4.0%}  turns {item.turns / item.n:5.1f}  pots {item.potions / item.n:3.1f}  {who}\n    {item.label()}")
+    return "\n".join(rows)
+
+
+def run_team_cli(args, first_context) -> int:
+    from dataclasses import replace as dc_replace
+
+    directory = Path(args.directory)
+    contexts = [first_context] + [pickle.loads((directory / f"plan_{int(frame):09d}.pkl").read_bytes()) for frame in args.team.split(",")]
+    stages = [scenario_from_context(item, foe_policy=args.foe_policy, speed=args.speed, foe_potions=args.foe_potions, my_potions=args.my_potions) for item in contexts]
+    names = canonical_names(stages[0])
+    stages = [rename_by_party_index(stage, names) for stage in stages]
+    if args.borrow:
+        later = rename_by_party_index(scenario_from_context(pickle.loads((directory / f"plan_{args.borrow:09d}.pkl").read_bytes())), names)
+        stages = [with_status_moves_from(stage, later) for stage in stages]
+    stages[0] = dc_replace(stages[0], free_opener=True)
+    team = Team(tuple(stages))
+    started = time.monotonic()
+    stats = evaluate_team(team, rollouts=args.rollouts)
+    print(f"team of {len(stages)} foes: " + ", ".join(f"{item.opponent_name} {item.opponent_hp}" for item in contexts) + f"   foe={args.foe_policy} speed={args.speed} foe potions={args.foe_potions} my potions={args.my_potions}")
+    print(f"  {len(stats)} plan combinations, {args.rollouts} rollouts each, {time.monotonic() - started:.1f}s; stage 1 lists the lead (free opener), later stages the best few plans or plain stay-in")
+    print(format_team_table(stats, args.limit))
+    leads = {}
+    for item in stats:
+        leads.setdefault(item.plans[0].opener if item.plans[0] else "(current)", item)
+    print("\nbest whole-team result per lead:")
+    print(format_team_table(sorted(leads.values(), key=TeamStats.key), 6))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory")
@@ -621,10 +862,13 @@ def main(argv=None) -> int:
     parser.add_argument("--planner", action="store_true", help="also run the expectiminimax planner on this state and print its choice")
     parser.add_argument("--robust", action="store_true", help="score the best plans under every foe-policy/speed assumption and critique the leader")
     parser.add_argument("--lead", action="store_true", help="rank which member should open (each with its own best plan, no switch cost)")
+    parser.add_argument("--team", help="comma-separated later frames, one per remaining foe: rank whole-team plans with HP, PP and Potions carried between fights")
     parser.add_argument("--limit", type=int, default=10)
     args = parser.parse_args(argv)
     context = pickle.loads((Path(args.directory) / f"plan_{args.frame:09d}.pkl").read_bytes())
     scenario = scenario_from_context(context, foe_policy=args.foe_policy, speed=args.speed, foe_potions=args.foe_potions, my_potions=args.my_potions)
+    if args.team:
+        return run_team_cli(args, context)
     if args.borrow:
         later = pickle.loads((Path(args.directory) / f"plan_{args.borrow:09d}.pkl").read_bytes())
         full = {later.active_party_index: tuple(_move_from_context(move) for move in later.moves)}
@@ -641,6 +885,11 @@ def main(argv=None) -> int:
         print("  unmodelled effects (ignored): " + ", ".join(unmodelled))
     print(f"  {len(plans)} plans, {args.rollouts} rollouts each for the best, {elapsed:.1f}s")
     print(format_table(stats, args.limit))
+    if len(stats) > 1:
+        print("\nsafety/speed frontier (no other plan is both safer and quicker):")
+        print(format_table(frontier(stats), 8))
+        pick = recommend(stats)
+        print(f"  safety first, then speed: {pick.plan.label()}  ({pick.mean_faints:.2f} faints, {pick.turns / pick.n:.1f} turns, {pick.potions / pick.n:.1f} Potions)")
     stay = [item for item in stats if item.plan.opener == scenario.active and not item.plan.setup]
     if stay:
         print(f"  best 'stay in' plan: {stay[0].plan.label()}  faints {stay[0].mean_faints:.2f}")

@@ -82,3 +82,47 @@ def test_robust_table_gives_the_dominant_plan_zero_regret():
     scn = scenario([mon("A", 50, [strong, weak])], [move("Hit", 5, 5)], foe_hp=30)
     rows = robust_table(scn, generate_plans(scn), rollouts=50)
     assert rows[0]["plan"].finisher == "Strong" and rows[0]["regret"] == 0
+
+
+def test_a_member_out_of_pp_everywhere_struggles_and_takes_recoil():
+    poke = SimMove("Poke", 4, 4, 1.0, True, "HIT", pp=1, crit_chance=0.0)
+    scn = scenario([mon("A", 100, [poke])], [move("Hit", 1, 1)], foe_hp=40, foe_speed=1)
+    outcome = Rollout(scn, Plan("A", None, 0, "Poke"), random.Random(1)).run()
+    assert outcome.won and outcome.turns > 3  # one Poke, then Struggle (5 damage, recoil 1) until it is done
+    assert outcome.hp_lost > outcome.turns - 1  # the foe's 1 per turn plus the recoil
+
+
+def test_handoff_switches_to_the_named_member_after_the_setup():
+    sand = move("Sand", effect="ACCURACY_DOWN")
+    scn = scenario([mon("A", 100, [sand, move("Poke", 1, 1)]), mon("B", 100, [move("Strike", 60, 60)])], [move("Hit", 1, 1)], foe_hp=50, foe_speed=1)
+    outcome = Rollout(scn, Plan("A", "Sand", 1, "Poke", handoff="B"), random.Random(1)).run()
+    assert outcome.won and outcome.faints == () and outcome.turns == 3  # setup, the switch (the foe's free action), the knockout
+
+
+def test_handoff_is_blocked_when_the_foe_trapped_the_member():
+    sand = move("Sand", effect="ACCURACY_DOWN")
+    block = move("Block", effect="MEAN_LOOK")
+    scn = scenario([mon("A", 100, [sand, move("Poke", 1, 1)]), mon("B", 100, [move("Strike", 60, 60)])], [block], foe_hp=50, foe_speed=1)
+    outcome = Rollout(scn, Plan("A", "Sand", 1, "Poke", handoff="B"), random.Random(1)).run()
+    assert outcome.turns > 3  # B never came in; A kept poking
+
+
+def test_team_carries_hp_between_fights():
+    from tools.rollout_planner import Team, run_team
+
+    strike = move("Strike", 60, 60)
+    foe = move("Hit", 10, 10)
+    mons = [mon("A", 12, [strike], speed=5, incoming={"Hit": (10, 10)}), mon("B", 100, [strike], speed=5, incoming={"Hit": (10, 10)})]
+    stage = scenario(mons, [foe], foe_hp=30, foe_speed=30)
+    outcome = run_team(Team((stage, stage)), (Plan("A", None, 0, "Strike"), None), random.Random(1))
+    # A takes 10 in the first fight (2 left), the foe is first again in the second fight, and A is gone before it acts
+    assert outcome.won and outcome.faints == ("A",) and len(outcome.stage_turns) == 2
+
+
+def test_team_members_are_matched_by_party_index_not_by_name():
+    from tools.rollout_planner import rename_by_party_index
+
+    strike = move("Strike", 1, 1)
+    scn = scenario([SimMon("Nincada", 10, 10, 5, (strike,), {}, party_index=5), SimMon("Other", 10, 10, 5, (strike,), {}, party_index=1)], [move("Hit", 1, 1)])
+    renamed = rename_by_party_index(scn, {5: "Shelly", 1: "Other"})
+    assert [mon.name for mon in renamed.mons] == ["Shelly", "Other"] and renamed.active == "Shelly"
