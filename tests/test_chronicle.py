@@ -457,6 +457,17 @@ class TestBattles:
         context = of(store, "level_up")[0]["details"]["after_battle"]
         assert context["trainer"] == "JOHNSON" and context["outcome"] == "Won"
 
+    def test_a_level_up_during_a_battle_names_that_battle_not_an_older_one(self, store):
+        """Live run 105702: Jennifer levelled up while a wild Poochyena fight was still on screen; the only summary was a fight too old to attach."""
+
+        rec = recorder(store, trainer=JOHNSON, probe=Probe())
+        fight(rec, JOHNSON, eligible=False, our_hits=[(300, 40, 0, PLAIN_BY_US)])
+        rec.observe(snapshot(5000, [member(ALICE, "Linda", "Mudkip", 14)]))
+        rec.observe(snapshot(5100, [member(ALICE, "Linda", "Mudkip", 14)]), events=[started(5100, species=("Poochyena",))])
+        rec.observe(snapshot(5200, [member(ALICE, "Linda", "Mudkip", 15)]))  # the experience arrives before BattleEnded
+        context = of(store, "level_up")[0]["details"]["after_battle"]
+        assert context == {"trainer": None, "opponent_species": ["Poochyena"], "outcome": "in_progress"}
+
 
 # -- the runtime hooks ------------------------------------------------------------------------------------------------
 

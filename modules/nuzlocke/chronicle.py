@@ -736,6 +736,17 @@ class ChronicleRecorder:
                 )
 
     def _after_battle_context(self, snapshot) -> dict:
+        # Experience is awarded while the battle is still on screen, so the party often changes before the battle-ended event is recorded.
+        # That level-up belongs to the battle in progress, not to the previous one (which was either too old to attach or the wrong one).
+        battle = self._battle
+        if battle is not None:
+            return {
+                "after_battle": {
+                    "trainer": (battle.trainer or {}).get("name"),
+                    "opponent_species": list(battle.opponent_species),
+                    "outcome": "in_progress",
+                }
+            }
         summary = self._last_battle_summary
         if summary and 0 <= snapshot.frame - summary["frame"] <= 60 * 30:
             return {"after_battle": {"trainer": summary["trainer"], "opponent_species": summary["opponent_species"], "outcome": summary["outcome"]}}
