@@ -46,7 +46,13 @@ class EmeraldStarterSelectionTests(unittest.TestCase):
         for species in HOENN_STARTER_CHOICES:
             self.assertEqual(StartGame(starter=species).starter, species)
         with self.assertRaises(ValidationError):
-            StartGame(starter="Bulbasaur")
+            StartGame(starter="Pikachu")
+        # The schema also takes the Kanto starters now (FireRed and LeafGreen); each game's own resolver refuses the other region's.
+        self.assertEqual(StartGame(starter="Bulbasaur").starter, "Bulbasaur")
+        fake_context = SimpleNamespace(config=SimpleNamespace(start_game=SimpleNamespace(starter="Bulbasaur")))
+        with patch("modules.nuzlocke.emerald_starter_selection.context", fake_context):
+            with self.assertRaisesRegex(ValueError, "start_game.starter"):
+                configured_emerald_starter()
 
     def test_campaign_configuration_is_required_and_clear(self):
         for species in HOENN_STARTER_CHOICES:

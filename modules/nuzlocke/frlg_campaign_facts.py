@@ -12,7 +12,7 @@ read off the scripts that set it:
 * ``first_badge_obtained``: ``FLAG_BADGE01_GET``.
 
 Facts that only exist in the Ruby, Sapphire and Emerald story stay unavailable. There is no real-time clock in these games, so ``wall_clock_set`` is true once the game runs
-(nothing to do), and a Set battle style is not read (unknown).
+(nothing to do). Text speed is written to FAST from the overworld (``battle_scene_option.apply_text_speed_preference``), so ``text_speed_fast`` turns true by itself.
 """
 
 from __future__ import annotations
@@ -48,7 +48,11 @@ def derive_frlg_campaign_facts(
         if not available
         else Fact.known(observation.text_speed == 2) if observation.text_speed is not None else Fact.unknown()
     )
-    battle_style_set = Fact.unavailable() if not available else Fact.unknown()
+    battle_style_set = (
+        Fact.unavailable()
+        if not available
+        else Fact.known(observation.battle_style_set) if observation.battle_style_set is not None else Fact.unknown()
+    )
     # The game runs once the new-game speech is over (the observation is available only then), and there is no clock to set.
     setup = Fact.known(True) if available else Fact.unavailable()
     wall_clock = setup
@@ -79,8 +83,14 @@ def derive_frlg_campaign_facts(
 
     text_speed = raw_text_speed
     if require_set_battle_style:
-        # The Set battle style cannot be observed here, so the combined settings boundary cannot be known either.
-        text_speed = Fact(None, FactStatus.UNKNOWN) if raw_text_speed.is_known else raw_text_speed
+        # As in the Emerald branch: when the optional Set rule is on, the startup settings boundary needs both settings.
+        text_speed = (
+            Fact.known(True)
+            if raw_text_speed.is_known and raw_text_speed.value and battle_style_set.is_known and battle_style_set.value
+            else Fact.known(False)
+            if raw_text_speed.is_known and battle_style_set.is_known
+            else Fact(None, raw_text_speed.status if not raw_text_speed.is_known else battle_style_set.status)
+        )
 
     return CampaignFacts(
         text_speed,

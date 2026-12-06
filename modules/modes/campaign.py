@@ -4710,7 +4710,7 @@ class CampaignProgressionMode(BotMode):
         # The selected objective's executor owns frame-local emulator details.
         previous = None
         previous_phase = None
-        from modules.battle_scene_option import apply_battle_scene_preference
+        from modules.battle_scene_option import apply_battle_scene_preference, apply_text_speed_preference
         from modules.game_profile import require_campaign_profile
 
         # Fail closed: no verified campaign profile for this game, no campaign (raises UnsupportedGameError).
@@ -4718,6 +4718,7 @@ class CampaignProgressionMode(BotMode):
 
         while True:
             apply_battle_scene_preference()  # a no-op unless battle animations are switched off for development
+            apply_text_speed_preference()  # a no-op unless the game's profile says the bot writes its text speed (FireRed, LeafGreen)
             if getattr(self, "_whiteout_continuation_pending", False):
                 self._whiteout_continuation_pending = False
                 diagnostic_print(

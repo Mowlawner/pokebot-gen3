@@ -81,6 +81,11 @@ def get_current_keyboard_layout() -> KeyboardLayout:
         # English Ruby and Sapphire have the same character grids as Emerald's (pokeruby ``sKeyboardCharacters``: eight columns on the upper and lower
         # pages, six on the symbols page, plus the button column); the German layout differs and is not verified, so it is not offered.
         return keyboard_layouts["E"]
+    elif context.rom.is_frlg and context.rom.language.value == "E":
+        # English FireRed and LeafGreen: ``sKeyboardChars`` in pret/pokefirered's naming_screen.c is Emerald's English grid (eight columns on the upper and lower pages, six on
+        # the symbols page, the buttons after the last column; ``sPageColumnCounts``). Typed names are checked against the game's saved name in
+        # ``tests/test_frlg_opening_observers.py``.
+        return keyboard_layouts["E"]
     raise BotModeError(f"no verified keyboard layout for {context.rom.game_name} ({context.rom.language.name})")
 
 

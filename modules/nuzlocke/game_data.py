@@ -92,9 +92,22 @@ def _frlg_pokeball():
     return SimpleNamespace(emerald_pokeball_sources=frlg.pokeball_sources)
 
 
-# FireRed and LeafGreen have their data (registry, healing, pokeball) but no scene executors ("capabilities") yet, so ``campaign_capability`` raises
-# ``UnsupportedGameError`` for them: the campaign stops at the first executor it needs instead of running another game's.
-_FRLG_DATA: dict[str, Callable[[], object]] = {"registry": _frlg_registry, "healing": _frlg_healing, "pokeball": _frlg_pokeball}
+def _frlg_capabilities():
+    from types import SimpleNamespace
+
+    from . import frlg_scenes
+
+    return SimpleNamespace(emerald_campaign_capability=frlg_scenes.frlg_campaign_capability)
+
+
+# FireRed and LeafGreen have their data (registry, healing, pokeball) and the first scene executors. An objective whose executor is not written yet raises
+# ``UnsupportedGameError`` when mounted (``frlg_scenes.frlg_campaign_capability``): the campaign stops at the first executor it needs instead of running another game's.
+_FRLG_DATA: dict[str, Callable[[], object]] = {
+    "registry": _frlg_registry,
+    "healing": _frlg_healing,
+    "pokeball": _frlg_pokeball,
+    "capabilities": _frlg_capabilities,
+}
 
 # profile id -> loaders of the module that implements each kind of data for that game
 _IMPLEMENTATIONS: dict[str, dict[str, Callable[[], object]]] = {

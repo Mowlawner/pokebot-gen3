@@ -95,7 +95,7 @@ def test_facts_of_the_hoenn_story_stay_unavailable_and_there_is_no_clock_to_set(
     for name in ("rival_met", "birch_rescued", "visited_petalburg", "visited_rustboro", "petalburg_wally_scene_complete", "devon_goods_stolen", "surf_available"):
         assert result[name].status is FactStatus.UNAVAILABLE, name
     assert known(result.wall_clock_set) is True and known(result.new_game_setup_complete) is True
-    assert result.battle_style_set.status is FactStatus.UNKNOWN  # the Set bit's position is not verified for these games
+    assert result.battle_style_set.status is FactStatus.UNKNOWN  # nothing in this observation says whether Set is on
 
 
 def test_a_run_that_has_not_started_reads_as_unavailable_not_false():
@@ -137,3 +137,13 @@ def test_history_authorization_waits_for_facts_the_game_has():
     result = facts(("SYS_POKEMON_GET", "SYS_POKEDEX_GET"), {LAB: 6})
     assert NuzlockeRuntime._campaign_observation_is_complete(result) is True  # rival_met and birch_rescued do not exist in this game
     assert NuzlockeRuntime._campaign_observation_is_complete(facts((), {}, available=False)) is False
+
+
+def test_the_set_battle_style_and_fast_text_are_read_from_the_observation():
+    snap, inventory = snapshot((), {LAB: 6})
+    for style, speed, expect in ((True, 2, True), (False, 2, False), (True, 1, False)):
+        observation = CampaignObservationSnapshot(snap.campaign_observation.flags, snap.campaign_observation.variables, speed, True, CampaignObservationLifecycle.ACTIVE, style, "frlg")
+        snap2 = SimpleNamespace(**{**snap.__dict__, "campaign_observation": observation})
+        result = derive_campaign_facts(snap2, inventory, Fact.unknown(), require_set_battle_style=True)
+        assert result.battle_style_set.value is style and result.text_speed_fast.value is expect
+        assert derive_campaign_facts(snap2, inventory, Fact.unknown()).text_speed_fast.value is (speed == 2)  # without the rule: the speed alone

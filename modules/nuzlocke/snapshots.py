@@ -535,7 +535,9 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
         text_speed = options & 0x07
         # SaveBlock2.optionsBattleStyle is bit 4 in Emerald's packed options
         # byte: 0 is Shift and 1 is Set.
-        battle_style_set = bool(options & 0x10) if family == "rse" else None  # FireRed and LeafGreen: the Set bit's position is not verified
+        # FireRed and LeafGreen: Battle Style is bit 1 of the byte after the text speed byte (``0x0200`` of this u16), measured on the FireRed Rev 1 ROM by changing it in the
+        # game's own options menu and reading which bit moved.
+        battle_style_set = bool(options & 0x10) if family == "rse" else bool(options & 0x0200)
         # ``get_game_state()`` is also non-None on the title and main-menu
         # callbacks.  Those callbacks can expose an uninitialised save block
         # (typically all 0xff after mGBA opens an empty save file), which

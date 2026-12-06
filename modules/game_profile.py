@@ -13,7 +13,8 @@ How each value was established (2026-12-01, from the ROMs in ``roms/`` and the r
 * ``trainer_party_entry_sizes``: for every trainer in the ROM with a party, entries parse cleanly (level 1-100, valid species) at 8 bytes for party flags 0 and 2
   and at 16 bytes for flags 1 and 3, in BOTH Emerald and Ruby. (The trainer catalog used 14 for flags 1, which is wrong for both.)
 * ``gym_leader_class_id``: the trainer class byte of Roxanne and Norman (trainer ids 265 and 269): 32 in Emerald, 25 in Ruby.
-* ``battle_scene_option``: Emerald only, checked on the emulator; the same byte is believed to hold the bit in Ruby and Sapphire but that is not verified.
+* ``battle_scene_option``: Emerald and FireRed/LeafGreen, checked on the emulator (FireRed Rev 1 by leaving the game's own options menu with each choice changed and reading which bits moved);
+  the same byte is believed to hold the bit in Ruby and Sapphire but that is not verified.
 """
 
 from __future__ import annotations
@@ -47,6 +48,10 @@ class GameProfile:
     # (no other trainer uses it, read from pret/pokeruby's trainers_en.h), so the class id identifies them.
     rival_class_ids: tuple[int, ...] = ()
     battle_scene_option: tuple[int, int] | None = None  # (byte offset in save block 2, bit mask) of ``optionsBattleSceneOff``
+    # (byte offset in save block 2, mask, value for FAST) of ``optionsTextSpeed``, for a game whose text speed the bot writes from the overworld (``battle_scene_option``).
+    # ``None`` where the campaign sets it through the options menu instead (Emerald, Ruby and Sapphire).
+    text_speed_option: tuple[int, int, int] | None = None
+    battle_style_option: tuple[int, int] | None = None  # (byte offset, bit mask) of ``optionsBattleStyle`` (1 is Set), where it was checked
     notes: str = ""
 
     def party_entry_size(self, party_flags: int) -> int:
@@ -118,6 +123,9 @@ FIRERED = GameProfile(
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=84,
     rival_class_ids=(81,),
+    battle_scene_option=(0x15, 0x04),
+    text_speed_option=(0x14, 0x07, 2),
+    battle_style_option=(0x15, 0x02),
     notes=(
         "Verified on FireRed (USA, Europe) Rev 1 only (2026-12-06, read from the ROM): gTrainers is 743 records of 40 bytes, the strict party parse rejects none, "
         "gTrainerClassNames has 107 entries of 13 bytes (class 84 'LEADER', class 81 'RIVAL'); Brock (trainer 414) is class 84 with Geodude 12 and Onix 14, party flags 1, "
@@ -137,6 +145,9 @@ LEAFGREEN = GameProfile(
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=84,
     rival_class_ids=(81,),
+    battle_scene_option=(0x15, 0x04),
+    text_speed_option=(0x14, 0x07, 2),
+    battle_style_option=(0x15, 0x02),
     notes=(
         "Verified on LeafGreen (USA) Rev 0 only (2026-12-06, read from the ROM): the same trainer table facts as FireRed Rev 1 (743 records of 40 bytes, no strict-parse "
         "rejections, class 84 'LEADER', class 81 'RIVAL', Brock 414 Geodude 12 and Onix 14 with no items). LeafGreen Rev 1 is expected to match (no ROM on hand). Nothing else of the campaign is verified."

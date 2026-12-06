@@ -164,7 +164,8 @@ class StartGame(BaseConfig):
     # character-string generator for deliberate novelty runs.
     player_name: str = "random"
     clock_time_mode: WallClockTimeMode = WallClockTimeMode.SYSTEM_TIME
-    starter: Literal["Treecko", "Torchic", "Mudkip", "Random"] | None = None
+    # Hoenn: Treecko, Torchic, Mudkip. Kanto (FireRed, LeafGreen): Bulbasaur, Charmander, Squirtle. "Random" is a draw among the loaded game's three.
+    starter: Literal["Treecko", "Torchic", "Mudkip", "Bulbasaur", "Charmander", "Squirtle", "Random"] | None = None
 
 
 class Cheats(BaseConfig):
