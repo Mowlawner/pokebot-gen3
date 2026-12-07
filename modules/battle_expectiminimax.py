@@ -288,6 +288,11 @@ class SearchState:
     # faints is a new boundary). Run 62: Nosepass's Block held Lotad while the search ranked a switch to Beautifly at 95% and kept
     # believing it could leave.
     player_trapped: bool = False
+    # Leech Seed: the seeded side loses 1/8 of its maximum HP at the end of every turn and the other side regains it. It ends when the seeded
+    # member leaves the field (a switch), and a member that is already seeded cannot be seeded again. Grass-type foes are immune; the planner
+    # drops the move against them (``_player_mechanics_supported``) because the search state carries no types.
+    player_seeded: bool = False
+    opponent_seeded: bool = False
     # EXP each member can still receive before passing the active level cap, from ``experience_cap_rooms`` in the planner context. Unlike
     # ``experience_values`` (0 at a planned target too) this is the cap alone: a participant whose share exceeds it is benched (owner, 2026-11-30).
     experience_cap_rooms: tuple[tuple[int, float], ...] = ()
@@ -926,6 +931,7 @@ def _secondary_effect_is_modelled(move: SearchMove) -> bool:
         or effect in _DRAIN_EFFECTS
         or effect in _SELF_HEAL_EFFECTS
         or effect in _TRAP_EFFECTS
+        or effect == "LEECH_SEED"
         or _is_bide_move(move)
         # Moves with their own mechanic (a sacrifice, a reaction to the hit taken, a cap on the damage) are never copies of a plain attack.
         or effect in _SELF_FAINT_EFFECTS
@@ -1186,6 +1192,13 @@ def _compute_move_outcomes(move: SearchMove, *, attacker_is_player: bool) -> tup
                 outcomes.append(_MoveOutcome(1 - accuracy, 0, label="MISS", hit=False))
             if accuracy > 0:
                 outcomes.append(_MoveOutcome(accuracy, 0, effect, label="TRAP"))
+            return tuple(outcomes)
+        if effect == "LEECH_SEED":
+            outcomes = []
+            if accuracy < 1:
+                outcomes.append(_MoveOutcome(1 - accuracy, 0, label="MISS", hit=False))
+            if accuracy > 0:
+                outcomes.append(_MoveOutcome(accuracy, 0, effect, label="SEED"))
             return tuple(outcomes)
         if effect in _SELF_HEAL_EFFECTS:
             # Recover, Softboiled, Synthesis, Moonlight, Morning Sun restore half the user's HP; Rest restores all of it and puts it to sleep.
@@ -1804,6 +1817,10 @@ def _secondary_status(effect: str | None) -> str | None:
 def _apply_secondary(state: SearchState, effect: str | None, *, target_is_player: bool) -> SearchState:
     if str(effect or "").upper().replace(" ", "_") in _TRAP_EFFECTS:
         return replace(state, player_trapped=True) if target_is_player and not state.player_trapped else state
+    if str(effect or "").upper().replace(" ", "_") == "LEECH_SEED":
+        if target_is_player:
+            return state if state.player_seeded else replace(state, player_seeded=True)
+        return state if state.opponent_seeded else replace(state, opponent_seeded=True)
     status = _secondary_status(effect)
     if status is None:
         return state
@@ -1838,6 +1855,17 @@ def _apply_residual_damage(state: SearchState) -> SearchState:
 
     player_damage = residual(state.player_status, state.player_max_hp)
     opponent_damage = residual(state.opponent_status, state.opponent_max_hp)
+    # Leech Seed drains the seeded side by 1/8 of its maximum HP (at most what it has left) and the other side regains that much, up to its own
+    # maximum, while it is still standing.
+    player_gain = opponent_gain = 0
+    if state.opponent_seeded and state.opponent_hp - opponent_damage > 0:
+        sap = min(max(1, state.opponent_max_hp // 8), state.opponent_hp - opponent_damage)
+        opponent_damage += sap
+        player_gain = sap if state.player_hp - player_damage > 0 else 0
+    if state.player_seeded and state.player_hp - player_damage > 0:
+        sap = min(max(1, state.player_max_hp // 8), state.player_hp - player_damage)
+        player_damage += sap
+        opponent_gain = sap if state.opponent_hp - opponent_damage > 0 else 0
     # Truant flips its counter at the end of every turn (battle_util.c ABILITYEFFECT_ENDTURN).
     toggles = {}
     if state.player_truant:
@@ -1848,8 +1876,8 @@ def _apply_residual_damage(state: SearchState) -> SearchState:
         return state
     return replace(
         state,
-        player_hp=max(0, state.player_hp - player_damage),
-        opponent_hp=max(0, state.opponent_hp - opponent_damage),
+        player_hp=min(state.player_max_hp, max(0, state.player_hp - player_damage + player_gain)),
+        opponent_hp=min(state.opponent_max_hp, max(0, state.opponent_hp - opponent_damage + opponent_gain)),
         **toggles,
     )
 
@@ -4002,6 +4030,7 @@ class Expectiminimax:
             player_switches=available,
             player_stat_stages=(),
             root_player_stat_stages=(),
+            player_seeded=False,
             player_truant=replacement.truant,
             player_loafing=replacement.truant,
             player_bide_turns=0,

@@ -4197,6 +4197,8 @@ def _foe_type_names(opponent: Any) -> frozenset:
 
 
 _REFLECT_IMMUNITY = {"COUNTER": "Ghost", "MIRROR_COAT": "Dark"}
+# A move with this effect does nothing to a foe of the type: Counter and Mirror Coat against Ghost and Dark, Leech Seed against Grass (Gen III).
+_EFFECT_TYPE_IMMUNITY = {**_REFLECT_IMMUNITY, "LEECH_SEED": "Grass"}
 
 
 def _player_mechanics_supported(move: Any, foe_types: frozenset = frozenset()) -> bool:
@@ -4207,7 +4209,7 @@ def _player_mechanics_supported(move: Any, foe_types: frozenset = frozenset()) -
     """
 
     effect = str(getattr(move, "effect", "") or "").upper()
-    if effect in _REFLECT_IMMUNITY and _REFLECT_IMMUNITY[effect] in foe_types:
+    if effect in _EFFECT_TYPE_IMMUNITY and _EFFECT_TYPE_IMMUNITY[effect] in foe_types:
         return False
     if effect in {"COUNTER", "MIRROR_COAT", "ENDEAVOR"}:
         return True
