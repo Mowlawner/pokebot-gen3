@@ -381,6 +381,28 @@ class CampaignObjectiveTests(unittest.TestCase):
         with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=()):
             self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, Graph([]), MapRSE.ROUTE115.value), (None, ()))
 
+    def test_a_map_with_no_land_encounter_tile_is_closed_only_where_the_rom_reads_encounter_tiles_exactly(self):
+        """Kanto's Route 21 South has a land table but only water encounter tiles; Hoenn's detector cannot see cave floors, so zero there stays unknown."""
+
+        located = type(
+            "S",
+            (),
+            {"raw_map": Fact.known((3, 40)), "coordinates": Fact.known((1, 1))},
+        )()
+        graph = type("G", (), {"reachability": object()})()
+        walkable = campaign_objectives_module.encounter_tiles_are_walkable
+        with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=()):
+            with patch.object(campaign_objectives_module, "_rom_reads_encounter_tiles_exactly", return_value=True):
+                closed, blockers = walkable(located, graph, (3, 40))
+                self.assertIs(closed, False)
+                self.assertIn("no land-encounter tile", blockers[0])
+            with patch.object(campaign_objectives_module, "_rom_reads_encounter_tiles_exactly", return_value=False):
+                self.assertEqual(walkable(located, graph, (3, 40)), (None, ()))
+        # an unreadable map is never a closed one
+        with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=None):
+            with patch.object(campaign_objectives_module, "_rom_reads_encounter_tiles_exactly", return_value=True):
+                self.assertEqual(walkable(located, graph, (3, 40)), (None, ()))
+
     def test_route101_is_zero_detour_from_littleroot_when_it_is_on_the_direct_corridor(self):
         current = MapRSE.LITTLEROOT_TOWN.value
         route101 = MapRSE.ROUTE101.value

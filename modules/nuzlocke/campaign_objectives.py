@@ -1305,18 +1305,41 @@ def measure_route_context(
 
 
 @lru_cache(maxsize=64)
-def _encounter_tile_positions(map_id: tuple[int, int]) -> tuple[tuple[int, int], ...]:
-    """The ROM's wild-encounter tiles of a map (static), or ``()`` when they cannot be read."""
+def _encounter_tile_positions(map_id: tuple[int, int]) -> tuple[tuple[int, int], ...] | None:
+    """The ROM's land-encounter tiles of a map (static): ``()`` when it has none, ``None`` when they cannot be read."""
 
     try:
         from modules.map import get_map_all_tiles, get_map_data
 
-        return tuple(sorted(tile.local_position for tile in get_map_all_tiles(get_map_data(map_id, (0, 0))) if tile.has_encounters))
+        # Only LAND encounters are executable by the campaign, so a water tile (a surf encounter) is not "grass to walk to": counting it made a
+        # sea route such as Kanto's Route 21 look reachable on foot.
+        return tuple(
+            sorted(
+                tile.local_position
+                for tile in get_map_all_tiles(get_map_data(map_id, (0, 0)))
+                if tile.has_encounters and not tile.is_surfable
+            )
+        )
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
-        return ()
+        return None
 
 
 _walkability_cache: dict = {}
+
+
+def _rom_reads_encounter_tiles_exactly() -> bool:
+    """Whether "this map has no land-encounter tile" is a fact about the ROM rather than a gap in the tile detector.
+
+    FireRed/LeafGreen mark encounter terrain with the metatile attribute's own encounter-type bits, caves included. Hoenn's detector only knows tall
+    grass, so a Hoenn map that reports none (a cave floor) says nothing and stays unknown.
+    """
+
+    try:
+        from modules.context import context
+
+        return bool(context.rom.is_frlg)
+    except (AttributeError, RuntimeError):
+        return False
 
 
 def encounter_tiles_are_walkable(
@@ -1336,7 +1359,11 @@ def encounter_tiles_are_walkable(
     if not state.raw_map.is_known or not state.coordinates.is_known:
         return None, ()
     positions = _encounter_tile_positions(tuple(map_id))
+    if positions is None:
+        return None, ()
     if not positions:
+        if _rom_reads_encounter_tiles_exactly():
+            return False, ("the map has no land-encounter tile (its wild table is for water)",)
         return None, ()
     from .walking_capabilities import walking_capabilities
 
