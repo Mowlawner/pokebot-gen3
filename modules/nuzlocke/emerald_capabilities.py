@@ -3057,8 +3057,10 @@ def _recovery_supply_policy() -> RecoverySupplyPolicy:
 def _nearest_pokeball_source(current_map) -> PokeballSourceRSE | None:
     """Select the cheapest static source from the current map."""
 
-    current_map = current_map.value if isinstance(current_map, MapRSE) else current_map
-    sources = emerald_pokeball_sources()
+    current_map = getattr(current_map, "value", current_map)  # a MapRSE or MapFRLG member, or already a (group, number) pair
+    # The active game's shops, not Emerald's: Hoenn's Fallarbor Mart is map (5, 0), which is Kanto's Viridian City house (a live FireRed run walked into that house
+    # for 300 seconds looking for a clerk).
+    sources = game_data.pokeball_sources()
     local = tuple(source for source in sources if source.interior_map.value == current_map)
     if local:
         return local[0]

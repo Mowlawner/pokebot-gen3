@@ -76,3 +76,19 @@ def test_the_center_map_list_is_the_running_games_not_hoennes(monkeypatch):
     with patch.object(type(context), "rom", new_callable=PropertyMock, return_value=SimpleNamespace(is_frlg=False)):
         hoenn = navigation._pokemon_center_map_ids()
     assert (3, 1) in hoenn  # Dewford's Center, Emerald's own list as before
+
+
+def test_the_nearest_shop_is_the_running_games_not_emeralds(monkeypatch):
+    """Hoenn's Fallarbor Mart is map (5, 0): Kanto's Viridian City house. A FireRed run searched that house for a clerk."""
+
+    from modules.game_profile import EMERALD, FIRERED
+    from modules.map_data import MapFRLG
+    from modules.nuzlocke import emerald_capabilities, game_data
+
+    monkeypatch.setattr(game_data, "active_profile", lambda: FIRERED)
+    source = emerald_capabilities._nearest_pokeball_source(MapFRLG.ROUTE1.value)
+    assert source is not None and source.interior_map is MapFRLG.VIRIDIAN_CITY_MART
+    assert source.interior_map.value != (5, 0)
+    monkeypatch.setattr(game_data, "active_profile", lambda: EMERALD)
+    hoenn = emerald_capabilities._nearest_pokeball_source((0, 0))
+    assert hoenn is not None and type(hoenn).__name__ == "PokeballSourceRSE"

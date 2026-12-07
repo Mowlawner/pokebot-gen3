@@ -237,13 +237,17 @@ class BattleListener(BotListener):
     _UNOWNED_BATTLE_REPORT_FRAMES = 600
 
     def _report_unowned_battle(self, frame: FrameInfo) -> None:
-        """Say so when the ROM has been in a battle for a long time and this listener has put no battle controller on the stack.
+        """Say so when the ROM has been in a battle for a long time and no battle controller is on the stack (whatever this listener believes it reported).
 
         A live FireRed run stood in a wild battle's intro text for 14 minutes with the campaign's restock walker observing the overworld every frame and no
         ``BATTLE_START`` logged; nothing recorded this listener's flags, so the cause could not be read from the log. Printed once per battle.
         """
 
-        if frame.game_state in self.battle_states and not self._reported_start_of_battle:
+        owned = any(
+            any(name in controller.__qualname__ for name in ("fight", "catch", "run_away", "handle_battle"))
+            for controller in context.controller_stack
+        )
+        if frame.game_state in self.battle_states and not owned:
             self._unowned_battle_frames += 1
         else:
             self._unowned_battle_frames = 0
