@@ -593,9 +593,9 @@ def _canonical_campaign_objective_ranks() -> dict[str, int]:
     custom objective lists used by embedders/tests retain the historical
     fallback behavior below.
     """
-    from .campaign_objectives import initial_emerald_campaign
+    from .campaign_objectives import initial_campaign
 
-    return {objective.objective_id: index for index, objective in enumerate(initial_emerald_campaign())}
+    return {objective.objective_id: index for index, objective in enumerate(initial_campaign())}
 
 
 def _retention_order_allows(active_id: str, selected_id: str) -> bool:

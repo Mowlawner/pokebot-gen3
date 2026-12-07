@@ -150,6 +150,8 @@ class BattleListener(BotListener):
 
     def __init__(self):
         self._in_battle = False
+        self._unowned_battle_frames = 0
+        self._unowned_battle_reported = False
         self._reported_start_of_battle = False
         self._active_wild_encounter: EncounterInfo | None = None
         self._reported_wild_encounter_visible = False
@@ -232,7 +234,34 @@ class BattleListener(BotListener):
             f"mode={context.bot_mode!r}"
         )
 
+    _UNOWNED_BATTLE_REPORT_FRAMES = 600
+
+    def _report_unowned_battle(self, frame: FrameInfo) -> None:
+        """Say so when the ROM has been in a battle for a long time and this listener has put no battle controller on the stack.
+
+        A live FireRed run stood in a wild battle's intro text for 14 minutes with the campaign's restock walker observing the overworld every frame and no
+        ``BATTLE_START`` logged; nothing recorded this listener's flags, so the cause could not be read from the log. Printed once per battle.
+        """
+
+        if frame.game_state in self.battle_states and not self._reported_start_of_battle:
+            self._unowned_battle_frames += 1
+        else:
+            self._unowned_battle_frames = 0
+            self._unowned_battle_reported = False
+            return
+        if self._unowned_battle_frames == self._UNOWNED_BATTLE_REPORT_FRAMES and not self._unowned_battle_reported:
+            self._unowned_battle_reported = True
+            print_always(
+                lambda: (
+                    "BATTLE_UNOWNED: "
+                    f"frames={self._unowned_battle_frames!r} in_battle={self._in_battle!r} reported_start={self._reported_start_of_battle!r} "
+                    f"reported_end={self._reported_end_of_battle!r} game_state={frame.game_state.name!r} "
+                    + self._controller_boundary_snapshot()
+                )
+            )
+
     def handle_frame(self, bot_mode: BotMode, frame: FrameInfo):
+        self._report_unowned_battle(frame)
         if self._dismiss_stale_completed_battle_party_menu(frame):
             return
         restored_battle_party_selection = self._is_restored_battle_party_selection(frame)

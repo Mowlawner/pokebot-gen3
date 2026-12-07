@@ -63,20 +63,26 @@ def test_option_off_never_exempts_other_battles_or_unknown_facts():
     assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=False), _facts(Fact.known(True)), [ordinary_whiteout]) == [ordinary_whiteout]
 
 
-def test_lab_loss_declares_the_run_lost_only_when_it_counts(monkeypatch):
-    from modules.context import context
-    from modules.nuzlocke import frlg_scenes
+def _ended(outcome="Lost", *, trainer=True):
+    from modules.nuzlocke.events import BattleEnded
 
-    class Runtime:
-        def __init__(self, counts):
-            self.rule_config = CampaignRulesConfig(intro_rival_loss_counts_as_death=counts)
-            self.declared = []
+    return BattleEnded(20, outcome, ("IsTrainer",), trainer, not trainer, False)
 
-        def declare_run_lost(self, reason):
-            self.declared.append(reason)
 
-    for counts, expected in ((True, ["lab_rival_lost"]), (False, [])):
-        runtime = Runtime(counts)
-        monkeypatch.setattr(context, "nuzlocke_runtime", runtime, raising=False)
-        frlg_scenes._lab_rival_lost()
-        assert runtime.declared == expected
+def test_a_lost_intro_rival_ends_the_run_only_when_it_counts():
+    for counts, expected in ((True, "intro_rival_lost"), (False, None)):
+        runtime = _runtime(counts)
+        runtime._end_the_run_on_a_lost_intro_rival(_facts(Fact.known(False)), [_ended()])
+        assert runtime._forced_failure_reason == expected
+
+
+def test_only_a_lost_trainer_battle_before_the_intro_rival_is_complete_ends_the_run():
+    for facts, event in (
+        (_facts(Fact.known(False)), _ended("Won")),
+        (_facts(Fact.known(False)), _ended("Lost", trainer=False)),  # a wild battle
+        (_facts(Fact.known(True)), _ended()),  # a later trainer
+        (_facts(Fact.unknown()), _ended()),  # an unknown fact never decides
+    ):
+        runtime = _runtime(True)
+        runtime._end_the_run_on_a_lost_intro_rival(facts, [event])
+        assert runtime._forced_failure_reason is None

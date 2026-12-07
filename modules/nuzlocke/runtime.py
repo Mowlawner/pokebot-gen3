@@ -544,6 +544,25 @@ class NuzlockeRuntime:
             kept.append(event)
         return kept
 
+    def _end_the_run_on_a_lost_intro_rival(self, campaign_facts, events) -> None:
+        """A lost first-rival fight is a death that ends the run (``intro_rival_loss_counts_as_death``), in every game.
+
+        Ruby, Sapphire and Emerald white out there, which already fails the run. FireRed and LeafGreen do not (the lab script heals the party and sets the scene
+        variable), so the loss is read from the observed outcome: a trainer battle that ended ``Lost`` while the intro-rival fact is still known false. It cannot be
+        left to the scene executor: the starter is dead the moment the battle ends, the controller then blocks the objective and unmounts the executor before it
+        could say so (a live FireRed run idled for 15 minutes that way).
+        """
+
+        if not self._rule_config.intro_rival_loss_counts_as_death:
+            return
+        fact = campaign_facts.intro_rival_battle_complete
+        if not (fact.is_known and fact.value is False):
+            return
+        for event in events:
+            if isinstance(event, BattleEnded) and event.is_trainer and str(event.outcome).lower() == "lost":
+                self.declare_run_lost("intro_rival_lost")
+                return
+
     def declare_run_lost(self, reason: str) -> None:
         """Ask the next ``update`` to emit ``RunFailed(reason)``; the campaign's failed-run reset then restarts the run."""
 
@@ -623,6 +642,7 @@ class NuzlockeRuntime:
         if trace is not None:
             trace.duration("nuzlocke_observer_duration_ms", observer_started)
         events = self._without_exempt_intro_rival_faints(current, campaign_facts, events)
+        self._end_the_run_on_a_lost_intro_rival(campaign_facts, events)
         for event in events:
             if isinstance(event, BattleStarted) and event.encounter_eligible is None:
                 # Enrich the observer event before it reaches either the

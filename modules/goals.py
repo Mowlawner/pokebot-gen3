@@ -65,6 +65,8 @@ class TrainerEngagementMode(Enum):
 
 
 INTRODUCTORY_RIVAL_TRIGGER_ID = "introductory_rival"
+# FireRed/LeafGreen's first rival (Oak's Lab). Deliberately not ``introductory_rival``: that id is bound to Route 103's derived checkpoint, and a Kanto fight must not inherit Hoenn's roster.
+FRLG_LAB_RIVAL_TRIGGER_ID = "frlg_lab_rival"
 EARLY_POKEBALL_TRIGGER_ID = "early_pokeballs"
 
 

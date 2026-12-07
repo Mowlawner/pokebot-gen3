@@ -70,8 +70,7 @@ def test_each_games_screen_readers_come_from_its_own_profile():
     assert ruby_readers.menu is ruby.observe_ruby_menu and ruby_readers.gender_task is ruby.ruby_active_gender_task
     assert ruby_readers.confirmation is ruby.observe_ruby_confirmation
     assert game_data.observers(SAPPHIRE).menu is ruby.observe_ruby_menu  # Sapphire's opening screens are Ruby's
-    with pytest.raises(UnsupportedGameError):
-        game_data.observers(FIRERED)
+    assert game_data.observers(FIRERED).menu() is None  # FireRed's scene executors read their own screens; the shared reader reports none
 
 
 def test_the_stories_first_scenes_differ_where_the_games_scripts_do():

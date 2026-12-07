@@ -1,0 +1,78 @@
+"""FireRed and LeafGreen's objective list: its order, its facts, the per-game dispatch, and the fresh-start opening."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from modules.nuzlocke import campaign_objectives as objectives
+from modules.nuzlocke.campaign_state import CampaignFacts, Fact
+from modules.nuzlocke.frlg_campaign_objectives import initial_frlg_campaign
+from modules.nuzlocke.snapshots import CampaignObservationLifecycle
+
+ORDER = [
+    "complete_new_game_setup",
+    "obtain_starter",
+    "complete_intro_rival",
+    "obtain_oaks_parcel",
+    "receive_pokedex",
+    "complete_viridian_old_man",
+    "prepare_brock",
+    "defeat_brock",
+]
+
+
+def test_the_slice_runs_in_the_story_order_and_names_a_scene_executor_for_each():
+    from modules.nuzlocke import frlg_campaign_registry as registry
+
+    listed = initial_frlg_campaign()
+    assert [item.objective_id for item in listed] == ORDER
+    assert {item.objective_id for item in listed} <= {definition.objective_id for definition in registry.FRLG_CAPABILITY_DEFINITIONS}
+    # every completion is a registered FireRed/LeafGreen fact or a derived predicate, never an unregistered name
+    facts = set(CampaignFacts.__dataclass_fields__)
+    for item in listed:
+        predicate = item.completion.predicate_id
+        if predicate.startswith("campaign_fact:"):
+            assert predicate.split(":", 1)[1] in facts
+
+
+def test_each_objective_waits_for_the_one_before_it():
+    listed = {item.objective_id: item for item in initial_frlg_campaign()}
+    assert listed["complete_intro_rival"].resource_policy.losing_is_acceptable  # the lab fight may be lost: the run restarts
+    assert [p.predicate_id for p in listed["obtain_oaks_parcel"].prerequisites] == ["campaign_fact:intro_rival_battle_complete"]
+    assert [p.predicate_id for p in listed["receive_pokedex"].prerequisites] == ["campaign_fact:oak_parcel_obtained"]
+    assert [p.predicate_id for p in listed["complete_viridian_old_man"].prerequisites] == ["campaign_fact:pokedex_received"]
+
+
+def test_the_active_games_list_is_used(monkeypatch):
+    from modules.nuzlocke import game_data
+    from modules.game_profile import EMERALD, FIRERED, LEAFGREEN, RUBY
+
+    for profile, expected_first in ((FIRERED, "complete_new_game_setup"), (LEAFGREEN, "complete_new_game_setup"), (EMERALD, "set_text_speed"), (RUBY, "set_text_speed")):
+        monkeypatch.setattr(game_data, "active_profile", lambda profile=profile: profile)
+        assert objectives.initial_campaign()[0].objective_id == expected_first
+
+
+def test_a_fresh_start_opens_with_the_first_objective_when_the_game_has_no_text_speed_objective(monkeypatch):
+    listed = initial_frlg_campaign()
+    state = SimpleNamespace(campaign_lifecycle=CampaignObservationLifecycle.FRESH_START)
+    selection = objectives.plan_campaign(state, listed)
+    assert selection.objective.objective_id == "complete_new_game_setup"
+
+
+def test_the_center_map_list_is_the_running_games_not_hoennes(monkeypatch):
+    """(3, 1) is Hoenn's Dewford Pokémon Center and Kanto's Viridian City: on a Kanto ROM it must not read as a Center (it filtered every route into Viridian)."""
+
+    from types import SimpleNamespace
+
+    from modules import navigation
+    from modules.context import context
+    from modules.map_data import MapFRLG
+
+    from unittest.mock import PropertyMock, patch
+
+    with patch.object(type(context), "rom", new_callable=PropertyMock, return_value=SimpleNamespace(is_frlg=True)):
+        kanto = navigation._pokemon_center_map_ids()
+    assert MapFRLG.VIRIDIAN_CITY.value not in kanto and MapFRLG.VIRIDIAN_CITY_POKEMON_CENTER_1F.value in kanto
+    with patch.object(type(context), "rom", new_callable=PropertyMock, return_value=SimpleNamespace(is_frlg=False)):
+        hoenn = navigation._pokemon_center_map_ids()
+    assert (3, 1) in hoenn  # Dewford's Center, Emerald's own list as before

@@ -7,6 +7,8 @@ being treated as if their party were empty.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import re
 
 from dataclasses import dataclass, replace
@@ -293,12 +295,47 @@ def _story_checkpoints() -> tuple[TrainerCheckpoint, ...]:
 
 
 def _story_checkpoint(checkpoint_id: str) -> "TrainerCheckpoint | None":
-    return next((checkpoint for checkpoint in KNOWN_TRAINER_CHECKPOINTS if checkpoint.checkpoint_id == checkpoint_id), None)
+    return next((checkpoint for checkpoint in _HOENN_STORY_CHECKPOINTS if checkpoint.checkpoint_id == checkpoint_id), None)
 
 
 # Script-driven story battles only. Trainers that stand in the way (Calvin, Gina and Mia, ...) are not listed: they are derived from the
 # ROM's geometry (``nuzlocke/derived_gates.py``).
-KNOWN_TRAINER_CHECKPOINTS: tuple[TrainerCheckpoint, ...] = _story_checkpoints()
+_HOENN_STORY_CHECKPOINTS: tuple[TrainerCheckpoint, ...] = _story_checkpoints()
+
+
+class _GameScopedCheckpoints(Sequence):
+    """The story checkpoints of the game that is running.
+
+    They are derived from pokeemerald's scripts (Route 103, Petalburg Woods, Rusturf Tunnel), so they describe Hoenn and nothing else. On a Kanto ROM they used to
+    be matched to FireRed's objectives through the shared completion-fact name (``intro_rival_battle_complete``) and gave the lab fight Route 103's roster and EXP
+    budget (a live run stopped in manual mode on it). With no ROM loaded (fixtures, offline analysis) they apply, as every Emerald default does; a game with no derived
+    story checkpoints has none, which leaves its trainers *unknown*, never another game's.
+    """
+
+    def _current(self) -> tuple[TrainerCheckpoint, ...]:
+        try:
+            from modules.game_profile import profile_for_rom
+            from modules.context import context
+
+            rom = getattr(context, "rom", None)
+            profile = profile_for_rom(rom) if rom is not None else None
+        except Exception:  # an unreadable profile is the Emerald default, as before
+            profile = None
+        if profile is not None and profile.profile_id in ("firered", "leafgreen"):
+            return ()
+        return _HOENN_STORY_CHECKPOINTS
+
+    def __len__(self) -> int:
+        return len(self._current())
+
+    def __getitem__(self, index):
+        return self._current()[index]
+
+    def __iter__(self):
+        return iter(self._current())
+
+
+KNOWN_TRAINER_CHECKPOINTS: Sequence[TrainerCheckpoint] = _GameScopedCheckpoints()
 
 ROUTE103_INTRO_RIVAL = _story_checkpoint("route103:intro_rival")
 PETALBURG_WOODS_AQUA_GRUNT = _story_checkpoint("petalburg_woods:aqua_grunt")

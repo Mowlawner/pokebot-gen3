@@ -164,15 +164,22 @@ def _log_failed_reach_warp_diagnostic(world: "NavigationWorld", start: Location,
 
 
 def _pokemon_center_map_ids() -> frozenset[MapId]:
-    """Return Emerald Center interior maps without hard-coding map numbers."""
+    """Return the running game's Center interior maps without hard-coding map numbers.
 
-    from modules.map_data import MapRSE
+    Map ids are (group, number) pairs that mean different maps in different games: Hoenn's Dewford Pokémon Center is (3, 1), which is Kanto's Viridian City, so
+    reading Hoenn's names on a Kanto ROM filtered out every route into Viridian City and made every plan to the Mart, the gym or beyond "No legal route".
+    The enum is the active game's (Emerald when no ROM is loaded).
+    """
 
-    return frozenset(
-        member.value
-        for member in MapRSE
-        if "POKEMON_CENTER_" in member.name
-    )
+    from modules.map_data import MapFRLG, MapRSE
+
+    members = MapRSE
+    try:
+        if getattr(getattr(context, "rom", None), "is_frlg", False):
+            members = MapFRLG
+    except AttributeError:
+        pass
+    return frozenset(member.value for member in members if "POKEMON_CENTER_" in member.name)
 
 
 def _goal_allows_pokemon_center_destination(goal: NavigationGoal) -> bool:

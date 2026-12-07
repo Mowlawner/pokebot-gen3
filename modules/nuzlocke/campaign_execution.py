@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Iterator
 
-from modules.goals import ActivateTrigger, EngageTrainer, Goal, NavigationGoal, EARLY_POKEBALL_TRIGGER_ID
+from modules.goals import ActivateTrigger, EngageTrainer, Goal, NavigationGoal, EARLY_POKEBALL_TRIGGER_ID, FRLG_LAB_RIVAL_TRIGGER_ID, INTRODUCTORY_RIVAL_TRIGGER_ID
 
 from .campaign_objectives import CampaignObjective, ObjectiveSelection, ObjectiveStatus
 from .game_data import campaign_capability, capability_definition as game_capability_definition
@@ -102,7 +102,7 @@ class CampaignExecutionAdapter:
 
         if objective.objective_id == "complete_intro_rival":
             goal = objective.tactical_target
-            if not isinstance(goal, ActivateTrigger) or goal.trigger_id != "introductory_rival":
+            if not isinstance(goal, ActivateTrigger) or goal.trigger_id not in (INTRODUCTORY_RIVAL_TRIGGER_ID, FRLG_LAB_RIVAL_TRIGGER_ID):
                 return CampaignExecutionResult(
                     objective,
                     CampaignExecutionStatus.UNSUPPORTED,

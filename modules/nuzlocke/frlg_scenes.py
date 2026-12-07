@@ -277,39 +277,12 @@ def _lab_rival_beaten() -> bool:
     return _lab_state() >= 4 or get_event_flag("BEAT_RIVAL_IN_OAKS_LAB")
 
 
-def _party_is_wiped() -> bool:
-    """Every party member is at 0 HP (read in the battle; the lab scene heals the party afterwards, so this is the only moment the loss is visible)."""
-
-    from modules.pokemon_party import get_party
-
-    try:
-        party = get_party()
-    except Exception:  # an unreadable party is not evidence of a loss
-        return False
-    return bool(party) and all(member.current_hp == 0 for member in party)
-
-
-def _lab_rival_lost() -> None:
-    """The lab battle was lost. FireRed and LeafGreen do not white out there, so the run is declared lost here when the config counts the faint as a death.
-
-    ``intro_rival_loss_counts_as_death`` (default true) makes it the same outcome as Ruby, Sapphire and Emerald, where the same loss whites out and the failed-run reset
-    restarts the game.  Set false and the loss is only logged: the faint is ignored (``NuzlockeRuntime`` drops it) and the campaign goes on with the healed starter.
-    """
-
-    from modules.console import print_always
-
-    runtime = getattr(context, "nuzlocke_runtime", None)
-    counts = True if runtime is None else runtime.rule_config.intro_rival_loss_counts_as_death
-    print_always(lambda: f"CAMPAIGN_LAB_RIVAL_LOST: counts_as_death={counts}")
-    if counts and runtime is not None:
-        runtime.declare_run_lost("lab_rival_lost")
-
-
 def execute_complete_intro_rival() -> Iterator[object]:
     """From the lab after the starter: walk toward the exit; the rival stops the player on the trigger row, the battle runs (the campaign's battle layer owns it), and the scene ends.
 
     The executor only presses A in the scripted text around the battle. During the battle it yields and presses nothing. The scene ends once the lab variable is 4
-    (``..._EndRivalBattle`` sets it and ``FLAG_BEAT_RIVAL_IN_OAKS_LAB`` whether the player won or lost, after healing the party).
+    (``..._EndRivalBattle`` sets it and ``FLAG_BEAT_RIVAL_IN_OAKS_LAB`` whether the player won or lost, after healing the party). A lost fight ends the run in the rules runtime
+    (``NuzlockeRuntime._end_the_run_on_a_lost_intro_rival``), not here: the controller unmounts this executor once the starter is dead.
     """
 
     from modules.map_data import MapFRLG
@@ -318,12 +291,10 @@ def execute_complete_intro_rival() -> Iterator[object]:
     from modules.tasks import get_global_script_context
 
     quiet = frame = 0
-    wiped_in_battle = False
     while True:
         frame += 1
         if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
             quiet = 0
-            wiped_in_battle = wiped_in_battle or _party_is_wiped()
             yield
             continue
         script = get_global_script_context()
@@ -337,8 +308,6 @@ def execute_complete_intro_rival() -> Iterator[object]:
             yield
             continue
         if _lab_rival_beaten():
-            if wiped_in_battle:
-                _lab_rival_lost()
             return
         if _current_map() == MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value:
             yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, LAB_RIVAL_TRIGGER_TILE)
@@ -355,7 +324,6 @@ def _parcel_obtained() -> bool:
     return get_event_var("MAP_SCENE_VIRIDIAN_CITY_MART") >= 1
 
 
-VIRIDIAN_MART_DOOR_FRONT = (36, 20)  # the tile below the Mart's door (the warp is at (36, 19))
 VIRIDIAN_MART_ENTRY_TILE = (4, 6)  # one step inside the door row (the warps are at y = 7); the scene starts on the first controllable frame after the map loads
 
 
@@ -392,12 +360,7 @@ def execute_obtain_oaks_parcel() -> Iterator[object]:
         if _parcel_obtained():
             return
         # Route 1 is mostly tall grass: grass is avoided where a way around exists and crossed where there is none (the route is the only one to Viridian).
-        # The walk is made in two legs: a single plan from Oak's lab to the Mart's interior was refused ("No legal route") while each leg planned alone is found
-        # (the lab to Viridian's Mart door, then the door to the interior); see docs/frlg-port-audit.md, open issues.
-        if _current_map() not in (MapFRLG.VIRIDIAN_CITY.value, MapFRLG.VIRIDIAN_CITY_MART.value):
-            yield from _walk(MapFRLG.VIRIDIAN_CITY, VIRIDIAN_MART_DOOR_FRONT, encounter_mode=EncounterMode.MOSTLY_AVOID)
-        else:
-            yield from _walk(MapFRLG.VIRIDIAN_CITY_MART, VIRIDIAN_MART_ENTRY_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID)
+        yield from _walk(MapFRLG.VIRIDIAN_CITY_MART, VIRIDIAN_MART_ENTRY_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID)
         yield
 
 
@@ -418,9 +381,6 @@ def _oak_standing_tile() -> tuple[int, int]:
             x, y = template.local_coordinates
             return (x, y + 1)  # Oak faces down; the player stands below him and faces up
     raise UnsupportedGameError("no ProfOak object on the Oak's lab map")
-
-
-PALLET_LAB_DOOR_FRONT = (16, 14)  # the tile below the lab's door (the warp is at (16, 13))
 
 
 def execute_receive_pokedex() -> Iterator[object]:
@@ -465,13 +425,7 @@ def execute_receive_pokedex() -> Iterator[object]:
                     yield
                 _press("A")
         else:
-            # Legs, as in ``execute_obtain_oaks_parcel``: a single plan that starts inside the Mart and ends at the lab was refused ("No legal route") while its
-            # legs are found, so the walk leaves the Mart to its door first, then goes to the lab's door, then inside.
-            if here == MapFRLG.VIRIDIAN_CITY_MART.value:
-                yield from _walk(MapFRLG.VIRIDIAN_CITY, VIRIDIAN_MART_DOOR_FRONT, encounter_mode=EncounterMode.MOSTLY_AVOID)
-            yield from _walk(MapFRLG.PALLET_TOWN, PALLET_LAB_DOOR_FRONT, encounter_mode=EncounterMode.MOSTLY_AVOID)
-            if _current_map() == MapFRLG.PALLET_TOWN.value:
-                yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, _oak_standing_tile())
+            yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, _oak_standing_tile(), encounter_mode=EncounterMode.MOSTLY_AVOID)
         yield
 
 

@@ -97,7 +97,16 @@ def _frlg_capabilities():
 
     from . import frlg_scenes
 
-    return SimpleNamespace(emerald_campaign_capability=frlg_scenes.frlg_campaign_capability)
+    def campaign_capability(objective_id):
+        if objective_id in ("restock_pokeballs", "restock_recovery_items"):
+            # The shopping transaction is the campaign's own (route to a reachable shop, validate the plan against the live buy list, buy, leave); its Mart
+            # tasks and catalogs come from the game's profile (``native_symbol``, this module's catalogs), so FireRed and LeafGreen reuse it.
+            from .emerald_capabilities import execute_pokeball_restock
+
+            return execute_pokeball_restock(objective_id=objective_id)
+        return frlg_scenes.frlg_campaign_capability(objective_id)
+
+    return SimpleNamespace(emerald_campaign_capability=campaign_capability)
 
 
 # FireRed and LeafGreen have their data (registry, healing, pokeball) and the first scene executors. An objective whose executor is not written yet raises
@@ -270,7 +279,23 @@ def _ruby_observers() -> Observers:
     )
 
 
-_OBSERVERS: dict[str, Callable[[], Observers]] = {"emerald": _emerald_observers, "ruby": _ruby_observers, "sapphire": _ruby_observers}
+def _frlg_observers() -> Observers:
+    """FireRed/LeafGreen: the Emerald-typed compatibility observation (title menu, naming, yes/no, Birch's gender task) has no counterpart.
+
+    The FireRed/LeafGreen scene executors read their own screens (``frlg_opening_observation``), so the shared observation reports none of them: ``None`` is
+    "no such screen is up", which is what the shared shopping and dialogue code needs after the opening.
+    """
+
+    return Observers(lambda: None, lambda: None, lambda: None, lambda: None, lambda: None)
+
+
+_OBSERVERS: dict[str, Callable[[], Observers]] = {
+    "emerald": _emerald_observers,
+    "ruby": _ruby_observers,
+    "sapphire": _ruby_observers,
+    "firered": _frlg_observers,
+    "leafgreen": _frlg_observers,
+}
 
 
 def observers(profile: GameProfile | None = None) -> Observers:

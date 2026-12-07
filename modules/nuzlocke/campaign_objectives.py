@@ -292,7 +292,7 @@ def campaign_objective_producers(
     objective produces.  Keeping this index derived avoids a second,
     manually-maintained producer table.
     """
-    ordered = initial_emerald_campaign() if objectives is None else objectives
+    ordered = initial_campaign() if objectives is None else objectives
     producers: dict[str, list[CampaignObjective]] = {}
     for objective in ordered:
         producers.setdefault(objective.completion.predicate_id, []).append(objective)
@@ -475,6 +475,18 @@ def birch_lab_handoff_complete() -> CampaignPredicate:
         "Birch's Pokédex and Poké Ball handoff is complete",
         evaluate,
     )
+
+
+def initial_campaign() -> tuple[CampaignObjective, ...]:
+    """The ordered objective list of the active game: Emerald's for Hoenn (Ruby and Sapphire tell the same story through the first badge), FireRed/LeafGreen's own for Kanto."""
+
+    from .game_data import active_profile
+
+    if active_profile().profile_id in ("firered", "leafgreen"):
+        from .frlg_campaign_objectives import initial_frlg_campaign
+
+        return initial_frlg_campaign()
+    return initial_emerald_campaign()
 
 
 def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
@@ -763,7 +775,7 @@ def campaign_progress_signature(state: CampaignState) -> tuple:
     """What counts as progress for unblocking an objective: a badge or a story objective completing (not movement, items or HP)."""
 
     completed = []
-    for objective in initial_emerald_campaign():
+    for objective in initial_campaign():
         if objective.task_kind == "optional":
             continue
         try:
@@ -873,7 +885,7 @@ def poison_exposed_ahead(state: CampaignState) -> bool:
         if current is None:
             return False
         targets = []
-        for objective in initial_emerald_campaign():
+        for objective in initial_campaign():
             completion = objective.completion.evaluate(state)
             if completion.status is not FactStatus.KNOWN or completion.value:
                 continue
@@ -1004,7 +1016,7 @@ def _campaign_progression_destination_for_restock(state: CampaignState) -> tuple
     """
 
     available: list[CampaignObjective] = []
-    for task in initial_emerald_campaign():
+    for task in initial_campaign():
         completion = task.completion.evaluate(state)
         if completion.status is not FactStatus.KNOWN or completion.value:
             continue
@@ -1673,7 +1685,7 @@ def available_campaign_tasks(
     encounter_locations: tuple[tuple[int, int], ...] | None = None,
 ) -> tuple[CampaignObjective, ...]:
     """Enumerate ready tasks; unavailable/unknown tasks are omitted."""
-    candidates = initial_emerald_campaign() if tasks is None else tasks
+    candidates = initial_campaign() if tasks is None else tasks
     encounter_catalog_error = None
     opportunity_count = 0
     catalog_count = 0
@@ -2468,7 +2480,7 @@ def campaign_frontier_summary(
 
     completed: list[str] = []
     available: list[str] = []
-    ordered = initial_emerald_campaign() if objectives is None else objectives
+    ordered = initial_campaign() if objectives is None else objectives
     executable_ids = set(executable_objective_ids or ())
     for objective in ordered:
         completion = objective.completion.evaluate(state)
@@ -2612,7 +2624,7 @@ def select_campaign_objective(
     if not legal.value:
         return ObjectiveSelection(None, ObjectiveStatus.FAILED, "run is not legal")
 
-    ordered = initial_emerald_campaign() if objectives is None else objectives
+    ordered = initial_campaign() if objectives is None else objectives
     # Optional story work is discoverable through ``available_campaign_tasks``
     # but must not block the executable required path to the campaign goal.
     for objective in ordered:
@@ -2676,7 +2688,7 @@ def plan_campaign(
     emulator phases.  Menu, dialogue, overworld, and battle observations are
     execution concerns for the selected objective's capability.
     """
-    ordered = initial_emerald_campaign() if objectives is None else objectives
+    ordered = initial_campaign() if objectives is None else objectives
 
     # A title/main-menu observation is a valid opening boundary, not a
     # completed or failed campaign.  Save-backed facts are intentionally
@@ -2688,7 +2700,9 @@ def plan_campaign(
         getattr(state, "campaign_lifecycle", CampaignObservationLifecycle.UNAVAILABLE)
         is CampaignObservationLifecycle.FRESH_START
     ):
-        startup = next((item for item in ordered if item.objective_id == "set_text_speed"), None)
+        # Emerald opens with its text-speed objective; a game whose list has none (FireRed and LeafGreen write the text speed from the overworld) opens with the
+        # list's first objective, which is the new-game setup.
+        startup = next((item for item in ordered if item.objective_id == "set_text_speed"), None) or (ordered[0] if ordered else None)
         if startup is not None:
             return ObjectiveSelection(startup, ObjectiveStatus.READY, "fresh ROM startup requires opening setup")
 

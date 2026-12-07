@@ -70,30 +70,26 @@ def test_a_battle_is_left_to_the_battle_layer(game, executor):
     assert game.presses == [] and game.walks == []
 
 
-def test_the_parcel_walk_is_made_in_legs_and_may_cross_grass(game, monkeypatch):
-    from modules.goals import EncounterMode
+def test_the_parcel_walk_is_one_plan_to_the_mart_and_may_cross_grass(game, monkeypatch):
     from modules.map_data import MapFRLG
 
     monkeypatch.setattr(scenes, "_parcel_obtained", lambda: False)
-    game.map = MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value
-    run(scenes.execute_obtain_oaks_parcel(), scenes.QUIET_FRAMES_BEFORE_ACTING + 3)
-    assert game.walks[0][:2] == (MapFRLG.VIRIDIAN_CITY.value, scenes.VIRIDIAN_MART_DOOR_FRONT)  # first the Mart's door, not one plan to the interior
-    assert "encounter_mode" in game.walks[0][2]
-    game.walks.clear()
-    game.map = MapFRLG.VIRIDIAN_CITY.value
-    run(scenes.execute_obtain_oaks_parcel(), scenes.QUIET_FRAMES_BEFORE_ACTING + 3)
-    assert game.walks[0][:2] == (MapFRLG.VIRIDIAN_CITY_MART.value, scenes.VIRIDIAN_MART_ENTRY_TILE)
-    assert EncounterMode.MOSTLY_AVOID  # the mode the executor passes (checked by name above)
+    for start in (MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value, MapFRLG.VIRIDIAN_CITY.value):
+        game.walks.clear()
+        game.map = start
+        run(scenes.execute_obtain_oaks_parcel(), scenes.QUIET_FRAMES_BEFORE_ACTING + 3)
+        assert game.walks[0][:2] == (MapFRLG.VIRIDIAN_CITY_MART.value, scenes.VIRIDIAN_MART_ENTRY_TILE)  # one plan, from wherever the player is
+        assert "encounter_mode" in game.walks[0][2]
 
 
-def test_the_pokedex_walk_leaves_the_mart_door_first(game, monkeypatch):
+def test_the_pokedex_walk_is_one_plan_to_oak_from_the_mart(game, monkeypatch):
     from modules.map_data import MapFRLG
 
     monkeypatch.setattr(scenes, "_pokedex_received", lambda: False)
+    monkeypatch.setattr(scenes, "_oak_standing_tile", lambda: (6, 4))  # read from the ROM's object templates in the game; the position is not the point here
     game.map = MapFRLG.VIRIDIAN_CITY_MART.value
     run(scenes.execute_receive_pokedex(), scenes.QUIET_FRAMES_BEFORE_ACTING + 3)
-    assert game.walks[0][:2] == (MapFRLG.VIRIDIAN_CITY.value, scenes.VIRIDIAN_MART_DOOR_FRONT)
-    assert game.walks[1][:2] == (MapFRLG.PALLET_TOWN.value, scenes.PALLET_LAB_DOOR_FRONT)
+    assert game.walks[0][:2] == (MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value, (6, 4))
 
 
 def test_the_capability_dispatcher_mounts_the_new_objectives(monkeypatch):
