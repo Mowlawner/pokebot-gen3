@@ -1706,6 +1706,56 @@ def _frontier_encounter_opportunities(
     )
 
 
+_blocked_encounter_signature: list = [None]
+
+
+def blocked_encounter_reasons(state: CampaignState, candidates, available_ids) -> dict[str, list[str]]:
+    """Why each encounter task that is a candidate but not available is not: ``{reason: [objective ids]}``.
+
+    A task that is complete is not blocked. The reason is the first unmet prerequisite, with the Poké Ball count when that is what it is, so a run
+    that never seeks an encounter can say so (run 32 caught three by accident and never selected one: no money for balls, and nothing said so).
+    """
+
+    reasons: dict[str, list[str]] = {}
+    for task in candidates:
+        if not task.objective_id.startswith("obtain_encounter:") or task.objective_id in available_ids:
+            continue
+        completion = task.completion.evaluate(state)
+        if completion.status is FactStatus.KNOWN and completion.value:
+            continue
+        reason = None
+        if task.task_kind == "optional" and _objective_is_blocked(state, task.objective_id):
+            reason = "blocked by the campaign rules"
+        for prerequisite in task.prerequisites if reason is None else ():
+            result = prerequisite.evaluate(state)
+            if result.status is not FactStatus.KNOWN:
+                reason = f"{prerequisite.description} is unknown ({result.status.value})"
+            elif not result.value:
+                reason = f"{prerequisite.description} is not met"
+                if prerequisite.predicate_id.startswith("campaign_fact:pokeballs"):
+                    reason += f" (Poké Balls: {_observed_pokeball_count(state)})"
+            if reason is not None:
+                break
+        reasons.setdefault(reason or "not executable now", []).append(task.objective_id)
+    return reasons
+
+
+def _report_blocked_encounters(state: CampaignState, candidates, available) -> None:
+    """Print the blocked encounters once per change, so the log says why none was selected (a diagnostic never fails discovery)."""
+
+    try:
+        reasons = blocked_encounter_reasons(state, candidates, {task.objective_id for task in available})
+        signature = tuple(sorted((reason, tuple(ids)) for reason, ids in reasons.items()))
+        if not signature or signature == _blocked_encounter_signature[0]:
+            return
+        _blocked_encounter_signature[0] = signature
+        for reason, ids in sorted(reasons.items()):
+            print_always(lambda: f"CAMPAIGN_ENCOUNTER_BLOCKED: {len(ids)} encounter objective(s) cannot run: {reason}; objectives={sorted(ids)}")
+    except Exception as error:
+        print_always(lambda: f"CAMPAIGN_ENCOUNTER_BLOCKED_FAILED: {type(error).__name__}: {error}")
+
+
+
 def available_campaign_tasks(
     state: CampaignState,
     tasks: tuple[CampaignObjective, ...] | None = None,
@@ -1857,6 +1907,8 @@ def available_campaign_tasks(
     for task in candidates:
         if task_is_available(task):
             available.append(task)
+    if tasks is None:
+        _report_blocked_encounters(state, candidates, available)
     progression, _ = progression_destination(tuple(available))
     imminent_trainer = _next_unavoidable_trainer_checkpoint(state, progression)
     result = []

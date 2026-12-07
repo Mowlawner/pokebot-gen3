@@ -1456,6 +1456,22 @@ class CampaignObjectiveTests(unittest.TestCase):
             or sufficient_selection.objective.objective_id != "restock_pokeballs"
         )
 
+    def test_a_blocked_encounter_names_its_first_unmet_prerequisite(self):
+        from modules.nuzlocke.campaign_objectives import blocked_encounter_reasons, encounter_task
+
+        facts = replace(
+            self.facts(pokedex_received=True, pokeballs_ready=True),
+            pokeballs_sufficient=Fact.known(False),
+        )
+        state = self.state(balls=2, campaign_facts=facts)
+        task = encounter_task((3, 20))
+        reasons = blocked_encounter_reasons(state, (task,), set())
+        self.assertEqual(list(reasons.values()), [["obtain_encounter:3:20"]])
+        (reason,) = reasons
+        self.assertIn("pokeballs sufficient is not met", reason)
+        self.assertIn("Poké Balls: 2", reason)
+        self.assertEqual(blocked_encounter_reasons(state, (task,), {"obtain_encounter:3:20"}), {})
+
     def test_zero_ball_restock_requires_opening_receipt_and_planned_encounter(self):
         facts = self.facts(pokedex_received=True, pokeballs_ready=True)
         unknown_receipt = replace(
