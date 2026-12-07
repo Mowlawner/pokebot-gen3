@@ -78,6 +78,9 @@ def capture_stall_state(reason: str) -> bool:
         slug = "".join(ch if ch.isalnum() else "_" for ch in str(reason))[:40] or "stall"
         context.emulator.create_save_state(suffix=f"at_stall_{slug}")
         print_always(lambda: f"CAMPAIGN_STALL_STATE_CAPTURED: reason={reason!r} frame={getattr(context, 'frame', None)!r}")
+        recent = getattr(context.emulator, "recent_a_presses", ())
+        for frame, path, callers in recent:
+            print_always(lambda frame=frame, path=path, callers=callers: f"RECENT_A_PRESS: frame={frame!r} path={path!r} callers={callers!r}")
         return True
     except Exception:
         return False

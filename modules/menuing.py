@@ -37,6 +37,9 @@ _ROTATE_PHASE_TIMEOUT = 180
 _ROTATE_EXIT_TIMEOUT = 180
 
 
+
+_IDLE_TASK_SYMBOLS = frozenset({"TaskDummy", "Task_WeatherMain", "Task_RunPerStepCallback", "Task_RunTimeBasedEvents"})
+
 class MenuRotationFailure(RuntimeError):
     """Structured failure raised only when a lead rotation cannot finish."""
 
@@ -881,10 +884,21 @@ class PartyMenuExit(BaseMenuNavigator):
         wait_counter = 0
         while get_game_state() != GameState.OVERWORLD or parse_start_menu()["open"]:
             if wait_counter >= 120:
+                diagnostic_print(
+                    lambda: (
+                        "MENU_EXIT_FAILED: "
+                        f"game_state={get_game_state().name!r} start_menu_open={parse_start_menu()['open']!r} "
+                        f"tasks={[task.symbol for task in get_tasks() if task.symbol not in _IDLE_TASK_SYMBOLS]!r}"
+                    ),
+                    trace=False,
+                )
                 context.message = "Error closing menu, switching to manual mode..."
                 context.set_manual_mode(enable_video_and_slow_down=False)
                 return
-            context.emulator.press_button("B")
+            # A menu closes on a new B edge. A B that is held across frames is one edge, so a press the menu ignored (an animation, a prompt)
+            # is never seen again: pulse it with a neutral frame between presses instead of holding it for the whole wait.
+            if wait_counter % 6 == 0:
+                context.emulator.press_button_fresh("B")
             wait_counter += 1
             yield
 

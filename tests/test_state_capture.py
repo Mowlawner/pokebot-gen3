@@ -133,3 +133,12 @@ def test_battle_start_hook_reaches_the_capture(monkeypatch):
     assert not inspect.isgeneratorfunction(battle_handler._capture_battle_start_state)
     assert inspect.getsourcefile(battle_handler._capture_battle_start_state).endswith("battle_handler.py")
     assert inspect.getsourcefile(battle_handler.handle_battle.__wrapped__).endswith("battle_handler.py")
+
+
+def test_a_captured_stall_reports_which_code_pressed_a_recently():
+    emulator = MagicMock()
+    emulator.recent_a_presses = [(100, "press_button_fresh", "execute:2028 <- _step:5230")]
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=105)), patch("modules.console.print_always") as printed:
+        assert state_capture.capture_stall_state("manual_mode") is True
+    lines = [call.args[0]() for call in printed.call_args_list]
+    assert any("RECENT_A_PRESS: frame=100" in line and "execute:2028 <- _step:5230" in line for line in lines)

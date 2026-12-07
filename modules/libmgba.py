@@ -49,6 +49,9 @@ def inputs_to_strings(inputs: int) -> list[str]:
     return [key for key in input_map if inputs & input_map[key]]
 
 
+
+_RECENT_A_PRESSES = 8
+
 class PerformanceTracker:
     """
     This is a little helper utility used for measuring the FPS rate and allowing
@@ -609,6 +612,19 @@ class LibmgbaEmulator:
                 ),
                 trace=True,
             )
+            if button == "A":
+                # Always on and bounded: which code pressed A is the one fact a stalled script (an interaction nothing meant to start)
+                # cannot be diagnosed without, and it is gone by the time a stall is noticed. Printed with a captured stall state.
+                import traceback as _traceback
+
+                recent = self.__dict__.setdefault("recent_a_presses", deque(maxlen=_RECENT_A_PRESSES))
+                recent.append(
+                    (
+                        getattr(context, "frame", None),
+                        path,
+                        " <- ".join(f"{frame.name}:{frame.lineno}" for frame in _traceback.extract_stack(limit=8)[:-2]),
+                    )
+                )
             if button == "A" and getattr(context, "debug_trace", False):
                 callers = " <- ".join(f"{frame.name}:{frame.lineno}" for frame in traceback.extract_stack(limit=9)[:-2])
                 diagnostic_print(
