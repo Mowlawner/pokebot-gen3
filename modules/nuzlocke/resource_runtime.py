@@ -4285,6 +4285,20 @@ def _publish_preparation_target(navigation_goal, overworld):
     return target
 
 
+def _party_health_or_status_risk(party) -> bool:
+    """Whether any member is fainted, below half HP or has a status: the cases a Center visit fixes before a known trainer."""
+
+    return any(
+        not pokemon.is_egg
+        and (
+            pokemon.current_hp <= 0
+            or pokemon.current_hp / max(1, pokemon.total_hp) < 0.5
+            or getattr(getattr(pokemon, "status_condition", None), "value", "none") != "none"
+        )
+        for pokemon in party
+    )
+
+
 def _campaign_preparation_center(location) -> PokemonCenter:
     """Select a registered Center for preparation's recovery owner.
 
@@ -5246,7 +5260,7 @@ def _execute_campaign_preparation(
 
         A trainer whose assessment says "prepare" with a healthy party cannot be helped by a Center: the party needs more experience first. With a ``guard`` that trainer
         is excluded from this preparation (so the loop picks another target, wild encounters included) instead of raising the same error until the controller gives up
-        (a live FireRed run raised it nine times in a row in Viridian Forest). Without a guard the error is raised as before.
+        (a live FireRed run raised it nine times, then 25 times, in a row in Viridian Forest). Both preparation loops pass their guard; without one the error is raised as before.
         """
 
         if not isinstance(goal, NavigationGoal) or not isinstance(goal.target, EngageTrainer):
@@ -5254,16 +5268,7 @@ def _execute_campaign_preparation(
         readiness = getattr(context, "campaign_trainer_readiness", None)
         if getattr(getattr(readiness, "status", None), "value", None) != "prepare":
             return False
-        party = get_party()
-        health_or_status_risk = any(
-            not pokemon.is_egg
-            and (
-                pokemon.current_hp <= 0
-                or pokemon.current_hp / max(1, pokemon.total_hp) < 0.5
-                or getattr(getattr(pokemon, "status_condition", None), "value", "none") != "none"
-            )
-            for pokemon in party
-        )
+        health_or_status_risk = _party_health_or_status_risk(get_party())
         if not health_or_status_risk:
             if guard is not None:
                 guard.exclude(goal.target.trainer_id, "its checkpoint has no robust battle line yet and the party is healthy: train elsewhere first")
@@ -5599,7 +5604,7 @@ def _execute_campaign_preparation(
             raise BotModeError(
                 f"no reachable trainer is available for safe preparation on training map {training_map!r}: {last_error}"
             )
-        recovered = yield from recover_before_unready_trainer(trainer_goal)
+        recovered = yield from recover_before_unready_trainer(trainer_goal, continuation_guard)
         if recovered:
             continue
         _publish_preparation_target(trainer_goal, overworld)

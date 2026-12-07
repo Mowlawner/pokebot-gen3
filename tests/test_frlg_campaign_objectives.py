@@ -225,3 +225,20 @@ def test_a_party_member_that_cannot_be_read_makes_the_party_unavailable_instead_
     assert snapshots._party_snapshots([SimpleNamespace(index=0)]) is None
     assert snapshots._party_snapshots(None) == ()  # no party object: nothing to read, as before
     assert snapshots._party_snapshots([]) == ()
+
+
+def test_only_a_hurt_or_afflicted_party_is_a_reason_to_heal_before_a_known_trainer():
+    """A healthy party facing a not-yet-ready trainer needs experience, which a Center cannot give: that case excludes the trainer instead of raising."""
+
+    from types import SimpleNamespace
+
+    from modules.nuzlocke.resource_runtime import _party_health_or_status_risk
+
+    def member(hp, total=20, status="none", egg=False):
+        return SimpleNamespace(is_egg=egg, current_hp=hp, total_hp=total, status_condition=SimpleNamespace(value=status))
+
+    assert _party_health_or_status_risk([member(20), member(15)]) is False
+    assert _party_health_or_status_risk([member(20), member(9)]) is True  # under half
+    assert _party_health_or_status_risk([member(0)]) is True  # fainted
+    assert _party_health_or_status_risk([member(20, status="poison")]) is True
+    assert _party_health_or_status_risk([member(0, egg=True)]) is False  # an egg is not a member
