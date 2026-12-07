@@ -164,7 +164,11 @@ class CampaignExecutionAdapter:
                 ).execute_campaign_encounter(goal.target.target_map, encounter_method=method),
             )
 
-        if objective.objective_id == "prepare_roxanne":
+        from .game_data import bosses as game_bosses
+
+        # A boss's preparation objective is ``prepare_<boss id>`` (``prepare_roxanne``, ``prepare_brock``): found from the active game's boss table, not from one id.
+        preparing_for = next((boss for boss in game_bosses() if objective.objective_id == f"prepare_{boss.boss_id}"), None)
+        if preparing_for is not None:
             capability_definition = game_capability_definition(objective.objective_id)
             if (
                 capability_definition is None
@@ -174,16 +178,14 @@ class CampaignExecutionAdapter:
                 return CampaignExecutionResult(
                     objective,
                     CampaignExecutionStatus.UNSUPPORTED,
-                    "prepare_roxanne has no registered Emerald preparation capability",
+                    f"{objective.objective_id} has no registered preparation capability",
                     objective.execution_id,
                 )
-            from .game_data import bosses as game_bosses
             from .resource_runtime import boss_guaranteed_check, boss_ready_check, execute_campaign_preparation
 
-            def emerald_bosses_minimum_level(boss_objective_id: str) -> int:
-                return next((boss.minimum_level for boss in game_bosses() if boss.objective_id == boss_objective_id), 0)
+            boss_objective_id = preparing_for.objective_id
 
-            def _boss_gym_maps(boss_objective_id: str) -> tuple:
+            def _boss_gym_maps() -> tuple:
                 """The map holding the boss (her gym): its other trainers are preparation's first choice for EXP."""
 
                 boss = game_capability_definition(boss_objective_id)
@@ -193,16 +195,16 @@ class CampaignExecutionAdapter:
             return CampaignExecutionResult(
                 objective,
                 CampaignExecutionStatus.READY,
-                "mounted bounded Emerald preparation capability",
+                f"mounted bounded preparation capability for {preparing_for.boss_id}",
                 objective.execution_id,
                 capability=lambda: execute_campaign_preparation(
                     capability_definition.semantic_target.target_map,
                     target_level=capability_definition.preparation_level,
-                    ready_check=boss_ready_check("defeat_roxanne"),
-                    guaranteed_check=boss_guaranteed_check("defeat_roxanne"),
-                    extra_trainer_maps=_boss_gym_maps("defeat_roxanne"),
+                    ready_check=boss_ready_check(boss_objective_id),
+                    guaranteed_check=boss_guaranteed_check(boss_objective_id),
+                    extra_trainer_maps=_boss_gym_maps(),
                     objective_id=objective.objective_id,
-                    minimum_level=emerald_bosses_minimum_level("defeat_roxanne"),
+                    minimum_level=preparing_for.minimum_level,
                 ),
             )
 

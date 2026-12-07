@@ -97,6 +97,42 @@ def test_the_capability_dispatcher_mounts_the_new_objectives(monkeypatch):
     monkeypatch.setattr(scenes, "execute_obtain_oaks_parcel", lambda: iter(mounted.append("parcel") or ()))
     monkeypatch.setattr(scenes, "execute_receive_pokedex", lambda: iter(mounted.append("dex") or ()))
     monkeypatch.setattr(scenes, "execute_complete_viridian_old_man", lambda: iter(mounted.append("old_man") or ()))
-    for objective in ("obtain_oaks_parcel", "receive_pokedex", "complete_viridian_old_man"):
+    monkeypatch.setattr(scenes, "execute_defeat_brock", lambda: iter(mounted.append("brock") or ()))
+    for objective in ("obtain_oaks_parcel", "receive_pokedex", "complete_viridian_old_man", "defeat_brock"):
         list(scenes.frlg_campaign_capability(objective))
-    assert mounted == ["parcel", "dex", "old_man"]
+    assert mounted == ["parcel", "dex", "old_man", "brock"]
+
+
+def test_the_brock_executor_ends_on_the_badge_answers_scripts_and_leaves_battles(game, monkeypatch):
+    from modules.memory import GameState
+
+    monkeypatch.setattr(scenes, "_badge_earned", lambda: True)
+    steps, finished = run(scenes.execute_defeat_brock(), scenes.QUIET_FRAMES_BEFORE_ACTING + 5)
+    assert finished and steps + 1 >= scenes.QUIET_FRAMES_BEFORE_ACTING  # only once the scene has gone quiet
+
+    monkeypatch.setattr(scenes, "_badge_earned", lambda: False)
+    game.script_active = True
+    run(scenes.execute_defeat_brock(), 40)
+    assert game.presses and set(game.presses) == {"A"}
+
+    game.presses.clear()
+    game.script_active = False
+    game.game_state = GameState.BATTLE
+    run(scenes.execute_defeat_brock(), 40)
+    assert game.presses == []
+
+
+def test_the_brock_executor_walks_to_brock_with_the_capability_goal_and_then_talks(game, monkeypatch):
+    from modules.nuzlocke.frlg_campaign_registry import frlg_capability_definition
+
+    monkeypatch.setattr(scenes, "_badge_earned", lambda: False)
+    goals = []
+
+    def fake_run_goal(goal):
+        goals.append(goal)
+        yield
+
+    monkeypatch.setattr(scenes, "_run_goal", fake_run_goal)
+    run(scenes.execute_defeat_brock(), scenes.QUIET_FRAMES_BEFORE_ACTING + 4)
+    assert goals and goals[0] is frlg_capability_definition("defeat_brock").readiness_goal  # the definition's own goal, trainers avoided
+    assert "A" in game.presses  # at the end of the navigation the executor starts the conversation

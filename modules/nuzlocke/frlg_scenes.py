@@ -474,6 +474,71 @@ def execute_complete_viridian_old_man() -> Iterator[object]:
         yield
 
 
+def _badge_earned() -> bool:
+    from modules.memory import get_event_flag
+
+    return get_event_flag("BADGE01_GET")
+
+
+def _run_goal(goal) -> Iterator[object]:
+    """Run the campaign's goal-aware navigator toward ``goal`` but hand the frame back the moment a script takes the player (as ``_walk`` does for a tile)."""
+
+    from modules.agent_control import AgentControlLoop, observe_agent
+    from modules.tasks import get_global_script_context
+
+    loop = AgentControlLoop(lambda: observe_agent(goal=goal), goal=goal).run()
+    try:
+        while True:
+            if get_global_script_context().is_active:
+                return
+            try:
+                next(loop)
+            except StopIteration:
+                return
+            yield
+    finally:
+        loop.close()
+
+
+def execute_defeat_brock() -> Iterator[object]:
+    """Walk to Brock in the Pewter gym and fight him; ends when the Boulder Badge flag is set and his scene is over.
+
+    The goal is the capability definition's own (the interaction with ``PewterCity_Gym_EventScript_Brock``, other trainers avoided). The battle belongs to the campaign's
+    battle layer (the executor yields during it); the executor presses A in the scripted text around it and in the badge ceremony.
+    """
+
+    from modules.memory import GameState, get_game_state
+    from modules.nuzlocke.frlg_campaign_registry import frlg_capability_definition
+    from modules.player import player_avatar_is_controllable
+    from modules.tasks import get_global_script_context
+
+    goal = frlg_capability_definition("defeat_brock").readiness_goal
+    quiet = frame = 0
+    while True:
+        frame += 1
+        if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
+            quiet = 0
+            yield
+            continue
+        script = get_global_script_context()
+        if script.is_active or not player_avatar_is_controllable():
+            quiet = 0
+            _scene_frame(script, frame)
+            yield
+            continue
+        quiet += 1
+        if quiet < QUIET_FRAMES_BEFORE_ACTING:
+            yield
+            continue
+        if _badge_earned():
+            return
+        yield from _run_goal(goal)
+        if not get_global_script_context().is_active and not _badge_earned():
+            # The navigator stops beside Brock without sending the interaction input; the executor talks to him.
+            _press("A")
+        yield
+
+
 def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
     """Mount the executor of a FireRed/LeafGreen objective; one that has not been written raises ``UnsupportedGameError``."""
 
@@ -494,5 +559,8 @@ def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
         return
     if objective_id == "complete_viridian_old_man":
         yield from execute_complete_viridian_old_man()
+        return
+    if objective_id == "defeat_brock":
+        yield from execute_defeat_brock()
         return
     raise UnsupportedGameError(f"the FireRed/LeafGreen scene executor for {objective_id!r} is not written yet")

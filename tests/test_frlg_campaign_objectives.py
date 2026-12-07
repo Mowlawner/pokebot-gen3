@@ -139,3 +139,22 @@ def test_a_two_row_kanto_multichoice_is_a_confirmation_and_a_bigger_menu_is_not(
     assert yes_no is not None and yes_no.active and yes_no.input_ready and yes_no.selected is confirmation.EmeraldConfirmationChoice.YES
     assert observe(4) is None  # the PC main menu
     assert observe(2, frlg=False) is None  # other games read their own yes/no task
+
+
+def test_each_games_boss_preparation_objective_mounts_the_preparation_capability(monkeypatch):
+    """``prepare_brock`` fell through to the scene dispatcher ("executor not written") because the translator only knew the id ``prepare_roxanne``."""
+
+    from modules.game_profile import EMERALD, FIRERED
+    from modules.nuzlocke import game_data
+    from modules.nuzlocke.campaign_execution import CampaignExecutionAdapter, CampaignExecutionStatus
+    from modules.nuzlocke.campaign_objectives import ObjectiveSelection, ObjectiveStatus, initial_emerald_campaign
+
+    for profile, objectives, objective_id in (
+        (FIRERED, initial_frlg_campaign(), "prepare_brock"),
+        (EMERALD, initial_emerald_campaign(), "prepare_roxanne"),
+    ):
+        monkeypatch.setattr(game_data, "active_profile", lambda profile=profile: profile)
+        objective = next(item for item in objectives if item.objective_id == objective_id)
+        result = CampaignExecutionAdapter.translate(ObjectiveSelection(objective, ObjectiveStatus.READY, "test"))
+        assert result.status is CampaignExecutionStatus.READY, (objective_id, result.reason)
+        assert callable(result.capability) and "preparation capability" in result.reason
