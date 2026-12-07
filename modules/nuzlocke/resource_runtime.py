@@ -4602,9 +4602,15 @@ def _boss_checkpoint(objective_id):
     definition = game_capability_definition(objective_id)
     interaction = getattr(getattr(definition, "semantic_target", None), "interaction_id", None)
     binding = get_trigger_binding(interaction) if interaction else None
-    if binding is None or not binding.script_symbol:
+    if binding is not None and binding.script_symbol:
+        return trainer_checkpoint_for_source(f"trainer:{binding.map_id}:0", script_symbol=binding.script_symbol)
+    # No Hoenn binding (FireRed/LeafGreen register their bosses without one): the capability's interaction id is the leader's own script
+    # symbol and its target map is the gym, which is all the ROM resolution needs (run 31: the checkpoint stayed ``None`` here, so the
+    # readiness check never passed and ``prepare_brock`` was never accepted).
+    target_map = getattr(getattr(definition, "semantic_target", None), "target_map", None)
+    if not interaction or target_map is None:
         return None
-    return trainer_checkpoint_for_source(f"trainer:{binding.map_id}:0", script_symbol=binding.script_symbol)
+    return trainer_checkpoint_for_source(f"trainer:{_map_id_value(target_map)}:0", script_symbol=interaction)
 
 
 def boss_ready_check(objective_id):
