@@ -1737,7 +1737,10 @@ def blocked_encounter_reasons(state: CampaignState, candidates, available_ids) -
             continue
         reason = None
         if task.task_kind == "optional" and _objective_is_blocked(state, task.objective_id):
-            reason = "blocked by the campaign rules"
+            # This is the controller giving up after the same tactical failure repeated, not a game or campaign rule: say so, with the error.
+            failures = getattr(context, "campaign_blocked_reasons", None)
+            error = failures.get(task.objective_id) if isinstance(failures, dict) else None
+            reason = "given up after repeated failures" + (f" ({error})" if error else "") + "; retried after a badge or story objective completes"
         for prerequisite in task.prerequisites if reason is None else ():
             result = prerequisite.evaluate(state)
             if result.status is not FactStatus.KNOWN:

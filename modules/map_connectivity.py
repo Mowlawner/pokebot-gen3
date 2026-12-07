@@ -232,11 +232,17 @@ class StaticPortReachability:
         if built is not None:
             world, by_entry = built
             tiles: set = set()
+            # When the executable transition catalog has any transition into this destination, it is the whole truth about where the map can be
+            # left toward it. A connection edge lists every boundary tile of the overlap, but only those where the destination's arrival tile is
+            # standable are transitions: Pallet Town's south shore is walkable at x=2..6, yet only the four water tiles at x=7..10 lead into
+            # Route 21, so the walkable tiles read as exits and the port check passed a route the navigator could not walk (run 34/35,
+            # Route 21 North). A destination the catalog does not mention keeps the tile fallback (no static data, nothing to contradict it).
+            catalogued = any(destination == edge.destination_map for _entry, destination in by_entry)
             for coordinate in edge.source_coordinates:
                 found = by_entry.get((coordinate, edge.destination_map))
                 if found:
                     tiles |= found
-                elif (map_id, coordinate) in world.tiles and not world.tiles[(map_id, coordinate)].blocked:
+                elif not catalogued and (map_id, coordinate) in world.tiles and not world.tiles[(map_id, coordinate)].blocked:
                     tiles.add(coordinate)
             result = frozenset(tiles) or None
         self._source_cache[key] = result

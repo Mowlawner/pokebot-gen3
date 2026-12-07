@@ -385,3 +385,29 @@ def test_a_warp_to_a_map_the_rom_does_not_describe_is_no_edge_and_does_not_stop_
     graph = WorldMapGraph.from_map_data(maps)
     assert [(edge.source_map, edge.destination_map) for edge in graph.edges] == [((0, 0), (0, 1)), ((0, 1), (0, 0))]
     assert [(source, index) for source, index, _ in graph.unresolved_warps] == [((0, 0), 1)]
+
+
+def test_a_connection_exit_counts_only_where_the_transition_catalog_has_one():
+    """Run 34/35: Pallet Town's south shore is walkable at x=2..6 but only x=7..10 lead into Route 21, and those tiles are water.
+
+    The edge lists every boundary tile of the overlap. A tile with no transition is not an exit when the catalog speaks for that destination.
+    """
+
+    from types import SimpleNamespace
+
+    from modules.map_connectivity import StaticPortReachability
+
+    pallet, route21 = (3, 0), (3, 39)
+    walkable = SimpleNamespace(blocked=False)
+    tiles = {(pallet, (x, 19)): walkable for x in range(2, 7)}
+    connection = WorldEdge(pallet, route21, "connection", tuple((x, 19) for x in range(0, 12)), tuple((x, 0) for x in range(0, 12)))
+
+    reachability = StaticPortReachability()
+    world = SimpleNamespace(tiles=tiles)
+    # The catalog's one transition into Route 21 starts from a tile the player cannot stand on, so it is not in ``tiles``.
+    reachability._worlds[(pallet, False)] = (world, {((7, 19), route21): frozenset({(7, 18)})})
+    assert reachability._edge_sources(pallet, connection, frozenset()) == frozenset({(7, 18)})
+
+    # A destination the catalog does not mention keeps the walkable-tile fallback.
+    other = WorldEdge(pallet, (9, 9), "connection", ((3, 19),), ((0, 0),))
+    assert reachability._edge_sources(pallet, other, frozenset()) == frozenset({(3, 19)})

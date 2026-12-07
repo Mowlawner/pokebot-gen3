@@ -198,6 +198,7 @@ NOT_SESSION_STATE: dict[str, str] = {
     "campaign_status": "the controller's published status; owned by its setter, rebuilt every step",
     "campaign_owned": "a per-battle flag the campaign sets for the battle planner",
     "campaign_blocked_objectives": "an operator opt-in read with getattr (never written by the bot)",
+    "campaign_blocked_reasons": "the error text of each given-up objective, written beside campaign_blocked_objectives for the blocked-encounter log",
     "campaign_allow_exp_chain": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_background_planner": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_search_process": "an operator opt-out read with getattr (never written by the bot)",

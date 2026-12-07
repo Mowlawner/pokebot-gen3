@@ -235,6 +235,10 @@ def _block_failing_optional_objective(controller, error: BaseException, count: i
     if not isinstance(blocked, dict):
         blocked = context.campaign_blocked_objectives = {}
     blocked[objective_id] = signature
+    reasons = getattr(context, "campaign_blocked_reasons", None)
+    if not isinstance(reasons, dict):
+        reasons = context.campaign_blocked_reasons = {}
+    reasons[objective_id] = f"{type(error).__name__}: {str(error)[:160]}"
     controller._tactical_loop = None
     controller._refresh_required = True
     controller._refresh_required_reason = "optional_objective_blocked"
