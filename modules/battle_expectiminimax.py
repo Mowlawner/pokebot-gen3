@@ -2011,7 +2011,13 @@ class Expectiminimax:
             )
         response_ceiling = Expectiminimax._response_ceiling(state)
         emergency_reversal = response_ceiling > 0 and state.player_hp <= response_ceiling
-        blocked = frozenset() if emergency_reversal or ignore_history else frozenset(state.switch_history[-2:])
+        # An active member that cannot damage the foe has no line to victory, so returning to the member just left is a rotation, not
+        # churn (run 32: Kakuna, Harden only, was kept in for six Hardens because the guard hid Ned; the boosts do not survive the switch
+        # and the search scored the switch at 95642 against 14217 for Harden).
+        cannot_damage = not any(move.damage_max > 0 for move in state.player_moves)
+        blocked = (
+            frozenset() if emergency_reversal or ignore_history or cannot_damage else frozenset(state.switch_history[-2:])
+        )
         return tuple(
             switch
             for switch in state.player_switches

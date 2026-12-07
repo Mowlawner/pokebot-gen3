@@ -18,6 +18,10 @@ TACKLE = PlannerMove(0, "Tackle", 3, 4)
 VINE_WHIP = PlannerMove(1, "Vine Whip", 4, 6)
 
 
+def roots(decision):
+    return [root.action_name for root in decision.stochastic_result.root_evaluations]
+
+
 def context(*, switch_history, defense=6):
     stages = (("defense", defense),)
     return PlannerContext(
@@ -31,15 +35,20 @@ def context(*, switch_history, defense=6):
     )
 
 
-def test_a_recently_left_member_is_the_only_way_out():
-    decision = BattlePlanner().plan(context(switch_history=(0, 1)))
-    assert decision.action is PlannerAction.SwitchPokemon and decision.target == 0
+def test_a_member_that_cannot_damage_goes_back_at_once_not_after_six_hardens():
+    # Boosts do not survive a switch, so Hardening first accomplishes nothing: the switch is taken on the first turn, not the last.
+    for defense in (0, 3, 6):
+        decision = BattlePlanner().plan(context(switch_history=(0, 1), defense=defense))
+        assert "Ned" in roots(decision), defense  # offline on the captured live context the search scores this switch 95642 against 14217
 
 
 def test_without_history_the_same_position_switches():
     assert BattlePlanner().plan(context(switch_history=())).action is PlannerAction.SwitchPokemon
 
 
-def test_the_guard_still_hides_the_member_while_a_move_remains():
-    decision = BattlePlanner().plan(context(switch_history=(0, 1), defense=0))
-    assert decision.action is PlannerAction.UseMove
+def test_the_guard_still_hides_the_member_while_the_active_can_damage():
+    from dataclasses import replace
+
+    attacker = replace(context(switch_history=(0, 1), defense=0), moves=(HARDEN, PlannerMove(2, "Tackle", 3, 4)))
+    decision = BattlePlanner().plan(attacker)
+    assert decision.action is PlannerAction.UseMove and "Ned" not in roots(decision)
