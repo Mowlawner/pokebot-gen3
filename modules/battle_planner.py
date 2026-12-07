@@ -4085,7 +4085,8 @@ def finish_planner_decision(decision: PlannerDecision, planner_context: "Planner
     """Report a finished decision (shared by the synchronous path and a background search consumed later)."""
 
     if decision.stochastic_result is None:
-        diagnostic_print(
+        # ``print_always``: run 32 stopped on an empty-root abort and this diagnostic, a ``diagnostic_print``, never reached the log.
+        print_always(
             lambda: (
                 "BATTLE_PLANNER_EMPTY_ROOT: "
                 f"active={planner_context.active_name!r} "
@@ -4101,9 +4102,7 @@ def finish_planner_decision(decision: PlannerDecision, planner_context: "Planner
                 f"opponent_moves={tuple(move.name for move in planner_context.opponent_moves)!r} "
                 f"opponent_damage_max={planner_context.opponent_damage_max!r} "
                 f"battle_objective={planner_context.battle_objective!r}"
-            ),
-            trace=False,
-            prefix="BATTLE_PLANNER_EMPTY_ROOT",
+            )
         )
     diagnostic_print(lambda: format_planner_decision_diagnostic(decision, planner_context), trace=True)
     # ``print_always``, not ``diagnostic_print(trace=False)``: that printed nothing in headless runs (run 19 logged 0 root lines).
