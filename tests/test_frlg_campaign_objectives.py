@@ -170,3 +170,21 @@ def test_viridian_forest_has_recovery_centers_so_preparation_there_can_heal():
     # every map the first-badge slice trains on has a Center candidate
     for map_id in (MapFRLG.ROUTE1, MapFRLG.ROUTE2, MapFRLG.VIRIDIAN_FOREST, MapFRLG.VIRIDIAN_CITY, MapFRLG.PEWTER_CITY):
         assert pokemon_center_candidates(map_id)
+
+
+def test_the_battle_text_controllers_of_the_optional_switch_prompt_resolve_on_kanto():
+    """On Kanto ``native_symbols`` silently returned nothing for them, so a trainer's "is about to use X. Will you change POKéMON?" was never advanced (1,800 frames in Viridian Forest)."""
+
+    from unittest.mock import PropertyMock, patch
+
+    from modules.battle_action_selection import _TRAINER_REPLACEMENT_TEXT_CALLBACKS
+    from modules.context import context
+    from modules.game_symbols import native_symbols
+
+    class Rom:
+        game_code = "BPR"
+        revision = 1
+        is_frlg = True
+
+    with patch.object(type(context), "rom", new_callable=PropertyMock, return_value=Rom()):
+        assert set(native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS)) == {"CompleteOnInactiveTextPrinter", "CompleteOnInactiveTextPrinter2"}

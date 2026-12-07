@@ -125,6 +125,11 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         # The player's battle controller (``battle_controller_player.c`` in pret/pokefirered carries the same functions under Emerald's names).
         "HandleInputChooseTarget": _same("HandleInputChooseTarget"),
         "OpenPartyMenuToChooseMon": _same("OpenPartyMenuToChooseMon"),
+        # The battle text controllers (present, unchanged, in all four symbol tables). The optional-switch prompt ("... is about to use X. Will you change POKéMON?") is first
+        # owned by these; unverified, ``native_symbols`` returned nothing for them on Kanto, so the prompt's text was never advanced and a trainer fight in Viridian Forest
+        # stood for 1,800 frames.
+        "CompleteOnInactiveTextPrinter": _same("CompleteOnInactiveTextPrinter"),
+        "CompleteOnInactiveTextPrinter2": _same("CompleteOnInactiveTextPrinter2"),
         # The Poké Mart (src/shop.c in pret/pokefirered keeps Emerald's task names; all seven exist in the symbol tables of FireRed and LeafGreen, both revisions).
         # Without them ``_shop_main_menu_is_active`` read "no shop" on FireRed and the restock gave up at the clerk with the shop open.
         # The field message box task (field_message_box.c): ``Task_DrawFieldMessageBox`` in pret/pokefirered, present in all four symbol tables. Unverified, it made
