@@ -1,0 +1,116 @@
+"""Free items as campaign tasks: discovery against flags and routes, selection order, and the executor hand-off."""
+
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import modules.nuzlocke.campaign_objectives as objectives
+import modules.nuzlocke.pickup_tasks as pickup_tasks
+from modules.map_items import load_map_items
+from modules.nuzlocke.campaign_execution import CampaignExecutionAdapter, CampaignExecutionStatus
+from modules.nuzlocke.campaign_objectives import (
+    CampaignObjective, CampaignPredicate, ObjectiveSelection, ObjectiveStatus, RouteContext, RouteRelation, _select_available_campaign_tasks,
+)
+from modules.nuzlocke.campaign_state import Fact
+from modules.nuzlocke.item_pickups import PickupPolicy, PickupVerdict
+from modules.scene_battles import EMERALD, SceneReader
+import tests.test_nuzlocke_campaign_objectives as base_tests
+
+POTION = next(p for p in load_map_items(EMERALD) if p.map_const == "MAP_ROUTE102" and p.item == "ITEM_POTION")
+ELSEWHERE = next(p for p in load_map_items(EMERALD) if p.map_const == "MAP_ROUTE104" and p.kind == "ground")
+
+
+class Flags(SceneReader):
+    def __init__(self, set_flags=()):
+        self.set_flags = set(set_flags)
+
+    def flag(self, name):
+        return name in self.set_flags
+
+    def var(self, name):
+        return 0
+
+
+def route(detour):
+    return lambda state, task, progression, graph=None: RouteContext(
+        (0, 9), (0, 15), task.destination, 10, 10 + detour, detour, RouteRelation.ON_ROUTE if detour == 0 else RouteRelation.DETOUR
+    )
+
+
+class PickupTaskTests(unittest.TestCase):
+    def setUp(self):
+        self.helper = base_tests.CampaignObjectiveTests("setUp")
+        self.helper.setUp()
+        self.addCleanup(self.helper.tearDown)
+        self.state = self.helper.state(balls=3)
+
+    def discover(self, pickups, flags=(), detour=0, **kw):
+        no_table = lambda map_id: ()
+        with patch.object(objectives, "measure_route_context", route(detour)):
+            return pickup_tasks.discover_pickup_tasks(
+                self.state, (0, 15), None, pickups=pickups, reader=Flags(flags), party=(), wild_table=no_table, **kw
+            )
+
+    def test_an_available_on_route_pickup_becomes_a_collect_task_with_its_reason(self):
+        (task,) = self.discover((POTION,))
+        self.assertEqual(task.objective_id, f"collect_item:{POTION.pickup_id}")
+        self.assertEqual((task.task_kind, task.destination), ("optional", POTION.map_id))
+        self.assertIs(task.pickup_assessment.verdict, PickupVerdict.COLLECT)
+        self.assertIn("on the route", task.pickup_assessment.reason)
+        self.assertIs(task.pickup, POTION)
+
+    def test_a_taken_pickup_makes_no_task(self):
+        self.assertEqual(self.discover((POTION,), flags={POTION.flag}), ())
+
+    def test_a_far_cheap_pickup_is_kept_as_a_deferral_with_the_arithmetic(self):
+        (task,) = self.discover((POTION,), detour=900)
+        self.assertIs(task.pickup_assessment.verdict, PickupVerdict.DEFER)
+        self.assertIn("900-step detour", task.pickup_assessment.reason)
+
+    def test_a_map_with_no_route_is_counted_not_tasked(self):
+        with patch.object(objectives, "measure_route_context", lambda *a, **k: RouteContext((0, 9), (0, 15), (0, 1), None, None, None, RouteRelation.UNREACHABLE)):
+            tasks = pickup_tasks.discover_pickup_tasks(self.state, (0, 15), None, pickups=(POTION, ELSEWHERE), reader=Flags(), party=(), wild_table=lambda m: ())
+        self.assertEqual(tasks, ())
+        self.assertEqual(pickup_tasks.unrouted[0], 2)
+
+    def test_selection_takes_a_collectable_pickup_before_required_progression_and_not_a_deferred_one(self):
+        required = CampaignObjective(
+            "required", "required", (CampaignPredicate("ready", "ready", lambda _: Fact.known(True)),),
+            CampaignPredicate("done", "done", lambda _: Fact.known(False)),
+        )
+        (collect,) = self.discover((POTION,))
+        picked = _select_available_campaign_tasks((required, collect), self.state)
+        self.assertEqual(picked.objective.objective_id, collect.objective_id)
+        self.assertIn("free item", picked.reason)
+        (deferred,) = self.discover((POTION,), detour=900)
+        self.assertEqual(_select_available_campaign_tasks((required, deferred), self.state).objective.objective_id, "required")
+
+    def test_a_pending_safety_task_outranks_a_pickup(self):
+        safety = CampaignObjective(
+            "HEAL", "heal", (CampaignPredicate("r", "r", lambda _: Fact.known(True)),), CampaignPredicate("d", "d", lambda _: Fact.known(False)),
+            task_kind="safety",
+        )
+        (collect,) = self.discover((POTION,))
+        selected = _select_available_campaign_tasks((safety, collect), self.state).objective
+        self.assertNotEqual(selected.objective_id, collect.objective_id)
+
+    def test_the_executor_adapter_mounts_a_collect_task(self):
+        (collect,) = self.discover((POTION,))
+        result = CampaignExecutionAdapter.translate(ObjectiveSelection(collect, ObjectiveStatus.READY, "x"))
+        self.assertIs(result.status, CampaignExecutionStatus.READY)
+        self.assertTrue(callable(result.capability))
+
+    def test_a_report_names_what_waits_and_why(self):
+        (deferred,) = self.discover((POTION,), detour=900)
+        printed = []
+        pickup_tasks._REPORTED[0] = None
+        with patch.object(pickup_tasks, "print_always", lambda fn: printed.append(fn())):
+            pickup_tasks.report_pickups((deferred,))
+            pickup_tasks.report_pickups((deferred,))
+        self.assertEqual(len(printed), 1)
+        self.assertIn("CAMPAIGN_PICKUPS_DEFER", printed[0])
+        self.assertIn("900-step detour", printed[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

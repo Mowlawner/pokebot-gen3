@@ -212,7 +212,9 @@ def _ladder_reason(transition_reason) -> str | None:
 def _objective_is_optional_work(objective_id) -> bool:
     """Preparation, training and encounter hunts can be released or redirected; required story work cannot."""
 
-    return isinstance(objective_id, str) and (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter"))
+    return isinstance(objective_id, str) and (
+        objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter") or objective_id.startswith("collect_item:")
+    )
 
 
 

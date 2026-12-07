@@ -164,6 +164,24 @@ class CampaignExecutionAdapter:
                 ).execute_campaign_encounter(goal.target.target_map, encounter_method=method),
             )
 
+        if objective.objective_id.startswith("collect_item:"):
+            from .pickup_tasks import pickup_of
+
+            pickup = getattr(objective, "pickup", None) or pickup_of(objective.objective_id)
+            if pickup is None:
+                return CampaignExecutionResult(
+                    objective, CampaignExecutionStatus.UNSUPPORTED, "collect_item objective names no derived pickup", objective.execution_id
+                )
+            from .item_pickup_runtime import execute_item_pickup
+
+            return CampaignExecutionResult(
+                objective,
+                CampaignExecutionStatus.READY,
+                f"mounted free-item pickup of {pickup.item} on {pickup.map_name}",
+                objective.execution_id,
+                capability=lambda: execute_item_pickup(pickup),
+            )
+
         from .game_data import bosses as game_bosses
 
         # A boss's preparation objective is ``prepare_<boss id>`` (``prepare_roxanne``, ``prepare_brock``): found from the active game's boss table, not from one id.

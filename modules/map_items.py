@@ -57,6 +57,7 @@ class Pickup:
     conditions: tuple[tuple[str, str, str], ...] = ()
     needs_battle: bool = False  # a trainer battle is on the way to the item
     underfoot: bool = False  # hidden items only: picked up by standing on the tile, no interaction
+    hidden_by: str | None = None  # a gift giver's own hide flag: the object is not on the map while it is set
 
     @property
     def pickup_id(self) -> str:
@@ -181,7 +182,10 @@ def derive_map_items(source_root, game: str | None = None) -> tuple[Pickup, ...]
                 kind = "ground" if command == "finditem" else "gift"
                 flag = hide_flag if kind == "ground" else _completion_flag(conditions, sets, None)
                 found.append(
-                    Pickup(*base, kind, item, quantity, int(event["x"]), int(event["y"]), script, flag, index + 1, tuple(conditions), battle)
+                    Pickup(
+                        *base, kind, item, quantity, int(event["x"]), int(event["y"]), script, flag, index + 1, tuple(conditions), battle,
+                        hidden_by=hide_flag if kind == "gift" else None,
+                    )
                 )
         for event in data.get("bg_events") or ():
             if event.get("type") == "hidden_item" and str(event.get("item", "")).startswith("ITEM_"):
@@ -207,6 +211,12 @@ def pickup_available(pickup: Pickup, reader: SceneReader) -> bool | None:
         return None
     if taken:
         return False
+    if pickup.hidden_by is not None:
+        hidden = reader.flag(pickup.hidden_by)
+        if hidden is None:
+            return None
+        if hidden:
+            return False
     states = [condition_holds(condition, reader) for condition in pickup.conditions if condition[0] != pickup.flag]
     if any(state is False for state in states):
         return False

@@ -234,6 +234,9 @@ class CampaignObjective:
     # concrete ROM encounter method.  Keeping the method here lets execution
     # validate that policy and tactical behavior agree.
     encounter_method: EncounterMethod | None = None
+    # A free-item pickup (``collect_item:*``): the derived ``Pickup`` and the policy's verdict on it (``nuzlocke/item_pickups``).
+    pickup: object | None = None
+    pickup_assessment: object | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1941,6 +1944,16 @@ def available_campaign_tasks(
         ),
         trace=True,
     )
+    if tasks is None:
+        # Free items (ground, hidden, an NPC's gift): optional work with its own policy. A failure here never fails task discovery.
+        try:
+            from .pickup_tasks import discover_pickup_tasks, report_pickups
+
+            pickup_tasks = discover_pickup_tasks(state, progression, route_graph)
+            report_pickups(pickup_tasks)
+            result.extend(pickup_tasks)
+        except Exception as error:
+            print_always(lambda: f"CAMPAIGN_PICKUPS_FAILED: {type(error).__name__}: {error}")
     return tuple(result)
 
 
@@ -2360,6 +2373,15 @@ def _select_available_campaign_tasks(
                 ObjectiveStatus.READY,
                 reason,
             )
+
+    # A free item that is on the route (or worth its detour) is taken before required progression moves on: collecting it is optional work that
+    # improves readiness, and the policy has already priced its detour, its danger and the capture it must not burn. No safety task is pending here.
+    if not any(task.task_kind == "safety" for task in available):
+        from .pickup_tasks import best_pickup
+
+        pickup = best_pickup(available)
+        if pickup is not None:
+            return finish(pickup, ObjectiveStatus.READY, f"selected free item: {pickup.pickup_assessment.reason}")
 
     if required:
         # Required progression is the executable fallback when no encounter
