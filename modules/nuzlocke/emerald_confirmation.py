@@ -74,9 +74,34 @@ _STARTER_NICKNAME_SCRIPT = "LittlerootTown_ProfessorBirchsLab_EventScript_GiveSt
 _GO_SEE_RIVAL_SCRIPT = "LittlerootTown_ProfessorBirchsLab_EventScript_GoSeeRival"
 
 
+_FRLG_MULTICHOICE_TASK = "Task_MultichoiceMenu_HandleInput"
+
+
+def _frlg_two_row_multichoice_active() -> bool:
+    """FireRed/LeafGreen's field yes/no that is a ``multichoice`` (the Pokémon Center nurse's "Shall I heal your POKéMON?").
+
+    The same task also runs bigger menus (the PC's main menu has four rows), so it only reads as a confirmation while ``sMenu`` has exactly two rows
+    (``minCursorPos`` 0, ``maxCursorPos`` 1; bytes 3 and 4 of ``struct Menu``, the layout every game shares).
+    """
+
+    try:
+        from modules.context import context
+
+        if not getattr(getattr(context, "rom", None), "is_frlg", False):
+            return False
+        if not any(task.symbol == _FRLG_MULTICHOICE_TASK for task in get_tasks() or ()):
+            return False
+        menu = read_symbol("sMenu", offset=0, size=5)
+        return (menu[3], menu[4]) == (0, 1)
+    except (AttributeError, RuntimeError, ValueError, TypeError, IndexError):
+        return False
+
+
 def _active_confirmation_task() -> str | None:
     """Find the active ROM task that owns a recognized confirmation menu."""
 
+    if _frlg_two_row_multichoice_active():
+        return _FRLG_MULTICHOICE_TASK
     try:
         for task in get_tasks() or ():
             name = task.symbol

@@ -115,3 +115,27 @@ def test_kantos_mom_is_a_healing_source_and_the_field_message_task_resolves():
     assert _healing_source_type("PalletTown_PlayersHouse_1F_EventScript_Mom") is HealingSourceType.FULL_PARTY_PROVIDER
     assert _healing_source_type("ViridianCity_PokemonCenter_1F_EventScript_Nurse") is HealingSourceType.POKEMON_CENTER_NURSE
     assert TABLES["frlg"]["Task_DrawFieldMessage"].name == "Task_DrawFieldMessageBox"
+
+
+def test_a_two_row_kanto_multichoice_is_a_confirmation_and_a_bigger_menu_is_not():
+    """The Center nurse's "Shall I heal your POKéMON?" is a YES/NO ``multichoice``: unrecognised, it stood unanswered for 12 minutes. The PC's main menu is the same task with four rows."""
+
+    from types import SimpleNamespace
+    from unittest.mock import PropertyMock, patch
+
+    from modules.context import context
+    from modules.nuzlocke import emerald_confirmation as confirmation
+
+    def observe(rows, *, frlg=True, task="Task_MultichoiceMenu_HandleInput"):
+        menu = bytes([0, 2, 0, 0, rows - 1])
+        with (
+            patch.object(type(context), "rom", new_callable=PropertyMock, return_value=SimpleNamespace(is_frlg=frlg)),
+            patch.object(confirmation, "get_tasks", lambda: [SimpleNamespace(symbol=task)]),
+            patch.object(confirmation, "read_symbol", lambda name, offset=0, size=1: menu[offset : offset + size]),
+        ):
+            return confirmation.observe_emerald_confirmation()
+
+    yes_no = observe(2)
+    assert yes_no is not None and yes_no.active and yes_no.input_ready and yes_no.selected is confirmation.EmeraldConfirmationChoice.YES
+    assert observe(4) is None  # the PC main menu
+    assert observe(2, frlg=False) is None  # other games read their own yes/no task
