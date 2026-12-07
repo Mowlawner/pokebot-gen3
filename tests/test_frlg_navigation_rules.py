@@ -50,3 +50,36 @@ def test_the_player_is_not_controllable_while_the_stair_tasks_own_the_movement()
     assert controllable_with({"Task_ExitStairs"}) is False
     assert controllable_with({"Task_StairWarp"}) is False
     assert controllable_with({"Task_ExitDoor"}) is False  # the existing door tasks still hold
+
+
+import pytest
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.mark.emulator
+@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+def test_a_kanto_counter_reads_as_the_raw_counter_behavior(pattern, code, revision, profile):
+    """The Viridian Mart's counter (3, 3) is MB_COUNTER (0x80). It used to read 136 through ``sTileBitAttributes``, so no Kanto clerk had an activation tile across its counter."""
+
+    rom = next(iter(sorted((_ROOT / "roms").glob(pattern))), None)
+    if rom is None:
+        pytest.skip(f"no ROM matching {pattern} in roms/")
+    directory = _ROOT / "profiles" / profile
+    if not (directory / "metadata.yml").exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+    try:
+        from tools.profile_map_build import boot
+
+        boot(profile)
+    except Exception as error:
+        pytest.skip(f"boot unavailable: {error}")
+    from modules.map_path import _get_all_maps_metadata
+
+    mart = _get_all_maps_metadata()[(5, 3)]
+    width = mart.size[0]
+    counter = mart.tiles[3 * width + 3]
+    assert counter.tile_type == "Counter" and counter.metatile_behavior == 0x80
+    assert mart.tiles[3 * width + 4].metatile_behavior == 0  # the floor in front of it

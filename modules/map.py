@@ -888,7 +888,10 @@ class MapLocation:
         # by the map metatile ID; using that table here turns behaviors such
         # as MB_COUNTER into unrelated values (or zero).
         if context.rom.is_frlg:
-            return read_symbol("sTileBitAttributes", self._metatile_attributes[0] & 0x3FF, 1)[0]
+            # FireRed/LeafGreen keep the behavior in the low NINE bits of the attribute word (``METATILE_ATTRIBUTE_BEHAVIOR_MASK`` 0x1FF). This used to read
+            # ``sTileBitAttributes[metatile]``, a table of movement flag bits that is not indexed by behavior: a counter (MB_COUNTER 0x80) came out as 136, so
+            # no FireRed shop clerk ever had an activation tile across its counter ("No legal route" to the Viridian Mart's clerk, a live run looped on it).
+            return self._metatile_attributes[0] & 0x1FF
         return self._metatile_attributes[0] & 0xFF
 
     @cached_property
