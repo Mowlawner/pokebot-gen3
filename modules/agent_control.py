@@ -958,6 +958,8 @@ def _force_universal_reobserve() -> bool:
     return False
 
 
+_DIALOGUE_ADVANCE_MIN_FRAMES = 12
+
 class AgentActionType(Enum):
     ADVANCE_DIALOGUE = auto()
     ACCELERATE_DIALOGUE_RENDER = auto()
@@ -2129,6 +2131,14 @@ class AgentActionExecutor:
         elif action.action_type is AgentActionType.ADVANCE_DIALOGUE:
             if observation.interaction.interaction_phase is not InteractionPhase.FIELD_MESSAGE_INPUT_WAIT:
                 return ActionResult(ActionResultType.WAITING, action, "dialogue is not ready")
+            # One advance per message: a second A on the next frame arrives after
+            # a one-page message (a sign) has closed and re-opens it, because the
+            # avatar is controllable again and still faces the sign.
+            frame = getattr(context, "frame", None)
+            last_advance = getattr(self, "_last_advance_frame", None)
+            if frame is not None and last_advance is not None and 0 <= frame - last_advance < _DIALOGUE_ADVANCE_MIN_FRAMES:
+                return ActionResult(ActionResultType.WAITING, action, "dialogue advance input is settling")
+            self._last_advance_frame = frame
             diagnostic_print(
                 lambda: (
                     "AGENT_DIALOGUE_INPUT: action=ADVANCE_DIALOGUE "

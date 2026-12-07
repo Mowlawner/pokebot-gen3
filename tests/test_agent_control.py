@@ -1292,6 +1292,30 @@ class AgentActionSelectionTests(TestCase):
         emulator.release_button.assert_called_once_with("B")
         self.assertEqual(emulator.press_button_fresh.call_args_list, [call("B"), call("A")])
 
+    def test_dialogue_advance_is_not_repeated_on_the_next_frame(self):
+        """A second A one frame later re-opens a one-page sign the first A closed."""
+
+        class FreshEmulator:
+            press_button_fresh = Mock()
+
+        ready = observation(
+            GameState.OVERWORLD,
+            field_message_lifecycle_active=True,
+            interaction_phase=InteractionPhase.FIELD_MESSAGE_INPUT_WAIT,
+        )
+        executor = AgentActionExecutor()
+        action = AgentAction(AgentActionType.ADVANCE_DIALOGUE)
+        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch("modules.agent_control.context.frame", 100):
+            first = executor.execute(action, ready)
+        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch("modules.agent_control.context.frame", 101):
+            second = executor.execute(action, ready)
+        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch("modules.agent_control.context.frame", 130):
+            third = executor.execute(action, ready)
+
+        self.assertEqual(first.result_type, ActionResultType.EXECUTED)
+        self.assertEqual(second.result_type, ActionResultType.WAITING)
+        self.assertEqual(third.result_type, ActionResultType.EXECUTED)
+
     def test_render_rescue_sends_one_fresh_b_then_holds_until_release(self):
         class StatefulEmulator:
             def __init__(self):
