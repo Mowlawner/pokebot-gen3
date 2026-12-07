@@ -13,7 +13,9 @@ from collections.abc import Iterator
 from modules.goals import EncounterMode, GoalConstraints, NavigationGoal, ReachLocation, TrainerMode
 
 
-def walk_to_tile(map_id, tile, *, trainer_mode: TrainerMode = TrainerMode.AVOID) -> Iterator[object]:
+def walk_to_tile(
+    map_id, tile, *, trainer_mode: TrainerMode = TrainerMode.AVOID, encounter_mode: EncounterMode = EncounterMode.AVOID
+) -> Iterator[object]:
     """Walk to ``tile`` on ``map_id`` (a ``MapRSE``/``MapFRLG`` member or a ``(group, number)`` tuple) with the goal-aware navigator."""
 
     from modules.agent_control import AgentControlLoop, observe_agent
@@ -21,7 +23,7 @@ def walk_to_tile(map_id, tile, *, trainer_mode: TrainerMode = TrainerMode.AVOID)
     goal = NavigationGoal(
         ReachLocation((getattr(map_id, "value", map_id), tuple(tile))),
         constraints=GoalConstraints(trainer_mode=trainer_mode),
-        encounter_mode=EncounterMode.AVOID,
+        encounter_mode=encounter_mode,
     )
     return AgentControlLoop(lambda: observe_agent(goal=goal), goal=goal).run()
 

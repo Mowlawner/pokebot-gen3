@@ -148,7 +148,7 @@ def _current_map() -> tuple[int, int] | None:
     return avatar.map_group_and_number if avatar is not None else None
 
 
-def _walk(map_id, tile) -> Iterator[object]:
+def _walk(map_id, tile, **walk_options) -> Iterator[object]:
     """Walk to ``tile`` with the campaign's navigator, but give the frame back the moment a script takes the player.
 
     The navigator waits out a script it did not expect for as long as it lasts and never presses A; a trigger tile (Oak's) is exactly such a script. So this stops
@@ -159,7 +159,7 @@ def _walk(map_id, tile) -> Iterator[object]:
     from modules.nuzlocke.campaign_walk import walk_to_tile
     from modules.tasks import get_global_script_context
 
-    walker = walk_to_tile(map_id, tile)
+    walker = walk_to_tile(map_id, tile, **walk_options)
     try:
         while True:
             if get_global_script_context().is_active:
@@ -347,6 +347,179 @@ def execute_complete_intro_rival() -> Iterator[object]:
         yield
 
 
+def _parcel_obtained() -> bool:
+    """The Viridian Mart's scene variable moves to 1 in the script that hands the parcel over (``..._EventScript_ParcelScene``)."""
+
+    from modules.memory import get_event_var
+
+    return get_event_var("MAP_SCENE_VIRIDIAN_CITY_MART") >= 1
+
+
+VIRIDIAN_MART_DOOR_FRONT = (36, 20)  # the tile below the Mart's door (the warp is at (36, 19))
+VIRIDIAN_MART_ENTRY_TILE = (4, 6)  # one step inside the door row (the warps are at y = 7); the scene starts on the first controllable frame after the map loads
+
+
+def execute_obtain_oaks_parcel() -> Iterator[object]:
+    """From anywhere after the lab rival: walk to the Viridian Mart, where the clerk's scene (``..._ParcelScene``) hands the parcel over; ends when the scene variable says so.
+
+    The scene is the map's own on-frame script: the executor only presses A in its text and walks to the door. Wild encounters on the way belong to the campaign's battle layer
+    (the executor yields during a battle and presses nothing).
+    """
+
+    from modules.goals import EncounterMode
+    from modules.map_data import MapFRLG
+    from modules.memory import GameState, get_game_state
+    from modules.player import player_avatar_is_controllable
+    from modules.tasks import get_global_script_context
+
+    quiet = frame = 0
+    while True:
+        frame += 1
+        if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
+            quiet = 0
+            yield
+            continue
+        script = get_global_script_context()
+        if script.is_active or not player_avatar_is_controllable():
+            quiet = 0
+            _scene_frame(script, frame)
+            yield
+            continue
+        quiet += 1
+        if quiet < QUIET_FRAMES_BEFORE_ACTING:
+            yield
+            continue
+        if _parcel_obtained():
+            return
+        # Route 1 is mostly tall grass: grass is avoided where a way around exists and crossed where there is none (the route is the only one to Viridian).
+        # The walk is made in two legs: a single plan from Oak's lab to the Mart's interior was refused ("No legal route") while each leg planned alone is found
+        # (the lab to Viridian's Mart door, then the door to the interior); see docs/frlg-port-audit.md, open issues.
+        if _current_map() not in (MapFRLG.VIRIDIAN_CITY.value, MapFRLG.VIRIDIAN_CITY_MART.value):
+            yield from _walk(MapFRLG.VIRIDIAN_CITY, VIRIDIAN_MART_DOOR_FRONT, encounter_mode=EncounterMode.MOSTLY_AVOID)
+        else:
+            yield from _walk(MapFRLG.VIRIDIAN_CITY_MART, VIRIDIAN_MART_ENTRY_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID)
+        yield
+
+
+def _pokedex_received() -> bool:
+    from modules.memory import get_event_flag
+
+    return get_event_flag("SYS_POKEDEX_GET")
+
+
+def _oak_standing_tile() -> tuple[int, int]:
+    """The tile in front of Oak's lab desk where talking to him starts the delivery scene (``..._EventScript_ProfOak``), from the map's own object templates."""
+
+    from modules.map import get_map_metadata
+    from modules.map_data import MapFRLG
+
+    for template in get_map_metadata(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value).objects:
+        if template.script_symbol == "PalletTown_ProfessorOaksLab_EventScript_ProfOak":
+            x, y = template.local_coordinates
+            return (x, y + 1)  # Oak faces down; the player stands below him and faces up
+    raise UnsupportedGameError("no ProfOak object on the Oak's lab map")
+
+
+PALLET_LAB_DOOR_FRONT = (16, 14)  # the tile below the lab's door (the warp is at (16, 13))
+
+
+def execute_receive_pokedex() -> Iterator[object]:
+    """From anywhere with the parcel: back to Oak's lab and talk to him; he takes the parcel, the rival comes in, and the Pokédex and five Poké Balls are handed over.
+
+    Ends when ``FLAG_SYS_POKEDEX_GET`` is set and the scene (which runs to the rival leaving) is over. Wild encounters on the way belong to the campaign's battle layer.
+    """
+
+    from modules.goals import EncounterMode
+    from modules.map_data import MapFRLG
+    from modules.memory import GameState, get_game_state
+    from modules.modes.util.walking import ensure_facing_direction
+    from modules.player import player_avatar_is_controllable
+    from modules.tasks import get_global_script_context
+
+    quiet = frame = 0
+    while True:
+        frame += 1
+        if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
+            quiet = 0
+            yield
+            continue
+        script = get_global_script_context()
+        if script.is_active or not player_avatar_is_controllable():
+            quiet = 0
+            _scene_frame(script, frame)
+            yield
+            continue
+        quiet += 1
+        if quiet < QUIET_FRAMES_BEFORE_ACTING:
+            yield
+            continue
+        if _pokedex_received():
+            return
+        here = _current_map()
+        if here == MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value:
+            tile = _oak_standing_tile()
+            yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, tile)
+            if not get_global_script_context().is_active:
+                yield from ensure_facing_direction("Up")
+                for _ in range(20):
+                    yield
+                _press("A")
+        else:
+            # Legs, as in ``execute_obtain_oaks_parcel``: a single plan that starts inside the Mart and ends at the lab was refused ("No legal route") while its
+            # legs are found, so the walk leaves the Mart to its door first, then goes to the lab's door, then inside.
+            if here == MapFRLG.VIRIDIAN_CITY_MART.value:
+                yield from _walk(MapFRLG.VIRIDIAN_CITY, VIRIDIAN_MART_DOOR_FRONT, encounter_mode=EncounterMode.MOSTLY_AVOID)
+            yield from _walk(MapFRLG.PALLET_TOWN, PALLET_LAB_DOOR_FRONT, encounter_mode=EncounterMode.MOSTLY_AVOID)
+            if _current_map() == MapFRLG.PALLET_TOWN.value:
+                yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, _oak_standing_tile())
+        yield
+
+
+def _old_man_tutorial_done() -> bool:
+    from modules.memory import get_event_var
+
+    return get_event_var("MAP_SCENE_VIRIDIAN_CITY_OLD_MAN") >= 2
+
+
+VIRIDIAN_OLD_MAN_TRIGGER_TILE = (20, 8)  # ``ViridianCity_EventScript_TutorialTriggerLeft`` (a coordinate event while the scene variable is 1); the right one is at (22, 8)
+
+
+def execute_complete_viridian_old_man() -> Iterator[object]:
+    """From anywhere after the Pokédex: walk to the old man's trigger tile in Viridian City; his scene runs, including the forced catching tutorial battle, and ends with a Teachy TV.
+
+    The tutorial cannot be skipped (the road north is closed until the scene variable reaches 2). It is the game's scripted demonstration: the executor presses A in its text
+    and yields during the battle. Wild encounters on the way belong to the campaign's battle layer.
+    """
+
+    from modules.goals import EncounterMode
+    from modules.map_data import MapFRLG
+    from modules.memory import GameState, get_game_state
+    from modules.player import player_avatar_is_controllable
+    from modules.tasks import get_global_script_context
+
+    quiet = frame = 0
+    while True:
+        frame += 1
+        if get_game_state() in (GameState.BATTLE, GameState.BATTLE_STARTING):
+            quiet = 0
+            yield
+            continue
+        script = get_global_script_context()
+        if script.is_active or not player_avatar_is_controllable():
+            quiet = 0
+            _scene_frame(script, frame)
+            yield
+            continue
+        quiet += 1
+        if quiet < QUIET_FRAMES_BEFORE_ACTING:
+            yield
+            continue
+        if _old_man_tutorial_done():
+            return
+        yield from _walk(MapFRLG.VIRIDIAN_CITY, VIRIDIAN_OLD_MAN_TRIGGER_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID)
+        yield
+
+
 def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
     """Mount the executor of a FireRed/LeafGreen objective; one that has not been written raises ``UnsupportedGameError``."""
 
@@ -358,5 +531,14 @@ def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
         return
     if objective_id == "complete_intro_rival":
         yield from execute_complete_intro_rival()
+        return
+    if objective_id == "obtain_oaks_parcel":
+        yield from execute_obtain_oaks_parcel()
+        return
+    if objective_id == "receive_pokedex":
+        yield from execute_receive_pokedex()
+        return
+    if objective_id == "complete_viridian_old_man":
+        yield from execute_complete_viridian_old_man()
         return
     raise UnsupportedGameError(f"the FireRed/LeafGreen scene executor for {objective_id!r} is not written yet")

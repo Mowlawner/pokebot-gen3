@@ -316,6 +316,22 @@ class TestNuzlockeRuntime(unittest.TestCase):
         self.assertTrue(any("NUZLOCKE_ENCOUNTER_TRANSITION" in message for message in rendered))
         self.assertTrue(any("lost_without_capture" in message for message in rendered))
 
+    def test_a_catching_tutorial_battle_is_never_an_eligible_encounter(self):
+        """Wally's and the Viridian old man's demonstrations happen after the Pokédex: their lent-party "capture" must not claim the area."""
+
+        runtime = NuzlockeRuntime()
+        runtime.update(snapshot(1, map_number=3, pokedex_received=True))
+        tutorial = self.wild_battle(2, map_number=3, pokedex_received=True)
+        tutorial = replace(tutorial, battle=replace(tutorial.battle, battle_type=("WallyTutorial",)))
+        runtime.update(tutorial)
+
+        self.assertEqual(runtime.rules_projection.state.encounters, ())  # nothing claimed, nothing recorded
+        # the same battle outside a tutorial does claim the area (the other tests in this class)
+        ordinary = NuzlockeRuntime()
+        ordinary.update(snapshot(1, map_number=3, pokedex_received=True))
+        ordinary.update(self.wild_battle(2, map_number=3, pokedex_received=True))
+        self.assertTrue(any(item.eligible for item in ordinary.rules_projection.state.encounters))
+
     def test_pokedex_receipt_not_ball_quantity_makes_wild_battle_eligible(self):
         runtime = NuzlockeRuntime()
         runtime.update(snapshot(1, map_number=3, pokedex_received=True))

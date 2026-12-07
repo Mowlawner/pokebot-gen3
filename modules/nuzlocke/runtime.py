@@ -630,6 +630,10 @@ class NuzlockeRuntime:
                 # is a fact of the battle-start frame, not a replay-time
                 # inference from a later snapshot.
                 event_encounter_eligible = encounter_eligible
+                if any("tutorial" in str(name).lower() for name in event.battle_type):
+                    # A scripted catching tutorial (Wally in Hoenn, the old man in Viridian City) is a demonstration with the game's own lent party: its
+                    # "capture" is not the area's first encounter, and it joins nothing, so it must never be a caught identity that cannot faint.
+                    event_encounter_eligible = False
                 duplicate_skipped = False
                 if event_encounter_eligible and event.is_wild and not event.is_trainer and event.location is not None:
                     # The global Pokédex boundary enables encounter rules,

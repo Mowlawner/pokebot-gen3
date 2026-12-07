@@ -80,7 +80,14 @@ Each Emerald-only module below has a Ruby counterpart or an Emerald original; FR
    starters, with the saved name, gender, species, level and nickname checked (`tests/test_frlg_opening_observers.py`, emulator tier). What the scenes taught, now in the module's header: a script owns the
    player while `get_global_script_context().is_active` and A advances every box and takes a yes/no's default YES; the script stack names the running script; a stair warp is taken by walking Left while
    standing on it (Down only walks off), an arrow warp by holding its direction; `navigate_to` stops on a warp tile. English FRLG's keyboard is Emerald's grid (added to `keyboard.py`, proven by the typed names).
-   **Not written:** the lab rival battle, Oak's Parcel at the Viridian Mart, the Pokédex scene, the old man's tutorial, restocking, preparation and Brock; each raises `UnsupportedGameError` when mounted.
+   **Written and run end to end on FireRed Rev 1 (2026-12-06, one Squirtle run through all of them; the rival battle on all three starters on both ROMs):** the lab rival battle (17 of 17 won on FireRed, 3 of 3 on LeafGreen, with the bedroom
+   PC's Potion in the bag and Growl a search root), Oak's Parcel (`execute_obtain_oaks_parcel`: walk to the Mart, the clerk's on-frame scene), the Pokédex delivery (`execute_receive_pokedex`: talk to Oak below his desk; the parcel is taken and the Pokédex
+   and five Poké Balls handed over) and the old man (`execute_complete_viridian_old_man`: the trigger tile at (20, 8); the forced tutorial battle runs under the game's own script and ends with a Teachy TV). The tutorial's Weedle catch joins nothing and is
+   no longer an eligible encounter in the rules layer (`NuzlockeRuntime` marks any `*Tutorial*` battle ineligible; Wally's was exposed to the same fault after the Pokédex).
+   **Not written:** restocking, preparation and Brock; each raises `UnsupportedGameError` when mounted.
+   **Open planner issue (found by the parcel executor).** A single `walk_to_tile` plan from Oak's lab to the Viridian Mart's *interior* is refused ("No legal route", the search expands only the start map: 1,707 states in the lab), and so is one from the Mart's interior to
+   Pallet Town, although every leg planned alone is found (lab to Viridian's Mart door, door to interior, Mart to its door, door to Pallet). The world-level route exists and is port-checked; the failure is in the tile-level plan from a start inside an interior toward a goal
+   several maps away. The executors work around it with explicit legs; the cause is not identified. Reproduce from a state after the lab rival: `walk_to_tile(MapFRLG.VIRIDIAN_CITY_MART, (4, 6))`.
    Text speed is not a scene: the campaign writes it to FAST from the overworld, as it does the Battle Scene bit (`battle_scene_option`); the FRLG options layout was measured by changing each option in the game's own
    menu on FireRed Rev 1 (text speed bits 0-2 of byte 0x14, Battle Style bit 0x02 and Battle Scene bit 0x04 of byte 0x15) and the writes are proven on both ROMs.
 6. **Offline observation tests** per scene, as for Ruby (`tests/test_ruby_opening_observers.py`).
