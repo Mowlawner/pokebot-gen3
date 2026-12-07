@@ -107,11 +107,11 @@ def test_a_script_that_loops_back_does_not_loop_forever_and_the_result_is_determ
 # --- the checked-in artifact (no source tree needed) ---------------------------------------------------------------------------
 
 def scene(script):
-    return next(item for item in load_scene_battles() if script in item.scripts)
+    return next(item for item in load_scene_battles("pokeemerald") if script in item.scripts)
 
 
 def test_the_artifact_names_where_it_came_from():
-    scenes = load_scene_battles()
+    scenes = load_scene_battles("pokeemerald")
     assert scenes and {s.game for s in scenes} == {"pokeemerald"} and all(len(s.source_revision) >= 12 for s in scenes)
 
 
@@ -140,7 +140,7 @@ def test_the_rusturf_scene_is_an_object_hidden_by_its_flag():
 def test_the_scenes_the_registry_never_listed_are_found_too():
     """The hand-written list had three; the source has the Route 104 rival, Roxanne, Maxie, Steven and the rest."""
 
-    scripts = {script for item in load_scene_battles() for script in item.scripts}
+    scripts = {script for item in load_scene_battles("pokeemerald") for script in item.scripts}
     assert {"Route104_EventScript_Rival", "RustboroCity_Gym_EventScript_Roxanne", "MeteorFalls_StevensCave_EventScript_Steven"} <= scripts
 
 
@@ -153,7 +153,7 @@ def test_every_registered_story_battle_is_derived_with_the_same_map_and_scripts(
         if checkpoint.source != "rom_script":
             continue
         symbols = {checkpoint.script_symbol, *checkpoint.alternate_script_symbols, *(s for _, s in checkpoint.battle_script_symbols_by_context)}
-        derived = [s for s in load_scene_battles() if s.map_id == checkpoint.map_id]
+        derived = [s for s in load_scene_battles("pokeemerald") if s.map_id == checkpoint.map_id]
         assert derived, f"{checkpoint.checkpoint_id}: no derived scene on its map"
         reachable = {script for s in derived for script in s.scripts}
         assert reachable & symbols or any(symbol.startswith(tuple(script.rsplit("_", 1)[0] for script in reachable)) for symbol in symbols), checkpoint.checkpoint_id
@@ -191,7 +191,7 @@ def test_the_artifact_is_what_the_source_derives():
     """Regenerate with ``python tools/derive_scene_battles.py <tree> --write`` when the source or the scanner changes."""
 
     fresh = derive_scene_battles(PRET)
-    stored = load_scene_battles()
+    stored = load_scene_battles("pokeemerald")
     # Compare the derived content; the revision is provenance and is allowed to differ when the tree has been updated without a change.
     strip = lambda scenes: tuple(scene_battles_to_json((s,)) for s in scenes)  # noqa: E731
     if {s.source_revision for s in fresh} == {s.source_revision for s in stored}:
@@ -310,7 +310,7 @@ def test_every_name_in_the_story_vocabulary_matches_a_derived_scene():
 
     from modules.trainer_checkpoints import STORY_SCENE_NAMES
 
-    scripts = {script for item in load_scene_battles() for script in item.scripts}
+    scripts = {script for item in load_scene_battles("pokeemerald") for script in item.scripts}
     assert all(entry in scripts for entry, *_ in STORY_SCENE_NAMES)
 
 

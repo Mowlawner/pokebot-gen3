@@ -1,0 +1,1938 @@
+[
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 7,
+    "ref": "",
+    "script": "CeladonCity_Gym_EventScript_Erika",
+    "x": 6,
+    "y": 4
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_CELADON_CITY_GYM",
+  "map_name": "CeladonCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_ERIKA",
+   "setflag FLAG_BADGE04_GET",
+   "setflag FLAG_GOT_TM19_FROM_ERIKA"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_ERIKA",
+    "trainer_id": 417
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_CERULEAN_ROCKET",
+    "kind": "object",
+    "local_number": 2,
+    "ref": "LOCALID_CERULEAN_GRUNT",
+    "script": "CeruleanCity_EventScript_Grunt",
+    "x": 33,
+    "y": 6
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_CERULEAN_CITY_ROCKET",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "3",
+    "script": "CeruleanCity_EventScript_GruntTriggerTop",
+    "x": 33,
+    "y": 5
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_CERULEAN_CITY_ROCKET",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "4",
+    "script": "CeruleanCity_EventScript_GruntTriggerBottom",
+    "x": 33,
+    "y": 7
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_CERULEAN_CITY",
+  "map_name": "CeruleanCity",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_CERULEAN_CITY_ROCKET",
+   "setflag FLAG_GOT_TM28_FROM_ROCKET"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_TEAM_ROCKET_GRUNT_5",
+    "trainer_id": 355
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_CERULEAN_CITY_RIVAL",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "CeruleanCity_EventScript_RivalTriggerLeft",
+    "x": 22,
+    "y": 6
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_CERULEAN_CITY_RIVAL",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "CeruleanCity_EventScript_RivalTriggerMid",
+    "x": 23,
+    "y": 6
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_CERULEAN_CITY_RIVAL",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "2",
+    "script": "CeruleanCity_EventScript_RivalTriggerRight",
+    "x": 24,
+    "y": 6
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_CERULEAN_CITY",
+  "map_name": "CeruleanCity",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_CERULEAN_CITY_RIVAL",
+   "setflag FLAG_GOT_FAME_CHECKER"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_CERULEAN_BULBASAUR",
+    "trainer_id": 333
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_CERULEAN_CHARMANDER",
+    "trainer_id": 334
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_CERULEAN_SQUIRTLE",
+    "trainer_id": 332
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 3,
+    "ref": "",
+    "script": "CeruleanCity_Gym_EventScript_Misty",
+    "x": 8,
+    "y": 6
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_CERULEAN_CITY_GYM",
+  "map_name": "CeruleanCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_MISTY",
+   "setflag FLAG_BADGE02_GET",
+   "setflag FLAG_GOT_TM03_FROM_MISTY"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_MISTY",
+    "trainer_id": 415
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 8,
+    "ref": "",
+    "script": "CinnabarIsland_Gym_EventScript_Blaine",
+    "x": 5,
+    "y": 4
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_BLAINE",
+   "setflag FLAG_BADGE07_GET",
+   "setvar VAR_MAP_SCENE_CINNABAR_ISLAND",
+   "setflag FLAG_GOT_TM38_FROM_BLAINE"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_BLAINE",
+    "trainer_id": 419
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "2",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz1Left",
+    "x": 22,
+    "y": 10
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "3",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz1Right",
+    "x": 23,
+    "y": 10
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT",
+   "FLAG_CINNABAR_GYM_QUIZ_1"
+  ],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_CINNABAR_GYM_QUIZ_1"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "NO"
+     ],
+     [
+      "TRAINER_BURGLAR_QUINN",
+      "not_defeated",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_BURGLAR_QUINN",
+    "trainer_id": 213
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "4",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz2Left",
+    "x": 15,
+    "y": 2
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "5",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz2Right",
+    "x": 16,
+    "y": 2
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_CINNABAR_GYM_QUIZ_2"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "TRAINER_SUPER_NERD_AVERY",
+      "not_defeated",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_SUPER_NERD_AVERY",
+    "trainer_id": 178
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "6",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz3Left",
+    "x": 13,
+    "y": 10
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "7",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz3Right",
+    "x": 14,
+    "y": 10
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_CINNABAR_GYM_QUIZ_3"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "TRAINER_BURGLAR_RAMON",
+      "not_defeated",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_BURGLAR_RAMON",
+    "trainer_id": 214
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "8",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz4Left",
+    "x": 13,
+    "y": 17
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "9",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz4Right",
+    "x": 14,
+    "y": 17
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_CINNABAR_GYM_QUIZ_4"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "TRAINER_SUPER_NERD_DEREK",
+      "not_defeated",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_SUPER_NERD_DEREK",
+    "trainer_id": 179
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "10",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz5Left",
+    "x": 1,
+    "y": 18
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "11",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz5Right",
+    "x": 2,
+    "y": 18
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT",
+   "FLAG_CINNABAR_GYM_QUIZ_5"
+  ],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_CINNABAR_GYM_QUIZ_5"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "NO"
+     ],
+     [
+      "TRAINER_BURGLAR_DUSTY",
+      "not_defeated",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_BURGLAR_DUSTY",
+    "trainer_id": 215
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "12",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz6Left",
+    "x": 1,
+    "y": 10
+   },
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "bg",
+    "local_number": null,
+    "ref": "13",
+    "script": "CinnabarIsland_Gym_EventScript_Quiz6Right",
+    "x": 2,
+    "y": 10
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_CINNABAR_ISLAND_GYM",
+  "map_name": "CinnabarIsland_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_CINNABAR_GYM_QUIZ_6"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_RESULT",
+      "==",
+      "YES"
+     ],
+     [
+      "TRAINER_SUPER_NERD_ZAC",
+      "not_defeated",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_SUPER_NERD_ZAC",
+    "trainer_id": 180
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_ICEFALL_CAVE_BACK",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "FourIsland_IcefallCave_Back_EventScript_LoreleiRocketsScene",
+    "x": 11,
+    "y": 18
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_ICEFALL_CAVE_BACK",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "FourIsland_IcefallCave_Back_EventScript_LoreleiRocketsScene",
+    "x": 12,
+    "y": 18
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_ICEFALL_CAVE_BACK",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "2",
+    "script": "FourIsland_IcefallCave_Back_EventScript_LoreleiRocketsScene",
+    "x": 13,
+    "y": 18
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_FOUR_ISLAND_ICEFALL_CAVE_BACK",
+  "map_name": "FourIsland_IcefallCave_Back",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_HIDE_RUIN_VALLEY_SCIENTIST",
+   "setvar VAR_MAP_SCENE_ICEFALL_CAVE_BACK"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_TEAM_ROCKET_GRUNT_45",
+    "trainer_id": 539
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 7,
+    "ref": "",
+    "script": "FuchsiaCity_Gym_EventScript_Koga",
+    "x": 7,
+    "y": 13
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_FUCHSIA_CITY_GYM",
+  "map_name": "FuchsiaCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_KOGA",
+   "setflag FLAG_BADGE05_GET",
+   "setflag FLAG_GOT_TM06_FROM_KOGA"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_KOGA",
+    "trainer_id": 418
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_MT_EMBER_EXTERIOR_ROCKETS",
+    "kind": "object",
+    "local_number": 2,
+    "ref": "LOCALID_MT_EMBER_GRUNT1",
+    "script": "MtEmber_Exterior_EventScript_Grunt1",
+    "x": 41,
+    "y": 40
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F"
+  ],
+  "map_const": "MAP_MT_EMBER_EXTERIOR",
+  "map_name": "MtEmber_Exterior",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F",
+      "==",
+      "4"
+     ]
+    ],
+    "trainer": "TRAINER_TEAM_ROCKET_GRUNT_43",
+    "trainer_id": 537
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_MT_EMBER_EXTERIOR_ROCKETS",
+    "kind": "object",
+    "local_number": 3,
+    "ref": "LOCALID_MT_EMBER_GRUNT2",
+    "script": "MtEmber_Exterior_EventScript_Grunt2",
+    "x": 42,
+    "y": 40
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F"
+  ],
+  "map_const": "MAP_MT_EMBER_EXTERIOR",
+  "map_name": "MtEmber_Exterior",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_MAP_SCENE_ONE_ISLAND_POKEMON_CENTER_1F",
+      "==",
+      "4"
+     ]
+    ],
+    "trainer": "TRAINER_TEAM_ROCKET_GRUNT_44",
+    "trainer_id": 538
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 3,
+    "ref": "LOCALID_MIGUEL",
+    "script": "MtMoon_B2F_EventScript_Miguel",
+    "x": 13,
+    "y": 11
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_MT_MOON_B2F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "MtMoon_B2F_EventScript_MiguelTrigger",
+    "x": 14,
+    "y": 11
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "FLAG_GOT_FOSSIL_FROM_MT_MOON"
+  ],
+  "map_const": "MAP_MT_MOON_B2F",
+  "map_name": "MtMoon_B2F",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_MT_MOON_B2F"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_SUPER_NERD_MIGUEL",
+    "trainer_id": 170
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "3",
+    "script": "PalletTown_ProfessorOaksLab_EventScript_RivalBattleTriggerLeft",
+    "x": 5,
+    "y": 8
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "4",
+    "script": "PalletTown_ProfessorOaksLab_EventScript_RivalBattleTriggerMid",
+    "x": 6,
+    "y": 8
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "5",
+    "script": "PalletTown_ProfessorOaksLab_EventScript_RivalBattleTriggerRight",
+    "x": 7,
+    "y": 8
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_PALLET_TOWN_PROFESSOR_OAKS_LAB",
+  "map_name": "PalletTown_ProfessorOaksLab",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_PALLET_TOWN_PROFESSOR_OAKS_LAB",
+   "setflag FLAG_BEAT_RIVAL_IN_OAKS_LAB"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_BULBASAUR",
+    "trainer_id": 327
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_BULBASAUR",
+    "trainer_id": 327
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "3"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_BULBASAUR",
+    "trainer_id": 327
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_CHARMANDER",
+    "trainer_id": 328
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_CHARMANDER",
+    "trainer_id": 328
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "3"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_CHARMANDER",
+    "trainer_id": 328
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_SQUIRTLE",
+    "trainer_id": 326
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_SQUIRTLE",
+    "trainer_id": 326
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ],
+     [
+      "VAR_TEMP_2",
+      "==",
+      "3"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_OAKS_LAB_SQUIRTLE",
+    "trainer_id": 326
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "PewterCity_Gym_EventScript_Brock",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_PEWTER_CITY_GYM",
+  "map_name": "PewterCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_BROCK",
+   "setflag FLAG_BADGE01_GET",
+   "setvar VAR_MAP_SCENE_PEWTER_CITY",
+   "setflag FLAG_HIDE_PEWTER_CITY_GYM_GUIDE",
+   "setflag FLAG_GOT_TM39_FROM_BROCK"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_BROCK",
+    "trainer_id": 414
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "PokemonLeague_AgathasRoom_EventScript_Agatha",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "FLAG_DEFEATED_AGATHA",
+   "FLAG_SYS_GAME_CLEAR",
+   "FLAG_SYS_CAN_LINK_WITH_RS"
+  ],
+  "map_const": "MAP_POKEMON_LEAGUE_AGATHAS_ROOM",
+  "map_name": "PokemonLeague_AgathasRoom",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_AGATHA",
+   "setflag FLAG_TEMP_4"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "unset",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_AGATHA",
+    "trainer_id": 412
+   },
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "set",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_AGATHA_2",
+    "trainer_id": 737
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_BRUNO",
+    "script": "PokemonLeague_BrunosRoom_EventScript_Bruno",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "FLAG_DEFEATED_BRUNO",
+   "VAR_FACING",
+   "FLAG_SYS_GAME_CLEAR",
+   "FLAG_SYS_CAN_LINK_WITH_RS"
+  ],
+  "map_const": "MAP_POKEMON_LEAGUE_BRUNOS_ROOM",
+  "map_name": "PokemonLeague_BrunosRoom",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_BRUNO",
+   "setflag FLAG_TEMP_4"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "unset",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_BRUNO",
+    "trainer_id": 411
+   },
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "set",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_BRUNO_2",
+    "trainer_id": 736
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_LANCE",
+    "script": "PokemonLeague_LancesRoom_EventScript_Lance",
+    "x": 6,
+    "y": 8
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "FLAG_DEFEATED_LANCE",
+   "FLAG_SYS_GAME_CLEAR",
+   "FLAG_SYS_CAN_LINK_WITH_RS"
+  ],
+  "map_const": "MAP_POKEMON_LEAGUE_LANCES_ROOM",
+  "map_name": "PokemonLeague_LancesRoom",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_LANCE",
+   "setflag FLAG_TEMP_4"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "unset",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_LANCE",
+    "trainer_id": 413
+   },
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "set",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_LANCE_2",
+    "trainer_id": 738
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "PokemonLeague_LoreleisRoom_EventScript_Lorelei",
+    "x": 6,
+    "y": 5
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "FLAG_DEFEATED_LORELEI",
+   "FLAG_SYS_CAN_LINK_WITH_RS"
+  ],
+  "map_const": "MAP_POKEMON_LEAGUE_LORELEIS_ROOM",
+  "map_name": "PokemonLeague_LoreleisRoom",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_LORELEI",
+   "setflag FLAG_TEMP_4"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "unset",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_LORELEI",
+    "trainer_id": 410
+   },
+   {
+    "conditions": [
+     [
+      "FLAG_SYS_CAN_LINK_WITH_RS",
+      "set",
+      ""
+     ]
+    ],
+    "trainer": "TRAINER_ELITE_FOUR_LORELEI_2",
+    "trainer_id": 735
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_POKEMON_TOWER_2F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "PokemonTower_2F_EventScript_RivalTriggerRight",
+    "x": 17,
+    "y": 5
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_POKEMON_TOWER_2F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "PokemonTower_2F_EventScript_RivalTriggerDown",
+    "x": 16,
+    "y": 6
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_POKEMON_TOWER_2F",
+  "map_name": "PokemonTower_2F",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_POKEMON_TOWER_2F"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_POKEMON_TOWER_BULBASAUR",
+    "trainer_id": 430
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_POKEMON_TOWER_CHARMANDER",
+    "trainer_id": 431
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_POKEMON_TOWER_SQUIRTLE",
+    "trainer_id": 429
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_HIDEOUT_GIOVANNI",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_HIDEOUT_GIOVANNI",
+    "script": "RocketHideout_B4F_EventScript_Giovanni",
+    "x": 19,
+    "y": 4
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_ROCKET_HIDEOUT_B4F",
+  "map_name": "RocketHideout_B4F",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_HIDE_CELADON_ROCKETS"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_BOSS_GIOVANNI",
+    "trainer_id": 348
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "1",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE22",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "Route22_EventScript_EarlyRivalTriggerTop",
+    "x": 33,
+    "y": 4
+   },
+   {
+    "guard_value": "1",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE22",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "Route22_EventScript_EarlyRivalTriggerMid",
+    "x": 33,
+    "y": 5
+   },
+   {
+    "guard_value": "1",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE22",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "2",
+    "script": "Route22_EventScript_EarlyRivalTriggerBottom",
+    "x": 33,
+    "y": 6
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_ROUTE22",
+  "map_name": "Route22",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_ROUTE22"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_ROUTE22_EARLY_BULBASAUR",
+    "trainer_id": 330
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_ROUTE22_EARLY_CHARMANDER",
+    "trainer_id": 331
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_ROUTE22_EARLY_SQUIRTLE",
+    "trainer_id": 329
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE22",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "3",
+    "script": "Route22_EventScript_LateRivalTriggerTop",
+    "x": 33,
+    "y": 4
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE22",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "4",
+    "script": "Route22_EventScript_LateRivalTriggerMid",
+    "x": 33,
+    "y": 5
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE22",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "5",
+    "script": "Route22_EventScript_LateRivalTriggerBottom",
+    "x": 33,
+    "y": 6
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_ROUTE22",
+  "map_name": "Route22",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_ROUTE22"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_ROUTE22_LATE_BULBASAUR",
+    "trainer_id": 436
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_ROUTE22_LATE_CHARMANDER",
+    "trainer_id": 437
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_ROUTE22_LATE_SQUIRTLE",
+    "trainer_id": 435
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_NUGGET_BRIDGE_ROCKET",
+    "kind": "object",
+    "local_number": 1,
+    "ref": "LOCALID_ROUTE24_ROCKET",
+    "script": "Route24_EventScript_Rocket",
+    "x": 12,
+    "y": 15
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE24",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "Route24_EventScript_RocketTriggerLeft",
+    "x": 10,
+    "y": 15
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_ROUTE24",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "Route24_EventScript_RocketTriggerRight",
+    "x": 11,
+    "y": 15
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_MAP_SCENE_ROUTE24",
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_ROUTE24",
+  "map_name": "Route24",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_ROUTE24"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_TEAM_ROCKET_GRUNT_6",
+    "trainer_id": 356
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 7,
+    "ref": "",
+    "script": "SaffronCity_Gym_EventScript_Sabrina",
+    "x": 14,
+    "y": 11
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_SAFFRON_CITY_GYM",
+  "map_name": "SaffronCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_SABRINA",
+   "setflag FLAG_BADGE06_GET",
+   "setflag FLAG_GOT_TM04_FROM_SABRINA"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_SABRINA",
+    "trainer_id": 420
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_SILPH_CO_11F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "SilphCo_11F_EventScript_GiovanniTriggerLeft",
+    "x": 5,
+    "y": 15
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_SILPH_CO_11F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "SilphCo_11F_EventScript_GiovanniTriggerRight",
+    "x": 6,
+    "y": 15
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_SILPH_CO_11F",
+  "map_name": "SilphCo_11F",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_SILPH_CO_11F",
+   "setflag FLAG_HIDE_SAFFRON_ROCKETS"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_BOSS_GIOVANNI_2",
+    "trainer_id": 349
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_SILPH_CO_7F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "SilphCo_7F_EventScript_RivalTriggerTop",
+    "x": 2,
+    "y": 4
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_SILPH_CO_7F",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "SilphCo_7F_EventScript_RivalTriggerBottom",
+    "x": 2,
+    "y": 5
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_SILPH_CO_7F",
+  "map_name": "SilphCo_7F",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_SILPH_CO_7F"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_SILPH_BULBASAUR",
+    "trainer_id": 433
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_SILPH_CHARMANDER",
+    "trainer_id": 434
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_SILPH_SQUIRTLE",
+    "trainer_id": 432
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_S_S_ANNE_2F_CORRIDOR",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "0",
+    "script": "SSAnne_2F_Corridor_EventScript_RivalTriggerLeft",
+    "x": 30,
+    "y": 6
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_S_S_ANNE_2F_CORRIDOR",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "1",
+    "script": "SSAnne_2F_Corridor_EventScript_RivalTriggerMid",
+    "x": 31,
+    "y": 6
+   },
+   {
+    "guard_value": "0",
+    "guard_variable": "VAR_MAP_SCENE_S_S_ANNE_2F_CORRIDOR",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "2",
+    "script": "SSAnne_2F_Corridor_EventScript_RivalTriggerRight",
+    "x": 32,
+    "y": 6
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_STARTER_MON"
+  ],
+  "map_const": "MAP_SSANNE_2F_CORRIDOR",
+  "map_name": "SSAnne_2F_Corridor",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_MAP_SCENE_S_S_ANNE_2F_CORRIDOR"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "1"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_SS_ANNE_BULBASAUR",
+    "trainer_id": 427
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "0"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_SS_ANNE_CHARMANDER",
+    "trainer_id": 428
+   },
+   {
+    "conditions": [
+     [
+      "VAR_STARTER_MON",
+      "==",
+      "2"
+     ]
+    ],
+    "trainer": "TRAINER_RIVAL_SS_ANNE_SQUIRTLE",
+    "trainer_id": 426
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_THREE_ISLAND",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "4",
+    "script": "ThreeIsland_EventScript_BattleBikersTriggerLeft",
+    "x": 7,
+    "y": 26
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_THREE_ISLAND",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "5",
+    "script": "ThreeIsland_EventScript_BattleBikersTriggerMidLeft",
+    "x": 8,
+    "y": 26
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_THREE_ISLAND",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "6",
+    "script": "ThreeIsland_EventScript_BattleBikersTriggerMid",
+    "x": 9,
+    "y": 26
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_THREE_ISLAND",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "8",
+    "script": "ThreeIsland_EventScript_BattleBikersTriggerMidRight",
+    "x": 10,
+    "y": 26
+   },
+   {
+    "guard_value": "3",
+    "guard_variable": "VAR_MAP_SCENE_THREE_ISLAND",
+    "hide_flag": null,
+    "kind": "coord",
+    "local_number": null,
+    "ref": "9",
+    "script": "ThreeIsland_EventScript_BattleBikersTriggerRight",
+    "x": 11,
+    "y": 26
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [
+   "VAR_RESULT"
+  ],
+  "map_const": "MAP_THREE_ISLAND",
+  "map_name": "ThreeIsland",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setvar VAR_LAST_TALKED",
+   "setvar VAR_MAP_SCENE_THREE_ISLAND"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_BIKER_GOON",
+    "trainer_id": 527
+   },
+   {
+    "conditions": [],
+    "trainer": "TRAINER_BIKER_GOON_2",
+    "trainer_id": 528
+   },
+   {
+    "conditions": [],
+    "trainer": "TRAINER_BIKER_GOON_3",
+    "trainer_id": 529
+   },
+   {
+    "conditions": [],
+    "trainer": "TRAINER_CUE_BALL_PAXTON",
+    "trainer_id": 742
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": null,
+    "kind": "object",
+    "local_number": 1,
+    "ref": "",
+    "script": "VermilionCity_Gym_EventScript_LtSurge",
+    "x": 5,
+    "y": 2
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_VERMILION_CITY_GYM",
+  "map_name": "VermilionCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_DEFEATED_LT_SURGE",
+   "setflag FLAG_BADGE03_GET",
+   "setflag FLAG_GOT_TM34_FROM_SURGE"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_LT_SURGE",
+    "trainer_id": 416
+   }
+  ]
+ },
+ {
+  "events": [
+   {
+    "guard_value": null,
+    "guard_variable": null,
+    "hide_flag": "FLAG_HIDE_VIRIDIAN_GIOVANNI",
+    "kind": "object",
+    "local_number": 8,
+    "ref": "LOCALID_VIRIDIAN_GIOVANNI",
+    "script": "ViridianCity_Gym_EventScript_Giovanni",
+    "x": 2,
+    "y": 2
+   }
+  ],
+  "game": "pokefirered",
+  "guards": [],
+  "map_const": "MAP_VIRIDIAN_CITY_GYM",
+  "map_name": "ViridianCity_Gym",
+  "scanner_version": "firered-scene-1",
+  "sets_after_battle": [
+   "setflag FLAG_HIDE_MISC_KANTO_ROCKETS",
+   "setflag FLAG_DEFEATED_LEADER_GIOVANNI",
+   "setflag FLAG_BADGE08_GET",
+   "setvar VAR_MAP_SCENE_ROUTE22",
+   "setflag FLAG_GOT_TM26_FROM_GIOVANNI"
+  ],
+  "source_revision": "ce6406d8c2eaf46d543c8a2606de0c3cb1951982",
+  "variants": [
+   {
+    "conditions": [],
+    "trainer": "TRAINER_LEADER_GIOVANNI",
+    "trainer_id": 350
+   }
+  ]
+ }
+]

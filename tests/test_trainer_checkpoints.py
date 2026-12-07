@@ -70,7 +70,7 @@ def _rival_catalog(**by_trainer_const):
 
     from modules.scene_battles import load_scene_battles
 
-    rival = next(scene for scene in load_scene_battles() if "Route103_EventScript_Rival" in scene.scripts)
+    rival = next(scene for scene in load_scene_battles("pokeemerald") if "Route103_EventScript_Rival" in scene.scripts)
     ids = {variant.trainer: variant.trainer_id for variant in rival.variants}
     catalog = [None] * (max(ids.values()) + 1)
     for trainer_const, (name, species_index) in by_trainer_const.items():

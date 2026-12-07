@@ -89,7 +89,7 @@ def _scene_binding(entry_script: str, trigger_id: str, *, affordance_id: str | N
 
     from modules.scene_battles import load_scene_battles
 
-    scene = next((candidate for candidate in load_scene_battles() if entry_script in candidate.scripts), None)
+    scene = next((candidate for candidate in load_scene_battles("pokeemerald") if entry_script in candidate.scripts), None)
     if scene is None or scene.map_id is None:
         return None
     event = scene.events[0]

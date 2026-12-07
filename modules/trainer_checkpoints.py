@@ -261,7 +261,7 @@ def _story_checkpoints() -> tuple[TrainerCheckpoint, ...]:
 
     from modules.scene_battles import load_scene_battles
 
-    scenes = load_scene_battles()
+    scenes = load_scene_battles("pokeemerald")
     result = []
     for entry_script, checkpoint_id, display_name, clearance_fact, affordance_id in STORY_SCENE_NAMES:
         scene = next((candidate for candidate in scenes if entry_script in candidate.scripts), None)

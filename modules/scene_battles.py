@@ -23,9 +23,39 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 
-SCANNER_VERSION = "emerald-scene-1"
-GAME = "pokeemerald"
-ARTIFACT = Path(__file__).resolve().parent / "data" / "emerald_scene_battles.json"
+# Per supported source tree: (artifact file, scanner version). The scanner is the same code for every pret-style tree; the version names
+# the derivation a stored artifact came from, so a scanner change shows as a stale artifact for every game at once.
+EMERALD = "pokeemerald"
+FIRERED = "pokefirered"
+_DATA = Path(__file__).resolve().parent / "data"
+GAMES = {
+    EMERALD: ("emerald_scene_battles.json", "emerald-scene-1"),
+    FIRERED: ("firered_scene_battles.json", "firered-scene-1"),
+}
+GAME = EMERALD
+SCANNER_VERSION = GAMES[EMERALD][1]
+ARTIFACT = _DATA / GAMES[EMERALD][0]
+
+
+def artifact_path(game: str) -> Path:
+    return _DATA / GAMES[game][0]
+
+
+def detect_game(source_root) -> str:
+    """Which supported game a pret-style tree is (FireRed/LeafGreen have Pallet Town's map folder; Emerald does not)."""
+
+    return FIRERED if (Path(source_root) / "data" / "maps" / "PalletTown").is_dir() else EMERALD
+
+
+def active_game() -> str:
+    """The game of the booted ROM; Emerald when no ROM is booted (the checked-in tests and import-time tables)."""
+
+    try:
+        from modules.context import context
+
+        return FIRERED if context.rom.is_frlg else EMERALD
+    except Exception:
+        return EMERALD
 TRAINER_FLAGS_START = 0x500  # a trainer's defeat flag is 0x500 + its trainer id (the same rule the object trainers use)
 _MAX_DEPTH = 6
 _JUMPS = ("call", "goto")
@@ -87,9 +117,10 @@ class SceneBattle:
     def map_id(self) -> tuple[int, int] | None:
         """The (group, number) of the map in this repository's tables; ``None`` when the map is not one of them."""
 
-        from modules.map_data import MapRSE
+        from modules.map_data import MapFRLG, MapRSE
 
-        member = MapRSE.__members__.get(self.map_const.removeprefix("MAP_"))
+        table = MapFRLG if self.game == FIRERED else MapRSE
+        member = table.__members__.get(self.map_const.removeprefix("MAP_"))
         return None if member is None else member.value
 
 
@@ -146,8 +177,11 @@ def _walk(label, scripts, ids, *, depth=0, seen=frozenset(), conditions=(), stat
             yield from _walk(target, scripts, ids, depth=depth + 1, seen=seen, conditions=conditions + (condition,), state=state)
 
 
-def derive_scene_battles(source_root) -> tuple[SceneBattle, ...]:
-    """Derive every scene battle of a pret-style source tree, in a deterministic order."""
+def derive_scene_battles(source_root, game: str | None = None) -> tuple[SceneBattle, ...]:
+    """Derive every scene battle of a pret-style source tree, in a deterministic order. ``game`` defaults to the tree's own (``detect_game``)."""
+
+    game = game or detect_game(source_root)
+    scanner_version = GAMES[game][1]
 
     from modules.nuzlocke.gate_discovery import _git_revision
     from modules.nuzlocke.scripted_battle_scan import _parse_scripts
@@ -206,7 +240,7 @@ def derive_scene_battles(source_root) -> tuple[SceneBattle, ...]:
                     variants.setdefault((trainer, conditions), BattleVariant(trainer, ids.get(trainer), tuple(conditions)))
             scenes.append(
                 SceneBattle(
-                    GAME, revision, SCANNER_VERSION, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
+                    game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
                     tuple(event for event, _found, _state in members),
                     tuple(sorted(variants.values(), key=lambda v: (v.trainer, v.conditions))),
                     tuple(dict.fromkeys(guards)), tuple(dict.fromkeys(after)),
@@ -360,18 +394,25 @@ def scene_battles_from_json(text: str) -> tuple[SceneBattle, ...]:
     return tuple(scenes)
 
 
-@lru_cache(maxsize=1)
-def load_scene_battles() -> tuple[SceneBattle, ...]:
-    """The checked-in derivation; empty (an unknown, not "no scenes") when the artifact is missing."""
-
+@lru_cache(maxsize=4)
+def _load(game: str) -> tuple[SceneBattle, ...]:
     try:
-        return scene_battles_from_json(ARTIFACT.read_text())
+        return scene_battles_from_json(artifact_path(game).read_text())
     except (OSError, ValueError, KeyError, TypeError):
         return ()
 
 
+def load_scene_battles(game: str | None = None) -> tuple[SceneBattle, ...]:
+    """The checked-in derivation for ``game`` (default: the booted ROM's); empty (an unknown, not "no scenes") when the artifact is missing.
+
+    Tables built at import time, and Emerald-keyed registries, pass ``EMERALD`` explicitly: there is no ROM to ask yet.
+    """
+
+    return _load(game or active_game())
+
+
 __all__ = [
     "LiveSceneReader", "SceneReader", "SceneStatus", "condition_holds", "event_startable", "resolve_variants", "scene_status",
-    "ARTIFACT", "BattleVariant", "SceneBattle", "SceneEvent", "derive_scene_battles", "load_scene_battles",
+    "ARTIFACT", "EMERALD", "FIRERED", "GAMES", "active_game", "artifact_path", "detect_game", "BattleVariant", "SceneBattle", "SceneEvent", "derive_scene_battles", "load_scene_battles",
     "scene_battles_from_json", "scene_battles_to_json",
 ]
