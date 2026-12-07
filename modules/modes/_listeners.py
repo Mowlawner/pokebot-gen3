@@ -152,6 +152,7 @@ class BattleListener(BotListener):
         self._in_battle = False
         self._unowned_battle_frames = 0
         self._unowned_battle_reported = False
+        self._stale_party_menu_cleanup_frames = 0
         self._reported_start_of_battle = False
         self._active_wild_encounter: EncounterInfo | None = None
         self._reported_wild_encounter_visible = False
@@ -235,6 +236,7 @@ class BattleListener(BotListener):
         )
 
     _UNOWNED_BATTLE_REPORT_FRAMES = 600
+    _STALE_PARTY_MENU_CLEANUP_MAX_FRAMES = 600  # the whole cleanup (B, the Start menu's fade, a second B) takes well under this
 
     def _report_unowned_battle(self, frame: FrameInfo) -> None:
         """Say so when the ROM has been in a battle for a long time and no battle controller is on the stack (whatever this listener believes it reported).
@@ -260,6 +262,8 @@ class BattleListener(BotListener):
                     "BATTLE_UNOWNED: "
                     f"frames={self._unowned_battle_frames!r} in_battle={self._in_battle!r} reported_start={self._reported_start_of_battle!r} "
                     f"reported_end={self._reported_end_of_battle!r} game_state={frame.game_state.name!r} "
+                    f"stale_menu_stage={self._stale_party_menu_cleanup_stage!r} "
+                    f"post_battle_rotation_active={getattr(self, '_post_battle_rotation_active', None)!r} "
                     + self._controller_boundary_snapshot()
                 )
             )
@@ -491,6 +495,24 @@ class BattleListener(BotListener):
         # controller consume the task rather than injecting a recovery B.
         if self._post_battle_rotation_active:
             return False
+        if self._stale_party_menu_cleanup_stage != 0:
+            # A cleanup latches this listener (every stage but 0 returns True, which skips the battle-start check). Two things must always release it: a new
+            # battle, and time. A live FireRed run latched at stage 1 after the campaign's own lead rotation (stage 1 waits for Emerald's ``Task_ShowStartMenu``,
+            # which FireRed's Start menu never shows) and the next wild battle sat in its intro text for 14 minutes with nobody pressing anything.
+            self._stale_party_menu_cleanup_frames += 1
+            if frame.game_state in self.battle_states or self._stale_party_menu_cleanup_frames > self._STALE_PARTY_MENU_CLEANUP_MAX_FRAMES:
+                diagnostic_print(
+                    lambda: (
+                        "BATTLE_STALE_PARTY_MENU_RELEASED: "
+                        f"stage={self._stale_party_menu_cleanup_stage!r} frames={self._stale_party_menu_cleanup_frames!r} game_state={frame.game_state.name!r}"
+                    ),
+                    trace=False,
+                )
+                self._stale_party_menu_cleanup_stage = 0
+                self._stale_party_menu_cleanup_frames = 0
+                return False
+        else:
+            self._stale_party_menu_cleanup_frames = 0
         stale_task = frame.game_state is GameState.PARTY_MENU and frame.task_is_active("Task_HandleChooseMonInput")
         if not stale_task:
             if self._stale_party_menu_cleanup_stage == 1:
