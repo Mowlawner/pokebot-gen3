@@ -3874,6 +3874,12 @@ def _corridor_arrival_target(graph, planned_map, approach_map, from_location):
         return None
     for edge in route.edges:
         if edge.destination_map == approach_map and edge.destination_coordinates:
+            # A connection lands along a whole border row, and not every tile of it is walkable or in the part of the map the journey
+            # continues from (Route 2's north edge starts at a corner tile nothing can stand on). Name a tile that can actually be
+            # walked to; only when none can be priced keep the first one, which is all a map without tile data can offer.
+            reachable = _nearest_reachable_target(graph, approach_map, tuple(edge.destination_coordinates), from_location)
+            if reachable is not None:
+                return reachable
             return approach_map, tuple(sorted(edge.destination_coordinates)[0])
     return None
 
