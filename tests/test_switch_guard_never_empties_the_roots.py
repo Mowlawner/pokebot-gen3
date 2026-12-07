@@ -52,3 +52,18 @@ def test_the_guard_still_hides_the_member_while_the_active_can_damage():
     attacker = replace(context(switch_history=(0, 1), defense=0), moves=(HARDEN, PlannerMove(2, "Tackle", 3, 4)))
     decision = BattlePlanner().plan(attacker)
     assert decision.action is PlannerAction.UseMove and "Ned" not in roots(decision)
+
+
+def test_the_guard_can_be_switched_off_for_the_audit_replay():
+    from dataclasses import replace
+
+    from modules import battle_planner
+
+    attacker = replace(context(switch_history=(0, 1), defense=0), moves=(HARDEN, PlannerMove(2, "Tackle", 3, 4)))
+    base = battle_planner._CAMPAIGN_SEARCH_CONFIG
+    assert base.switch_history_guard is True
+    battle_planner._CAMPAIGN_SEARCH_CONFIG = replace(base, switch_history_guard=False)
+    try:
+        assert "Ned" in roots(BattlePlanner().plan(attacker))
+    finally:
+        battle_planner._CAMPAIGN_SEARCH_CONFIG = base

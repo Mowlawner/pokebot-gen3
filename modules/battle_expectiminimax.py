@@ -408,6 +408,9 @@ class SearchConfig:
     # Nincada switch (the model judged it affordable: 30 HP and 5 Potions against about 74 HP of expected cost) and, once trapped, it chose Scratch over the
     # last Leech Life PP to keep its damage rate up (tools/audit_battle_decisions.py, 4 of 38 decisions differed). Kept as an experiment.
     trapped_attrition: bool = False
+    # The anti-oscillation guard (a member just left is not switched back to within two switches). It predates a search that prices a switch
+    # (tempo, the stat-stage reset); ``tools/audit_battle_decisions.py --flag switch_history_guard=false`` replays recorded decisions without it.
+    switch_history_guard: bool = True
     # Points the horizon gives a line for the share of the foe's HP it took off (the battle's win is worth 100,000 and a faint costs the same). At the
     # stock 100 any chance of fainting (5% is 5,000 points) outweighs any amount of progress, so a line that is safe inside the search window and
     # does nothing beats one that is slightly risky and winning. A larger weight lets progress stand for the win it leads to.
@@ -1985,7 +1988,7 @@ class Expectiminimax:
         self._free_memo: dict[SearchState, tuple[_Value, int]] = {}
 
     @staticmethod
-    def _switch_candidates(state: SearchState, *, ignore_history: bool = False) -> tuple[SearchSwitch, ...]:
+    def _switch_candidates(state: SearchState, *, ignore_history: bool = False, history_guard: bool = True) -> tuple[SearchSwitch, ...]:
         """Return switches that do not immediately reverse recent movement (none while the active member is trapped).
 
         ``ignore_history`` lifts only the anti-oscillation guard: it is a tie-break against switching in circles and must never be the reason
@@ -2016,7 +2019,7 @@ class Expectiminimax:
         # and the search scored the switch at 95642 against 14217 for Harden).
         cannot_damage = not any(move.damage_max > 0 for move in state.player_moves)
         blocked = (
-            frozenset() if emergency_reversal or ignore_history or cannot_damage else frozenset(state.switch_history[-2:])
+            frozenset() if emergency_reversal or ignore_history or cannot_damage or not history_guard else frozenset(state.switch_history[-2:])
         )
         return tuple(
             switch
@@ -2117,7 +2120,7 @@ class Expectiminimax:
         if state.player_bide_turns <= 0:
             root_actions.extend(
                 ("switch", switch, switch.party_index, switch.name)
-                for switch in self._switch_candidates(state)
+                for switch in self._switch_candidates(state, history_guard=self.config.switch_history_guard)
                 if switch.hp > 0
                 and switch.max_hp > 0
                 and switch.moves
@@ -2148,7 +2151,7 @@ class Expectiminimax:
             # No move survived pruning and the oscillation guard hid every switch: the guard yields rather than leave the planner without an action.
             root_actions.extend(
                 ("switch", switch, switch.party_index, switch.name)
-                for switch in self._switch_candidates(state, ignore_history=True)
+                for switch in self._switch_candidates(state, ignore_history=True, history_guard=self.config.switch_history_guard)
                 if switch.hp > 0 and switch.max_hp > 0 and switch.moves and self._capture_switch_allowed(state)
             )
         # Keep unnecessary items in the root report when another legal action
@@ -4574,7 +4577,7 @@ class Expectiminimax:
         if state.player_bide_turns <= 0:
             choices.extend(
                 self._player_switch_value(state, switch, depth)
-                for switch in self._switch_candidates(state)
+                for switch in self._switch_candidates(state, history_guard=self.config.switch_history_guard)
                 if self._capture_switch_allowed(state)
             )
             choices.extend(
