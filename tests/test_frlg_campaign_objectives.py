@@ -158,3 +158,15 @@ def test_each_games_boss_preparation_objective_mounts_the_preparation_capability
         result = CampaignExecutionAdapter.translate(ObjectiveSelection(objective, ObjectiveStatus.READY, "test"))
         assert result.status is CampaignExecutionStatus.READY, (objective_id, result.reason)
         assert callable(result.capability) and "preparation capability" in result.reason
+
+
+def test_viridian_forest_has_recovery_centers_so_preparation_there_can_heal():
+    """Preparation in the forest raised "no registered recovery Center is available" on every attempt until the forest was registered."""
+
+    from modules.map_data import MapFRLG, PokemonCenter
+    from modules.modes.util.map import pokemon_center_candidates
+
+    assert pokemon_center_candidates(MapFRLG.VIRIDIAN_FOREST) == (PokemonCenter.ViridianCity, PokemonCenter.PewterCity)
+    # every map the first-badge slice trains on has a Center candidate
+    for map_id in (MapFRLG.ROUTE1, MapFRLG.ROUTE2, MapFRLG.VIRIDIAN_FOREST, MapFRLG.VIRIDIAN_CITY, MapFRLG.PEWTER_CITY):
+        assert pokemon_center_candidates(map_id)
