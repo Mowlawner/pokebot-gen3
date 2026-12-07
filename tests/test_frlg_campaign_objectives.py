@@ -104,3 +104,14 @@ def test_every_poke_mart_task_the_restock_checks_resolves_on_kanto():
     missing = [name for name in _POKEMART_LOGICAL_TASK_NAMES if name not in TABLES["frlg"]]
     assert missing == ["Task_ReturnToMartMenu"]  # Ruby's name for Task_ReturnToShopMenu: not a logical name, and never read through ``native_symbol`` on Kanto
     assert {"Task_ShopMenu", "Task_BuyMenu", "Task_ReturnToShopMenu"} <= resolvable
+
+
+def test_kantos_mom_is_a_healing_source_and_the_field_message_task_resolves():
+    """Both gaps stalled a FireRed recovery in Mom's house: her script was not a known healer, and the unverified field-message task name made every message reader say "no message"."""
+
+    from modules.game_symbols import TABLES
+    from modules.nuzlocke.resource_runtime import HealingSourceType, _healing_source_type
+
+    assert _healing_source_type("PalletTown_PlayersHouse_1F_EventScript_Mom") is HealingSourceType.FULL_PARTY_PROVIDER
+    assert _healing_source_type("ViridianCity_PokemonCenter_1F_EventScript_Nurse") is HealingSourceType.POKEMON_CENTER_NURSE
+    assert TABLES["frlg"]["Task_DrawFieldMessage"].name == "Task_DrawFieldMessageBox"

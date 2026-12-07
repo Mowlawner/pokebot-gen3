@@ -429,6 +429,9 @@ class HealingSource:
 _FULL_PARTY_HEALING_SCRIPT_NAMES = frozenset(
     {
         "PlayersHouse_1F_EventScript_Mom",
+        # FireRed/LeafGreen: Mom heals the party (``..._EventScript_MomHeal``) once ``FLAG_BEAT_RIVAL_IN_OAKS_LAB`` is set. Without this name a recovery that walked into
+        # the house found no healer and idled at the door for 15 minutes.
+        "PalletTown_PlayersHouse_1F_EventScript_Mom",
         "Route111_OldLadysRestStop_EventScript_OldLady",
         "Route119_WeatherInstitute_1F_EventScript_Bed",
         "SSTidalRooms_EventScript_Bed",

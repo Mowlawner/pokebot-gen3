@@ -127,6 +127,9 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "OpenPartyMenuToChooseMon": _same("OpenPartyMenuToChooseMon"),
         # The Poké Mart (src/shop.c in pret/pokefirered keeps Emerald's task names; all seven exist in the symbol tables of FireRed and LeafGreen, both revisions).
         # Without them ``_shop_main_menu_is_active`` read "no shop" on FireRed and the restock gave up at the clerk with the shop open.
+        # The field message box task (field_message_box.c): ``Task_DrawFieldMessageBox`` in pret/pokefirered, present in all four symbol tables. Unverified, it made
+        # ``field_message_task_name`` raise and every field-message reader answer "no message".
+        "Task_DrawFieldMessage": SymbolAlias("Task_DrawFieldMessageBox", "FireRed and LeafGreen's name for Emerald's Task_DrawFieldMessage"),
         "Task_ShopMenu": _same("Task_ShopMenu"),
         "Task_BuyMenu": _same("Task_BuyMenu"),
         "Task_GoToBuyOrSellMenu": _same("Task_GoToBuyOrSellMenu"),
