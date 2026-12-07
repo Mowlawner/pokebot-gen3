@@ -23,8 +23,8 @@ from pathlib import Path
 # Per supported source tree: (artifact file, scanner version). The scanner is one piece of code for every pret-style tree; the version names the
 # derivation a stored artifact came from, so a scanner change shows as a stale artifact for every game at once.
 GAMES = {
-    "pokeemerald": ("emerald_locked_doors.json", "emerald-locked-doors-2"),
-    "pokefirered": ("firered_locked_doors.json", "firered-locked-doors-2"),
+    "pokeemerald": ("emerald_locked_doors.json", "emerald-locked-doors-3"),
+    "pokefirered": ("firered_locked_doors.json", "firered-locked-doors-3"),
 }
 GAME = "pokeemerald"
 SCANNER_VERSION = GAMES[GAME][1]
@@ -41,7 +41,7 @@ _OPERATORS = {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">
 _REFUSAL_COMMANDS = frozenset(
     {
         "msgbox", "message", "waitmessage", "waitbuttonpress", "closemessage", "release", "releaseall", "end", "lock", "lockall",
-        "faceplayer", "playse", "delay", "return",
+        "faceplayer", "playse", "delay", "return", "waitse",
     }
 )
 # A coordinate event can refuse by talking and then walking the player back out ("the doors are locked", then a jump down the ledge). The
@@ -66,6 +66,8 @@ class LockedTile:
     operator: str
     value: str
     refusal_script: str
+    # A gate that opens when a flag is set (a badge check): the tile is closed while the variable condition holds and this flag is not set.
+    unless_flag: str = ""
 
     @property
     def map_id(self) -> tuple[int, int] | None:
@@ -84,7 +86,7 @@ def _is_refusal(label: str, scripts, allowed=_REFUSAL_COMMANDS) -> bool:
     if not body:
         return False
     commands = [command for command, _text in body]
-    return "msgbox" in commands and all(command in allowed for command in commands)
+    return ("msgbox" in commands or "message" in commands) and all(command in allowed for command in commands)
 
 
 def _locking_condition(script: str, scripts) -> tuple[str, str, str, str] | None:
@@ -107,6 +109,53 @@ def _locking_condition(script: str, scripts) -> tuple[str, str, str, str] | None
             return None
         return parts[0], _OPERATORS[match.group(2)], parts[1], parts[-1]
     return None
+
+
+def _flag_gate(script: str, scripts) -> tuple[str, str] | None:
+    """``(flag, refusal label)`` when ``script`` checks one flag and, unset, only talks and walks the player back.
+
+    The entry script may set scratch variables (``setvar VAR_TEMP_1, 2``) that a later ``switch`` reads to pick the branch (Route 23's guards all share
+    one script and differ by that value), so those are followed rather than guessed. The first ``goto_if_set FLAG_...`` on the path is the gate; the
+    fall-through path must end in a refusal.
+    """
+
+    scratch: dict[str, int] = {}
+    switch_variable = None
+    flag = None
+    label = script
+    seen: set[str] = set()
+    for _ in range(12):
+        if label in seen or label not in scripts:
+            return None
+        seen.add(label)
+        following = None
+        for command, text in scripts[label]:
+            parts = _arguments(text)
+            if command == "setvar" and len(parts) == 2 and parts[0].startswith(_SCRATCH):
+                try:
+                    scratch[parts[0]] = int(parts[1], 0)
+                except ValueError:
+                    pass
+            elif command == "switch" and parts:
+                switch_variable = parts[0]
+            elif command == "case" and len(parts) >= 2 and switch_variable is not None:
+                try:
+                    if scratch.get(switch_variable) == int(parts[0], 0):
+                        following = parts[1]
+                        break
+                except ValueError:
+                    pass
+            elif command == "goto" and parts:
+                following = parts[0]
+                break
+            elif command == "goto_if_set" and flag is None and parts and parts[0].startswith("FLAG_"):
+                flag = parts[0]
+        if following is None:
+            break
+        label = following
+    if flag is None or not _is_refusal(label, scripts, _PUSHBACK_COMMANDS):
+        return None
+    return flag, label
 
 
 def derive_locked_tiles(source_root, game: str | None = None) -> tuple[LockedTile, ...]:
@@ -150,12 +199,14 @@ def derive_locked_tiles(source_root, game: str | None = None) -> tuple[LockedTil
             variable = event.get("var")
             if not script or script not in scripts or not str(variable).startswith("VAR_") or str(variable).startswith(_SCRATCH):
                 continue
-            if not _is_refusal(script, scripts, _PUSHBACK_COMMANDS):
+            gate = _flag_gate(script, scripts)
+            if gate is None and not _is_refusal(script, scripts, _PUSHBACK_COMMANDS):
                 continue
+            flag, refusal = gate if gate is not None else ("", str(script))
             tiles.append(
                 LockedTile(
                     game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
-                    int(event["x"]), int(event["y"]), str(script), str(variable), "==", str(event.get("var_value")), str(script),
+                    int(event["x"]), int(event["y"]), str(script), str(variable), "==", str(event.get("var_value")), refusal, flag,
                 )
             )
     return tuple(sorted(tiles, key=lambda tile: (tile.map_const, tile.y, tile.x, tile.script)))
@@ -191,7 +242,13 @@ def tile_is_locked(tile: LockedTile, reader) -> bool:
     from modules.scene_battles import condition_holds
 
     holds = condition_holds((tile.variable, tile.operator, tile.value), reader)
-    return holds is not False
+    if holds is False:
+        return False
+    if tile.unless_flag:
+        opened = reader.flag(tile.unless_flag)
+        if opened is True:
+            return False
+    return True
 
 
 def locked_tile_coordinates(map_id, reader=None, tiles: tuple[LockedTile, ...] | None = None) -> frozenset[tuple[int, int]]:

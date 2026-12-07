@@ -33,6 +33,8 @@ class TriggerBinding:
     guard_variable: str | None = None
     guard_operator: str = "eq"
     guard_value: int | None = None
+    # A scene started by stepping on a coordinate event has no object to stand next to: the tiles themselves are what the scene watches.
+    trigger_tiles: tuple[tuple[int, int], ...] = ()
 
     @property
     def script_symbols(self) -> tuple[str, ...]:
@@ -78,6 +80,8 @@ class BindingResolution:
     interaction_positions: tuple[tuple[int, int], ...] = ()
     guard_current_value: int | None = None
     guard_active: bool | None = None
+    # The coordinate-event tiles of a scene that is live now (its guard holds).
+    hazard_tiles: tuple[tuple[int, int], ...] = ()
 
 
 def _scene_binding(entry_script: str, trigger_id: str, *, affordance_id: str | None = None, hazard_kind: str | None = None, **residue):
@@ -189,12 +193,30 @@ def _derived_scene_bindings(game: str) -> tuple[TriggerBinding, ...]:
         if scene.map_id is None or not scene.events:
             continue
         event = scene.events[0]
+        coords = [candidate for candidate in scene.events if candidate.kind == "coord" and candidate.x is not None and candidate.guard_variable]
+        guard = coords[0] if coords else None
+        guard_value = None
+        if guard is not None:
+            try:
+                guard_value = int(guard.guard_value, 0)
+            except (TypeError, ValueError):
+                guard = None  # a guard that is not a plain number cannot be read back: leave the scene an interaction only
+        tiles = tuple(
+            sorted({(candidate.x, candidate.y) for candidate in coords if guard is not None and (candidate.guard_variable, candidate.guard_value) == (guard.guard_variable, guard.guard_value)})
+        )
         bindings.append(
             TriggerBinding(
                 trigger_id=event.script,
                 map_id=scene.map_id,
                 script_symbol=event.script,
                 alternate_script_symbols=tuple(script for script in scene.scripts if script != event.script),
+                # A scene the player walks into (a coordinate event) is a trainer hazard while its scene variable says it is live;
+                # a scene the player starts by talking (a gym leader) is only an interaction.
+                hazard_kind="trainer" if tiles else None,
+                guard_variable=guard.guard_variable.removeprefix("VAR_") if tiles else None,
+                guard_operator="eq",
+                guard_value=guard_value if tiles else None,
+                trigger_tiles=tiles if tiles else (),
             )
         )
     return tuple(bindings)
@@ -220,7 +242,7 @@ def get_trigger_binding(trigger_id: str) -> TriggerBinding | None:
 
 
 def read_binding_guard_values(
-    bindings: tuple[TriggerBinding, ...] = TRIGGER_BINDINGS,
+    bindings: tuple[TriggerBinding, ...] | None = None,
 ) -> dict[str, int | None]:
     """Read save-backed availability guards for semantic bindings.
 
@@ -230,7 +252,7 @@ def read_binding_guard_values(
     """
 
     values: dict[str, int | None] = {}
-    for binding in bindings:
+    for binding in active_trigger_bindings() if bindings is None else bindings:
         variable = binding.guard_variable
         if variable is None or variable in values:
             continue
@@ -404,13 +426,15 @@ def resolve_trigger_binding(
     timing("trigger_geometry_matching", geometry_start)
     count("trigger_geometry_matches")
     timing("trigger_static_resolution", total_start)
+    tiles_live = bool(binding.trigger_tiles)
     return BindingResolution(
         binding=binding,
-        static_match=static_match,
+        static_match=static_match or tiles_live,
         static_location=static_location,
         static_locations=static_locations,
-        static_available=static_available,
-        static_availability=static_availability,
+        static_available=static_available or tiles_live,
+        static_availability=True if tiles_live else static_availability,
+        hazard_tiles=binding.trigger_tiles,
         static_ambiguous=len(static_matches) > 1,
         runtime_match=bool(matches),
         object_ids=tuple(object_observation.local_id for object_observation in matches),

@@ -411,3 +411,25 @@ def test_a_connection_exit_counts_only_where_the_transition_catalog_has_one():
     # A destination the catalog does not mention keeps the walkable-tile fallback.
     other = WorldEdge(pallet, (9, 9), "connection", ((3, 19),), ((0, 0),))
     assert reachability._edge_sources(pallet, other, frozenset()) == frozenset({(3, 19)})
+
+
+def test_a_connection_edge_whose_every_tile_is_a_wall_is_not_an_exit_rather_than_unknown():
+    """Route 22's north edge is a connection to Route 23 on paper, but every tile is a wall (the gatehouse door is the way on).
+
+    ``None`` means "cannot tell" and lets the route pass; an edge the tile world knows is all wall is positively not an exit.
+    """
+
+    from types import SimpleNamespace
+
+    from modules.map_connectivity import StaticPortReachability
+
+    route22, route23 = (3, 41), (3, 42)
+    wall = SimpleNamespace(blocked=True)
+    tiles = {(route22, (x, 0)): wall for x in range(0, 4)}
+    edge = WorldEdge(route22, route23, "connection", tuple((x, 0) for x in range(0, 4)), tuple((x, 9) for x in range(0, 4)))
+    reachability = StaticPortReachability()
+    reachability._worlds[(route22, False)] = (SimpleNamespace(tiles=tiles), {})
+    assert reachability._edge_sources(route22, edge, frozenset()) == frozenset()
+
+    unknown = WorldEdge(route22, route23, "connection", ((50, 0),), ((0, 9),))  # a tile the world has no record of
+    assert reachability._edge_sources(route22, unknown, frozenset()) is None

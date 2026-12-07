@@ -244,7 +244,11 @@ class StaticPortReachability:
                     tiles |= found
                 elif not catalogued and (map_id, coordinate) in world.tiles and not world.tiles[(map_id, coordinate)].blocked:
                     tiles.add(coordinate)
-            result = frozenset(tiles) or None
+            # An edge none of whose tiles is a way out has no exit here: an empty set (not reachable), where ``None`` would read as "cannot tell" and
+            # let the route pass. Route 22's north edge is a connection to Route 23 on paper, but every tile of it is a wall; the only way on is
+            # the gatehouse door. ``None`` stays for an edge the tile world knows nothing about.
+            known = any((map_id, coordinate) in world.tiles for coordinate in edge.source_coordinates)
+            result = frozenset(tiles) if (tiles or catalogued or known) else None
         self._source_cache[key] = result
         return result
 

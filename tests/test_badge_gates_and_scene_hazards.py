@@ -1,0 +1,104 @@
+"""Badge guards are derived as flag-gated closed tiles, and coordinate-event scene battles are trainer hazards on their own tiles."""
+
+from modules.locked_doors import LockedTile, derive_locked_tiles, load_locked_tiles, locked_tile_coordinates
+from modules.scene_battles import FIRERED, SceneReader
+from modules.trigger_bindings import _derived_scene_bindings, read_binding_guard_values, resolve_trigger_binding
+
+MAP_JSON = """{"id": "MAP_GATEVILLE", "name": "Gateville", "object_events": [], "bg_events": [],
+ "coord_events": [{"x": 2, "y": 3, "var": "VAR_GATE_SCENE", "var_value": "1", "script": "Gate_EventScript_CheckTrigger"}]}"""
+SCRIPTS = """Gate_EventScript_CheckTrigger::
+	lockall
+	setvar VAR_TEMP_1, 2
+	goto Gate_EventScript_Pick
+	end
+
+Gate_EventScript_Pick::
+	switch VAR_TEMP_1
+	case 1, Gate_EventScript_CheckOne
+	case 2, Gate_EventScript_CheckTwo
+	end
+
+Gate_EventScript_CheckOne::
+	goto_if_set FLAG_BADGE01_GET, Gate_EventScript_Open
+	goto Gate_EventScript_Missing
+	end
+
+Gate_EventScript_CheckTwo::
+	goto_if_set FLAG_BADGE02_GET, Gate_EventScript_Open
+	goto Gate_EventScript_Missing
+	end
+
+Gate_EventScript_Missing::
+	message Gate_Text_Missing
+	waitmessage
+	playse SE_BOO
+	waitbuttonpress
+	closemessage
+	waitse
+	applymovement LOCALID_PLAYER, Gate_Movement_Back
+	waitmovement 0
+	releaseall
+	end
+
+Gate_EventScript_Open::
+	msgbox Gate_Text_Go
+	copyvar VAR_GATE_SCENE, VAR_TEMP_1
+	releaseall
+	end
+"""
+
+
+class Reader(SceneReader):
+    def __init__(self, scene, badge2):
+        self.scene, self.badge2 = scene, badge2
+
+    def var(self, name):
+        return self.scene
+
+    def flag(self, name):
+        return self.badge2
+
+
+def test_a_badge_guard_is_followed_through_its_switch_to_the_flag_it_checks(tmp_path):
+    (tmp_path / "data" / "maps" / "Gateville").mkdir(parents=True)
+    (tmp_path / "data" / "scripts").mkdir()
+    (tmp_path / "data" / "maps" / "Gateville" / "map.json").write_text(MAP_JSON)
+    (tmp_path / "data" / "scripts" / "g.inc").write_text(SCRIPTS)
+    (tile,) = derive_locked_tiles(tmp_path, FIRERED)
+    assert (tile.x, tile.y, tile.variable, tile.value, tile.unless_flag) == (2, 3, "VAR_GATE_SCENE", "1", "FLAG_BADGE02_GET")  # the case VAR_TEMP_1 picked, not the first
+
+
+def test_a_flag_gated_tile_opens_when_the_flag_is_set_and_stays_closed_when_it_is_unknown():
+    tile = LockedTile("pokefirered", "r", "v", "MAP_ROUTE23", "Route23", 13, 149, "s", "VAR_MAP_SCENE_ROUTE23", "==", "1", "refusal", "FLAG_BADGE02_GET")
+    assert locked_tile_coordinates(tile.map_id, Reader(1, False), (tile,)) == {(13, 149)}
+    assert locked_tile_coordinates(tile.map_id, Reader(1, True), (tile,)) == frozenset()
+    assert locked_tile_coordinates(tile.map_id, Reader(1, None), (tile,)) == {(13, 149)}
+    assert locked_tile_coordinates(tile.map_id, Reader(2, False), (tile,)) == frozenset()  # that guard's scene is over
+
+
+def test_firered_route_23_and_the_route_22_gate_are_closed_without_badges():
+    tiles = load_locked_tiles(FIRERED)
+    by_map = {}
+    for tile in tiles:
+        by_map.setdefault(tile.map_const, []).append(tile)
+    assert any(t.unless_flag == "FLAG_BADGE01_GET" for t in by_map["MAP_ROUTE22_NORTH_ENTRANCE"])
+    assert {t.unless_flag for t in by_map["MAP_ROUTE23"]} == {f"FLAG_BADGE0{n}_GET" for n in range(2, 9)}
+
+
+def test_a_firered_coordinate_scene_is_a_trainer_hazard_on_its_own_tiles_while_its_scene_is_live():
+    bindings = _derived_scene_bindings("pokefirered")
+    early = next(b for b in bindings if b.script_symbol.startswith("Route22_EventScript_EarlyRival"))
+    assert early.hazard_kind == "trainer"
+    assert early.guard_variable == "MAP_SCENE_ROUTE22" and early.guard_value == 1
+    assert early.trigger_tiles == ((33, 4), (33, 5), (33, 6))
+    live = resolve_trigger_binding(early, (), (40, 40), guard_values={"MAP_SCENE_ROUTE22": 1})
+    assert live.static_available and live.hazard_tiles == early.trigger_tiles
+    over = resolve_trigger_binding(early, (), (40, 40), guard_values={"MAP_SCENE_ROUTE22": 2})
+    assert not over.static_available and over.hazard_tiles == ()
+    unknown = resolve_trigger_binding(early, (), (40, 40), guard_values={"MAP_SCENE_ROUTE22": None})
+    assert not unknown.static_available
+
+
+def test_a_gym_leader_scene_is_an_interaction_not_a_hazard():
+    brock = next(b for b in _derived_scene_bindings("pokefirered") if b.script_symbol == "PewterCity_Gym_EventScript_Brock")
+    assert brock.hazard_kind is None and brock.trigger_tiles == ()

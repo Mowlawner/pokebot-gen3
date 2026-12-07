@@ -648,6 +648,45 @@ def _derived_scene_checkpoint(exact: "TrainerCheckpoint | None") -> "TrainerChec
         return None
 
 
+def _scripted_scene_checkpoint(trainer_affordance_id: str, script_symbol: str | None) -> "TrainerCheckpoint | None":
+    """A derived scene battle of the booted game that the campaign has no named checkpoint for (every FireRed scene).
+
+    The scene's own script names its trainers per starter/gender branch; the live values pick the branch and the ROM catalog gives the party.
+    The checkpoint is an ordinary hazard (not mandatory, not a route owner): whether the player must cross it is a routing question.
+    """
+
+    try:
+        from modules.scene_battles import LiveSceneReader, active_game, load_scene_battles, resolve_variants
+        from modules.trainer_catalog import active_trainer_catalog
+
+        scenes = load_scene_battles(active_game())
+        scene = next((c for c in scenes if trainer_affordance_id in c.scripts or (script_symbol and script_symbol in c.scripts)), None)
+        if scene is None or scene.map_id is None:
+            return None
+        trainer_ids = {variant.trainer_id for variant in resolve_variants(scene, LiveSceneReader()) if variant.trainer_id is not None}
+        if len(trainer_ids) != 1:
+            return None
+        trainer_id = next(iter(trainer_ids))
+        catalog = active_trainer_catalog()
+        record = catalog[trainer_id] if 0 <= trainer_id < len(catalog) else None
+        if record is None:
+            return None
+        checkpoint = _checkpoint_from_catalog_record(record, map_id=scene.map_id, trainer_affordance_id=trainer_affordance_id)
+        if checkpoint is None:
+            return None
+        return replace(
+            checkpoint,
+            script_symbol=scene.events[0].script,
+            alternate_script_symbols=tuple(script for script in scene.scripts if script != scene.events[0].script),
+            candidate_id=scene.scene_id,
+            provenance=(("game", scene.game), ("source_revision", scene.source_revision), ("scanner", scene.scanner_version)),
+            confidence="derived_from_source",
+            verification_status="derived",
+        )
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
 def trainer_checkpoint_for_source(
     trainer_affordance_id: str | None,
     *,
@@ -668,6 +707,10 @@ def trainer_checkpoint_for_source(
     derived = _derived_scene_checkpoint(exact)
     if derived is not None:
         return derived
+    if exact is None:
+        scripted = _scripted_scene_checkpoint(trainer_affordance_id, script_symbol)
+        if scripted is not None:
+            return scripted
 
     try:
         from modules.memory import read_symbol
@@ -910,14 +953,14 @@ def trainer_checkpoints_for_map(map_id) -> tuple[TrainerCheckpoint, ...]:
     # and the active ROM catalog supplies the concrete party.
     try:
         from modules.trigger_bindings import (
-            TRIGGER_BINDINGS,
+            active_trigger_bindings,
             read_binding_guard_values,
             resolve_trigger_binding,
         )
 
         guard_values = read_binding_guard_values()
 
-        for binding in TRIGGER_BINDINGS:
+        for binding in active_trigger_bindings():
             if (
                 binding.map_id != normalized
                 or binding.hazard_kind != "trainer"

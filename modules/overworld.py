@@ -1770,6 +1770,8 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
         # completed/disabled scene. Do not publish it as an unresolved
         # affordance: trainer-aware routing would otherwise fail closed on a
         # stale empty hazard envelope forever after the story battle ended.
+        if resolution.binding.trigger_tiles and resolution.binding.map_id != map_id:
+            continue  # a coordinate scene watches its own map's tiles only
         if not resolution.static_match and not resolution.runtime_match:
             # Bindings are global registry entries, but their observations
             # are map-local. Publishing an absent binding on every map makes
@@ -1812,7 +1814,7 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
                     False if any(state is False for state in matching_trainer_states) else True
                 )
         semantic_hazard_locations = (
-            frozenset((map_id, coordinates) for coordinates in resolution.interaction_positions)
+            frozenset((map_id, coordinates) for coordinates in (*resolution.interaction_positions, *resolution.hazard_tiles))
             if binding.hazard_kind == "trainer" and semantic_trainer_defeated is not True
             else frozenset()
         )
