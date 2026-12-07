@@ -146,6 +146,17 @@ class PickupTaskTests(unittest.TestCase):
         with patch.object(objectives.context, "campaign_blocked_objectives", blocked, create=True):
             self.assertEqual(self.discover((POTION,)), ())
 
+    def test_a_corridor_item_behind_an_obstacle_makes_no_task(self):
+        """Run 34: Route 2's Ether is on a corridor map, but a Cut tree cuts the player off from its tile."""
+
+        no_table = lambda map_id: ()
+        with patch.object(objectives, "measure_route_context", route(0)):
+            tasks = pickup_tasks.discover_pickup_tasks(
+                self.state, (0, 15), None, pickups=(POTION,), reader=Flags(), party=(), wild_table=no_table, steps_fn=lambda *a: None
+            )
+        self.assertEqual(tasks, ())
+        self.assertEqual(pickup_tasks.unrouted[0], 1)
+
 
 class RoundTripTests(unittest.TestCase):
     def test_a_round_trip_is_there_plus_back_on_foot_and_unreachable_is_none(self):

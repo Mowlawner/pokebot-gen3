@@ -5,7 +5,7 @@ campaign: it reads each pickup's completion flag from the save, measures its map
 ``measure_route_context`` encounters use), reads the wild table and party for danger and capture readiness, and returns one optional task per
 pickup that is worth collecting or deferring. Pickups that are taken, hidden or unreadable produce no task.
 
-Detour is in player steps. A map on the progression corridor costs nothing (the item is on the way). Any other map is priced as the round trip
+Detour is in player steps. An item on a progression-corridor map costs nothing (it is on the way), but its tile must still be reachable on foot. Any other map is priced as the round trip
 between where the player stands and the item's tile, walked on the static tile data (``WorldMapGraph.walking_cost``): an upper bound on the real
 detour, since the way back usually rejoins the route sooner. The map-level route measure (an edge estimate, 10 per transition) only decides
 whether a map is on the corridor and whether it can be reached at all. A tile it cannot reach on foot (behind water, in another part of the map)
@@ -172,13 +172,14 @@ def discover_pickup_tasks(
         )
         risky = area_is_risky(party, encounters) if party is not None else None
         for pickup in members:
-            if corridor == 0:
-                steps = 0
-            else:
-                steps = (steps_fn or (lambda *a: _round_trip_steps(walking_graph, *a)))(start, map_id, pickup)
-                if steps is None:
-                    unrouted[0] += 1
-                    continue
+            # The tile has to be reachable on foot whether or not its map is on the corridor: run 34 chose a Route 2 Ether (a corridor map) that
+            # sits behind a Cut tree, and 40 attempts failed. An item on a corridor map costs nothing extra (it is on the way); anywhere else it
+            # costs the round trip.
+            trip = (steps_fn or (lambda *a: _round_trip_steps(walking_graph, *a)))(start, map_id, pickup)
+            if trip is None:
+                unrouted[0] += 1
+                continue
+            steps = 0 if corridor == 0 else trip
             situation = PickupSituation(True, steps, risky, gap)
             assessment = assess_pickup(pickup, situation, supply, policy)
             if assessment.verdict is PickupVerdict.SKIP:

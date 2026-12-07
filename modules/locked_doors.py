@@ -20,9 +20,20 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 
+# Per supported source tree: (artifact file, scanner version). The scanner is one piece of code for every pret-style tree; the version names the
+# derivation a stored artifact came from, so a scanner change shows as a stale artifact for every game at once.
+GAMES = {
+    "pokeemerald": ("emerald_locked_doors.json", "emerald-locked-doors-2"),
+    "pokefirered": ("firered_locked_doors.json", "firered-locked-doors-2"),
+}
 GAME = "pokeemerald"
-SCANNER_VERSION = "emerald-locked-doors-1"
-ARTIFACT = Path(__file__).resolve().parent / "data" / "emerald_locked_doors.json"
+SCANNER_VERSION = GAMES[GAME][1]
+_DATA = Path(__file__).resolve().parent / "data"
+ARTIFACT = _DATA / GAMES[GAME][0]
+
+
+def artifact_path(game: str) -> Path:
+    return _DATA / GAMES[game][0]
 
 _CONDITIONAL = re.compile(r"^(goto|call)_if_(eq|ne|lt|le|gt|ge)$")
 _OPERATORS = {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}
@@ -33,6 +44,9 @@ _REFUSAL_COMMANDS = frozenset(
         "faceplayer", "playse", "delay", "return",
     }
 )
+# A coordinate event can refuse by talking and then walking the player back out ("the doors are locked", then a jump down the ledge). The
+# movement is the player's own; nothing else about the world changes.
+_PUSHBACK_COMMANDS = _REFUSAL_COMMANDS | {"applymovement", "waitmovement", "textcolor"}
 _SCRATCH = ("VAR_0x", "VAR_TEMP_")
 
 
@@ -55,9 +69,9 @@ class LockedTile:
 
     @property
     def map_id(self) -> tuple[int, int] | None:
-        from modules.map_data import MapRSE
+        from modules.map_data import MapFRLG, MapRSE
 
-        member = MapRSE.__members__.get(self.map_const.removeprefix("MAP_"))
+        member = (MapFRLG if self.game == "pokefirered" else MapRSE).__members__.get(self.map_const.removeprefix("MAP_"))
         return None if member is None else member.value
 
 
@@ -65,12 +79,12 @@ def _arguments(text: str) -> list[str]:
     return [part.strip() for part in text.split(",") if part.strip()]
 
 
-def _is_refusal(label: str, scripts) -> bool:
+def _is_refusal(label: str, scripts, allowed=_REFUSAL_COMMANDS) -> bool:
     body = scripts.get(label)
     if not body:
         return False
     commands = [command for command, _text in body]
-    return "msgbox" in commands and all(command in _REFUSAL_COMMANDS for command in commands)
+    return "msgbox" in commands and all(command in allowed for command in commands)
 
 
 def _locking_condition(script: str, scripts) -> tuple[str, str, str, str] | None:
@@ -95,8 +109,13 @@ def _locking_condition(script: str, scripts) -> tuple[str, str, str, str] | None
     return None
 
 
-def derive_locked_tiles(source_root) -> tuple[LockedTile, ...]:
-    """Every refusal door of a pret-style source tree, in a deterministic order."""
+def derive_locked_tiles(source_root, game: str | None = None) -> tuple[LockedTile, ...]:
+    """Every refusal door of a pret-style source tree, in a deterministic order. ``game`` defaults to the tree's own."""
+
+    from modules.scene_battles import detect_game
+
+    game = game or detect_game(source_root)
+    scanner_version = GAMES[game][1]
 
     from modules.nuzlocke.gate_discovery import _git_revision
     from modules.nuzlocke.scripted_battle_scan import _parse_scripts
@@ -120,8 +139,23 @@ def derive_locked_tiles(source_root) -> tuple[LockedTile, ...]:
             variable, operator, value, refusal = found
             tiles.append(
                 LockedTile(
-                    GAME, revision, SCANNER_VERSION, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
+                    game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
                     int(event["x"]), int(event["y"]), str(script), variable, operator, value, refusal,
+                )
+            )
+        # A coordinate event guarded by a variable (it fires while the variable holds that value) whose script only talks and walks the player
+        # back out: the door's tile is closed while it fires.
+        for event in data.get("coord_events") or ():
+            script = event.get("script")
+            variable = event.get("var")
+            if not script or script not in scripts or not str(variable).startswith("VAR_") or str(variable).startswith(_SCRATCH):
+                continue
+            if not _is_refusal(script, scripts, _PUSHBACK_COMMANDS):
+                continue
+            tiles.append(
+                LockedTile(
+                    game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
+                    int(event["x"]), int(event["y"]), str(script), str(variable), "==", str(event.get("var_value")), str(script),
                 )
             )
     return tuple(sorted(tiles, key=lambda tile: (tile.map_const, tile.y, tile.x, tile.script)))
@@ -135,14 +169,20 @@ def locked_tiles_from_json(text: str) -> tuple[LockedTile, ...]:
     return tuple(LockedTile(**raw) for raw in json.loads(text))
 
 
-@lru_cache(maxsize=1)
-def load_locked_tiles() -> tuple[LockedTile, ...]:
-    """The checked-in derivation; empty (an unknown, not "no locked doors") when the artifact is missing."""
-
+@lru_cache(maxsize=4)
+def _load(game: str) -> tuple[LockedTile, ...]:
     try:
-        return locked_tiles_from_json(ARTIFACT.read_text())
+        return locked_tiles_from_json(artifact_path(game).read_text())
     except (OSError, ValueError, KeyError, TypeError):
         return ()
+
+
+def load_locked_tiles(game: str | None = None) -> tuple[LockedTile, ...]:
+    """The checked-in derivation for ``game`` (default: the booted ROM's); empty (an unknown, not "no locked doors") when missing."""
+
+    from modules.scene_battles import active_game
+
+    return _load(game or active_game())
 
 
 def tile_is_locked(tile: LockedTile, reader) -> bool:
@@ -168,6 +208,6 @@ def locked_tile_coordinates(map_id, reader=None, tiles: tuple[LockedTile, ...] |
 
 
 __all__ = [
-    "ARTIFACT", "LockedTile", "derive_locked_tiles", "load_locked_tiles", "locked_tile_coordinates", "locked_tiles_from_json",
+    "ARTIFACT", "GAMES", "LockedTile", "artifact_path", "derive_locked_tiles", "load_locked_tiles", "locked_tile_coordinates", "locked_tiles_from_json",
     "locked_tiles_to_json", "tile_is_locked",
 ]
