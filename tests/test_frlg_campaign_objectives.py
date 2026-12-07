@@ -92,3 +92,15 @@ def test_the_nearest_shop_is_the_running_games_not_emeralds(monkeypatch):
     monkeypatch.setattr(game_data, "active_profile", lambda: EMERALD)
     hoenn = emerald_capabilities._nearest_pokeball_source((0, 0))
     assert hoenn is not None and type(hoenn).__name__ == "PokeballSourceRSE"
+
+
+def test_every_poke_mart_task_the_restock_checks_resolves_on_kanto():
+    """An unverified FRLG name raises, and the shop checks swallowed that as "no shop": the restock gave up at an open clerk screen."""
+
+    from modules.game_symbols import TABLES
+    from modules.nuzlocke.emerald_capabilities import _POKEMART_LOGICAL_TASK_NAMES
+
+    resolvable = {name for name, alias in TABLES["frlg"].items() if alias.name is not None}
+    missing = [name for name in _POKEMART_LOGICAL_TASK_NAMES if name not in TABLES["frlg"]]
+    assert missing == ["Task_ReturnToMartMenu"]  # Ruby's name for Task_ReturnToShopMenu: not a logical name, and never read through ``native_symbol`` on Kanto
+    assert {"Task_ShopMenu", "Task_BuyMenu", "Task_ReturnToShopMenu"} <= resolvable

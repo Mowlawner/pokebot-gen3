@@ -125,6 +125,15 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         # The player's battle controller (``battle_controller_player.c`` in pret/pokefirered carries the same functions under Emerald's names).
         "HandleInputChooseTarget": _same("HandleInputChooseTarget"),
         "OpenPartyMenuToChooseMon": _same("OpenPartyMenuToChooseMon"),
+        # The Poké Mart (src/shop.c in pret/pokefirered keeps Emerald's task names; all seven exist in the symbol tables of FireRed and LeafGreen, both revisions).
+        # Without them ``_shop_main_menu_is_active`` read "no shop" on FireRed and the restock gave up at the clerk with the shop open.
+        "Task_ShopMenu": _same("Task_ShopMenu"),
+        "Task_BuyMenu": _same("Task_BuyMenu"),
+        "Task_GoToBuyOrSellMenu": _same("Task_GoToBuyOrSellMenu"),
+        "Task_ReturnToShopMenu": _same("Task_ReturnToShopMenu"),
+        "Task_ExitBuyMenu": _same("Task_ExitBuyMenu"),
+        "Task_BuyHowManyDialogueHandleInput": _same("Task_BuyHowManyDialogueHandleInput"),
+        "Task_ReturnToItemListAfterItemPurchase": _same("Task_ReturnToItemListAfterItemPurchase"),
     },
 }
 
