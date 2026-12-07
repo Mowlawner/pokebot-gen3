@@ -11,7 +11,7 @@ Value (yen, from the ROM item table, never from item names the policy lists by h
   uses). Beyond the target it is only worth selling.
 * A Revive is worth its sell price: in a Nuzlocke a fainted member stays dead, so it never gets used.
 
-Cost: the detour in steps (zero on the progression corridor) priced at ``yen_per_step``, raised when the wild fights there are dangerous.
+Cost: the detour in player steps (zero on the progression corridor; elsewhere the round trip on foot) priced at ``yen_per_step``, raised when the wild fights there are dangerous.
 An item on the corridor is collected unless something below defers it; an off-route one only when its value beats that cost.
 
 Capture readiness: a map whose first encounter is still unclaimed and which has a wild table can burn that encounter on any wild fight, so its
@@ -174,7 +174,7 @@ def _cures_only_poison(facts: ItemFacts) -> bool:
 class PickupSituation:
     """What the world says about one pickup; ``None`` is unknown.
 
-    ``available`` comes from the flags (``map_items.pickup_available``); ``detour_steps`` from the route measurement; ``risky`` from the wild
+    ``available`` comes from the flags (``map_items.pickup_available``); ``detour_steps`` (player steps; ``pickup_tasks`` measures them); ``risky`` from the wild
     table against the party; ``capture_gap`` is ``None`` when a capture here is not at stake or the party could make it, else why it could not.
     """
 
@@ -211,11 +211,11 @@ def assess_pickup(pickup: Pickup, situation: PickupSituation, supply: SupplyPosi
     weight = policy.risky_detour_multiplier if situation.risky else 1.0
     cost = round(situation.detour_steps * policy.yen_per_step * weight)
     if worth.yen >= cost:
-        return result(PickupVerdict.COLLECT, f"{situation.detour_steps}-step detour costs ~{cost}, worth {worth.yen}; {worth.reason}", worth.yen)
+        return result(PickupVerdict.COLLECT, f"a {situation.detour_steps}-step round trip costs ~{cost}, worth {worth.yen}; {worth.reason}", worth.yen)
     danger = " (wild fights there are risky for this party)" if situation.risky else ""
     return result(
         PickupVerdict.DEFER,
-        f"a {situation.detour_steps}-step detour costs ~{cost}{danger} but the item is worth {worth.yen}: {worth.reason}",
+        f"a {situation.detour_steps}-step round trip costs ~{cost}{danger} but the item is worth {worth.yen}: {worth.reason}",
         worth.yen,
     )
 

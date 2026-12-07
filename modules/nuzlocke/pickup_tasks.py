@@ -5,8 +5,11 @@ campaign: it reads each pickup's completion flag from the save, measures its map
 ``measure_route_context`` encounters use), reads the wild table and party for danger and capture readiness, and returns one optional task per
 pickup that is worth collecting or deferring. Pickups that are taken, hidden or unreadable produce no task.
 
-Within a map the walk to the tile is not measured (the detour is map-level, like an encounter's), so an item far across a big map on the
-corridor still counts as on the route.
+Detour is in player steps. A map on the progression corridor costs nothing (the item is on the way). Any other map is priced as the round trip
+between where the player stands and the item's tile, walked on the static tile data (``WorldMapGraph.walking_cost``): an upper bound on the real
+detour, since the way back usually rejoins the route sooner. The map-level route measure (an edge estimate, 10 per transition) only decides
+whether a map is on the corridor and whether it can be reached at all. A tile it cannot reach on foot (behind water, in another part of the map)
+makes no task.
 """
 
 from __future__ import annotations
@@ -108,6 +111,7 @@ def discover_pickup_tasks(
     policy: PickupPolicy | None = None,
     party=None,
     wild_table=_wild_table,
+    steps_fn=None,
 ):
     """One assessed optional task per pickup that is still collectable (or worth deferring); each carries its assessment and route context."""
 
@@ -125,6 +129,16 @@ def discover_pickup_tasks(
     policy = policy or PickupPolicy()
     supply = _supply(state)
     party = _party_live() if party is None else party
+    walking_graph = graph
+    if walking_graph is None:
+        try:
+            from modules.world_navigation import get_world_map_graph
+
+            walking_graph = get_world_map_graph()
+        except Exception:
+            walking_graph = None
+    here = state.coordinates.value if state.coordinates.is_known else None
+    start = (state.raw_map.value, tuple(here)) if here is not None else None
     by_map: dict = defaultdict(list)
     for pickup in pickups:
         if pickup.map_id is not None and pickup_available(pickup, live) is True and not pickup.needs_battle:
@@ -133,8 +147,8 @@ def discover_pickup_tasks(
     unrouted[0] = 0
     for map_id, members in sorted(by_map.items()):
         route = measure_route_context(state, SimpleNamespace(destination=map_id), progression, graph=graph)
-        steps = None if route is None else route.detour_distance
-        if steps is None:
+        corridor = None if route is None else route.detour_distance
+        if corridor is None:
             unrouted[0] += len(members)
             continue
         encounters = wild_table(map_id)
@@ -144,13 +158,35 @@ def discover_pickup_tasks(
             "the party could not be read" if encounters and first_open else None
         )
         risky = area_is_risky(party, encounters) if party is not None else None
-        situation = PickupSituation(True, steps, risky, gap)
         for pickup in members:
+            if corridor == 0:
+                steps = 0
+            else:
+                steps = (steps_fn or (lambda *a: _round_trip_steps(walking_graph, *a)))(start, map_id, pickup)
+                if steps is None:
+                    unrouted[0] += 1
+                    continue
+            situation = PickupSituation(True, steps, risky, gap)
             assessment = assess_pickup(pickup, situation, supply, policy)
             if assessment.verdict is PickupVerdict.SKIP:
                 continue
             tasks.append(replace(collect_item_task(pickup, live), pickup_assessment=assessment, route_context=route))
     return tuple(tasks)
+
+
+def _round_trip_steps(graph, start, map_id, pickup) -> int | None:
+    """Steps there and back on foot, or ``None`` when the tile cannot be reached (or the start is unknown)."""
+
+    if graph is None or start is None:
+        return None
+    try:
+        out = graph.walking_cost(start, (map_id, (pickup.x, pickup.y)))
+        back = graph.walking_cost((map_id, (pickup.x, pickup.y)), start)
+    except Exception:
+        return None
+    if out.status not in {"reachable", "unknown"} or back.status not in {"reachable", "unknown"} or out.cost is None or back.cost is None:
+        return None
+    return int(out.cost) + int(back.cost)
 
 
 def best_pickup(tasks):

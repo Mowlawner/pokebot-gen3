@@ -62,7 +62,7 @@ def test_an_on_route_item_is_collected_and_says_why():
 
 def test_a_far_cheap_item_is_deferred_with_the_arithmetic():
     verdict = assess_pickup(pickup("MAP_ROUTE2", "ITEM_PARALYZE_HEAL"), situation(detour_steps=200), STOCKED)
-    assert verdict.verdict is PickupVerdict.DEFER and "200-step detour" in verdict.reason
+    assert verdict.verdict is PickupVerdict.DEFER and "200-step round trip" in verdict.reason
 
 
 def test_danger_raises_the_cost_of_a_detour():

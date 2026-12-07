@@ -48,7 +48,8 @@ class PickupTaskTests(unittest.TestCase):
         no_table = lambda map_id: ()
         with patch.object(objectives, "measure_route_context", route(detour)):
             return pickup_tasks.discover_pickup_tasks(
-                self.state, (0, 15), None, pickups=pickups, reader=Flags(flags), party=(), wild_table=no_table, **kw
+                self.state, (0, 15), None, pickups=pickups, reader=Flags(flags), party=(), wild_table=no_table,
+                steps_fn=lambda start, map_id, pickup: detour, **kw
             )
 
     def test_an_available_on_route_pickup_becomes_a_collect_task_with_its_reason(self):
@@ -65,7 +66,7 @@ class PickupTaskTests(unittest.TestCase):
     def test_a_far_cheap_pickup_is_kept_as_a_deferral_with_the_arithmetic(self):
         (task,) = self.discover((POTION,), detour=900)
         self.assertIs(task.pickup_assessment.verdict, PickupVerdict.DEFER)
-        self.assertIn("900-step detour", task.pickup_assessment.reason)
+        self.assertIn("900-step round trip", task.pickup_assessment.reason)
 
     def test_a_map_with_no_route_is_counted_not_tasked(self):
         with patch.object(objectives, "measure_route_context", lambda *a, **k: RouteContext((0, 9), (0, 15), (0, 1), None, None, None, RouteRelation.UNREACHABLE)):
@@ -109,8 +110,18 @@ class PickupTaskTests(unittest.TestCase):
             pickup_tasks.report_pickups((deferred,))
         self.assertEqual(len(printed), 1)
         self.assertIn("CAMPAIGN_PICKUPS_DEFER", printed[0])
-        self.assertIn("900-step detour", printed[0])
+        self.assertIn("900-step round trip", printed[0])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoundTripTests(unittest.TestCase):
+    def test_a_round_trip_is_there_plus_back_on_foot_and_unreachable_is_none(self):
+        walks = {"out": SimpleNamespace(status="reachable", cost=30), "back": SimpleNamespace(status="unknown", cost=25)}
+        graph = SimpleNamespace(walking_cost=lambda a, b: walks["out"] if b[1] == (POTION.x, POTION.y) else walks["back"])
+        self.assertEqual(pickup_tasks._round_trip_steps(graph, ((0, 9), (3, 3)), POTION.map_id, POTION), 55)
+        walks["out"] = SimpleNamespace(status="unreachable", cost=None)
+        self.assertIsNone(pickup_tasks._round_trip_steps(graph, ((0, 9), (3, 3)), POTION.map_id, POTION))
+        self.assertIsNone(pickup_tasks._round_trip_steps(graph, None, POTION.map_id, POTION))
