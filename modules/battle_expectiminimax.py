@@ -1985,8 +1985,12 @@ class Expectiminimax:
         self._free_memo: dict[SearchState, tuple[_Value, int]] = {}
 
     @staticmethod
-    def _switch_candidates(state: SearchState) -> tuple[SearchSwitch, ...]:
-        """Return switches that do not immediately reverse recent movement (none while the active member is trapped)."""
+    def _switch_candidates(state: SearchState, *, ignore_history: bool = False) -> tuple[SearchSwitch, ...]:
+        """Return switches that do not immediately reverse recent movement (none while the active member is trapped).
+
+        ``ignore_history`` lifts only the anti-oscillation guard: it is a tie-break against switching in circles and must never be the reason
+        the root has no action (run 32: the one move left did nothing, and the guard hid the only switch).
+        """
 
         if state.player_trapped and not state.free_switch:
             return ()
@@ -2007,7 +2011,7 @@ class Expectiminimax:
             )
         response_ceiling = Expectiminimax._response_ceiling(state)
         emergency_reversal = response_ceiling > 0 and state.player_hp <= response_ceiling
-        blocked = frozenset() if emergency_reversal else frozenset(state.switch_history[-2:])
+        blocked = frozenset() if emergency_reversal or ignore_history else frozenset(state.switch_history[-2:])
         return tuple(
             switch
             for switch in state.player_switches
@@ -2134,6 +2138,13 @@ class Expectiminimax:
                     root_actions.append(("item", item, item.item_index, item.name))
             if _run_action_available(state):
                 root_actions.append(("run", None, None, "Run Away"))
+        if state.player_bide_turns <= 0 and not any(kind in ("move", "switch") for kind, *_ in root_actions):
+            # No move survived pruning and the oscillation guard hid every switch: the guard yields rather than leave the planner without an action.
+            root_actions.extend(
+                ("switch", switch, switch.party_index, switch.name)
+                for switch in self._switch_candidates(state, ignore_history=True)
+                if switch.hp > 0 and switch.max_hp > 0 and switch.moves and self._capture_switch_allowed(state)
+            )
         # Keep unnecessary items in the root report when another legal action
         # exists, but do not turn a stale healing action into the only action
         # available to the executor.
