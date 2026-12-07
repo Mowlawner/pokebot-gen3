@@ -280,3 +280,48 @@ def test_a_failed_runs_reset_sees_kantos_new_game_begin():
     assert not begun(["Task_WeatherMain"], frlg=True)
     assert begun(["Task_NewGameBirchSpeech_Init"], frlg=False)  # Hoenn unchanged
     assert not begun(["Task_ControlsGuide_HandleInput"], frlg=False)
+
+
+def test_closing_the_field_recovery_menus_answers_the_item_use_message_and_waits_for_the_slower_game(monkeypatch):
+    """FireRed stands in an unknown state after a medicine until a button answers its result message, and rebuilds the Start menu later than Emerald does."""
+
+    from types import SimpleNamespace
+
+    from modules.memory import GameState
+    from modules.nuzlocke import resource_runtime as rr
+
+    script = {"frame": 0}
+    presses = []
+
+    def state():
+        # the Bag never appears; after the message is answered the field returns and the Start menu is rebuilt 100 frames later
+        if not presses:
+            return GameState.UNKNOWN
+        return GameState.OVERWORLD
+
+    # the Start menu appears at frame 230 and closes on the first B pressed after that
+    start_menu_open = lambda: bool(presses) and script["frame"] > 230 and not any(frame > 230 for frame, _button in presses)
+
+    monkeypatch.setattr(rr, "get_game_state", state)
+    monkeypatch.setattr(rr, "task_is_active", lambda name: start_menu_open() and name == "Task_StartMenuHandleInput")
+    monkeypatch.setattr(rr, "_press_field_recovery_button_fresh", lambda button: presses.append((script["frame"], button)))
+    monkeypatch.setattr(rr, "parse_start_menu", lambda: {"open": False}, raising=False)
+    import modules.game_symbols as symbols
+
+    monkeypatch.setattr(symbols, "native_symbol", lambda name: {"Task_BagMenu_HandleInput": "Task_BagMenu_HandleInput", "Task_ShowStartMenu": "Task_StartMenuHandleInput"}[name])
+
+    generator = rr._close_field_recovery_menus("Antidote")
+    frames = 0
+    try:
+        while True:
+            next(generator)
+            script["frame"] += 1
+            frames += 1
+            if frames > 1000:
+                break
+    except StopIteration:
+        pass
+    except RuntimeError:
+        raise AssertionError("the menus were not closed")
+    assert presses and presses[0][1] == "B" and presses[0][0] < 12  # the message is answered at once
+    assert 230 < frames <= 360  # it waited past Emerald's 180-frame budget for the Start menu and closed it

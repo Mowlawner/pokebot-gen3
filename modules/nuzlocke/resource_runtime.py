@@ -7214,7 +7214,9 @@ def _close_field_recovery_menus(item_name: str) -> Iterator[object]:
 
     phase = "close_bag"
     last_phase = None
-    for elapsed in range(_FIELD_RECOVERY_MENU_TIMEOUT):
+    # FireRed's item-use sequence (result message, party menu fade, Bag, then the Start menu rebuilt about 60 frames after the field returns) takes longer than Emerald's:
+    # the same 180 frames ran out one step before the Start menu appeared.
+    for elapsed in range(_FIELD_RECOVERY_MENU_TIMEOUT * 2):
         state = get_game_state()
         if phase != last_phase:
             diagnostic_print(
@@ -7236,6 +7238,11 @@ def _close_field_recovery_menus(item_name: str) -> Iterator[object]:
             if state is GameState.OVERWORLD:
                 phase = "wait_start_menu"
             else:
+                # Neither the Bag nor the field: the item-use callback is showing its result (FireRed's ``Task_UseItem_Normal`` stood here, game state UNKNOWN, waiting for
+                # a button) or fading. A fresh B every few frames answers the message and is harmless during a fade; waiting without input ran the whole timeout and the
+                # recovery failed with "did not close its menus".
+                if elapsed % 6 == 0:
+                    _press_field_recovery_button_fresh("B")
                 yield
                 continue
 
