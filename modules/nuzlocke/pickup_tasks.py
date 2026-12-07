@@ -117,7 +117,7 @@ def discover_pickup_tasks(
 
     from dataclasses import replace
 
-    from modules.nuzlocke.campaign_objectives import measure_route_context
+    from modules.nuzlocke.campaign_objectives import _objective_is_blocked, measure_route_context
     from modules.scene_battles import LiveSceneReader
 
     if not state.raw_map.is_known:
@@ -182,6 +182,10 @@ def discover_pickup_tasks(
             situation = PickupSituation(True, steps, risky, gap)
             assessment = assess_pickup(pickup, situation, supply, policy)
             if assessment.verdict is PickupVerdict.SKIP:
+                continue
+            # Pickups are added after the frontier's own availability filter, so the controller's give-up block has to be applied here:
+            # run 34 re-selected a Route 2 Ether 40 times, each failure "blocking" it and nothing honouring the block.
+            if _objective_is_blocked(state, collect_item_objective_id(pickup)):
                 continue
             tasks.append(replace(collect_item_task(pickup, live), pickup_assessment=assessment, route_context=route))
     return tuple(tasks)

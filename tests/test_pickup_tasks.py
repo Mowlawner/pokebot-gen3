@@ -141,6 +141,11 @@ class PickupTaskTests(unittest.TestCase):
             self.assertTrue(objectives._objective_is_blocked(self.state, f"collect_item:{POTION.pickup_id}"))
             self.assertFalse(objectives._objective_is_blocked(self.state, "obtain_encounter:3:20"))
 
+    def test_a_blocked_pickup_is_not_offered_again_until_progress(self):
+        blocked = {f"collect_item:{POTION.pickup_id}": objectives.campaign_progress_signature(self.state)}
+        with patch.object(objectives.context, "campaign_blocked_objectives", blocked, create=True):
+            self.assertEqual(self.discover((POTION,)), ())
+
 
 class RoundTripTests(unittest.TestCase):
     def test_a_round_trip_is_there_plus_back_on_foot_and_unreachable_is_none(self):
