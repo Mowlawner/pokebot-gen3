@@ -173,6 +173,48 @@ TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = tuple(
 )
 
 
+def _derived_scene_bindings(game: str) -> tuple[TriggerBinding, ...]:
+    """One interaction binding per derived scene battle of ``game``: its id is the scene's entry script, which is how that game names it.
+
+    The Emerald bindings above carry campaign meaning (a hazard kind, a story guard, a semantic id such as ``roxanne``). FireRed's interaction
+    ids are the scripts themselves (``PewterCity_Gym_EventScript_Brock``), so a scene needs nothing but its derived map and script identity to
+    be an interaction target. Run 35: with no binding for Brock the navigator found no trigger, reported "0 actions" and the executor pressed A on
+    the gym's entrance tile until the stall watchdog stopped the run.
+    """
+
+    from modules.scene_battles import load_scene_battles
+
+    bindings = []
+    for scene in load_scene_battles(game):
+        if scene.map_id is None or not scene.events:
+            continue
+        event = scene.events[0]
+        bindings.append(
+            TriggerBinding(
+                trigger_id=event.script,
+                map_id=scene.map_id,
+                script_symbol=event.script,
+                alternate_script_symbols=tuple(script for script in scene.scripts if script != event.script),
+            )
+        )
+    return tuple(bindings)
+
+
+_DERIVED_BINDINGS: dict[str, tuple[TriggerBinding, ...]] = {}
+
+
+def active_trigger_bindings() -> tuple[TriggerBinding, ...]:
+    """The bindings of the booted game: the Emerald registry above, plus the derived scene bindings of FireRed/LeafGreen when that is booted."""
+
+    from modules.scene_battles import FIRERED, active_game
+
+    if active_game() != FIRERED:
+        return TRIGGER_BINDINGS
+    if FIRERED not in _DERIVED_BINDINGS:
+        _DERIVED_BINDINGS[FIRERED] = _derived_scene_bindings(FIRERED)
+    return TRIGGER_BINDINGS + _DERIVED_BINDINGS[FIRERED]
+
+
 def get_trigger_binding(trigger_id: str) -> TriggerBinding | None:
     return next((binding for binding in TRIGGER_BINDINGS if binding.trigger_id == trigger_id), None)
 

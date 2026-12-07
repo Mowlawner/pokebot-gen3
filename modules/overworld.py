@@ -12,6 +12,7 @@ from modules.player import get_player_avatar, player_avatar_is_controllable
 from modules.trigger_bindings import (
     BindingResolution,
     TRIGGER_BINDINGS,
+    active_trigger_bindings,
     read_binding_guard_values,
     resolve_trigger_binding,
 )
@@ -1749,7 +1750,7 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
                 static_objects=getattr(map_data, "objects", ()) if map_id == binding.map_id else (),
                 guard_values=guard_values,
             )
-            for binding in TRIGGER_BINDINGS
+            for binding in active_trigger_bindings()
         )
 
     bindings = (

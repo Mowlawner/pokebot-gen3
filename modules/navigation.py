@@ -3128,6 +3128,18 @@ def plan_with_world_navigation(
                 )
             )
             return local_plan, None
+    if (
+        (target_map is None or target_map == start[0])
+        and isinstance(navigation_goal.target, SemanticTarget)
+        and navigation_goal.target.kind is SemanticTargetKind.INTERACTION
+    ):
+        # An interaction on the map the player is already on is reached at its interaction position. A semantic target alone counts as
+        # satisfied by being on its map, so planning it as-is returned no actions and the goal read "reached" from anywhere on the map (run 35:
+        # defeat_brock stood on the Pewter Gym's entrance tile pressing A). When the geometry is not observed the old behaviour stands.
+        local_target = _semantic_interaction_local_goal(world, navigation_goal.target)
+        if local_target is not None:
+            navigation_goal = replace(navigation_goal, target=local_target)
+            goal = navigation_goal
     if target_map is None or target_map == start[0]:
         try:
             return (

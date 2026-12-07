@@ -51,3 +51,16 @@ def test_the_artifact_is_what_its_source_derives(game, variable, default):
         pytest.skip(f"no {game} source tree (set {variable})")
     assert detect_game(root) == game
     assert artifact_path(game).read_text() == scene_battles_to_json(derive_scene_battles(root))
+
+
+def test_firered_scenes_are_interaction_bindings_and_emerald_keeps_its_registry(monkeypatch):
+    """Run 35: no trigger binding existed for Brock on FireRed, so the navigator had nothing to walk to."""
+
+    from modules import scene_battles, trigger_bindings
+
+    monkeypatch.setattr(scene_battles, "active_game", lambda: FIRERED)
+    bindings = {binding.trigger_id: binding for binding in trigger_bindings.active_trigger_bindings()}
+    brock = bindings["PewterCity_Gym_EventScript_Brock"]
+    assert brock.map_id == (6, 2) and brock.script_symbol == "PewterCity_Gym_EventScript_Brock"
+    monkeypatch.setattr(scene_battles, "active_game", lambda: EMERALD)
+    assert trigger_bindings.active_trigger_bindings() is trigger_bindings.TRIGGER_BINDINGS

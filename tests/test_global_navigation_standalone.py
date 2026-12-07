@@ -702,3 +702,45 @@ class AllowTrainerIdsTests(unittest.TestCase):
             for allow in ((), ("trainer:a",))
         }
         self.assertEqual(len(keys), 2)
+
+
+class SameMapInteractionTests(unittest.TestCase):
+    """Run 35: a semantic interaction target on the player's own map was "reached" from anywhere on it, so no route was planned."""
+
+    def make(self, with_trigger=True):
+        map_id = (93, 0)
+        tiles = {(map_id, (x, 0)): NavigableTile((map_id, (x, 0)), False, frozenset(Direction)) for x in range(6)}
+        triggers = (
+            (
+                TriggerObservation(
+                    trigger_id="Gym_EventScript_Leader",
+                    locations=frozenset({(map_id, (5, 0))}),
+                    activation_locations=frozenset({(map_id, (4, 0))}),
+                    script_symbol="Gym_EventScript_Leader",
+                ),
+            )
+            if with_trigger
+            else ()
+        )
+        return map_id, NavigationWorld(tiles=tiles, triggers=triggers, facing=Direction.East, static_metadata_frozen=True)
+
+    def test_the_player_walks_to_the_interaction_position_not_nowhere(self):
+        map_id, nav_world = self.make()
+        plan, _ = plan_with_world_navigation(
+            nav_world, (map_id, (0, 0)), NavigationGoal(SemanticTarget.interaction(map_id, "Gym_EventScript_Leader"))
+        )
+        assert plan.actions and plan.destination == (map_id, (4, 0))
+
+    def test_standing_at_the_interaction_position_needs_no_actions(self):
+        map_id, nav_world = self.make()
+        plan, _ = plan_with_world_navigation(
+            nav_world, (map_id, (4, 0)), NavigationGoal(SemanticTarget.interaction(map_id, "Gym_EventScript_Leader"))
+        )
+        assert not plan.actions
+
+    def test_without_observed_geometry_the_old_behaviour_stands(self):
+        map_id, nav_world = self.make(with_trigger=False)
+        plan, _ = plan_with_world_navigation(
+            nav_world, (map_id, (0, 0)), NavigationGoal(SemanticTarget.interaction(map_id, "Gym_EventScript_Leader"))
+        )
+        assert not plan.actions
