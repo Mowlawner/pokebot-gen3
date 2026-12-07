@@ -5241,8 +5241,13 @@ def _execute_campaign_preparation(
             _issue_encounter_roll_input(direction)
             last_preparation_roll_direction = direction
 
-    def recover_before_unready_trainer(goal) -> Iterator[object]:
-        """Heal before a known trainer when the line is unsafe because of HP/status."""
+    def recover_before_unready_trainer(goal, guard=None) -> Iterator[object]:
+        """Heal before a known trainer when the line is unsafe because of HP/status.
+
+        A trainer whose assessment says "prepare" with a healthy party cannot be helped by a Center: the party needs more experience first. With a ``guard`` that trainer
+        is excluded from this preparation (so the loop picks another target, wild encounters included) instead of raising the same error until the controller gives up
+        (a live FireRed run raised it nine times in a row in Viridian Forest). Without a guard the error is raised as before.
+        """
 
         if not isinstance(goal, NavigationGoal) or not isinstance(goal.target, EngageTrainer):
             return False
@@ -5260,6 +5265,9 @@ def _execute_campaign_preparation(
             for pokemon in party
         )
         if not health_or_status_risk:
+            if guard is not None:
+                guard.exclude(goal.target.trainer_id, "its checkpoint has no robust battle line yet and the party is healthy: train elsewhere first")
+                return True
             raise BotModeError(
                 "known trainer checkpoint has no robust battle line; further preparation is required"
             )
@@ -5452,7 +5460,7 @@ def _execute_campaign_preparation(
                 f"no reachable encounter tile or clearing trainer is available on training map {training_map!r}: {last_error}"
             )
 
-        recovered = yield from recover_before_unready_trainer(navigation_goal)
+        recovered = yield from recover_before_unready_trainer(navigation_goal, trainer_guard)
         if recovered:
             continue
 
