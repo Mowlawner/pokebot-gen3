@@ -112,6 +112,9 @@ FRLG_CAPABILITY_DEFINITIONS: tuple[EmeraldCapabilityDefinition, ...] = (
 )
 
 _BOOKKEEPING_FACTS = frozenset({"new_game_setup_complete", "nuzlocke_started"})
+# Facts the game-independent encounter machinery reads (an encounter is not executable before Poké Balls are in the bag): they are the shared
+# campaign state's own, not FireRed-specific rules, so they are served from it rather than refused.
+_SHARED_ENCOUNTER_FACTS = frozenset({"pokeballs_received", "pokeballs_ready", "pokeballs_sufficient"})
 
 
 def frlg_map_access_requirements() -> tuple[CampaignAccessRequirement, ...]:
@@ -133,7 +136,7 @@ def frlg_capability_definition(objective_id: str) -> EmeraldCapabilityDefinition
 def evaluate_frlg_fact(state: CampaignState, name: str) -> Fact[bool]:
     """Resolve a registered fact; an unregistered name is refused (no generic flag-name parsing)."""
 
-    if name not in {item.completion_fact for item in FRLG_OBJECTIVES} | _BOOKKEEPING_FACTS:
+    if name not in {item.completion_fact for item in FRLG_OBJECTIVES} | _BOOKKEEPING_FACTS | _SHARED_ENCOUNTER_FACTS:
         raise KeyError(f"{name!r} is not a registered FireRed/LeafGreen campaign fact")
     return state.campaign_facts[name]
 

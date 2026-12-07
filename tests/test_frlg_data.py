@@ -37,6 +37,39 @@ def test_an_unregistered_fact_is_refused_not_guessed():
         registry.evaluate_frlg_fact(object(), "petalburg_wally_scene_complete")  # an Emerald fact has no meaning here
 
 
+def test_the_shared_pokeball_facts_the_encounter_machinery_reads_are_served_not_refused():
+    """An encounter task waits on Poké Balls; refusing those facts crashed the planner the moment the catalog stopped being empty."""
+
+    from types import SimpleNamespace
+
+    facts = {name: object() for name in ("pokeballs_received", "pokeballs_ready", "pokeballs_sufficient")}
+    state = SimpleNamespace(campaign_facts=facts)
+    for name, value in facts.items():
+        assert registry.evaluate_frlg_fact(state, name) is value
+
+
+def test_the_wild_encounter_catalog_enumerates_the_active_games_own_maps():
+    """(group, number) ids collide between Hoenn and Kanto, so the catalog walks MapFRLG on a FireRed ROM (it was empty off Hoenn)."""
+
+    from types import SimpleNamespace
+
+    from modules import map as map_module
+
+    asked = []
+
+    def tables(group, number):
+        asked.append((group, number))
+        land = [object()] if (group, number) == MapFRLG.ROUTE1.value else []
+        return SimpleNamespace(
+            land_encounters=land, surf_encounters=[], rock_smash_encounters=[], old_rod_encounters=[], good_rod_encounters=[], super_rod_encounters=[]
+        )
+
+    rom = SimpleNamespace(is_frlg=True, is_rse=False, is_rs=False)
+    with patch.object(map_module, "context", SimpleNamespace(rom=rom)), patch.object(map_module, "get_wild_encounters_for_map", tables):
+        assert map_module.get_maps_with_wild_encounters() == (MapFRLG.ROUTE1.value,)
+    assert set(asked) == {member.value for member in MapFRLG}
+
+
 def test_every_objective_has_a_capability_and_the_boss_objective_is_registered():
     ids = {definition.objective_id for definition in registry.FRLG_CAPABILITY_DEFINITIONS}
     assert registry.FRLG_BOSSES[0].objective_id in ids and "prepare_brock" in ids

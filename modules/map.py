@@ -2386,12 +2386,17 @@ def get_wild_encounters_for_map(map_group: int, map_number: int) -> WildEncounte
 
 def get_maps_with_wild_encounters() -> tuple[tuple[int, int], ...]:
     """Return map IDs whose authoritative ROM encounter tables are non-empty."""
-    from modules.map_data import MapRSE
+    from modules.map_data import MapFRLG, MapRSE
 
-    if not context.rom.is_rse:
+    # The (group, number) ids of the two families collide, so the enumeration must be the active game's own.
+    if context.rom.is_frlg:
+        maps = tuple(MapFRLG)
+    elif context.rom.is_rse:
+        maps = tuple(MapRSE)
+    else:
         return ()
     result = []
-    for map_address in MapRSE:
+    for map_address in maps:
         if context.rom.is_rs and not map_address.exists_on_rs:
             continue
         encounters = get_wild_encounters_for_map(*map_address.value)
