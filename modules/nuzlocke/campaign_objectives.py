@@ -799,7 +799,16 @@ def _objective_is_blocked(state: CampaignState, objective_id: str) -> bool:
     """
 
     blocked = getattr(context, "campaign_blocked_objectives", None)
-    if not isinstance(blocked, dict) or objective_id not in blocked:
+    if not isinstance(blocked, dict):
+        return False
+    if objective_id.startswith("collect_item:") and objective_id not in blocked:
+        # A pickup that fails usually fails for a reason shared by all of them (no free overworld, a gate nobody modelled): one failure
+        # holds every pickup back until the campaign makes progress (run 33 failed 34 different pickups in a row).
+        family = next((key for key in blocked if key.startswith("collect_item:")), None)
+        if family is None:
+            return False
+        objective_id = family
+    if objective_id not in blocked:
         return False
     if blocked[objective_id] == campaign_progress_signature(state):
         return True

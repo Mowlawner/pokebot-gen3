@@ -122,9 +122,16 @@ def discover_pickup_tasks(
 
     if not state.raw_map.is_known:
         return ()
+    # Like encounters, free items wait for the opening story to end (Pokédex receipt): run 33 sent a bot still inside Oak's Lab scene toward a
+    # Viridian Gym hidden item, and every attempt failed for want of an overworld.
+    received = state.campaign_facts.pokedex_received
+    if received.status is not FactStatus.KNOWN or received.value is not True:
+        return ()
     pickups = load_map_items() if pickups is None else pickups
     if not pickups:
         return ()
+    from modules.nuzlocke.campaign_reachability import CampaignReachabilityStatus, assess_campaign_reachability
+
     live = reader or LiveSceneReader()
     policy = policy or PickupPolicy()
     supply = _supply(state)
@@ -149,6 +156,12 @@ def discover_pickup_tasks(
         route = measure_route_context(state, SimpleNamespace(destination=map_id), progression, graph=graph)
         corridor = None if route is None else route.detour_distance
         if corridor is None:
+            unrouted[0] += len(members)
+            continue
+        # The same gate encounters use: story access, uncleared mandatory trainers, and a route the player can actually walk from this tile
+        # (run 33 priced a Viridian Gym item from Pallet Town: the walking tiles say yes, the gym's locked door says no).
+        access = assess_campaign_reachability(state, map_id, graph=graph, tile_aware=True)
+        if access.status is not CampaignReachabilityStatus.REACHABLE_NOW:
             unrouted[0] += len(members)
             continue
         encounters = wild_table(map_id)

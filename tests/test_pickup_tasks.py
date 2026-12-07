@@ -1,11 +1,13 @@
 """Free items as campaign tasks: discovery against flags and routes, selection order, and the executor hand-off."""
 
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import modules.nuzlocke.campaign_objectives as objectives
 import modules.nuzlocke.pickup_tasks as pickup_tasks
+import modules.nuzlocke.campaign_reachability as reach
 from modules.map_items import load_map_items
 from modules.nuzlocke.campaign_execution import CampaignExecutionAdapter, CampaignExecutionStatus
 from modules.nuzlocke.campaign_objectives import (
@@ -42,7 +44,17 @@ class PickupTaskTests(unittest.TestCase):
         self.helper = base_tests.CampaignObjectiveTests("setUp")
         self.helper.setUp()
         self.addCleanup(self.helper.tearDown)
-        self.state = self.helper.state(balls=3)
+        facts = replace(self.helper.facts(), pokedex_received=Fact.known(True))
+        self.state = self.helper.state(balls=3, campaign_facts=facts)
+        self.open_access()
+
+    def open_access(self, status=None):
+        patcher = patch.object(
+            reach, "assess_campaign_reachability",
+            lambda *a, **k: SimpleNamespace(status=status or reach.CampaignReachabilityStatus.REACHABLE_NOW),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def discover(self, pickups, flags=(), detour=0, **kw):
         no_table = lambda map_id: ()
@@ -113,8 +125,21 @@ class PickupTaskTests(unittest.TestCase):
         self.assertIn("900-step round trip", printed[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
+
+    def test_nothing_is_collected_before_the_pokedex_ends_the_opening(self):
+        self.state = self.helper.state(balls=3)  # pokedex_received is not known true
+        self.assertEqual(self.discover((POTION,)), ())
+
+    def test_a_map_the_campaign_cannot_reach_yet_makes_no_task(self):
+        self.open_access(reach.CampaignReachabilityStatus.UNREACHABLE)
+        self.assertEqual(self.discover((POTION,)), ())
+        self.assertEqual(pickup_tasks.unrouted[0], 1)
+
+    def test_one_failed_pickup_holds_every_pickup_back_until_progress(self):
+        blocked = {f"collect_item:{ELSEWHERE.pickup_id}": objectives.campaign_progress_signature(self.state)}
+        with patch.object(objectives.context, "campaign_blocked_objectives", blocked, create=True):
+            self.assertTrue(objectives._objective_is_blocked(self.state, f"collect_item:{POTION.pickup_id}"))
+            self.assertFalse(objectives._objective_is_blocked(self.state, "obtain_encounter:3:20"))
 
 
 class RoundTripTests(unittest.TestCase):
