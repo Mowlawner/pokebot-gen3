@@ -17,12 +17,24 @@ from .tasks_scripts import wait_for_task_to_start_and_finish
 from .walking import wait_for_player_avatar_to_be_controllable
 
 
+_FRLG_NEW_GAME_TASK_PREFIXES = ("Task_ControlsGuide", "Task_PikachuIntro", "Task_OakSpeech")
+
+
 def _new_game_has_begun() -> bool:
-    """Whether the game is in its new-game introduction (Birch's speech, then the player-name screen)."""
+    """Whether the game is in its new-game introduction (Birch's or Oak's speech, then the player-name screen)."""
 
     if get_game_state() is GameState.NAMING_SCREEN:
         return True
     try:
+        if getattr(getattr(context, "rom", None), "is_frlg", False):
+            # FireRed and LeafGreen open with Oak's speech (``Task_OakSpeech_*``), not Birch's: the Hoenn names never matched, so a failed run's reset never released the
+            # controller and the bot stood on the new game for good (live FireRed run 26, after the lab rival was lost).
+            # A fresh new game starts with the controls guide, then Oak's introduction (Pikachu intro, then the speech whose tasks the opening observer knows).
+            from modules.nuzlocke.frlg_opening_observation import observe_frlg_opening
+
+            return observe_frlg_opening() is not None or any(
+                str(name).startswith(_FRLG_NEW_GAME_TASK_PREFIXES) for name in (task.symbol for task in get_tasks() or ())
+            )
         return any(str(name).startswith("Task_NewGameBirchSpeech") for name in get_tasks())
     except (KeyError, RuntimeError, TypeError, ValueError):
         return False

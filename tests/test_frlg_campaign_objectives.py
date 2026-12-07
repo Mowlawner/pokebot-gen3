@@ -242,3 +242,41 @@ def test_only_a_hurt_or_afflicted_party_is_a_reason_to_heal_before_a_known_train
     assert _party_health_or_status_risk([member(0)]) is True  # fainted
     assert _party_health_or_status_risk([member(20, status="poison")]) is True
     assert _party_health_or_status_risk([member(0, egg=True)]) is False  # an egg is not a member
+
+
+def test_a_failed_runs_reset_sees_kantos_new_game_begin():
+    """After a lost lab rival the reset waited for Birch's speech, never saw Oak's controls guide and held the bot on the new game for good."""
+
+    from types import SimpleNamespace
+    from unittest.mock import PropertyMock, patch
+
+    from modules.context import context
+    from modules.memory import GameState
+    import importlib
+
+    reset = importlib.import_module("modules.modes.util.soft_reset")  # the package re-exports the function under the same name
+
+    class FakeTask:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        def __str__(self):  # the real ``Task`` prints as its function name, which the Hoenn branch compares
+            return self.symbol
+
+    def begun(tasks, *, frlg, state=GameState.UNKNOWN):
+        rom = SimpleNamespace(is_frlg=frlg)
+        with (
+            patch.object(type(context), "rom", new_callable=PropertyMock, return_value=rom),
+            patch.object(reset, "get_game_state", lambda: state),
+            patch.object(reset, "get_tasks", lambda: [FakeTask(name) for name in tasks]),
+            patch("modules.nuzlocke.frlg_opening_observation.get_tasks", lambda: [FakeTask(name) for name in tasks]),
+        ):
+            return reset._new_game_has_begun()
+
+    assert begun(["Task_ControlsGuide_HandleInput"], frlg=True)
+    assert begun(["Task_PikachuIntro_LoadPage1"], frlg=True)
+    assert begun(["Task_OakSpeech_Init"], frlg=True)
+    assert begun([], frlg=True, state=GameState.NAMING_SCREEN)
+    assert not begun(["Task_WeatherMain"], frlg=True)
+    assert begun(["Task_NewGameBirchSpeech_Init"], frlg=False)  # Hoenn unchanged
+    assert not begun(["Task_ControlsGuide_HandleInput"], frlg=False)
