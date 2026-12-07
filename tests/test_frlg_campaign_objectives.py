@@ -209,3 +209,19 @@ def test_finish_share_weighs_each_level_slot_not_the_species_top_level(monkeypat
     assert independence.finish_share(object(), slots) is None  # unknown stays unknown
     monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: True)
     assert independence.finish_share(object(), []) is None
+
+
+def test_a_party_member_that_cannot_be_read_makes_the_party_unavailable_instead_of_ending_the_process(monkeypatch):
+    """At BATTLE_STARTING a party member's species id can be invalid for a frame: the IndexError ended a live FireRed run from NuzlockeRuntime.update."""
+
+    from types import SimpleNamespace
+
+    from modules.nuzlocke import snapshots
+
+    def unreadable(pokemon):
+        raise IndexError("list index out of range")
+
+    monkeypatch.setattr(snapshots, "_pokemon", unreadable)
+    assert snapshots._party_snapshots([SimpleNamespace(index=0)]) is None
+    assert snapshots._party_snapshots(None) == ()  # no party object: nothing to read, as before
+    assert snapshots._party_snapshots([]) == ()

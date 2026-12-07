@@ -265,6 +265,27 @@ _POKEMON_SNAPSHOT_CACHE_LIMIT = 1024
 _pokemon_snapshot_cache: dict = {}
 
 
+def _party_snapshots(party) -> "tuple[PartyPokemonSnapshot, ...] | None":
+    """Snapshots of every party member, or ``None`` when any member cannot be read this frame.
+
+    Party memory is rewritten while a battle starts (a live FireRed run read a member whose species id was not yet valid at ``BATTLE_STARTING`` and
+    the ``IndexError`` ended the whole process from ``NuzlockeRuntime.update``). A frame that cannot read the party is an unavailable party, which the rules and
+    campaign layers already treat as unknown; the next frame reads it again.
+    """
+
+    try:
+        return tuple(
+            PartyPokemonSnapshot(
+                **{field: getattr(snapshot, field) for field in PokemonSnapshot.__dataclass_fields__},
+                party_index=p.index,
+            )
+            for p in party or ()
+            for snapshot in (_pokemon(p),)
+        )
+    except (IndexError, KeyError, ValueError):
+        return None
+
+
 def _pokemon(pokemon) -> PokemonSnapshot:
     """Normalize a party or storage Pokémon without mutating the source (reusing the snapshot of an unchanged raw record)."""
 
@@ -569,14 +590,10 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
         pass
     if trace is not None:
         trace.duration("nuzlocke_progression_duration_ms", stage)
-    party_snapshots = tuple(
-        PartyPokemonSnapshot(
-            **{field: getattr(snapshot, field) for field in PokemonSnapshot.__dataclass_fields__},
-            party_index=p.index,
-        )
-        for p in party or ()
-        for snapshot in (_pokemon(p),)
-    )
+    party_snapshots = _party_snapshots(party)
+    if party_snapshots is None:
+        party = None  # unreadable this frame: reported as unavailable, never as an empty or partial party
+        party_snapshots = ()
     inventory_snapshot = InventorySnapshot(
         _items(bag.items) if bag is not None else (),
         _items(bag.poke_balls) if bag is not None else (),
