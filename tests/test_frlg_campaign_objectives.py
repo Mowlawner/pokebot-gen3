@@ -188,3 +188,24 @@ def test_the_battle_text_controllers_of_the_optional_switch_prompt_resolve_on_ka
 
     with patch.object(type(context), "rom", new_callable=PropertyMock, return_value=Rom()):
         assert set(native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS)) == {"CompleteOnInactiveTextPrinter", "CompleteOnInactiveTextPrinter2"}
+
+
+def test_finish_share_weighs_each_level_slot_not_the_species_top_level(monkeypatch):
+    """Pidgey at levels 2 to 5 was judged as if every Pidgey were level 5, so a member that wins the low slots (most of Route 1) read "finishes 0% alone"."""
+
+    from types import SimpleNamespace
+
+    from modules.nuzlocke import training_independence as independence
+
+    pidgey = SimpleNamespace(name="Pidgey")
+    slots = [
+        SimpleNamespace(species=pidgey, max_level=2, encounter_rate=30),
+        SimpleNamespace(species=pidgey, max_level=3, encounter_rate=30),
+        SimpleNamespace(species=pidgey, max_level=5, encounter_rate=40),
+    ]
+    monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: level <= 3)
+    assert independence.finish_share(object(), slots) == 0.6  # the level-2 and level-3 slots, not 0% from the level-5 top
+    monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: None)
+    assert independence.finish_share(object(), slots) is None  # unknown stays unknown
+    monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: True)
+    assert independence.finish_share(object(), []) is None

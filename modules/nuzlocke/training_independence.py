@@ -87,22 +87,27 @@ def can_finish_wild_fight(member, wild_species, wild_level: int, *, config: Capt
 
 
 def finish_share(member, encounters) -> float | None:
-    """The share of ``encounters`` (by encounter rate) ``member`` can finish alone at full HP; ``None`` when unknown."""
+    """The share of ``encounters`` (by encounter rate) ``member`` can finish alone at full HP; ``None`` when unknown.
 
-    weights: dict[str, int] = {}
-    levels: dict[str, int] = {}
+    Each (species, level) slot counts on its own, at its own highest level, weighted by its encounter rate. This used to take every species at the highest level it
+    appears at anywhere in the table, so a table with Pidgey at levels 2 to 5 was judged as if every Pidgey were level 5: a level-6 Bulbasaur with Tackle (0% faint risk
+    against the level-2 and level-3 slots, which are most of Route 1) read "finishes 0% alone" and was refused any training there. The live decision judges the foe
+    in front of it at its real level, so the estimate has to as well.
+    """
+
+    weights: dict[tuple[str, int], int] = {}
     species: dict[str, object] = {}
     for encounter in encounters or ():
         name = encounter.species.name
-        weights[name] = weights.get(name, 0) + int(getattr(encounter, "encounter_rate", 1) or 1)
-        levels[name] = max(levels.get(name, 0), int(encounter.max_level))
+        key = (name, int(encounter.max_level))
+        weights[key] = weights.get(key, 0) + int(getattr(encounter, "encounter_rate", 1) or 1)
         species[name] = encounter.species
     total = sum(weights.values())
     if not total:
         return None
     finished = known = 0
-    for name, weight in weights.items():
-        outcome = can_finish_wild_fight(member, species[name], levels[name])
+    for (name, level), weight in weights.items():
+        outcome = can_finish_wild_fight(member, species[name], level)
         if outcome is None:
             continue
         known += weight
