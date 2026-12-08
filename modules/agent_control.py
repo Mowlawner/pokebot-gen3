@@ -2854,7 +2854,9 @@ class AgentControlLoop:
             return
         destination = action.destination
         self._locally_blocked_destinations.add(destination)
-        self._local_block_frames[destination] = int(getattr(context, "frame", 0) or 0)
+        # Stamp the first refusal only. Every rejection of a step into a learned block calls this again, and a stamp renewed each time would never age out
+        # (run 44: the block on an open tile at Route 104 outlived 60 rejections and 15,000 frames, although the game lets the player walk there).
+        self._local_block_frames.setdefault(destination, int(getattr(context, "frame", 0) or 0))
         self._report(
             "AGENT_REPLAN: local movement obstacle "
             f"source={action.source!r} destination={destination!r} reason={reason!r}"
