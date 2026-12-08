@@ -2825,7 +2825,7 @@ class AgentControlLoop:
                     f"objects={objects!r} dynamic={destination in set(getattr(world, 'dynamic_blocked_coordinates', ()))} "
                     f"static={destination in set(getattr(world, 'static_blocked_coordinates', ()))} "
                     f"learned_local={action.destination in self._locally_blocked_destinations} "
-                    f"hazard={destination in self._trainer_hazard_coordinates(world, self._allowed_trainer_ids())}"
+                    f"hazard={action.destination in self._trainer_hazard_coordinates(world, self._allowed_trainer_ids())}"
                 )
             )
         except Exception:
