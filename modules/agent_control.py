@@ -2797,6 +2797,44 @@ class AgentControlLoop:
             f"nearby_objects={nearby[:4]!r}"
         )
 
+    def _note_blocked_destination_rejection(self, observation: AgentObservation, action: NavigationAction) -> None:
+        """Say which source blocked the selected step, and save the state once the rejection repeats (run 40 and run 42 stalled here for 180 s).
+
+        A route the final gate keeps rejecting is silent today: ``MOVEMENT_BLOCKED`` fires once, then the replan loop runs without an event. This names the
+        blocking source (live objects, the world's dynamic or static blocked tiles, a learned local block) at the first rejection and every hundredth, and
+        captures the emulator state at the sixtieth so the stall can be replayed offline.
+        """
+
+        self._blocked_rejections = getattr(self, "_blocked_rejections", 0) + 1
+        count = self._blocked_rejections
+        if count not in (1, 60) and count % 100:
+            return
+        world = observation.overworld
+        destination = action.destination[1] if action.destination is not None else None
+        try:
+            objects = [
+                f"object#{item.local_id}(script={item.script!r}, movement={item.movement_type!r})"
+                for item in getattr(world, "objects", ())
+                if item.location == action.destination
+            ]
+            from modules.console import print_always
+
+            print_always(
+                lambda: (
+                    f"BLOCKED_DESTINATION_SOURCE: count={count} destination={action.destination!r} "
+                    f"objects={objects!r} dynamic={destination in set(getattr(world, 'dynamic_blocked_coordinates', ()))} "
+                    f"static={destination in set(getattr(world, 'static_blocked_coordinates', ()))} "
+                    f"learned_local={action.destination in self._locally_blocked_destinations} "
+                    f"hazard={destination in self._trainer_hazard_coordinates(world, self._allowed_trainer_ids())}"
+                )
+            )
+        except Exception:
+            pass
+        if count == 60:
+            from modules.state_capture import capture_stall_state
+
+            capture_stall_state("blocked_destination_repeats")
+
     def _expire_local_blocks(self) -> None:
         """Forget a step the emulator refused once the refusal is old, so a transient one cannot wall the route forever.
 
@@ -5151,6 +5189,7 @@ class AgentControlLoop:
                 "REPLAN: reason='selected route destination blocked' "
                 f"source={blocked_action.source!r} destination={blocked_action.destination!r}"
             )
+            self._note_blocked_destination_rejection(observation, blocked_action)
             self._reject_first_action(blocked_action, "selected route destination blocked", observation)
             self._invalidate_plan("selected_route_destination_blocked")
             wait_action = AgentAction(
