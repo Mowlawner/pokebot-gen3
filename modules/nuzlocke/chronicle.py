@@ -783,6 +783,10 @@ class ChronicleRecorder:
     def _diff_party(self, snapshot) -> None:
         if not getattr(snapshot, "party_available", True):
             return
+        if self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type):
+            # Wally's tutorial battle swaps the party itself (``CB2_InitBattleInternal`` saves it and creates a Lv7 Zigzagoon): nothing the party does while
+            # it runs belongs to the player. The real party is still ``self._party`` when it is handed back (run 47: the lent Zigzagoon was logged as a join).
+            return
         current: dict = {}
         for member in getattr(snapshot, "party", ()):
             if member.egg or member.identity is None:

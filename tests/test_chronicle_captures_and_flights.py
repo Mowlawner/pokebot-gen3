@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from modules import battle_plan_log
 from modules.nuzlocke import chronicle_live
+from modules.nuzlocke.identity import PokemonIdentity
 from modules.nuzlocke.events import BattleStarted, PokemonCaptured, PokemonFainted, PokemonStorageLocation, StorageChanged, WhiteoutOccurred
 from tests.test_chronicle import ALICE, BOB, battler, ended, member, of, recorder, snapshot, started, store  # noqa: F401  (store is a fixture)
 
@@ -87,6 +88,21 @@ class TestPartySwap:
         rec.observe(snapshot(250, [member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]))
         rec.observe(snapshot(300, []))
         rec.observe(snapshot(400, [member(ALICE, "Richard", "Treecko", 7)]))
+        assert of(store, "pokemon_joined") == []
+        assert of(store, "moves_changed") == []
+
+    def test_a_party_swap_inside_a_tutorial_battle_is_not_the_players(self, store):
+        """Run 47: the game lends the Zigzagoon while the tutorial battle starts, with part of the real party still present for a snapshot, so the
+        overlap test alone calls it a join."""
+
+        rec = recorder(store)
+        mine = member(ALICE, "Richard", "Treecko", 7)
+        other = member(PokemonIdentity(3, 10, 20), "Linda", "Zigzagoon", 4)
+        lent = member(BOB, "ZIGZAGOON", "Zigzagoon", 7)
+        rec.observe(snapshot(100, [mine, other]))
+        rec.observe(snapshot(200, [lent, other]), events=[tutorial_started(200)])
+        rec.observe(snapshot(210, [lent]))
+        rec.observe(snapshot(400, [mine, other]), events=[ended(400, "Caught")])
         assert of(store, "pokemon_joined") == []
         assert of(store, "moves_changed") == []
 
