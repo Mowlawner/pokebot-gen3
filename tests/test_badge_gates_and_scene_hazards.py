@@ -129,3 +129,40 @@ def test_the_lab_rival_executor_takes_its_tile_and_trigger_from_the_derived_scen
     monkeypatch.setattr("modules.trigger_bindings.active_trigger_bindings", lambda: bindings)
     tile, owned = frlg_scenes._lab_rival_walk()
     assert tile == (6, 8) and owned == {frlg_scenes.LAB_RIVAL_SCENE_SCRIPT}
+
+
+class _Trigger:
+    def __init__(self, affordance_id, tiles, defeated=None):
+        self.affordance_id = affordance_id
+        self.hazard_kind = "trainer"
+        self.kind = "trainer"
+        self.hazard_locations = frozenset(tiles)
+        self.activation_locations = frozenset()
+        self.trainer_defeated = defeated
+
+
+def _world(*triggers):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(map_id=(0, 19), triggers=tuple(triggers))
+
+
+def test_the_final_gate_follows_the_planners_avoid_list():
+    """Run 45: staging narrowed its avoid list to the trainer it would engage, so the planner crossed a bystander's sight line; the final gate still
+    refused every trainer's, and the loop replanned the same route for 15,000 frames."""
+
+    from modules.agent_control import AgentControlLoop
+
+    target = _Trigger("trainer:(0, 19):23", {((0, 19), (28, 16))})
+    bystander = _Trigger("trainer:(0, 19):28", {((0, 19), (24, 67))})
+    world = _world(target, bystander)
+    assert ((0, 19), (24, 67)) in AgentControlLoop._trainer_hazard_coordinates(world)
+    narrowed = AgentControlLoop._trainer_hazard_coordinates(world, frozenset(), frozenset({"trainer:(0, 19):23"}))
+    assert narrowed == {((0, 19), (28, 16))}
+
+
+def test_a_beaten_trainer_is_no_hazard_at_the_final_gate():
+    from modules.agent_control import AgentControlLoop
+
+    beaten = _Trigger("trainer:(0, 19):28", {((0, 19), (24, 67))}, defeated=True)
+    assert AgentControlLoop._trainer_hazard_coordinates(_world(beaten)) == set()

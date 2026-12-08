@@ -2551,10 +2551,13 @@ class AgentControlLoop:
         )
         # A trainer the goal itself allows (a scene battle its caller owns) is not a hazard to this walk.
         allowed_trainer_ids = frozenset(getattr(constraints, "allow_trainer_ids", ()) or ())
+        avoid_trainer_ids = frozenset(getattr(constraints, "avoid_trainer_ids", ()) or ())
         gated_triggers = tuple(
             trigger
             for trigger in getattr(observation.overworld, "triggers", ())
             if getattr(trigger, "affordance_id", None) not in allowed_trainer_ids
+            and (not avoid_trainer_ids or getattr(trigger, "affordance_id", None) in avoid_trainer_ids)
+            and getattr(trigger, "trainer_defeated", None) is not True
         )
         trainer_hazards = frozenset(
             location for trigger in gated_triggers for location in getattr(trigger, "hazard_locations", ())
@@ -2649,7 +2652,7 @@ class AgentControlLoop:
         )
 
     @staticmethod
-    def _trainer_hazard_coordinates(world, allowed_ids: frozenset = frozenset()) -> set[tuple[int, int]]:
+    def _trainer_hazard_coordinates(world, allowed_ids: frozenset = frozenset(), avoid_ids: frozenset = frozenset()) -> set[tuple[int, int]]:
         """Return live trainer sight and approach positions on this map.
 
         Trainer hazards are deliberately separate from collision.  The player
@@ -2669,6 +2672,12 @@ class AgentControlLoop:
                 continue
             if getattr(trigger, "affordance_id", None) in allowed_ids:
                 continue  # a trainer the goal allows (a scene battle its caller owns) is not a hazard to this walk
+            # The planner's own model (``NavigationWorld._is_undesirable``): a goal that names the trainers to avoid leaves every other trainer crossable, and a
+            # beaten trainer's sight line is gone. Validating more strictly than the planner leaves the loop replanning the same route forever (run 45: Billy).
+            if avoid_ids and getattr(trigger, "affordance_id", None) not in avoid_ids:
+                continue
+            if getattr(trigger, "trainer_defeated", None) is True:
+                continue
             sight_line = frozenset(
                 location for location in getattr(trigger, "hazard_locations", ()) if location[0] == map_id
             )
@@ -2733,7 +2742,7 @@ class AgentControlLoop:
             and action.action_type is NavigationActionType.MOVE
             and action.destination is not None
             and self._trainer_avoidance_enabled()
-            and action.destination in self._trainer_hazard_coordinates(observation.overworld, self._allowed_trainer_ids())
+            and action.destination in self._trainer_hazard_coordinates(observation.overworld, self._allowed_trainer_ids(), self._avoid_trainer_ids())
         ):
             self._report("TRAINER_HAZARD_BLOCKED " f"source={action.source!r} destination={action.destination!r}")
             return action
@@ -2748,6 +2757,9 @@ class AgentControlLoop:
 
     def _allowed_trainer_ids(self) -> frozenset:
         return frozenset(getattr(getattr(self._goal, "constraints", None), "allow_trainer_ids", ()) or ())
+
+    def _avoid_trainer_ids(self) -> frozenset:
+        return frozenset(getattr(getattr(self._goal, "constraints", None), "avoid_trainer_ids", ()) or ())
 
     def _trainer_avoidance_enabled(self) -> bool:
         constraints = getattr(self._goal, "constraints", None)
@@ -2825,7 +2837,7 @@ class AgentControlLoop:
                     f"objects={objects!r} dynamic={destination in set(getattr(world, 'dynamic_blocked_coordinates', ()))} "
                     f"static={destination in set(getattr(world, 'static_blocked_coordinates', ()))} "
                     f"learned_local={action.destination in self._locally_blocked_destinations} "
-                    f"hazard={action.destination in self._trainer_hazard_coordinates(world, self._allowed_trainer_ids())}"
+                    f"hazard={action.destination in self._trainer_hazard_coordinates(world, self._allowed_trainer_ids(), self._avoid_trainer_ids())}"
                 )
             )
         except Exception:
@@ -2961,7 +2973,7 @@ class AgentControlLoop:
 
         world = NavigationWorld.from_overworld(world_observation)
         trainer_hazards = (
-            self._trainer_hazard_coordinates(world_observation, self._allowed_trainer_ids()) if self._trainer_avoidance_enabled() else set()
+            self._trainer_hazard_coordinates(world_observation, self._allowed_trainer_ids(), self._avoid_trainer_ids()) if self._trainer_avoidance_enabled() else set()
         )
         start = (world_observation.map_id, world_observation.player_coordinates)
         blocked_coordinates = self._blocked_coordinates(world_observation)
