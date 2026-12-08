@@ -52,9 +52,21 @@ def test_with_no_known_cap_the_carry_is_never_considered_finished():
     assert result is not None
 
 
-def test_no_preparation_without_a_known_trainer_level():
-    result, reason = plan([member(3)], ceiling=None)
-    assert result is None and "no known mandatory trainer level" in reason
+def test_no_known_trainer_ceiling_leaves_the_area_level_as_the_aim():
+    """The trainer ceiling only ever lowers the aim; without one the area's own level (top + 2) is the target."""
+
+    result, reason = plan([member(3)], ceiling=None, wild_levels=(5, 6))
+    assert result is not None and reason == "ok" and result.target_level == 8
+
+
+def test_neither_a_ceiling_nor_a_wild_table_leaves_nothing_to_aim_at():
+    result, reason = plan([member(3)], ceiling=None, wild_levels=())
+    assert result is None and "neither a known mandatory trainer level nor" in reason
+
+
+def test_the_level_cap_is_a_hard_stop_the_aim_never_passes():
+    result, _reason = plan([member(3)], ceiling=None, wild_levels=(12, 13), level_cap=10)
+    assert result.target_level == 10
 
 
 def test_no_preparation_without_a_safe_training_map():

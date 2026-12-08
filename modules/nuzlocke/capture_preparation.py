@@ -77,13 +77,18 @@ def plan_capture_preparation(
     living = [m for m in (party or ()) if not getattr(m, "is_egg", False) and int(getattr(m, "current_hp", 0)) > 0]
     if not living:
         return None, "no living party member"
+    # The trainer ceiling is a soft upper bound on how far to train (avoid overleveling past what the next mandatory fight needs); it is not what
+    # the capture preparation aims at, and not the level cap (a hard rule, checked below). With no known mandatory trainer there is no bound
+    # from it, and the area's own level still gives the target.
     ceiling = ceiling_fn(campaign_facts)
-    if ceiling is None:
-        return None, "no known mandatory trainer level to prepare toward"
     # A capture needs the carry to survive THIS area, not the next trainer: preparation stops two levels above the strongest wild Pokémon
     # of the capture map (owner, 2026-11-22: Route 101 needs nothing beyond level 5). An unknown table leaves the trainer's level in force.
     area_top = _strongest_wild_level(target_map, encounters_fn)
-    if area_top is not None and area_top + _CAPTURE_PREPARATION_MARGIN < int(ceiling):
+    if ceiling is None:
+        if area_top is None:
+            return None, "neither a known mandatory trainer level nor the area's wild levels to prepare toward"
+        ceiling = area_top + _CAPTURE_PREPARATION_MARGIN
+    elif area_top is not None and area_top + _CAPTURE_PREPARATION_MARGIN < int(ceiling):
         ceiling = area_top + _CAPTURE_PREPARATION_MARGIN
     # The carry (the strongest living member) decides, not the weakest: weaker members cannot be trained by one lead
     # fighting alone, and capture coverage is what the preparation is for. Nothing is left to train only when the carry
@@ -92,6 +97,8 @@ def plan_capture_preparation(
         from modules.nuzlocke.resource_runtime import _active_preparation_level_cap_for_runtime as level_cap_fn
     level_cap = level_cap_fn()
     carry = max(int(m.level) for m in living)
+    if level_cap is not None:
+        ceiling = min(int(ceiling), int(level_cap))  # the cap is a hard stop; the ceiling only ever lowers the aim further
     if level_cap is not None and carry >= level_cap:
         return None, f"the strongest member is already at the level cap ({level_cap})"
     if area_top is not None and carry >= int(ceiling) and int(ceiling) == area_top + _CAPTURE_PREPARATION_MARGIN:
