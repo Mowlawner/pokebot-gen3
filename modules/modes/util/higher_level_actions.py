@@ -179,7 +179,19 @@ def fish(stop_condition: Callable[[], bool] | None = None, loop: bool = False) -
 @debug.track
 def spin(stop_condition: Callable[[], bool] | None = None, counter_clockwise: bool = False):
     directions = ["Up", "Left", "Down", "Right"] if counter_clockwise else ["Up", "Right", "Down", "Left"]
+    script_frames = 0
     while True:
+        from modules.tasks import get_global_script_context
+
+        if get_game_state() == GameState.OVERWORLD and get_global_script_context().is_active:
+            # A field message nobody owns (a sign the avatar faces, opened by a stray A press): turning in place never closes it. Press B on a
+            # cadence that leaves a release between presses (a held button is not a new press); B answers a yes/no with its safe default.
+            script_frames += 1
+            if script_frames % 8 == 0:
+                context.emulator.press_button("B")
+            yield
+            continue
+        script_frames = 0
         avatar = get_player_avatar()
         if (
             get_game_state() == GameState.OVERWORLD
