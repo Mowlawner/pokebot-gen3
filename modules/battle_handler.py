@@ -100,6 +100,17 @@ def _is_wally_tutorial_battle() -> bool:
         return False
 
 
+def _is_battle_finish_text() -> bool:
+    """Whether the battle is decided and the ROM is printing its closing scripts (``HandleEndTurn_FinishBattle``: the defeated trainer's lines, prize money, item pickup).
+    A gym leader's speech runs past the ordinary first-turn budget (run 39: Brock's win text outlasted 600 frames and the watchdog sent the bot to Manual with the fight won),
+    so it gets the scripted-battle budget."""
+
+    try:
+        return get_main_battle_callback() == "HandleEndTurn_FinishBattle"
+    except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
+        return False
+
+
 def _is_frlg_first_battle() -> bool:
     """Whether the active battle is FireRed's or LeafGreen's first rival battle in Oak's lab (``BATTLE_TYPE_FIRST_BATTLE``): Oak's controller prints a long scripted text
     before the first turn (about 1,400 frames at the game's default text speed), so it gets the tutorial battles' budget."""
@@ -115,7 +126,7 @@ def _battle_setup_transition_timeout() -> int:
 
     return (
         _WALLY_TUTORIAL_SETUP_TRANSITION_TIMEOUT
-        if _is_wally_tutorial_battle() or _is_frlg_first_battle()
+        if _is_wally_tutorial_battle() or _is_frlg_first_battle() or _is_battle_finish_text()
         else _BATTLE_SETUP_TRANSITION_TIMEOUT
     )
 

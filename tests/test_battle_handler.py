@@ -139,6 +139,14 @@ def test_campaign_uses_extended_setup_watchdog_for_wally_tutorial(battle_type, e
         assert _battle_setup_transition_timeout() == expected_timeout
 
 
+def test_battle_finish_text_gets_the_extended_watchdog():
+    with (
+        patch("modules.battle_handler.get_battle_state", return_value=SimpleNamespace(type=BattleType.Trainer)),
+        patch("modules.battle_handler.get_main_battle_callback", return_value="HandleEndTurn_FinishBattle"),
+    ):
+        assert _battle_setup_transition_timeout() == _WALLY_TUTORIAL_SETUP_TRANSITION_TIMEOUT
+
+
 @pytest.mark.parametrize(
     "learned_move_script",
     [
