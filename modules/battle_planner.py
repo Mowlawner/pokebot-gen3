@@ -1641,7 +1641,12 @@ class BattlePlanner:
         from modules.battle_capture_planner import choose_capture_plan, describe_switch_candidates
 
         try:
-            choice = choose_capture_plan(context)
+            from modules.battle_capture_planner import CaptureConfig
+            from modules.nuzlocke.capture_value import config_for_capture
+
+            # A first encounter burned for safety is gone for good: the allowed faint risk rises with the coverage this catch would add (and stays at the
+            # base bound when the owned Pokémon already cover the next boss).
+            choice = choose_capture_plan(context, config_for_capture(context, CaptureConfig()))
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
             return None
         if choice is None:
