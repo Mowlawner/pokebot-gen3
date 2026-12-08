@@ -123,6 +123,22 @@ class TestPartySwap:
         assert of(store, "moves_changed") == []
         assert [entry["seq"] for entry in store.pending] == list(range(1, len(store.pending) + 1))
 
+    def test_the_party_changes_before_a_tutorial_battle_are_taken_back(self, store):
+        """Run 49 (Emerald): the lent Zigzagoon is in the party, with its moves rewritten two frames later, before the tutorial battle is announced.
+        The player's whole party never leaves the snapshot in that time, so only the battle's own announcement can say it was not theirs."""
+
+        rec = recorder(store)
+        mine = member(ALICE, "Richard", "Treecko", 7)
+        other = member(PokemonIdentity(3, 10, 20), "Linda", "Zigzagoon", 4)
+        rec.observe(snapshot(100, [mine, other]))
+        rec.observe(snapshot(200, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 7)]))
+        rec.observe(snapshot(202, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]))
+        rec.observe(snapshot(260, [member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]), events=[tutorial_started(260)])
+        rec.observe(snapshot(900, [mine, other]), events=[ended(900, "Caught")])
+        assert of(store, "pokemon_joined") == []
+        assert of(store, "moves_changed") == []
+        assert [entry["seq"] for entry in store.pending] == list(range(1, len(store.pending) + 1))
+
     def test_progress_after_the_party_is_back_is_still_recorded(self, store):
         rec = recorder(store)
         rec.observe(snapshot(100, [member(ALICE, "Richard", "Treecko", 7)]))

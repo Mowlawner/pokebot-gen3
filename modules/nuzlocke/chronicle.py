@@ -146,6 +146,8 @@ def critical_hit_stakes(hit: Hit, battle: BattleFacts, *, final_opponent_knockou
 
 # How long after a join the recorder watches for the whole previous party disappearing (about ten seconds of game time).
 _JOIN_WATCH_FRAMES = 600
+# How far before a tutorial battle's announcement the party changes are taken back (about ten seconds of game time).
+_TUTORIAL_LOOKBACK_FRAMES = 600
 
 class ChronicleStore:
     """Append-only JSONL with the event store's save boundary (see the module docstring)."""
@@ -323,6 +325,9 @@ class ChronicleRecorder:
         # Right after joins were recorded: (frame, the party before them, the joined identities, their nicknames). If every member of that party then
         # disappears while the joined ones remain, the "joins" were a script replacing the party (see ``_retract_swap``).
         self._join_watch: tuple | None = None
+        # (frame of a party change, the party before it), newest last: a tutorial battle announces itself a little after the party was swapped, so the
+        # changes of the seconds before it are taken back (``_take_back_party_changes``).
+        self._party_history: list[tuple[int, dict]] = []
         self._last_battle_summary: dict | None = None
         # Debounce state: what already produced an entry, and what is newly true but not yet held long enough.
         self._emitted_badges: set = set()
@@ -428,6 +433,8 @@ class ChronicleRecorder:
             self._previous_status = {}
             self._previous_temporary = {}
             self._forget_battle_plan()
+            if any("tutorial" in battle_type.casefold() for battle_type in self._battle.battle_type):
+                self._take_back_party_changes(event.frame)
         elif name == "BattleEnded":
             self._on_battle_ended(snapshot, event)
         elif name == "PokemonFainted":
@@ -808,6 +815,24 @@ class ChronicleRecorder:
             details.update(destination)
             self._entry("pokemon_captured", snapshot, details, frame=frame)
 
+    def _take_back_party_changes(self, tutorial_frame: int) -> None:
+        """A tutorial battle lends a Pokémon of its own (Wally's Zigzagoon). The game builds it a little before the battle is announced, so what the party diff
+        recorded in the seconds before that (its join, its level and its moves) is not the player's. Retract it and go back to the party from before the swap.
+        """
+
+        recent = [(frame, party) for frame, party in self._party_history if frame >= tutorial_frame - _TUTORIAL_LOOKBACK_FRAMES]
+        if not recent:
+            return
+        earliest_frame, baseline = recent[0]
+        self.store.retract(
+            lambda entry: entry.get("frame", 0) >= earliest_frame
+            and entry.get("kind") in ("pokemon_joined", "level_up", "moves_changed", "evolution")
+        )
+        self._party = dict(baseline)
+        self._swapped_out = None
+        self._join_watch = None
+        self._party_history = [(frame, party) for frame, party in self._party_history if frame < earliest_frame]
+
     def _diff_party(self, snapshot) -> None:
         if not getattr(snapshot, "party_available", True):
             return
@@ -864,6 +889,9 @@ class ChronicleRecorder:
         self._party = current
         if previous is None:
             return
+        if current != previous:
+            self._party_history.append((snapshot.frame, dict(previous)))
+            del self._party_history[:-40]
         battle_context = self._after_battle_context(snapshot)
         newcomers = [identity for identity in current if identity not in previous]
         if newcomers and previous:
