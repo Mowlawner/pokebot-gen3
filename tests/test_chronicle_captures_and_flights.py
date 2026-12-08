@@ -74,6 +74,22 @@ class TestPartySwap:
         assert of(store, "pokemon_joined") == []
         assert of(store, "level_up") == []
 
+    def test_an_empty_party_between_the_swap_steps_does_not_hide_it(self, store):
+        """Run 44: the script clears the party before it adds the lent Pokémon, so one snapshot shows no party at all. That must not become the
+        "previous" party, or the lent Pokémon (and later the player's own) is logged as a join."""
+
+        rec = recorder(store)
+        mine = member(ALICE, "Richard", "Treecko", 7)
+        lent = member(BOB, "ZIGZAGOON", "Zigzagoon", 7)
+        rec.observe(snapshot(100, [mine]))
+        rec.observe(snapshot(150, []))
+        rec.observe(snapshot(200, [lent]))
+        rec.observe(snapshot(250, [member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]))
+        rec.observe(snapshot(300, []))
+        rec.observe(snapshot(400, [member(ALICE, "Richard", "Treecko", 7)]))
+        assert of(store, "pokemon_joined") == []
+        assert of(store, "moves_changed") == []
+
     def test_progress_after_the_party_is_back_is_still_recorded(self, store):
         rec = recorder(store)
         rec.observe(snapshot(100, [member(ALICE, "Richard", "Treecko", 7)]))

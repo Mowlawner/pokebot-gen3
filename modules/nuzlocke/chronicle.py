@@ -794,6 +794,12 @@ class ChronicleRecorder:
                 frozenset(move.name for move in member.moves),
                 member.held_item,
             )
+        if not current:
+            if self._party is None:
+                self._party = {}  # a new game starts with no party: the starter that arrives next is a join
+            # A snapshot with no party is a script clearing it before it adds the lent Pokémon (Wally's tutorial), not a party the player has: keeping it as the
+            # baseline would log the lent Pokémon, and later the player's own coming back, as joins (run 44).
+            return
         previous = self._party
         if previous is not None and current:
             if self._swapped_out is not None:
