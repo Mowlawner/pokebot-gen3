@@ -2210,6 +2210,10 @@ class AgentActionExecutor:
         return ActionResult(ActionResultType.EXECUTED, action)
 
 
+# How long a refused step stays a learned obstacle (about five seconds of game time).
+_LOCAL_BLOCK_LIFETIME_FRAMES = 300
+
+
 class AgentControlLoop:
     """A generator-compatible observe/select/execute loop for future mounting."""
 
@@ -2318,6 +2322,7 @@ class AgentControlLoop:
         # across the immediate replan so a stale/partial observation cannot
         # produce the same input forever.
         self._locally_blocked_destinations: set[tuple] = set()
+        self._local_block_frames: dict[tuple, int] = {}
         self._dialogue_input_in_flight = False
         self._started_interaction_id: str | None = None
         self._interaction_start_waits = 0
@@ -2719,6 +2724,7 @@ class AgentControlLoop:
     ) -> NavigationAction | None:
         """Apply observed and locally inferred occupancy to one action."""
 
+        self._expire_local_blocks()
         blocked_action = self._blocked_cached_action(observation, action)
         if blocked_action is not None:
             return blocked_action
@@ -2791,6 +2797,18 @@ class AgentControlLoop:
             f"nearby_objects={nearby[:4]!r}"
         )
 
+    def _expire_local_blocks(self) -> None:
+        """Forget a step the emulator refused once the refusal is old, so a transient one cannot wall the route forever.
+
+        Run 40: one step south on Route 1 was refused right after a fled battle; the planner kept routing through that tile (a corridor with no way round), the learned block
+        rejected it again every frame, and the bot replanned 883 times for 180 s. A real wall costs one refused step to relearn; a stale block costs the whole run.
+        """
+
+        now = int(getattr(context, "frame", 0) or 0)
+        for destination in [d for d in self._locally_blocked_destinations if now - self._local_block_frames.get(d, now) >= _LOCAL_BLOCK_LIFETIME_FRAMES]:
+            self._locally_blocked_destinations.discard(destination)
+            self._local_block_frames.pop(destination, None)
+
     def _remember_blocked_destination(self, action: NavigationAction | None, reason: str) -> None:
         """Remember a movement destination that the emulator refused."""
 
@@ -2798,6 +2816,7 @@ class AgentControlLoop:
             return
         destination = action.destination
         self._locally_blocked_destinations.add(destination)
+        self._local_block_frames[destination] = int(getattr(context, "frame", 0) or 0)
         self._report(
             "AGENT_REPLAN: local movement obstacle "
             f"source={action.source!r} destination={destination!r} reason={reason!r}"
@@ -2974,6 +2993,7 @@ class AgentControlLoop:
         world = observation.overworld
         if world is None:
             return observation
+        self._expire_local_blocks()
         self._retain_local_blocks_for_map(world.map_id)
         local_coordinates = {
             location[1] for location in self._locally_blocked_destinations if location[0] == world.map_id
