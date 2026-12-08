@@ -328,6 +328,7 @@ class ChronicleRecorder:
         # (frame of a party change, the party before it), newest last: a tutorial battle announces itself a little after the party was swapped, so the
         # changes of the seconds before it are taken back (``_take_back_party_changes``).
         self._party_history: list[tuple[int, dict]] = []
+        self._tutorial_seen = False
         self._last_battle_summary: dict | None = None
         # Debounce state: what already produced an entry, and what is newly true but not yet held long enough.
         self._emitted_badges: set = set()
@@ -393,6 +394,7 @@ class ChronicleRecorder:
             if type(event).__name__ != "BattleStarted":
                 self._on_event(snapshot, event, rules_state)
         self._record_battle_plans(snapshot)
+        self._watch_tutorial_battle(snapshot)
         self._diff_party(snapshot)
         self._flush_captures(snapshot)
         self._diff_inventory(snapshot)
@@ -815,6 +817,17 @@ class ChronicleRecorder:
             details.update(destination)
             self._entry("pokemon_captured", snapshot, details, frame=frame)
 
+    def _watch_tutorial_battle(self, snapshot) -> None:
+        """Read a tutorial battle from the snapshot itself, not only from the ``BattleStarted`` event: that event waits for a complete opponent identity
+        and the scripted Wally battle's opponent may never supply one (Ruby run 50: the lent Zigzagoon stayed in the chronicle)."""
+
+        battle = getattr(snapshot, "battle", None)
+        names = tuple(str(name) for name in (getattr(battle, "battle_type", ()) or ())) if battle is not None else ()
+        in_tutorial = any("tutorial" in name.casefold() for name in names)
+        if in_tutorial and not self._tutorial_seen:
+            self._take_back_party_changes(snapshot.frame)
+        self._tutorial_seen = in_tutorial or (self._tutorial_seen and battle is not None)
+
     def _take_back_party_changes(self, tutorial_frame: int) -> None:
         """A tutorial battle lends a Pokémon of its own (Wally's Zigzagoon). The game builds it a little before the battle is announced, so what the party diff
         recorded in the seconds before that (its join, its level and its moves) is not the player's. Retract it and go back to the party from before the swap.
@@ -836,7 +849,7 @@ class ChronicleRecorder:
     def _diff_party(self, snapshot) -> None:
         if not getattr(snapshot, "party_available", True):
             return
-        if self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type):
+        if self._tutorial_seen or (self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type)):
             # Wally's tutorial battle swaps the party itself (``CB2_InitBattleInternal`` saves it and creates a Lv7 Zigzagoon): nothing the party does while
             # it runs belongs to the player. The real party is still ``self._party`` when it is handed back (run 47: the lent Zigzagoon was logged as a join).
             return

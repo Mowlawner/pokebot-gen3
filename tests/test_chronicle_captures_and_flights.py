@@ -139,6 +139,25 @@ class TestPartySwap:
         assert of(store, "moves_changed") == []
         assert [entry["seq"] for entry in store.pending] == list(range(1, len(store.pending) + 1))
 
+    def test_a_tutorial_battle_seen_only_in_the_snapshot_still_takes_the_changes_back(self, store):
+        """Ruby run 50: no ``BattleStarted`` event arrives for the scripted battle (its opponent never has a complete identity), but the snapshot's own
+        battle type says it is the tutorial."""
+
+        rec = recorder(store)
+        mine = member(ALICE, "Richard", "Treecko", 7)
+        other = member(PokemonIdentity(3, 10, 20), "Linda", "Zigzagoon", 4)
+        lent = member(BOB, "ZIGZAGOON", "Zigzagoon", 7)
+        rec.observe(snapshot(100, [mine, other]))
+        rec.observe(snapshot(200, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 0, moves=())]))
+        rec.observe(snapshot(201, [mine, other, lent]))
+        in_battle = snapshot(260, [mine, other, lent], own=[battler("Zigzagoon", 20, 20)], opponent=[battler("Ralts", 15, 15)])
+        in_battle.battle.battle_type = ("IsMaster", "WallyTutorial")
+        rec.observe(in_battle)
+        rec.observe(snapshot(900, [mine, other]))
+        assert of(store, "pokemon_joined") == []
+        assert of(store, "level_up") == []
+        assert of(store, "moves_changed") == []
+
     def test_progress_after_the_party_is_back_is_still_recorded(self, store):
         rec = recorder(store)
         rec.observe(snapshot(100, [member(ALICE, "Richard", "Treecko", 7)]))
