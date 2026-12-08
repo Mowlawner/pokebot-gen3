@@ -659,7 +659,7 @@ class CampaignControllerTests(unittest.TestCase):
             patch("modules.nuzlocke.training_maps.nearby_encounter_maps", return_value=()),
             patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()),
             patch("modules.nuzlocke.encounter_outlook.active_boss_roster", return_value=("Roxanne", ())),
-            patch("modules.nuzlocke.trainer_ceiling.next_mandatory_trainer_ceiling", return_value=9),
+            patch("modules.nuzlocke.trainer_ceiling.next_milestone_ceiling", return_value=9),
             patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
             patch("modules.nuzlocke.training_plan_runtime.plan_capture_training", return_value=outcome),
             patch("modules.nuzlocke.identity.PokemonIdentity.from_pokemon", side_effect=lambda p: ("id", p.nickname)),

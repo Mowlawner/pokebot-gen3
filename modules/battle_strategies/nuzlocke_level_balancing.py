@@ -154,7 +154,7 @@ class _NuzlockeBattleDispatch:
 
 
 
-def _next_mandatory_trainer_ceiling() -> int | None:
+def _next_milestone_ceiling() -> int | None:
     """Level the next unfinished mandatory trainer asks of the party, if known.
 
     Applies outside preparation too, so experience earned on the way to a
@@ -165,9 +165,9 @@ def _next_mandatory_trainer_ceiling() -> int | None:
         return None
     try:
         from modules.nuzlocke.campaign_controller import runtime_campaign_state
-        from modules.nuzlocke.trainer_ceiling import next_mandatory_trainer_ceiling
+        from modules.nuzlocke.trainer_ceiling import next_milestone_ceiling
 
-        return next_mandatory_trainer_ceiling(runtime_campaign_state().campaign_facts)
+        return next_milestone_ceiling(runtime_campaign_state().campaign_facts)
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return None
 
@@ -1234,7 +1234,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             level_ceiling = field_context.encounter_level_ceiling
         preparation_ceiling = getattr(context, "campaign_preparation_ceiling", None)
         if preparation_ceiling is None:
-            preparation_ceiling = _next_mandatory_trainer_ceiling()
+            preparation_ceiling = _next_milestone_ceiling()
         if isinstance(preparation_ceiling, int) and not isinstance(preparation_ceiling, bool) and preparation_ceiling > 0:
             # While preparing for a known trainer, members below that trainer's
             # level are the ones to train, whatever the route's wild levels.

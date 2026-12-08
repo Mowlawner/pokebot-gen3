@@ -2,8 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.nuzlocke.campaign_state import FactStatus
-from modules.nuzlocke.trainer_ceiling import clear_trainer_ceiling_cache, next_mandatory_trainer_ceiling
+from modules.nuzlocke.trainer_ceiling import (
+    boss_roster_max_level,
+    clear_trainer_ceiling_cache,
+    next_milestone_ceiling,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -13,55 +16,40 @@ def fresh():
     clear_trainer_ceiling_cache()
 
 
-def checkpoint(cid, fact, levels=(), mandatory=True):
-    return SimpleNamespace(
-        checkpoint_id=cid,
-        clearance_fact=fact,
-        mandatory=mandatory,
-        party=tuple(SimpleNamespace(level=level) for level in levels),
+def boss_progression(name):
+    definition = None if name is None else SimpleNamespace(display_name=name)
+    return lambda facts: SimpleNamespace(active_boss=definition)
+
+
+ROSTERS = {"Brock": 14, "Roxanne": 15}
+
+
+def test_the_ceiling_is_the_next_milestones_top_roster_level():
+    assert next_milestone_ceiling(None, boss_progression("Brock"), ROSTERS.get) == 14
+    assert next_milestone_ceiling(None, boss_progression("Roxanne"), ROSTERS.get) == 15
+
+
+def test_no_milestone_left_means_no_ceiling():
+    assert next_milestone_ceiling(None, boss_progression(None), ROSTERS.get) is None
+
+
+def test_an_unresolved_roster_gives_none():
+    assert next_milestone_ceiling(None, boss_progression("Misty"), ROSTERS.get) is None
+
+
+def test_an_unknown_boss_progression_gives_none():
+    def broken(facts):
+        raise KeyError("fact")
+
+    assert next_milestone_ceiling(None, broken, ROSTERS.get) is None
+
+
+def test_the_roster_comes_from_the_rom_trainer_catalog_by_name():
+    catalog = (
+        SimpleNamespace(name="GARY", party=(SimpleNamespace(level=5),)),
+        SimpleNamespace(name="BROCK", party=(SimpleNamespace(level=12), SimpleNamespace(level=14))),
     )
-
-
-def facts(**cleared):
-    return SimpleNamespace(
-        **{name: SimpleNamespace(status=FactStatus.KNOWN, value=value) for name, value in cleared.items()}
-    )
-
-
-CHAIN = (
-    checkpoint("rival", "rival_done", (5,)),
-    checkpoint("grunt", "grunt_done", (7, 9)),
-)
-
-
-def test_first_uncleared_mandatory_trainer_sets_the_ceiling_from_its_top_level():
-    assert next_mandatory_trainer_ceiling(facts(rival_done=False, grunt_done=False), CHAIN) == 5
-
-
-def test_cleared_trainers_are_skipped():
-    assert next_mandatory_trainer_ceiling(facts(rival_done=True, grunt_done=False), CHAIN) == 9
-
-
-def test_everything_cleared_means_no_ceiling():
-    assert next_mandatory_trainer_ceiling(facts(rival_done=True, grunt_done=True), CHAIN) is None
-
-
-def test_unknown_clearance_is_not_treated_as_cleared():
-    unknown = SimpleNamespace(rival_done=SimpleNamespace(status=FactStatus.UNKNOWN, value=None))
-    assert next_mandatory_trainer_ceiling(unknown, CHAIN) == 5
-
-
-def test_an_unresolved_roster_gives_none_and_does_not_skip_ahead():
-    chain = (checkpoint("rival", "rival_done", ()), checkpoint("grunt", "grunt_done", (9,)))
-    assert next_mandatory_trainer_ceiling(facts(rival_done=False), chain, resolver=lambda c: None) is None
-
-
-def test_a_roster_can_come_from_the_resolver():
-    chain = (checkpoint("rival", "rival_done", ()),)
-    resolver = lambda c: SimpleNamespace(party=(SimpleNamespace(level=6),))
-    assert next_mandatory_trainer_ceiling(facts(rival_done=False), chain, resolver=resolver) == 6
-
-
-def test_non_mandatory_checkpoints_are_ignored():
-    chain = (checkpoint("optional", "x", (20,), mandatory=False), checkpoint("rival", "rival_done", (5,)))
-    assert next_mandatory_trainer_ceiling(facts(rival_done=False), chain) == 5
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("modules.trainer_catalog.active_trainer_catalog", lambda: catalog)
+        assert boss_roster_max_level("Brock") == 14
+        assert boss_roster_max_level("Nobody") is None

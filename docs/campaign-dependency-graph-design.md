@@ -145,6 +145,7 @@ The same graph, no new machinery: optional nodes have no hard edges and compete 
 ## 10. Migration (additive, reviewable)
 
 1. **Ceiling source**: the next milestone, per game (Brock/Roxanne named in a per-game table; rosters from the ROM). Stop using ordinary mandatory fights as ceiling sources. Small, testable offline.
+   **Done** (`next_milestone_ceiling` in `modules/nuzlocke/trainer_ceiling.py`): the registry's active boss, roster top level read from the ROM trainer catalog by name (FireRed Brock 14, Emerald Roxanne 15). The old mandatory-checkpoint ceiling is gone; `battle_move_learning` keeps its own upcoming-opponents preview.
 2. **Availability**: derive hard edges from scene variables and expose "available nodes"; the linear list becomes a view of the graph. No behaviour change at first.
 3. **Selection among interchangeable nodes**: the cost function above, used only where more than one required node is available (Rusturf vs Roxanne). Everything else keeps the linear order.
 4. **Optional nodes** join the same selection (pickups and captures are already priced separately; this unifies the currency).

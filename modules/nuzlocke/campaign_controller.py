@@ -2385,7 +2385,7 @@ class CampaignController:
             from modules.nuzlocke.capture_preparation import objective_map_id
             from modules.nuzlocke.encounter_outlook import active_boss_roster
             from modules.nuzlocke.identity import PokemonIdentity
-            from modules.nuzlocke.trainer_ceiling import next_mandatory_trainer_ceiling
+            from modules.nuzlocke.trainer_ceiling import next_milestone_ceiling
             from modules.nuzlocke.training_maps import DEFAULT_MAX_ROUTE_COST, nearby_encounter_maps_from
             from modules.nuzlocke.training_plan_runtime import plan_capture_training
             from modules.nuzlocke.wild_threat import land_encounters_for_map
@@ -2410,7 +2410,7 @@ class CampaignController:
             outcome = plan_capture_training(
                 party,
                 encounters,
-                trainer_level=next_mandatory_trainer_ceiling(facts),
+                trainer_level=next_milestone_ceiling(facts),
                 level_cap=_active_preparation_level_cap_for_runtime(),
                 required=configured_required_fraction(),
                 boss_types=boss_types,

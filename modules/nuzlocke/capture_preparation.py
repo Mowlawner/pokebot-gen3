@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from modules.nuzlocke.training_maps import choose_training_map_options
-from modules.nuzlocke.trainer_ceiling import next_mandatory_trainer_ceiling
+from modules.nuzlocke.trainer_ceiling import next_milestone_ceiling
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +63,7 @@ def plan_capture_preparation(
     campaign_facts,
     *,
     options_fn: Callable = choose_training_map_options,
-    ceiling_fn: Callable = next_mandatory_trainer_ceiling,
+    ceiling_fn: Callable = next_milestone_ceiling,
     encounters_fn: Callable | None = None,
     reachable_check: Callable | None = None,
     level_cap_fn: Callable | None = None,
