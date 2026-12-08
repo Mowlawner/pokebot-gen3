@@ -144,6 +144,9 @@ def critical_hit_stakes(hit: Hit, battle: BattleFacts, *, final_opponent_knockou
 # -- storage -----------------------------------------------------------------------------------------------------------
 
 
+# How long after a join the recorder watches for the whole previous party disappearing (about ten seconds of game time).
+_JOIN_WATCH_FRAMES = 600
+
 class ChronicleStore:
     """Append-only JSONL with the event store's save boundary (see the module docstring)."""
 
@@ -187,6 +190,28 @@ class ChronicleStore:
         except OSError:
             pass
         return entry
+
+    def retract(self, predicate) -> int:
+        """Remove the pending (not yet saved) entries ``predicate`` selects and renumber the rest; returns how many were removed.
+
+        For a recording that turns out to describe something that never happened to the player (Wally's lent Zigzagoon is created over several frames, so
+        its first frames look like a join before the rest of the party disappears).
+        """
+
+        kept = [entry for entry in self._pending if not predicate(entry)]
+        removed = len(self._pending) - len(kept)
+        if not removed:
+            return 0
+        for index, entry in enumerate(kept):
+            entry["seq"] = self._committed_seq + index + 1
+        self._pending[:] = kept
+        try:
+            with self.pending_path.open("w", encoding="utf-8") as handle:
+                for entry in kept:
+                    handle.write(json.dumps(entry, sort_keys=True, default=str) + "\n")
+        except OSError:
+            pass
+        return removed
 
     def commit(self) -> int:
         """Append the pending entries to the durable file; returns how many."""
@@ -295,6 +320,9 @@ class ChronicleRecorder:
         self._storage_entries: dict = {}
         # The party the player had when a script replaced it wholesale (Wally's catching tutorial lends a Zigzagoon and returns the party after).
         self._swapped_out: dict | None = None
+        # Right after joins were recorded: (frame, the party before them, the joined identities, their nicknames). If every member of that party then
+        # disappears while the joined ones remain, the "joins" were a script replacing the party (see ``_retract_swap``).
+        self._join_watch: tuple | None = None
         self._last_battle_summary: dict | None = None
         # Debounce state: what already produced an entry, and what is newly true but not yet held long enough.
         self._emitted_badges: set = set()
@@ -805,6 +833,22 @@ class ChronicleRecorder:
             # baseline would log the lent Pokémon, and later the player's own coming back, as joins (run 44).
             return
         previous = self._party
+        if self._join_watch is not None and previous is not None:
+            started, before_joins, joined, names = self._join_watch
+            if snapshot.frame - started > _JOIN_WATCH_FRAMES:
+                self._join_watch = None
+            elif not (set(current) & set(before_joins)) and (set(current) & joined):
+                # Every member the player had is gone and the "joined" ones remain: a script replaced the party over several frames (Wally's lent Zigzagoon is
+                # created before the rest of the party is cleared, so its first frames looked like a join). Take back what was recorded for it.
+                self.store.retract(
+                    lambda entry: entry.get("frame", 0) >= started
+                    and entry.get("kind") in ("pokemon_joined", "level_up", "moves_changed", "evolution")
+                    and (entry["details"].get("nickname"), entry["details"].get("species")) in names
+                )
+                self._swapped_out = before_joins
+                self._party = before_joins
+                self._join_watch = None
+                return
         if previous is not None and current:
             if self._swapped_out is not None:
                 if set(current) & set(self._swapped_out):
@@ -821,6 +865,14 @@ class ChronicleRecorder:
         if previous is None:
             return
         battle_context = self._after_battle_context(snapshot)
+        newcomers = [identity for identity in current if identity not in previous]
+        if newcomers and previous:
+            self._join_watch = (
+                snapshot.frame,
+                dict(previous),
+                frozenset(newcomers),
+                frozenset((current[identity].nickname, current[identity].species) for identity in newcomers),
+            )
         for identity, member in current.items():
             before = previous.get(identity)
             if before is None:

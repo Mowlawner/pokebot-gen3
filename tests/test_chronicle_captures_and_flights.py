@@ -106,6 +106,23 @@ class TestPartySwap:
         assert of(store, "pokemon_joined") == []
         assert of(store, "moves_changed") == []
 
+    def test_a_lent_pokemon_built_over_several_frames_is_taken_back(self, store):
+        """Run 48 (Ruby): the lent Zigzagoon appears at level 0 with no moves next to the player's party, gets its level and moves over the next frames, and only
+        then does the real party vanish. Everything recorded for it is retracted, and the real party coming back is not a join."""
+
+        rec = recorder(store)
+        mine = member(ALICE, "Richard", "Treecko", 7)
+        other = member(PokemonIdentity(3, 10, 20), "Linda", "Zigzagoon", 4)
+        rec.observe(snapshot(100, [mine, other]))
+        rec.observe(snapshot(200, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 0)]))
+        rec.observe(snapshot(201, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 7)]))
+        rec.observe(snapshot(300, [member(BOB, "ZIGZAGOON", "Zigzagoon", 7)]))
+        rec.observe(snapshot(900, [mine, other]))
+        assert of(store, "pokemon_joined") == []
+        assert of(store, "level_up") == []
+        assert of(store, "moves_changed") == []
+        assert [entry["seq"] for entry in store.pending] == list(range(1, len(store.pending) + 1))
+
     def test_progress_after_the_party_is_back_is_still_recorded(self, store):
         rec = recorder(store)
         rec.observe(snapshot(100, [member(ALICE, "Richard", "Treecko", 7)]))
