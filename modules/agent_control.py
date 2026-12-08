@@ -2544,14 +2544,19 @@ class AgentControlLoop:
         forced_trainer_exposure_allowed = bool(
             getattr(constraints, "allow_forced_trainer_exposure", False)
         )
-        trainer_hazards = frozenset(
-            location
+        # A trainer the goal itself allows (a scene battle its caller owns) is not a hazard to this walk.
+        allowed_trainer_ids = frozenset(getattr(constraints, "allow_trainer_ids", ()) or ())
+        gated_triggers = tuple(
+            trigger
             for trigger in getattr(observation.overworld, "triggers", ())
-            for location in getattr(trigger, "hazard_locations", ())
+            if getattr(trigger, "affordance_id", None) not in allowed_trainer_ids
+        )
+        trainer_hazards = frozenset(
+            location for trigger in gated_triggers for location in getattr(trigger, "hazard_locations", ())
         )
         trainer_approaches = frozenset(
             location
-            for trigger in getattr(observation.overworld, "triggers", ())
+            for trigger in gated_triggers
             if getattr(trigger, "hazard_kind", None) == "trainer"
             or getattr(trigger, "kind", None) in {"trainer", "trainer_hazard"}
             for location in getattr(trigger, "activation_locations", ())
@@ -2639,7 +2644,7 @@ class AgentControlLoop:
         )
 
     @staticmethod
-    def _trainer_hazard_coordinates(world) -> set[tuple[int, int]]:
+    def _trainer_hazard_coordinates(world, allowed_ids: frozenset = frozenset()) -> set[tuple[int, int]]:
         """Return live trainer sight and approach positions on this map.
 
         Trainer hazards are deliberately separate from collision.  The player
@@ -2657,6 +2662,8 @@ class AgentControlLoop:
             trigger_kind = getattr(trigger, "kind", None)
             if hazard_kind != "trainer" and trigger_kind not in {"trainer", "trainer_hazard"}:
                 continue
+            if getattr(trigger, "affordance_id", None) in allowed_ids:
+                continue  # a trainer the goal allows (a scene battle its caller owns) is not a hazard to this walk
             sight_line = frozenset(
                 location for location in getattr(trigger, "hazard_locations", ()) if location[0] == map_id
             )
@@ -2720,7 +2727,7 @@ class AgentControlLoop:
             and action.action_type is NavigationActionType.MOVE
             and action.destination is not None
             and self._trainer_avoidance_enabled()
-            and action.destination in self._trainer_hazard_coordinates(observation.overworld)
+            and action.destination in self._trainer_hazard_coordinates(observation.overworld, self._allowed_trainer_ids())
         ):
             self._report("TRAINER_HAZARD_BLOCKED " f"source={action.source!r} destination={action.destination!r}")
             return action
@@ -2732,6 +2739,9 @@ class AgentControlLoop:
         ):
             return action
         return None
+
+    def _allowed_trainer_ids(self) -> frozenset:
+        return frozenset(getattr(getattr(self._goal, "constraints", None), "allow_trainer_ids", ()) or ())
 
     def _trainer_avoidance_enabled(self) -> bool:
         constraints = getattr(self._goal, "constraints", None)
@@ -2891,7 +2901,9 @@ class AgentControlLoop:
             return None
 
         world = NavigationWorld.from_overworld(world_observation)
-        trainer_hazards = self._trainer_hazard_coordinates(world_observation) if self._trainer_avoidance_enabled() else set()
+        trainer_hazards = (
+            self._trainer_hazard_coordinates(world_observation, self._allowed_trainer_ids()) if self._trainer_avoidance_enabled() else set()
+        )
         start = (world_observation.map_id, world_observation.player_coordinates)
         blocked_coordinates = self._blocked_coordinates(world_observation)
         if start in trainer_hazards:

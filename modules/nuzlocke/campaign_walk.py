@@ -14,15 +14,23 @@ from modules.goals import EncounterMode, GoalConstraints, NavigationGoal, ReachL
 
 
 def walk_to_tile(
-    map_id, tile, *, trainer_mode: TrainerMode = TrainerMode.AVOID, encounter_mode: EncounterMode = EncounterMode.AVOID
+    map_id,
+    tile,
+    *,
+    trainer_mode: TrainerMode = TrainerMode.AVOID,
+    encounter_mode: EncounterMode = EncounterMode.AVOID,
+    allow_trainer_ids: frozenset = frozenset(),
 ) -> Iterator[object]:
-    """Walk to ``tile`` on ``map_id`` (a ``MapRSE``/``MapFRLG`` member or a ``(group, number)`` tuple) with the goal-aware navigator."""
+    """Walk to ``tile`` on ``map_id`` (a ``MapRSE``/``MapFRLG`` member or a ``(group, number)`` tuple) with the goal-aware navigator.
+
+    ``allow_trainer_ids`` names trainer hazards the walk may cross (a scene battle the caller owns); every other trainer stays avoided.
+    """
 
     from modules.agent_control import AgentControlLoop, observe_agent
 
     goal = NavigationGoal(
         ReachLocation((getattr(map_id, "value", map_id), tuple(tile))),
-        constraints=GoalConstraints(trainer_mode=trainer_mode),
+        constraints=GoalConstraints(trainer_mode=trainer_mode, allow_trainer_ids=frozenset(allow_trainer_ids)),
         encounter_mode=encounter_mode,
     )
     return AgentControlLoop(lambda: observe_agent(goal=goal), goal=goal).run()

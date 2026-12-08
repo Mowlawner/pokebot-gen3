@@ -268,7 +268,19 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
         yield
 
 
-LAB_RIVAL_TRIGGER_TILE = (6, 8)  # the middle of the lab's row of three rival triggers (``..._RivalBattleTriggerMid``; x = 5, 6 and 7 at y = 8), while the lab variable is 3
+LAB_RIVAL_SCENE_SCRIPT = "PalletTown_ProfessorOaksLab_EventScript_RivalBattleTriggerLeft"  # the derived scene this executor owns (``scene_battles``)
+
+
+def _lab_rival_walk() -> tuple[tuple[int, int], frozenset]:
+    """The tile to walk to and the trainer hazards the walk may cross, both from the derived scene: the middle of its trigger row, and its own trigger."""
+
+    from modules.trigger_bindings import scene_binding_for
+
+    binding = scene_binding_for(LAB_RIVAL_SCENE_SCRIPT)
+    if binding is None or not binding.trigger_tiles:
+        raise UnsupportedGameError(f"no derived scene for {LAB_RIVAL_SCENE_SCRIPT}")
+    tiles = sorted(binding.trigger_tiles)
+    return tiles[len(tiles) // 2], frozenset({binding.affordance_id or binding.script_symbol})
 
 
 def _lab_rival_beaten() -> bool:
@@ -310,7 +322,8 @@ def execute_complete_intro_rival() -> Iterator[object]:
         if _lab_rival_beaten():
             return
         if _current_map() == MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value:
-            yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, LAB_RIVAL_TRIGGER_TILE)
+            tile, owned = _lab_rival_walk()
+            yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, tile, allow_trainer_ids=owned)
         else:
             raise UnsupportedGameError(f"the lab rival executor was mounted on map {_current_map()}, which is not part of its scene")
         yield

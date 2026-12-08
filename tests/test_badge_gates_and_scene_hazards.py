@@ -102,3 +102,30 @@ def test_a_firered_coordinate_scene_is_a_trainer_hazard_on_its_own_tiles_while_i
 def test_a_gym_leader_scene_is_an_interaction_not_a_hazard():
     brock = next(b for b in _derived_scene_bindings("pokefirered") if b.script_symbol == "PewterCity_Gym_EventScript_Brock")
     assert brock.hazard_kind is None and brock.trigger_tiles == ()
+
+
+def test_a_walk_may_cross_the_scene_trainer_it_names_and_no_other():
+    from types import SimpleNamespace
+
+    from modules.agent_control import AgentControlLoop
+
+    def trigger(affordance, tiles):
+        return SimpleNamespace(
+            hazard_kind="trainer", kind="semantic_object", affordance_id=affordance, hazard_locations=frozenset(((1, 1), t) for t in tiles),
+            activation_locations=frozenset(),
+        )
+
+    world = SimpleNamespace(map_id=(1, 1), triggers=(trigger("scene", [(5, 8), (6, 8)]), trigger("other", [(2, 2)])))
+    assert AgentControlLoop._trainer_hazard_coordinates(world) == {((1, 1), (5, 8)), ((1, 1), (6, 8)), ((1, 1), (2, 2))}
+    assert AgentControlLoop._trainer_hazard_coordinates(world, frozenset({"scene"})) == {((1, 1), (2, 2))}
+
+
+def test_the_lab_rival_executor_takes_its_tile_and_trigger_from_the_derived_scene(monkeypatch):
+    from modules.nuzlocke import frlg_scenes
+    from modules.scene_battles import FIRERED
+    from modules.trigger_bindings import _derived_scene_bindings
+
+    bindings = _derived_scene_bindings(FIRERED)
+    monkeypatch.setattr("modules.trigger_bindings.active_trigger_bindings", lambda: bindings)
+    tile, owned = frlg_scenes._lab_rival_walk()
+    assert tile == (6, 8) and owned == {frlg_scenes.LAB_RIVAL_SCENE_SCRIPT}

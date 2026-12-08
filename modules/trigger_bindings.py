@@ -237,6 +237,12 @@ def active_trigger_bindings() -> tuple[TriggerBinding, ...]:
     return TRIGGER_BINDINGS + _DERIVED_BINDINGS[FIRERED]
 
 
+def scene_binding_for(entry_script: str) -> TriggerBinding | None:
+    """The booted game's binding of the derived scene one of whose scripts is ``entry_script``."""
+
+    return next((binding for binding in active_trigger_bindings() if entry_script in binding.script_symbols), None)
+
+
 def get_trigger_binding(trigger_id: str) -> TriggerBinding | None:
     return next((binding for binding in TRIGGER_BINDINGS if binding.trigger_id == trigger_id), None)
 
