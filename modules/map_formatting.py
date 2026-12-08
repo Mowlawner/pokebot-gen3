@@ -7,6 +7,19 @@ import re
 from modules.map_data import MapFRLG, MapRSE
 
 
+def _map_enums_for_active_game() -> tuple:
+    """Map enums in lookup order: the loaded game's first, because ids collide between games (FireRed ``(4, 0)`` is the player's house, Emerald's is a Lavaridge shop)."""
+
+    try:
+        from modules.context import context
+
+        if bool(context.rom.is_frlg):
+            return (MapFRLG, MapRSE)
+    except (AttributeError, ImportError):
+        pass
+    return (MapRSE, MapFRLG)
+
+
 def map_display_name(map_id) -> str | None:
     """Return the enum's readable map name for a ROM map identifier."""
 
@@ -16,7 +29,7 @@ def map_display_name(map_id) -> str | None:
     pretty_name = getattr(map_id, "pretty_name", None)
     if pretty_name is not None:
         return pretty_name
-    for map_enum in (MapRSE, MapFRLG):
+    for map_enum in _map_enums_for_active_game():
         try:
             return map_enum(*normalized).pretty_name
         except (KeyError, TypeError, ValueError):
