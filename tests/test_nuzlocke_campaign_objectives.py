@@ -1472,22 +1472,6 @@ class CampaignObjectiveTests(unittest.TestCase):
         self.assertIn("Poké Balls: 2", reason)
         self.assertEqual(blocked_encounter_reasons(state, (task,), {"obtain_encounter:3:20"}), {})
 
-    def test_a_deferred_unprepared_encounter_says_it_is_unprepared_not_failed(self):
-        from modules.nuzlocke.campaign_objectives import blocked_encounter_reasons, campaign_progress_signature, encounter_task
-
-        facts = replace(self.facts(pokedex_received=True, pokeballs_ready=True), pokeballs_sufficient=Fact.known(True))
-        state = self.state(balls=5, campaign_facts=facts)
-        task = encounter_task((1, 39))
-        blocked = {task.objective_id: campaign_progress_signature(state)}
-        errors = {task.objective_id: "unprepared: no known mandatory trainer level to prepare toward; 0% of encounters coverable"}
-        with patch.object(campaign_objectives_module.context, "campaign_blocked_objectives", blocked, create=True), patch.object(
-            campaign_objectives_module.context, "campaign_blocked_reasons", errors, create=True
-        ):
-            reasons = blocked_encounter_reasons(state, (task,), set())
-        (reason,) = reasons
-        self.assertIn("not ready and cannot be prepared", reason)
-        self.assertNotIn("repeated failures", reason)
-
     def test_a_given_up_encounter_says_so_with_the_error_not_a_campaign_rule(self):
         from modules.nuzlocke.campaign_objectives import blocked_encounter_reasons, campaign_progress_signature, encounter_task
 

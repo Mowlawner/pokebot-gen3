@@ -257,66 +257,6 @@ def _block_failing_optional_objective(controller, error: BaseException, count: i
     return True
 
 
-# Why a preparation was not planned that leaves the party exactly as it is (as opposed to "already ready").
-_PREPARATION_UNAVAILABLE = ("no known mandatory trainer level", "no safe training map", "preparation could not be planned")
-UNPREPARED_PREFIX = "unprepared: "
-
-
-def _preparation_unavailable(reason: str) -> bool:
-    return any(reason.startswith(text) for text in _PREPARATION_UNAVAILABLE)
-
-
-# A capture whose party carries less than this share of the fraction it needs is not "the planner does its best": it is a hopeless fight.
-_HOPELESS_COVERAGE_SHARE = 0.5
-
-
-def _capture_is_hopeless(coverage) -> bool:
-    """Whether the party carries so little of the wild table that going ahead would only spend the first encounter on a loss."""
-
-    covered = getattr(coverage, "covered_fraction", None)
-    required = getattr(coverage, "required_fraction", None)
-    if covered is None or required is None or not required:
-        return False
-    return float(covered) < float(required) * _HOPELESS_COVERAGE_SHARE
-
-
-def _defer_unpreparable_encounter(controller, objective_id: str, reason: str, coverage) -> bool:
-    """Set an optional encounter aside, with the reason, when no preparation can be planned and the party could not carry the capture.
-
-    Same bookkeeping as a given-up objective (it returns to the frontier and is offered again once a badge or story objective completes), but the
-    stated reason is the real one: unprepared, not failed. Required and safety objectives are never deferred here.
-    """
-
-    objective = getattr(getattr(controller, "last_selection", None), "objective", None)
-    if objective is None or getattr(objective, "objective_id", None) != objective_id or getattr(objective, "task_kind", None) != "optional":
-        return False
-    signature = getattr(controller, "_progress_signature", None)
-    if signature is None:
-        return False
-    blocked = getattr(context, "campaign_blocked_objectives", None)
-    if not isinstance(blocked, dict):
-        blocked = context.campaign_blocked_objectives = {}
-    blocked[objective_id] = signature
-    reasons = getattr(context, "campaign_blocked_reasons", None)
-    if not isinstance(reasons, dict):
-        reasons = context.campaign_blocked_reasons = {}
-    detail = coverage.describe() if hasattr(coverage, "describe") else str(coverage)
-    reasons[objective_id] = f"{UNPREPARED_PREFIX}{reason}; {detail[:160]}"
-    controller._tactical_loop = None
-    controller._refresh_required = True
-    controller._refresh_required_reason = "unpreparable_encounter_deferred"
-    controller._deferred_refresh_at = None
-    controller.transition_reason = f"encounter {objective_id} deferred: {reason}; the party could not carry a capture there"
-    print_always(
-        lambda: (
-            "CAMPAIGN_ENCOUNTER_DEFERRED: "
-            f"objective={objective_id!r} reason={reason!r} coverage={detail!r} "
-            "action='return to the frontier until a badge or story objective completes'"
-        )
-    )
-    return True
-
-
 class CampaignControllerStatus(Enum):
     """Lifecycle status exposed by the campaign controller."""
 
@@ -2370,9 +2310,6 @@ class CampaignController:
             invalidate = getattr(scheduler, "invalidate", None)
             if callable(invalidate):
                 invalidate("capture_preparation_skipped")
-            if _preparation_unavailable(reason) and _capture_is_hopeless(coverage) and _defer_unpreparable_encounter(self, objective_id, reason, coverage):
-                context.campaign_capture_prep_done.discard(objective_id)
-                return True
             if already_recorded:
                 return False  # a repeat is a loop, not news; the first record already explained it
             print_always(

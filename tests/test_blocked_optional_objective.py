@@ -146,36 +146,3 @@ def test_the_progress_signature_changes_when_a_story_objective_completes():
     assert first != second
     assert optional_only == first  # an optional objective completing (or not) is not campaign progress
 
-
-# -- an encounter the party could not carry, and no preparation can be planned --------------------------------------------
-
-
-def _coverage(covered, required=0.6):
-    return SimpleNamespace(covered_fraction=covered, required_fraction=required, describe=lambda: f"{covered:.0%} of encounters coverable (need {required:.0%})")
-
-
-def test_a_party_carrying_under_half_the_needed_share_is_hopeless_and_one_near_it_is_not():
-    assert controller_module._capture_is_hopeless(_coverage(0.0)) is True
-    assert controller_module._capture_is_hopeless(_coverage(0.29)) is True
-    assert controller_module._capture_is_hopeless(_coverage(0.3)) is False
-    assert controller_module._capture_is_hopeless(None) is False
-
-
-def test_only_a_missing_plan_counts_as_preparation_unavailable_not_an_already_ready_party():
-    assert controller_module._preparation_unavailable("no known mandatory trainer level to prepare toward")
-    assert controller_module._preparation_unavailable("no safe training map from the encounter tables")
-    assert not controller_module._preparation_unavailable("the strongest member is already at the level cap (10)")
-
-
-def test_an_unpreparable_optional_encounter_is_deferred_with_its_own_reason(ctx):
-    controller = FakeController("optional")
-    assert controller_module._defer_unpreparable_encounter(controller, "obtain_encounter:0:30", "no known mandatory trainer level to prepare toward", _coverage(0.0)) is True
-    assert ctx.campaign_blocked_objectives == {"obtain_encounter:0:30": ("badges", ("a",))}
-    assert ctx.campaign_blocked_reasons["obtain_encounter:0:30"].startswith("unprepared: no known mandatory trainer level")
-    assert controller._refresh_required is True and "deferred" in controller.transition_reason
-
-
-def test_a_required_encounter_is_never_deferred_and_the_wrong_objective_is_left_alone(ctx):
-    assert controller_module._defer_unpreparable_encounter(FakeController("required"), "obtain_encounter:0:30", "x", _coverage(0.0)) is False
-    assert controller_module._defer_unpreparable_encounter(FakeController("optional"), "obtain_encounter:9:9", "x", _coverage(0.0)) is False
-    assert not getattr(ctx, "campaign_blocked_objectives", {})
