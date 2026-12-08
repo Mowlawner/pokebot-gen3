@@ -545,6 +545,32 @@ _ORPHANED_MART_SCRIPT_AFTER_FRAMES = 600
 _ORPHANED_MART_SCRIPT_PRESS_EVERY_FRAMES = 30
 
 
+# Run 46: the engage walk crossed a scripted scene's coordinate trigger (Petalburg Woods, the Devon researcher), the scene started, and this loop only
+# yielded while the avatar was uncontrollable. Nobody pressed A, so the scene sat on its first message for 838 s. A battle or a scene capability owns
+# its own input; this is only for the overworld script nobody owns.
+_UNOWNED_SCENE_AFTER_FRAMES = 120
+_UNOWNED_SCENE_PRESS_EVERY_FRAMES = 20
+
+
+def _advance_unowned_scene_script(frames_blocked: int) -> bool:
+    """Press A when an overworld script holds the avatar and this loop is the only thing that could advance it. Returns whether A was pressed."""
+
+    if frames_blocked < _UNOWNED_SCENE_AFTER_FRAMES or frames_blocked % _UNOWNED_SCENE_PRESS_EVERY_FRAMES:
+        return False
+    if getattr(context, "campaign_restock_owner", None) is not None:
+        return False
+    try:
+        from modules.tasks import get_global_script_context
+
+        if get_game_state() is not GameState.OVERWORLD or not get_global_script_context().is_active:
+            return False
+        press = getattr(context.emulator, "press_button_fresh", None) or context.emulator.press_button
+        press("A")
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+    return True
+
+
 def _release_orphaned_mart_script(map_id: Any, frames_blocked: int) -> bool:
     """Press B when a Mart script holds the frame and no restock capability owns it. Returns whether B was pressed."""
 
@@ -1857,6 +1883,7 @@ class CampaignController:
             if world is None or not getattr(world, "controllable", False):
                 uncontrollable_frames += 1
                 _release_orphaned_mart_script(_sample_player_map(), uncontrollable_frames)
+                _advance_unowned_scene_script(uncontrollable_frames)
                 yield
                 continue
             uncontrollable_frames = 0
