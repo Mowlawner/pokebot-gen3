@@ -158,6 +158,21 @@ class TestPartySwap:
         assert of(store, "level_up") == []
         assert of(store, "moves_changed") == []
 
+    def test_the_lent_join_is_found_however_long_before_the_battle_it_was_written(self, store):
+        """Sapphire run 51: the join was written seconds before the battle was seen (its level and moves later, inside any short window)."""
+
+        rec = recorder(store)
+        mine = member(ALICE, "Richard", "Treecko", 7)
+        lent = member(BOB, "ZIGZAGOON", "Zigzagoon", 7)
+        rec.observe(snapshot(100, [mine]))
+        rec.observe(snapshot(1000, [mine, lent]))
+        in_battle = snapshot(4000, [lent], own=[battler("Zigzagoon", 20, 20)], opponent=[battler("Ralts", 15, 15)])
+        in_battle.battle.battle_type = ("IsMaster", "WallyTutorial")
+        rec.observe(in_battle)
+        rec.observe(snapshot(5000, [mine]))
+        assert of(store, "pokemon_joined") == []
+        assert [entry["seq"] for entry in store.pending] == list(range(1, len(store.pending) + 1))
+
     def test_progress_after_the_party_is_back_is_still_recorded(self, store):
         rec = recorder(store)
         rec.observe(snapshot(100, [member(ALICE, "Richard", "Treecko", 7)]))

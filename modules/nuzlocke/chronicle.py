@@ -146,8 +146,9 @@ def critical_hit_stakes(hit: Hit, battle: BattleFacts, *, final_opponent_knockou
 
 # How long after a join the recorder watches for the whole previous party disappearing (about ten seconds of game time).
 _JOIN_WATCH_FRAMES = 600
-# How far before a tutorial battle's announcement the party changes are taken back (about ten seconds of game time).
-_TUTORIAL_LOOKBACK_FRAMES = 600
+# How far before a tutorial battle the entries of the Pokémon it lent are searched for (the game builds it well before the battle is seen; entries are matched by
+# nickname and species, so a long window cannot reach anything else).
+_TUTORIAL_LOOKBACK_FRAMES = 6000
 
 class ChronicleStore:
     """Append-only JSONL with the event store's save boundary (see the module docstring)."""
@@ -325,10 +326,9 @@ class ChronicleRecorder:
         # Right after joins were recorded: (frame, the party before them, the joined identities, their nicknames). If every member of that party then
         # disappears while the joined ones remain, the "joins" were a script replacing the party (see ``_retract_swap``).
         self._join_watch: tuple | None = None
-        # (frame of a party change, the party before it), newest last: a tutorial battle announces itself a little after the party was swapped, so the
-        # changes of the seconds before it are taken back (``_take_back_party_changes``).
-        self._party_history: list[tuple[int, dict]] = []
         self._tutorial_seen = False
+        self._tutorial_started_frame: int | None = None
+        self._was_in_tutorial = False
         self._last_battle_summary: dict | None = None
         # Debounce state: what already produced an entry, and what is newly true but not yet held long enough.
         self._emitted_badges: set = set()
@@ -435,8 +435,6 @@ class ChronicleRecorder:
             self._previous_status = {}
             self._previous_temporary = {}
             self._forget_battle_plan()
-            if any("tutorial" in battle_type.casefold() for battle_type in self._battle.battle_type):
-                self._take_back_party_changes(event.frame)
         elif name == "BattleEnded":
             self._on_battle_ended(snapshot, event)
         elif name == "PokemonFainted":
@@ -819,39 +817,48 @@ class ChronicleRecorder:
 
     def _watch_tutorial_battle(self, snapshot) -> None:
         """Read a tutorial battle from the snapshot itself, not only from the ``BattleStarted`` event: that event waits for a complete opponent identity
-        and the scripted Wally battle's opponent may never supply one (Ruby run 50: the lent Zigzagoon stayed in the chronicle)."""
+        and the scripted Wally battle's opponent may never supply one (Ruby run 50)."""
 
         battle = getattr(snapshot, "battle", None)
         names = tuple(str(name) for name in (getattr(battle, "battle_type", ()) or ())) if battle is not None else ()
         in_tutorial = any("tutorial" in name.casefold() for name in names)
-        if in_tutorial and not self._tutorial_seen:
-            self._take_back_party_changes(snapshot.frame)
         self._tutorial_seen = in_tutorial or (self._tutorial_seen and battle is not None)
+        if in_tutorial and self._tutorial_started_frame is None:
+            self._tutorial_started_frame = snapshot.frame
 
-    def _take_back_party_changes(self, tutorial_frame: int) -> None:
-        """A tutorial battle lends a Pokémon of its own (Wally's Zigzagoon). The game builds it a little before the battle is announced, so what the party diff
-        recorded in the seconds before that (its join, its level and its moves) is not the player's. Retract it and go back to the party from before the swap.
+    def _tutorial_battle_active(self) -> bool:
+        return self._tutorial_seen or (self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type))
+
+    def _take_back_the_lent_pokemon(self, current: dict) -> dict:
+        """After a tutorial battle: the party the player had is back and the Pokémon the game lent for it is gone. Everything recorded for the lent one
+        (its join, level and moves, written while the game was still building it) is retracted, and it leaves the baseline without an entry.
+
+        The lent Pokémon is whichever member of the baseline is missing now; its entries are found by nickname and species, so nothing else is touched
+        (Wally's Zigzagoon was logged as a join in runs 47 to 51).
         """
 
-        recent = [(frame, party) for frame, party in self._party_history if frame >= tutorial_frame - _TUTORIAL_LOOKBACK_FRAMES]
-        if not recent:
-            return
-        earliest_frame, baseline = recent[0]
+        previous = self._party or {}
+        gone = {identity: member for identity, member in previous.items() if identity not in current}
+        started = self._tutorial_started_frame
+        self._tutorial_started_frame = None
+        if not gone:
+            return previous
+        names = frozenset((member.nickname, member.species) for member in gone.values())
+        floor = (started if started is not None else 0) - _TUTORIAL_LOOKBACK_FRAMES
         self.store.retract(
-            lambda entry: entry.get("frame", 0) >= earliest_frame
+            lambda entry: entry.get("frame", 0) >= floor
             and entry.get("kind") in ("pokemon_joined", "level_up", "moves_changed", "evolution")
+            and (entry["details"].get("nickname"), entry["details"].get("species")) in names
         )
-        self._party = dict(baseline)
-        self._swapped_out = None
-        self._join_watch = None
-        self._party_history = [(frame, party) for frame, party in self._party_history if frame < earliest_frame]
+        return {identity: member for identity, member in previous.items() if identity in current}
 
     def _diff_party(self, snapshot) -> None:
         if not getattr(snapshot, "party_available", True):
             return
-        if self._tutorial_seen or (self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type)):
+        if self._tutorial_battle_active():
             # Wally's tutorial battle swaps the party itself (``CB2_InitBattleInternal`` saves it and creates a Lv7 Zigzagoon): nothing the party does while
-            # it runs belongs to the player. The real party is still ``self._party`` when it is handed back (run 47: the lent Zigzagoon was logged as a join).
+            # it runs belongs to the player.
+            self._was_in_tutorial = True
             return
         current: dict = {}
         for member in getattr(snapshot, "party", ()):
@@ -864,6 +871,9 @@ class ChronicleRecorder:
                 frozenset(move.name for move in member.moves),
                 member.held_item,
             )
+        if self._was_in_tutorial and current:
+            self._was_in_tutorial = False
+            self._party = self._take_back_the_lent_pokemon(current)
         if not current:
             if self._party is None:
                 self._party = {}  # a new game starts with no party: the starter that arrives next is a join
@@ -902,9 +912,6 @@ class ChronicleRecorder:
         self._party = current
         if previous is None:
             return
-        if current != previous:
-            self._party_history.append((snapshot.frame, dict(previous)))
-            del self._party_history[:-40]
         battle_context = self._after_battle_context(snapshot)
         newcomers = [identity for identity in current if identity not in previous]
         if newcomers and previous:
