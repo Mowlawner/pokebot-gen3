@@ -1230,34 +1230,78 @@ def _has_current_campaign_encounter(state: CampaignState, location: tuple[int, i
         return False
 
 
+def _campaign_route_memo(graph) -> dict | None:
+    """The per-graph memo for ROM-backed campaign routes, or ``None`` for a graph object that cannot carry one.
+
+    A ``WorldMapGraph`` never changes its edges after construction and the transition catalog is a pure function of the ROM, so a route
+    measured once stays correct for the life of the graph. The memo lives on the graph (not in a module global) so a rebuilt graph, or a
+    test's fixture graph, starts empty.
+    """
+
+    try:
+        return graph.__dict__.setdefault("_campaign_route_memo", {})
+    except AttributeError:
+        return None
+
+
 def _rom_backed_campaign_route(graph: WorldMapGraph, source_map, target_map):
-    """Use the ROM transition catalog when measuring campaign routes."""
-    transition_cache: dict[object, tuple[WorldTransition, ...] | None] = {}
+    """Use the ROM transition catalog when measuring campaign routes.
+
+    Memoised per graph: the objectives evaluator asks for the same few routes for every encounter opportunity on every refresh (run 64 profile:
+    the uncached search was 55% of all slow-frame time). Failures are remembered too, so an unreachable pair is not searched again.
+    """
+
+    memo = _campaign_route_memo(graph)
+    # ``static_map_transitions`` itself is part of the key (not its ``id``, which a freed substitute can hand to its successor) so a test that
+    # substitutes the catalog is never served a route measured with another one.
+    key = (source_map, target_map, static_map_transitions)
+    if memo is not None and key in memo:
+        outcome = memo[key]
+        if isinstance(outcome, WorldNavigationError):
+            raise outcome
+        return outcome
+    try:
+        route = _search_rom_backed_campaign_route(graph, source_map, target_map, memo)
+    except WorldNavigationError as error:
+        if memo is not None:
+            memo[key] = error
+        raise
+    if memo is not None:
+        memo[key] = route
+    return route
+
+
+def _search_rom_backed_campaign_route(graph: WorldMapGraph, source_map, target_map, memo: dict | None):
+    # Per source map: the set of (destination map, kind) its ROM transitions provide, ``None`` when no catalog is available. The set replaces a
+    # linear scan of every transition for every edge the search looks at.
+    index_cache = memo.setdefault("transition_index", {}) if memo is not None else {}
+    index_key = ("index", static_map_transitions)
+
+    def provided(source: object) -> frozenset | None:
+        per_catalog = index_cache.setdefault(index_key, {})
+        if source not in per_catalog:
+            try:
+                per_catalog[source] = frozenset(
+                    (transition.destination[0], transition.kind)
+                    for transition in static_map_transitions(source)
+                    if transition.destination is not None
+                )
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+                # Pure planning fixtures may provide a graph without an emulator backed transition catalog. Retain their graph
+                # semantics; live campaign runs have ROM evidence here.
+                per_catalog[source] = None
+        return per_catalog[source]
 
     def edge_is_executable(edge) -> bool:
         if not getattr(edge, "source_coordinates", ()):
-            # Geometry-free WorldEdge instances are abstract planning
-            # fixtures. They intentionally model costs without requiring a
+            # Geometry-free WorldEdge instances are abstract planning fixtures. They intentionally model costs without requiring a
             # live ROM transition catalog.
             return True
-        if edge.source_map not in transition_cache:
-            try:
-                transition_cache[edge.source_map] = tuple(static_map_transitions(edge.source_map))
-            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
-                # Pure planning fixtures may provide a graph without an
-                # emulator backed transition catalog. Retain their graph
-                # semantics; live campaign runs have ROM evidence here.
-                transition_cache[edge.source_map] = None
-        transitions = transition_cache[edge.source_map]
-        if transitions is None:
+        available = provided(edge.source_map)
+        if available is None:
             return True
         expected_kind = "map_connection" if edge.kind == "connection" else edge.kind
-        return any(
-            transition.destination is not None
-            and transition.destination[0] == edge.destination_map
-            and transition.kind == expected_kind
-            for transition in transitions
-        )
+        return (edge.destination_map, expected_kind) in available
 
     return route_with_edge_filter(graph, source_map, target_map, edge_is_executable)
 
@@ -1459,9 +1503,7 @@ def evaluate_encounter_opportunity(
             direct_route = _rom_backed_campaign_route(
                 route_graph, state.raw_map.value, progression_destination
             )
-            direct = _rom_backed_campaign_route(
-                route_graph, state.raw_map.value, progression_destination
-            ).estimated_cost
+            direct = direct_route.estimated_cost
             to_encounter = _rom_backed_campaign_route(
                 route_graph, state.raw_map.value, opportunity.location
             ).estimated_cost
