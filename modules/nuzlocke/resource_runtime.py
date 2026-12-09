@@ -3000,6 +3000,10 @@ def _preparation_navigation_goal(
             or getattr(trigger, "kind", None) in {"trainer", "trainer_hazard"}
         ):
             continue
+        # The ROM's own defeat flag: a beaten trainer cannot be fought again, whatever the campaign's defeated-id memory says (LeafGreen run 53 re-selected
+        # the beaten Viridian Forest Bug Catcher for 5 minutes, twice, because that memory did not hold his id).
+        if getattr(trigger, "trainer_defeated", None) is True:
+            continue
         positions = getattr(trigger, "engagement_locations", ()) or getattr(trigger, "hazard_locations", ())
         positions = tuple(position for position in positions if position is not None)
         if positions:

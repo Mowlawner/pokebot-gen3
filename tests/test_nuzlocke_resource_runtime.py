@@ -2109,6 +2109,44 @@ class CampaignCapabilityTests(unittest.TestCase):
         # No further navigation was attempted after the staged route failed.
         self.assertEqual(len(loops), 1)
 
+    def test_preparation_never_selects_a_trainer_the_rom_says_is_beaten(self):
+        """LeafGreen run 53: the beaten Forest trainer was published as a hazard trigger with ``trainer_defeated`` True, the campaign's defeated-id memory did
+        not hold his id, and the preparation engaged him again and again."""
+
+        from modules.goals import EngageTrainer, ReachLocation
+        from modules.navigation import NavigationError
+
+        training_map = (0, 16)
+        beaten = SimpleNamespace(
+            affordance_id="trainer:(0, 16):3",
+            hazard_kind="trainer",
+            kind="trainer",
+            trainer_defeated=True,
+            hazard_locations=((training_map, (5, 5)),),
+            engagement_locations=((training_map, (5, 5)),),
+            activation_locations=(),
+            script_symbol="Beaten_EventScript",
+            trigger_id="static_object:3:Beaten_EventScript",
+        )
+        overworld = SimpleNamespace(map_id=training_map, player_coordinates=(1, 1), objects=(), triggers=(beaten,))
+        engaged = []
+
+        def plan(_world, _start, goal):
+            target = getattr(goal, "target", goal)
+            if isinstance(target, EngageTrainer):
+                engaged.append(target.trainer_id)
+                return object(), None
+            if isinstance(target, ReachLocation):
+                raise NavigationError("grass component is blocked")
+            return object(), None
+
+        with patch(
+            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
+        ), patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan):
+            _preparation_navigation_goal(overworld, training_map, ((8, 8),))
+
+        self.assertEqual(engaged, [])
+
     def test_preparation_can_select_a_reachable_trainer_when_grass_is_blocked(self):
         from modules.goals import EngageTrainer, ReachLocation, TrainerMode
         from modules.navigation import NavigationError
