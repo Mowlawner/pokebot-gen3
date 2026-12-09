@@ -3407,7 +3407,7 @@ class CampaignControllerTests(unittest.TestCase):
 
         def recovery_factory(stop):
             mounted.append(stop)
-            return iter(())
+            return iter((None,))  # a recovery with a step still to run; one that ends at once completes within the call
 
         controller = CampaignController(
             lambda: self.current,

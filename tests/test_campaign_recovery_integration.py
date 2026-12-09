@@ -275,6 +275,38 @@ class CampaignRecoveryIntegrationTests(unittest.TestCase):
         self.assertEqual(len(attempts), 3)
         self.assertEqual(controller.step().status, CampaignControllerStatus.BLOCKED)
 
+    def test_recovery_that_finishes_on_its_first_advance_completes_instead_of_being_discarded(self):
+        """Ruby run 61: refresh mounted recovery and the capability handler advanced it in the same call. A recovery that ended at once was read
+        as a capability boundary and discarded, the next step failed with no loop mounted, and refresh remounted it every two frames."""
+
+        objective = CampaignObjective("reach_generic", "generic", (), SimpleNamespace(evaluate=lambda _: None))
+        selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "ready")
+        execution = CampaignExecutionResult(
+            objective, CampaignExecutionStatus.READY, "ready", tactical_goal=Goal(), capability=lambda *_, **__: None
+        )
+
+        def recovery(_stop):
+            def finished():
+                return
+                yield
+
+            return finished()
+
+        controller = CampaignController(
+            lambda: object(),
+            selector=lambda _: selection,
+            adapter=lambda _: execution,
+            tactical_loop_factory=lambda _: iter(()),
+            readiness_provider=lambda *_: readiness(),
+            recovery_factory=recovery,
+        )
+
+        for _ in range(3):
+            state = controller.step()
+            self.assertEqual(state.recovery_status, "COMPLETED")
+            self.assertEqual(state.execution_phase, "CAMPAIGN")
+            self.assertNotIn("no executable capability", controller.transition_reason)
+
     def test_run_lost_recovery_is_terminal_and_keeps_control_in_campaign_mode(self):
         objective = CampaignObjective("reach_generic", "generic", (), SimpleNamespace(evaluate=lambda _: None))
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "ready")

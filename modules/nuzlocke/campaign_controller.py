@@ -6967,6 +6967,13 @@ class CampaignController:
         # handler below.
         if self._execution_phase == "PREPARATION":
             return current
+        # Recovery has its own advance branch at the top of this method, whose StopIteration handler completes the recovery stop. A recovery
+        # loop that refresh just mounted must be advanced there, not by the capability handler below: that handler read a recovery that
+        # finished on its first advance as a capability boundary, discarded the loop without completing the stop, and the next step failed
+        # with no loop mounted while refresh remounted it, every two frames, until the no-progress guard fired (Ruby run 61, Petalburg Mart).
+        # The branch returns before reaching this point, so the re-dispatch cannot recurse more than once.
+        if self._execution_phase == "RECOVERY" and self._tactical_loop is not None:
+            return self._step_impl()
         if current.status is not CampaignControllerStatus.READY or self._tactical_loop is None:
             diagnostic_print(
                 lambda: (
