@@ -3,6 +3,7 @@ import queue
 import sys
 import time
 from collections import deque
+from pathlib import Path
 from typing import Generator
 
 from modules.console import console, diagnostic_print, profile_print
@@ -129,6 +130,16 @@ def main_loop() -> None:
             threshold_ms=context.stutter_trace_threshold_ms,
             output=trace_output,
         )
+        frame_log = None
+        if context.debug_frame_time_log:
+            from modules.frame_time_log import FrameTimeLog, describe_bot_state
+
+            frame_log = context.frame_time_log = FrameTimeLog(
+                # POKEBOT_FRAME_TIME_LOG_FILE redirects the log (tools/frame_profile_run.py uses it to keep the file outside the profile).
+                Path(os.environ.get("POKEBOT_FRAME_TIME_LOG_FILE") or context.profile.path / "frame_times.jsonl"),
+                context.frame_time_threshold_ms,
+                describe=describe_bot_state,
+            )
         previous_frame_info: FrameInfo | None = None
         last_controller_boundary: tuple | None = None
         last_nurse_script_state = None
@@ -194,6 +205,8 @@ def main_loop() -> None:
                 work_queue.task_done()
 
             context.frame += 1
+            if frame_log is not None:
+                frame_log.start_frame(context.frame)
             trace = context.stutter_trace
             if trace is not None and trace.enabled:
                 trace.begin(context.frame, context.emulator.get_frame_count())
@@ -546,7 +559,11 @@ def main_loop() -> None:
                 except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
                     pass  # mid-transition or unreadable: try again on a later frame
             inputs_each_frame.append(context.emulator.get_inputs())
+            if frame_log is not None:
+                frame_log.before_emulator()
             context.emulator.run_single_frame()
+            if frame_log is not None:
+                frame_log.after_emulator(getattr(context.emulator, "last_pacing_seconds", 0.0))
             if trace is not None and trace.enabled:
                 advance_end_wall_ns = time.time_ns()
                 trace.mark("emulator_advance_end_wall_ns", advance_end_wall_ns)

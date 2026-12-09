@@ -932,6 +932,7 @@ class LibmgbaEmulator:
         # reliable, though, as the OS does not guarantee `sleep()` to return after the specified amount
         # of time. It just will sleep for _at least_ that time.
         trace_throttle_start = trace.now() if trace is not None else 0
+        pacing_started = time.perf_counter()
         if self._throttled:
             if self._audio_stream:
                 try:
@@ -954,6 +955,8 @@ class LibmgbaEmulator:
             if self._pace_deadline > pace_now:
                 time.sleep(self._pace_deadline - pace_now)
 
+        # How long this frame deliberately waited for the clock (audio-blocked throttling or the wait-pacing sleep), for the frame-time log.
+        self.last_pacing_seconds = time.perf_counter() - pacing_started
         if trace is not None:
             trace.duration("emulator_throttle_duration_ms", trace_throttle_start)
 

@@ -174,6 +174,8 @@ class PokebotGui:
             context.debug_profile = self._startup_settings.debug_profile
             context.debug_stutter_trace = self._startup_settings.stutter_trace
             context.stutter_trace_threshold_ms = self._startup_settings.stutter_threshold_ms
+            context.debug_frame_time_log = self._startup_settings.frame_time_log
+            context.frame_time_threshold_ms = self._startup_settings.frame_time_threshold_ms
             context.bot_mode = self._startup_settings.bot_mode
 
             if context.debug:

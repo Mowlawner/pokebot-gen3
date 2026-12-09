@@ -64,6 +64,10 @@ class BotContext:
         self.debug_stutter_trace: bool = False
         self.stutter_trace_threshold_ms: float = 50.0
         self.stutter_trace = None
+        # Opt-in per-frame work log (``--frame-time-log``); ``None`` when off.
+        self.debug_frame_time_log: bool = False
+        self.frame_time_threshold_ms: float = 16.7
+        self.frame_time_log = None
         self.testing: bool = False
         self.battle_decision_source: str | None = None
         self.battle_decision_detail: str | None = None
