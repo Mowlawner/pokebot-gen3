@@ -18,7 +18,7 @@ from collections import defaultdict
 from types import SimpleNamespace
 
 from modules.console import print_always
-from modules.map_items import Pickup, load_map_items, pickup_available
+from modules.map_items import Pickup, load_map_items, pickup_available, unresolved_conditions
 from modules.nuzlocke.campaign_state import CampaignState, Fact, FactStatus
 from modules.nuzlocke.item_pickups import (
     PickupAssessment, PickupPolicy, PickupSituation, PickupVerdict, SupplyPosition, area_is_risky, assess_pickup, capture_gap,
@@ -147,9 +147,17 @@ def discover_pickup_tasks(
     here = state.coordinates.value if state.coordinates.is_known else None
     start = (state.raw_map.value, tuple(here)) if here is not None else None
     by_map: dict = defaultdict(list)
+    unresolved: list[tuple[str, tuple[str, ...]]] = []
     for pickup in pickups:
-        if pickup.map_id is not None and pickup_available(pickup, live) is True and not pickup.needs_battle:
+        if pickup.map_id is None:
+            continue
+        available = pickup_available(pickup, live)
+        if available is None:
+            # Unknown is never "available", but it must not vanish: the audit of 2026-12-09 found 48 of 59 FireRed gifts dropped with no trace.
+            unresolved.append((pickup.pickup_id, unresolved_conditions(pickup, live)))
+        elif available is True and not pickup.needs_battle:
             by_map[pickup.map_id].append(pickup)
+    _report_unresolved(unresolved)
     tasks = []
     unrouted[0] = 0
     for map_id, members in sorted(by_map.items()):
@@ -216,6 +224,27 @@ def best_pickup(tasks):
     return min(
         collectable,
         key=lambda t: (t.pickup_assessment.detour_steps or 0, -t.pickup_assessment.value, t.objective_id),
+    )
+
+
+_UNRESOLVED_REPORTED: list = [None]
+
+
+def _report_unresolved(unresolved) -> None:
+    """Say, once per change, which free items cannot be judged and why (``CAMPAIGN_PICKUPS_UNRESOLVED``)."""
+
+    if not unresolved:
+        _UNRESOLVED_REPORTED[0] = None
+        return
+    signature = tuple(unresolved)
+    if signature == _UNRESOLVED_REPORTED[0]:
+        return
+    _UNRESOLVED_REPORTED[0] = signature
+    # Items that are simply without a completion flag are by design; keep them in the count but lead with the ones a fix could recover.
+    ranked = sorted(unresolved, key=lambda row: (row[1] == ("no completion flag",), row[0]))
+    sample = "; ".join(f"{pickup_id}: {', '.join(reasons) or 'unreadable'}" for pickup_id, reasons in ranked[:4])
+    print_always(
+        lambda: f"CAMPAIGN_PICKUPS_UNRESOLVED: {len(unresolved)} free item(s) cannot be judged available" + (f" ({sample}{' ...' if len(ranked) > 4 else ''})" if sample else "")
     )
 
 

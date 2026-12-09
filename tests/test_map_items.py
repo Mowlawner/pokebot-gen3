@@ -125,3 +125,71 @@ def test_the_artifact_is_what_its_source_derives(game, variable, default):
     if not (root / "data" / "maps").is_dir():
         pytest.skip(f"no {game} source tree (set {variable})")
     assert artifact_path(game).read_text() == map_items_to_json(derive_map_items(root, game))
+
+
+# -- scratch-value provenance (audit 2026-12-09: 48 of 59 FireRed gifts were dropped because ``VAR_RESULT`` was unreadable) --------------------
+
+class _Roomy(SceneReader):
+    def __init__(self, room):
+        self.room = room
+
+    def flag(self, name):
+        return False
+
+    def bag_has_room(self, item, quantity):
+        return self.room
+
+
+def _clerk(tree):
+    return next(p for p in derive_map_items(tree, EMERALD) if p.kind == "gift" and p.item == "ITEM_POTION")
+
+
+def test_the_scanner_records_that_a_result_condition_came_from_checkitemspace(tree):
+    clerk = _clerk(tree)
+    assert clerk.conditions[-1][0] == "VAR_RESULT"
+    assert clerk.condition_sources == ("", "bag_space:ITEM_POTION:1")
+
+
+def test_a_gift_guarded_by_bag_space_is_available_when_the_bag_has_room_and_not_when_it_is_full(tree):
+    clerk = _clerk(tree)
+    assert pickup_available(clerk, _Roomy(True)) is True
+    assert pickup_available(clerk, _Roomy(False)) is False
+
+
+def test_an_unreadable_bag_leaves_the_gift_unknown_and_says_why(tree):
+    from modules.map_items import unresolved_conditions
+
+    clerk = _clerk(tree)
+    assert pickup_available(clerk, _Roomy(None)) is None
+    assert unresolved_conditions(clerk, _Roomy(None)) == ("bag space for ITEM_POTION could not be read",)
+    assert unresolved_conditions(clerk, _Roomy(True)) == ()
+
+
+def test_a_yes_no_or_unmodelled_result_is_unknown_with_a_named_reason(tree):
+    from dataclasses import replace
+    from modules.map_items import unresolved_conditions
+
+    clerk = _clerk(tree)
+    choice = replace(clerk, condition_sources=("", "choice"))
+    other = replace(clerk, condition_sources=("", "unknown"))
+    assert pickup_available(choice, _Roomy(True)) is None
+    assert unresolved_conditions(choice, _Roomy(True)) == ("depends on a yes/no answer in the script",)
+    assert unresolved_conditions(other, _Roomy(True)) == ("depends on a script value the scanner does not model",)
+
+
+def test_an_artifact_written_before_provenance_existed_still_loads_and_stays_unknown(tree):
+    import json
+
+    clerk = _clerk(tree)
+    raw = json.loads(map_items_to_json((clerk,)))
+    del raw[0]["condition_sources"]
+    (loaded,) = map_items_from_json(json.dumps(raw))
+    assert loaded.condition_sources == ()
+    assert pickup_available(loaded, _Roomy(True)) is None
+
+
+def test_the_shipped_route_1_potion_is_a_resolvable_bag_space_gift():
+    potion = next(p for p in load_map_items(FIRERED) if p.map_const == "MAP_ROUTE1" and p.item == "ITEM_POTION" and p.kind == "gift")
+    assert ("VAR_RESULT", "!=", "FALSE") in potion.conditions
+    assert "bag_space:ITEM_POTION:1" in potion.condition_sources
+    assert pickup_available(potion, _Roomy(True)) is True

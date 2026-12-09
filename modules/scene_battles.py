@@ -266,6 +266,9 @@ class SceneReader:
     def flag_number(self, number: int) -> bool | None:
         return None
 
+    def bag_has_room(self, item: str, quantity: int) -> bool | None:  # ``item`` is an ``ITEM_*`` constant
+        return None
+
 
 class LiveSceneReader(SceneReader):
     """The running game's save data."""
@@ -292,6 +295,18 @@ class LiveSceneReader(SceneReader):
             from modules.memory import get_event_flag
 
             return get_event_flag(name.removeprefix("FLAG_"))
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            return None
+
+    def bag_has_room(self, item, quantity):
+        try:
+            from modules.items import get_item_bag, get_item_by_name
+            from modules.nuzlocke.item_pickups import item_facts
+
+            facts = item_facts(item)
+            if facts is None:
+                return None
+            return bool(get_item_bag().has_space_for(get_item_by_name(facts.name), quantity))
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 

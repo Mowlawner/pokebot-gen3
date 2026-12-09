@@ -113,6 +113,22 @@ class PickupTaskTests(unittest.TestCase):
         self.assertIs(result.status, CampaignExecutionStatus.READY)
         self.assertTrue(callable(result.capability))
 
+    def test_an_unjudgeable_pickup_is_reported_not_dropped_silently(self):
+        from modules.map_items import Pickup
+
+        unreadable = replace(POTION, condition_sources=("",) * (len(POTION.conditions) - 1) + ("unknown",),
+                             conditions=POTION.conditions + (("VAR_RESULT", "!=", "FALSE"),))
+        printed = []
+        pickup_tasks._UNRESOLVED_REPORTED[0] = None
+        with patch.object(pickup_tasks, "print_always", lambda fn: printed.append(fn())):
+            self.assertEqual(self.discover((unreadable,)), ())
+            self.discover((unreadable,))
+        reports = [line for line in printed if "CAMPAIGN_PICKUPS_UNRESOLVED" in line]
+        self.assertEqual(len(reports), 1)
+        self.assertIn(unreadable.pickup_id, reports[0])
+        self.assertIn("script value the scanner does not model", reports[0])
+
+
     def test_a_report_names_what_waits_and_why(self):
         (deferred,) = self.discover((POTION,), detour=900)
         printed = []
