@@ -37,11 +37,12 @@ def test_every_game_code_belongs_to_exactly_one_profile():
     assert len(codes) == len(set(codes))
 
 
-def test_only_emerald_can_run_the_campaign_and_everything_else_fails_closed():
-    assert [profile.profile_id for profile in PROFILES if profile.campaign_supported] == ["emerald"]
+def test_every_shipped_game_can_run_the_campaign_and_an_unknown_rom_fails_closed():
+    """All five games reach the first badge (validated on one commit, runs 62-66), so none is gated; a ROM with no profile is still refused."""
+
+    assert [profile.profile_id for profile in PROFILES if profile.campaign_supported] == [profile.profile_id for profile in PROFILES]
     assert require_campaign_profile(SimpleNamespace(game_code="BPE")) is EMERALD
-    with pytest.raises(UnsupportedGameError, match="Ruby"):
-        require_campaign_profile(SimpleNamespace(game_code="AXV"))
+    assert require_campaign_profile(SimpleNamespace(game_code="AXV")) is RUBY
     with pytest.raises(UnsupportedGameError, match="no game profile"):
         require_campaign_profile(SimpleNamespace(game_code="ZZZ"))
 
@@ -199,7 +200,7 @@ def test_campaign_profile_for_is_none_for_a_game_without_a_supported_campaign():
     from modules.game_profile import campaign_profile_for
 
     assert campaign_profile_for(SimpleNamespace(game_code="BPE")) is EMERALD
-    assert campaign_profile_for(SimpleNamespace(game_code="AXV")) is None  # Ruby: a profile, but no campaign yet
+    assert campaign_profile_for(SimpleNamespace(game_code="AXV")) is RUBY  # shipped, first badge validated
     assert campaign_profile_for(SimpleNamespace(game_code="ZZZ")) is None
     assert campaign_profile_for(None) is None
 
@@ -208,15 +209,15 @@ def test_emerald_data_is_never_selected_for_a_rom_that_is_merely_rse():
     from modules.nuzlocke.campaign_reachability import _default_access_requirements
     from modules.modes import campaign as campaign_mode
 
-    ruby = SimpleNamespace(game_code="AXV", is_rse=True, is_rs=True, is_emerald=False)
+    unknown = SimpleNamespace(game_code="ZZZ", is_rse=True, is_rs=True, is_emerald=False)  # RSE-shaped, but no profile (a hack, a bad dump)
     emerald = SimpleNamespace(game_code="BPE", is_rse=True, is_rs=False, is_emerald=True)
     from unittest.mock import patch
 
-    with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=unknown)):
         assert campaign_mode._emerald_campaign_data_applies() is False
     with patch.object(campaign_mode, "context", SimpleNamespace(rom=emerald)):
         assert campaign_mode._emerald_campaign_data_applies() is True
-    with patch("modules.context.context", SimpleNamespace(rom=ruby)):
+    with patch("modules.context.context", SimpleNamespace(rom=unknown)):
         assert _default_access_requirements() == ()
     with patch("modules.context.context", SimpleNamespace(rom=emerald)):
         assert len(_default_access_requirements()) > 0
@@ -228,8 +229,8 @@ def test_the_campaign_mode_refuses_to_run_without_a_supported_profile():
     from modules.modes import campaign as campaign_mode
 
     mode = campaign_mode.CampaignProgressionMode.__new__(campaign_mode.CampaignProgressionMode)
-    with patch.object(campaign_mode, "context", SimpleNamespace(rom=SimpleNamespace(game_code="AXV"))):
-        with pytest.raises(UnsupportedGameError, match="Ruby"):
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=SimpleNamespace(game_code="ZZZ"))):
+        with pytest.raises(UnsupportedGameError, match="no game profile"):
             next(mode.run())
         assert campaign_mode.CampaignProgressionMode.is_selectable() is False
     with patch.object(campaign_mode, "context", SimpleNamespace(rom=SimpleNamespace(game_code="BPE"))):
@@ -237,8 +238,14 @@ def test_the_campaign_mode_refuses_to_run_without_a_supported_profile():
 
 
 def test_a_game_being_ported_runs_only_when_a_developer_opts_in(monkeypatch):
+    """No shipped game is gated now, so the opt-in is exercised on a Ruby copy marked unsupported, as a future port would be."""
+
+    import dataclasses
+
+    from modules import game_profile
     from modules.game_profile import campaign_profile_for, experimental_profile_ids
 
+    monkeypatch.setattr(game_profile, "PROFILES", tuple(dataclasses.replace(p, campaign_supported=False) if p is RUBY else p for p in PROFILES))
     ruby = SimpleNamespace(game_code="AXV")
     monkeypatch.delenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", raising=False)
     assert experimental_profile_ids() == frozenset() and campaign_profile_for(ruby) is None
@@ -246,5 +253,5 @@ def test_a_game_being_ported_runs_only_when_a_developer_opts_in(monkeypatch):
         require_campaign_profile(ruby)
     monkeypatch.setenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "Ruby, ,sapphire")
     assert experimental_profile_ids() == frozenset({"ruby", "sapphire"})
-    assert campaign_profile_for(ruby) is RUBY and require_campaign_profile(ruby) is RUBY
+    assert campaign_profile_for(ruby).profile_id == "ruby" and require_campaign_profile(ruby).profile_id == "ruby"
     assert campaign_profile_for(SimpleNamespace(game_code="AXE")) is None  # an unknown game is never opted in

@@ -28,8 +28,8 @@ def test_an_emerald_rom_gets_the_emerald_boss_table_and_registry():
         assert game_data.healing_sources()
 
 
-@pytest.mark.parametrize("code", ["AXV", "AXP", "BPR", "ZZZ"])
-def test_every_other_game_raises_instead_of_receiving_emerald_data(code):
+@pytest.mark.parametrize("code", ["ZZZ", "XXX"])
+def test_a_rom_with_no_profile_raises_instead_of_receiving_emerald_data(code):
     with _with_rom(SimpleNamespace(game_code=code)):
         for call in (game_data.bosses, game_data.healing_sources, game_data.pokeball_sources, game_data.map_access_requirements):
             with pytest.raises(UnsupportedGameError):
@@ -128,9 +128,9 @@ def test_the_emerald_catalog_gate_follows_the_profile_not_the_game_name(monkeypa
     from modules.modes import campaign as campaign_mode
 
     ruby = SimpleNamespace(game_code="AXV", is_rse=True, is_rs=True, is_emerald=False)
+    unknown = SimpleNamespace(game_code="ZZZ", is_rse=True, is_rs=True, is_emerald=False)
     monkeypatch.delenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", raising=False)
+    with patch.object(campaign_mode, "context", SimpleNamespace(rom=unknown)):
+        assert campaign_mode._emerald_campaign_data_applies() is False  # RSE-shaped but no profile: the profile decides, not the game name
     with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
-        assert campaign_mode._emerald_campaign_data_applies() is False
-    monkeypatch.setenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "ruby")
-    with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
-        assert campaign_mode._emerald_campaign_data_applies() is True
+        assert campaign_mode._emerald_campaign_data_applies() is True  # Ruby has a supported profile of its own

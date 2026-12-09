@@ -701,8 +701,8 @@ def _gate_on_route_bystanders(overworld, readiness_goal, route_analysis, selecte
 def _emerald_campaign_data_applies() -> bool:
     """Whether the active game reads the Emerald registry and catalogs: a game with a campaign profile (the profile decides, not ``rom.is_rse``).
 
-    Ruby counts while it is an opted-in experimental profile: it tells the same story through the first badge and its Centers match Emerald's
-    (``tools/verify_ruby_catalogs.py``). Unsupported games and no ROM do not.
+    Ruby and Sapphire count: they tell the same story through the first badge and their Centers match Emerald's (``tools/verify_ruby_catalogs.py``).
+    A game with no supported profile (an unknown ROM, or a port that has not reached its first badge) and no ROM do not.
     """
 
     from modules.game_profile import campaign_profile_for

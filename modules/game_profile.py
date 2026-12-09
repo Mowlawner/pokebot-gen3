@@ -39,7 +39,7 @@ class GameProfile:
     game_codes: frozenset[str]  # the three-letter code of the ROM header (``BPE``, ``AXV``, ...)
     source_repo: str  # the pret decompilation the derived data comes from
     source_revision: str | None  # the pinned commit, ``None`` while not pinned
-    campaign_supported: bool  # only a game whose whole campaign slice is implemented
+    campaign_supported: bool  # the campaign may run on this game (every shipped game reaches the first badge; a new port starts ``False`` until it does)
     trainer_record_size: int | None = None
     # Bytes per trainer party entry for the low two party-flag bits (0 default moves, 1 custom moves, 2 held item, 3 both); ``None``: not verified.
     trainer_party_entry_sizes: tuple[int | None, int | None, int | None, int | None] = (None, None, None, None)
@@ -85,7 +85,7 @@ RUBY = GameProfile(
     game_codes=frozenset({"AXV"}),
     source_repo="pret/pokeruby",
     source_revision=None,
-    campaign_supported=False,
+    campaign_supported=True,
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=25,
@@ -100,7 +100,7 @@ SAPPHIRE = GameProfile(
     game_codes=frozenset({"AXP"}),
     source_repo="pret/pokeruby",
     source_revision=None,
-    campaign_supported=False,
+    campaign_supported=True,
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=25,
@@ -118,7 +118,7 @@ FIRERED = GameProfile(
     game_codes=frozenset({"BPR"}),
     source_repo="pret/pokefirered",
     source_revision=None,
-    campaign_supported=False,
+    campaign_supported=True,
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=84,
@@ -140,7 +140,7 @@ LEAFGREEN = GameProfile(
     game_codes=frozenset({"BPG"}),
     source_repo="pret/pokefirered",
     source_revision=None,
-    campaign_supported=False,
+    campaign_supported=True,
     trainer_record_size=40,
     trainer_party_entry_sizes=(8, 16, 8, 16),
     gym_leader_class_id=84,
@@ -175,7 +175,7 @@ def profile_for_rom(rom) -> GameProfile | None:
 def experimental_profile_ids() -> frozenset[str]:
     """Profile ids a developer has opted into with ``POKEBOT_EXPERIMENTAL_GAME_PROFILES`` (comma separated, for example ``ruby``).
 
-    A game still being ported is not ``campaign_supported``, so the campaign refuses it. The opt-in lets a developer run it anyway to find the next gap;
+    A game whose port has not yet reached the first badge is not ``campaign_supported`` (none today), so the campaign refuses it. The opt-in lets a developer run it anyway to find the next gap;
     it is never read from a config file, and nothing sets it by default.
     """
 
