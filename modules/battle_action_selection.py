@@ -147,7 +147,7 @@ def _report_repeated_item_rejection(item: Item, target_index, battle_state) -> N
         target = active if getattr(active, "party_index", None) == target_index else get_party()[target_index]
         seen = (
             f"hp={getattr(target, 'current_hp', None)}/{getattr(target, 'total_hp', None)} "
-            f"status={getattr(getattr(target, 'status_condition', None), 'value', None)!r}"
+            f"status={getattr(_target_status(target), 'value', None)!r}"
         )
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
         seen = "target unreadable"
@@ -158,6 +158,18 @@ def _report_repeated_item_rejection(item: Item, target_index, battle_state) -> N
             "action='the planner keeps choosing an item the executor judges to have no effect'"
         )
     )
+
+
+def _target_status(target):
+    """The non-volatile status of a party member or of the active battler, which names the field differently.
+
+    A party member says ``status_condition``; the battler the battle snapshot supplies says ``status_permanent``. Reading only the first made
+    the executor see a poisoned Squirtle as healthy and discard the Antidote the planner chose until the progress guard stopped the run
+    (FireRed run 57, Viridian Forest).
+    """
+
+    status = getattr(target, "status_condition", None)
+    return status if status is not None else getattr(target, "status_permanent", None)
 
 
 def _battle_item_target_has_effect(
@@ -186,7 +198,7 @@ def _battle_item_target_has_effect(
         full_hp = name in {"full restore", "max potion"}
         hp_effect = full_hp or int(getattr(item, "parameter", 0) or 0) > 0
         # The same table the planner uses (``battle_item_effects``): a separate list here once rejected the Antidote the planner chose.
-        status = getattr(target, "status_condition", None)
+        status = _target_status(target)
         return (hp_effect and current_hp < total_hp) or item_cures_status(name, status)
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
         return False

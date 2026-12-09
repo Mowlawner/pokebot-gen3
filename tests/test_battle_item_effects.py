@@ -99,3 +99,14 @@ def test_a_repeatedly_rejected_item_is_reported_without_any_debug_flag(monkeypat
     assert "BATTLE_ITEM_REJECTED_REPEATEDLY" in messages[0] and "'Antidote'" in messages[0]
     assert "hp=24/29" in messages[0] and "status='poisoned'" in messages[0] and "rejections=4" in messages[1]
     bas._item_rejection_counts.clear()
+
+
+def test_the_executor_reads_the_status_the_active_battler_calls_status_permanent():
+    """FireRed run 57: the snapshot's battler has ``status_permanent`` and no ``status_condition``, so a poisoned Squirtle read as healthy."""
+
+    antidote = get_item_by_name("Antidote")
+    battler = SimpleNamespace(party_index=0, current_hp=11, total_hp=21, status_permanent=StatusCondition.Poison)
+    battle_state = SimpleNamespace(own_side=SimpleNamespace(active_battler=battler))
+    assert _battle_item_target_has_effect(antidote, 0, battle_state) is True
+    battler.status_permanent = StatusCondition.Healthy
+    assert _battle_item_target_has_effect(antidote, 0, battle_state) is False
