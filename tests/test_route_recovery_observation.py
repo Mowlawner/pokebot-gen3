@@ -370,6 +370,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         )
         plans = (
             NavigationSearchLimitExceeded("candidate search budget exhausted"),
+            NavigationSearchLimitExceeded("candidate search budget exhausted again, with the larger budget"),
             (
                 SimpleNamespace(
                     metrics=SimpleNamespace(encounter_opportunities=1, total_route_cost=20),
@@ -403,9 +404,11 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         self.assertTrue(result.center_available)
         self.assertEqual(result.center_location, sources[1].outdoor_location)
         self.assertEqual(result.distance_to_center, 20)
+        # The first candidate exhausts its budget twice (the strict search, then the larger one), so the second candidate is the third call.
         self.assertEqual(world_plan.call_args_list[0].kwargs["cost_ceiling"], None)
         self.assertEqual(world_plan.call_args_list[1].kwargs["cost_ceiling"], None)
-        self.assertEqual(world_plan.call_args_list[2].kwargs["cost_ceiling"], 20)
+        self.assertEqual(world_plan.call_args_list[2].kwargs["cost_ceiling"], None)
+        self.assertEqual(world_plan.call_args_list[3].kwargs["cost_ceiling"], 20)
 
     def test_zero_exposure_nearby_recovery_does_not_search_later_centers(self):
         first = SimpleNamespace(
@@ -652,7 +655,43 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         self.assertEqual(result.candidate_diagnostics[0].reason, "executable trainer-safe route after encounter-risk fallback")
         self.assertEqual(world_plan.call_args_list[1].kwargs["cost_ceiling"], None)
 
-    def test_noncritical_recovery_does_not_use_emergency_search_after_budget_exhaustion(self):
+    def test_noncritical_recovery_retries_budget_exhaustion_with_the_larger_budget(self):
+        """LeafGreen run 54 and FireRed run 56: from deep inside Viridian Forest an opportunistic recovery hit the 4,000-expansion budget, found no
+        route and the controller waited on it for good, while the same state planned fine as a critical recovery. It now retries with the larger
+        budget too, keeping its own encounter mode."""
+
+        source = SimpleNamespace(
+            source_id="pokemon_center:petalburg",
+            outdoor_location=(MapRSE.PETALBURG_CITY, (8, 18)),
+            interior_map=MapRSE.PETALBURG_CITY_POKEMON_CENTER_1F,
+        )
+        plan = SimpleNamespace(
+            metrics=SimpleNamespace(encounter_opportunities=1, total_route_cost=24),
+            destination=(MapRSE.PETALBURG_CITY_POKEMON_CENTER_1F.value, (6, 8)),
+            forced_trainer_exposure=False,
+        )
+        request = RouteRecoveryRequest(
+            location=(MapRSE.ROUTE104, (8, 18)),
+            world=object(),
+            graph=object(),
+            ordered_sources=((0, source),),
+            center_location=source.outdoor_location,
+            candidate_limit=1,
+            critical=False,
+        )
+        with patch(
+            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+            side_effect=(NavigationSearchLimitExceeded("strict budget exhausted"), (plan, object())),
+        ) as world_plan:
+            result = plan_route_recovery(request)
+
+        self.assertEqual(world_plan.call_count, 2)
+        first, second = world_plan.call_args_list
+        self.assertEqual(first.args[2].encounter_mode, second.args[2].encounter_mode)
+        self.assertGreater(second.kwargs["max_expansions"], first.kwargs["max_expansions"])
+        self.assertIs(result.route, plan)
+
+    def test_noncritical_recovery_still_fails_when_the_larger_budget_is_exhausted_too(self):
         source = SimpleNamespace(
             source_id="pokemon_center:petalburg",
             outdoor_location=(MapRSE.PETALBURG_CITY, (8, 18)),
@@ -674,7 +713,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
             with self.assertRaises(RecoveryPlanningError):
                 plan_route_recovery(request)
 
-        world_plan.assert_called_once()
+        self.assertEqual(world_plan.call_count, 2)
 
     def test_failed_recovery_plan_retains_diagnostics_for_every_candidate(self):
         sources = tuple(

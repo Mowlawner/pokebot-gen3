@@ -6774,8 +6774,9 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
                     cancel_check=cancel_check,
                 )
             except NavigationSearchLimitExceeded as strict_error:
-                if not request.critical:
-                    raise
+                # A non-critical recovery used to give up here, so from deep inside a big map (Viridian Forest: 3,700 tiles, grass on every path) it
+                # reported "no safe cataloged healing route" and the controller waited on it for good (LeafGreen run 54, FireRed run 56). It retries
+                # with the larger budget too; only the encounter mode differs, because opportunistic recovery keeps its own weighting.
                 # Encounter avoidance is lexicographic in the normal planner.
                 # On a large route, that can spend the entire bounded search
                 # proving that every encounter-free branch is worse before it
@@ -6783,9 +6784,8 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
                 # prefer the strict route, but it needs a finite way to reach
                 # the Center when a small amount of encounter exposure is the
                 # only available path.
-                emergency_goal = replace(
-                    navigation_goal,
-                    encounter_mode=EncounterMode.MOSTLY_AVOID,
+                emergency_goal = (
+                    replace(navigation_goal, encounter_mode=EncounterMode.MOSTLY_AVOID) if request.critical else navigation_goal
                 )
                 diagnostic_print(
                     lambda: (
