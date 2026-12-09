@@ -2292,6 +2292,9 @@ class CampaignProgressionMode(BotMode):
         context.message = "Whiteout recovered; replacing the fainted party from the PC."
         return True
 
+    # While the campaign is complete the mode idles and re-evaluates this often (frames; about 4 s at 1x).
+    COMPLETE_RECHECK_FRAMES = 240
+
     def __init__(self):
         """Create the campaign controller and readiness scheduler."""
 
@@ -4862,6 +4865,16 @@ class CampaignProgressionMode(BotMode):
             # emulator phases and are not ownership handoffs.
             if state.status.value in {"unknown", "blocked"}:
                 yield
+                continue
+            if state.status.value == "complete":
+                # Returning here made the main loop build a fresh mode (and controller) every other frame for as long as the campaign
+                # stayed complete: ~400 console calls a second after the Brock win (audit 2026-12-09). Stay mounted and idle instead, and look
+                # again after a pause in case the campaign's facts change.
+                if not getattr(self, "_completion_announced", False):
+                    self._completion_announced = True
+                    print_always(lambda: "CAMPAIGN_COMPLETE: every objective of the campaign goal is done; waiting (checking again every few seconds)")
+                for _ in range(self.COMPLETE_RECHECK_FRAMES):
+                    yield
                 continue
             if state.status.value != "ready":
                 return

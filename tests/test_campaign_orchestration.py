@@ -1730,6 +1730,27 @@ class CampaignOrchestrationTests(unittest.TestCase):
         self.assertIs(mode.controller, controller)
 
     @patch("modules.game_profile.require_campaign_profile", lambda rom: None)  # these tests run the loop without a ROM
+    def test_a_complete_campaign_stays_mounted_and_idles_instead_of_returning(self):
+        # Returning made the main loop rebuild the mode every other frame after the Brock win (~400 console calls a second).
+        steps = []
+        printed = []
+
+        def step():
+            steps.append(1)
+            return SimpleNamespace(status=SimpleNamespace(value="complete"), objective_id=None, reason="campaign goal is complete")
+
+        mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
+        mode.controller = SimpleNamespace(step=step)
+        mode._readiness_evaluated = False
+        frames = CampaignProgressionMode.COMPLETE_RECHECK_FRAMES * 3
+        with patch("modules.modes.campaign.print_always", lambda fn: printed.append(fn())):
+            loop = mode.run()
+            for _ in range(frames):
+                next(loop)  # a returning generator would raise StopIteration here
+        self.assertEqual(len(steps), 3)  # one look per pause, not one per frame
+        self.assertEqual(sum("CAMPAIGN_COMPLETE" in line for line in printed), 1)
+
+    @patch("modules.game_profile.require_campaign_profile", lambda rom: None)  # these tests run the loop without a ROM
     def test_run_requests_readiness_refresh_on_map_boundary(self):
         refresh_reasons = []
         controller = SimpleNamespace(
