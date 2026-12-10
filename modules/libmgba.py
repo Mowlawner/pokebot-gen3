@@ -1,6 +1,7 @@
 import atexit
 import inspect
 import queue
+import sys
 import time
 import zlib
 from collections import deque
@@ -101,6 +102,21 @@ class PerformanceTracker:
 # A wait is shown at real-time speed, but a frame held to exactly 1/60 s is measured at 58-59 fps over a two-second window once sleep granularity is counted (11
 # of 92 slow windows in one Roxanne fight, all 58-59 fps; owner, 2026-12-04: never below 60 fps). Pacing at 61 per second measures at 60 or more.
 WAIT_PACING_FRAME_SECONDS = 1 / 61
+
+
+def _caller_chain(limit: int) -> str:
+    """``name:line`` of the ``limit`` frames above the caller of the function that called this one, outermost first.
+
+    ``traceback.extract_stack`` stats every source file on the stack (``linecache.checkcache``); on every A press that was a 1 s outlier in the
+    2026-12-09 frame-time profile. Walking the live frames reads only code objects and line numbers.
+    """
+
+    names = []
+    frame = sys._getframe(2)  # skip this helper and the method that asked for the chain
+    while frame is not None and len(names) < limit:
+        names.append(f"{frame.f_code.co_name}:{frame.f_lineno}")
+        frame = frame.f_back
+    return " <- ".join(reversed(names))
 
 
 class LibmgbaEmulator:
@@ -615,18 +631,16 @@ class LibmgbaEmulator:
             if button == "A":
                 # Always on and bounded: which code pressed A is the one fact a stalled script (an interaction nothing meant to start)
                 # cannot be diagnosed without, and it is gone by the time a stall is noticed. Printed with a captured stall state.
-                import traceback as _traceback
-
                 recent = self.__dict__.setdefault("recent_a_presses", deque(maxlen=_RECENT_A_PRESSES))
                 recent.append(
                     (
                         getattr(context, "frame", None),
                         path,
-                        " <- ".join(f"{frame.name}:{frame.lineno}" for frame in _traceback.extract_stack(limit=8)[:-2]),
+                        _caller_chain(8),
                     )
                 )
             if button == "A" and getattr(context, "debug_trace", False):
-                callers = " <- ".join(f"{frame.name}:{frame.lineno}" for frame in traceback.extract_stack(limit=9)[:-2])
+                callers = _caller_chain(9)
                 diagnostic_print(
                     lambda: f"EMULATOR_INPUT_CALLERS: frame={getattr(context, 'frame', None)!r} "
                     f"button='A' path={path!r} callers={callers!r}",
