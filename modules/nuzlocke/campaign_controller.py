@@ -2363,18 +2363,27 @@ class CampaignController:
         attempts[objective_id] = attempts.get(objective_id, 0) + 1
         if attempts[objective_id] >= self._CAPTURE_PREPARATION_MAX_MOUNTS:
             context.campaign_capture_prep_done.add(objective_id)
-        try:
-            from modules.pokemon_party import get_party
-
-            party = get_party()
-            preparation, reason = plan_capture_preparation(
-                objective_id,
-                party,
-                runtime_campaign_state().campaign_facts,
-                current_map=self._current_training_origin(),
+        # The limit is enforced, not just recorded: a preparation that fails the same way every time (no map is safe for the lead)
+        # was remounted every two frames, since the scheduler's cached verdict still said "unprepared" (500 frames, 260 mounts, Route 1).
+        out_of_mounts = attempts[objective_id] > self._CAPTURE_PREPARATION_MAX_MOUNTS
+        if out_of_mounts:
+            preparation = None
+            reason = (
+                f"mounted {self._CAPTURE_PREPARATION_MAX_MOUNTS} times without finishing; letting the capture go ahead"
             )
-        except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
-            preparation, reason = None, "preparation could not be planned"
+        else:
+            try:
+                from modules.pokemon_party import get_party
+
+                party = get_party()
+                preparation, reason = plan_capture_preparation(
+                    objective_id,
+                    party,
+                    runtime_campaign_state().campaign_facts,
+                    current_map=self._current_training_origin(),
+                )
+            except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+                preparation, reason = None, "preparation could not be planned"
         coverage = getattr(evaluated, "capture_coverage", None)
         if preparation is None:
             already_recorded = objective_id in context.campaign_capture_prep_done
@@ -2387,7 +2396,9 @@ class CampaignController:
             invalidate = getattr(scheduler, "invalidate", None)
             if callable(invalidate):
                 invalidate("capture_preparation_skipped")
-            if already_recorded:
+            if already_recorded and not (
+                out_of_mounts and attempts[objective_id] == self._CAPTURE_PREPARATION_MAX_MOUNTS + 1
+            ):
                 return False  # a repeat is a loop, not news; the first record already explained it
             print_always(
                 lambda: (

@@ -4740,7 +4740,52 @@ def _test_no_plan_skips_preparation_and_still_records_the_objective(self):
     context.campaign_capture_prep_attempts.pop("obtain_encounter:0:19", None)
 
 
+def _test_a_preparation_that_keeps_failing_is_not_remounted_past_the_limit(self):
+    """Route 1, run supervised_1209_230443 replay: the loop failed (no safe map), was remounted 260 times in 520 frames."""
+
+    from modules.nuzlocke.capture_preparation import CapturePreparationPlan
+
+    objective = "obtain_encounter:0:19"
+    controller = self.controller()
+    context.campaign_capture_prep_done.discard(objective)
+    context.campaign_capture_prep_attempts.pop(objective, None)
+    plan = CapturePreparationPlan((0, 17), 9, 25.0, 30)
+    invalidated = []
+    controller._readiness_provider = SimpleNamespace(
+        __self__=SimpleNamespace(invalidate=lambda reason: invalidated.append(reason))
+    )
+
+    def failing_preparation(*args, **kwargs):
+        raise RuntimeError("no safe map")
+        yield None
+
+    with (
+        patch("modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(plan, "ok")),
+        patch("modules.nuzlocke.resource_runtime.execute_campaign_preparation", failing_preparation),
+        patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()),
+        patch(
+            "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+            return_value=SimpleNamespace(campaign_facts=None),
+        ),
+        patch("modules.pokemon_party.get_party", return_value=()),
+    ):
+        results = [
+            controller._mount_capture_preparation(
+                SimpleNamespace(capture_coverage=None), self._capture_prep_execution(), objective, None
+            )
+            for _ in range(6)
+        ]
+    self.assertEqual(results, [True, True, True, False, False, False])
+    self.assertIn(objective, context.campaign_capture_prep_done)
+    self.assertIn("capture_preparation_skipped", invalidated)  # the scheduler must not keep reporting "unprepared"
+    context.campaign_capture_prep_done.discard(objective)
+    context.campaign_capture_prep_attempts.pop(objective, None)
+
+
 CampaignControllerTests._capture_prep_execution = _capture_prep_execution
+CampaignControllerTests.test_a_preparation_that_keeps_failing_is_not_remounted_past_the_limit = (
+    _test_a_preparation_that_keeps_failing_is_not_remounted_past_the_limit
+)
 CampaignControllerTests.test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once = (
     _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once
 )
