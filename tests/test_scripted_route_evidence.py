@@ -161,6 +161,7 @@ def test_a_search_that_finds_no_cut_clears_any_stale_claim(clean_context):
     with patch.object(agent_control, "plan_with_world_navigation", planner_needing("nobody")), patch.object(
         agent_control, "print_always", lambda message: None
     ):
+        agent_control._route_probe_last.clear()
         agent_control._publish_scripted_route_evidence(WORLD, (WOODS, (21, 35)), goal(), None)
     assert context.campaign_scripted_route is None
 
@@ -232,3 +233,17 @@ def test_a_cancelled_probe_leaves_the_standing_evidence_in_place():
         assert context.campaign_scripted_route is standing
     finally:
         context.campaign_scripted_route = None
+
+
+def test_the_same_probe_is_not_repeated_inside_the_cooldown_and_runs_again_after_it():
+    from modules import agent_control
+
+    calls = []
+    with patch.object(agent_control, "plan_with_world_navigation", side_effect=lambda *a, **k: calls.append(1) or None):
+        agent_control._publish_scripted_route_evidence(WORLD, (WOODS, (21, 35)), goal(), None)
+        first = len(calls)
+        agent_control._publish_scripted_route_evidence(WORLD, (WOODS, (21, 36)), goal(), None)
+        assert len(calls) == first  # a second failed search on the same map and goal asks nothing new
+        agent_control._route_probe_last.clear()
+        agent_control._publish_scripted_route_evidence(WORLD, (WOODS, (21, 36)), goal(), None)
+        assert len(calls) > first

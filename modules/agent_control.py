@@ -247,6 +247,10 @@ def _navigation_world_summary(world, start, goal) -> str:
         return f"world_summary_unavailable error={type(error).__name__}: {error}"
 
 
+_ROUTE_PROBE_COOLDOWN_SECONDS = 60.0
+_route_probe_last: dict = {}
+
+
 def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
     """After a failed trainer-safe search to a scripted trigger, record which trainers cut the route (live evidence).
 
@@ -272,6 +276,14 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
             or getattr(constraints, "allow_forced_trainer_exposure", False)
         ):
             return
+        # One probe is a few seconds of search on a thread that shares the interpreter with the frame loop (offline: frames go from 19 ms to
+        # 51 ms while it runs), and the failed search that triggers it repeats every few seconds. The same question on the same map is not
+        # asked again inside the cooldown; the evidence it published stands.
+        key = (start[0], repr(target))
+        now = _time.monotonic()
+        if now - _route_probe_last.get(key, -_ROUTE_PROBE_COOLDOWN_SECONDS) < _ROUTE_PROBE_COOLDOWN_SECONDS:
+            return
+        _route_probe_last[key] = now
         from modules.nuzlocke.scripted_route_evidence import (
             ProbeInconclusive,
             ScriptedRouteEvidence,

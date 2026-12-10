@@ -84,6 +84,7 @@ def test_the_evidence_is_a_known_unavoidable_route_risk_for_the_boss_objective(f
     from modules.modes import campaign
 
     forest.context.campaign_scripted_route = None
+    agent_control._route_probe_last.clear()
     agent_control._publish_scripted_route_evidence(forest.world, forest.start, forest.goal, None)
     risks = campaign._scripted_route_evidence_risks(
         SimpleNamespace(map_id=forest.start[0]), SimpleNamespace(objective_id="defeat_brock")
