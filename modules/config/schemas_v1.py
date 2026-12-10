@@ -140,7 +140,7 @@ class NuzlockeRules(BaseConfig):
     @field_validator("capture_min_odds")
     @classmethod
     def validate_capture_min_odds(cls, value):
-        from modules.nuzlocke.capture_odds_policy import validate_setting
+        from modules.capture_odds_policy import validate_setting
 
         return validate_setting(value)
 

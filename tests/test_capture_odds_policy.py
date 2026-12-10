@@ -10,7 +10,7 @@ import pytest
 from modules.config.schemas_v1 import NuzlockeRules
 from modules.nuzlocke import capture_coverage
 from modules.nuzlocke.capture_coverage import MIN_CARRIED_CAPTURE, assess_capture_coverage, configured_min_capture
-from modules.nuzlocke.capture_odds_policy import ENCOUNTER, MAX_ODDS, MIN_ODDS, RUN, OddsStore, draw, resolve, table_scope, validate_setting
+from modules.capture_odds_policy import ENCOUNTER, MAX_ODDS, MIN_ODDS, RUN, OddsStore, draw, resolve, table_scope, validate_setting
 from modules.nuzlocke.rule_config import CampaignRulesConfig
 from modules.pokemon import get_species_by_name
 

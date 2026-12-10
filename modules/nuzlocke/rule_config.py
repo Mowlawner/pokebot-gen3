@@ -105,7 +105,7 @@ class CampaignRulesConfig:
             raise ValueError("gift_encounter_policy must be a GiftEncounterPolicy")
         if not isinstance(self.wurmple_clause, WurmpleClausePolicy):
             raise ValueError("wurmple_clause must be a WurmpleClausePolicy")
-        from .capture_odds_policy import validate_setting
+        from modules.capture_odds_policy import validate_setting
 
         object.__setattr__(self, "capture_min_odds", validate_setting(self.capture_min_odds))
         from .optional_fight_policy import validate_fight_setting

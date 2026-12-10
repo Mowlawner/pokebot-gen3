@@ -57,7 +57,7 @@ _odds_stores: dict = {}
 def _odds_store():
     """The persisted capture-odds draws of this run (in the profile folder; in memory only when no profile is loaded)."""
 
-    from modules.nuzlocke.capture_odds_policy import FILE_NAME, OddsStore
+    from modules.capture_odds_policy import FILE_NAME, OddsStore
 
     try:
         from modules.context import context
@@ -88,7 +88,7 @@ def configured_min_capture(encounters=None, *, rng=None) -> float:
     runtime keeps ``MIN_CARRIED_CAPTURE``.
     """
 
-    from modules.nuzlocke.capture_odds_policy import resolve
+    from modules.capture_odds_policy import resolve
 
     try:
         from modules.context import context
