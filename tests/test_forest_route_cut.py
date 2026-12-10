@@ -100,3 +100,22 @@ def test_the_hunt_can_assess_a_trainer_that_is_out_of_camera(forest):
     forest.context.campaign_trainer_facts = ()  # nothing in camera, as when the hunt deferred Sammy for the whole run
     readiness = campaign._hunt_readiness_of(SAMMY)
     assert readiness is not None and readiness.status is not None
+
+
+@pytest.mark.parametrize(
+    "objective_id",
+    ["collect_item:MAP_VIRIDIAN_FOREST:ground:5,41:ITEM_POKE_BALL", "prepare_brock", "obtain_encounter:1:0"],
+)
+def test_route_cut_evidence_never_promotes_a_trainer_for_an_optional_objective(forest, objective_id):
+    """Run 181116: the Poke Ball pickup behind Sammy promoted him, readiness failed, and prepare_brock and the pickup swapped for 140k frames."""
+
+    from modules import agent_control
+    from modules.modes import campaign
+
+    forest.context.campaign_scripted_route = None
+    agent_control._route_probe_last.clear()
+    agent_control._publish_scripted_route_evidence(forest.world, forest.start, forest.goal, None)
+    assert forest.context.campaign_scripted_route is not None  # the evidence stands (it is a fact about the map)
+    overworld = SimpleNamespace(map_id=forest.start[0])
+    assert campaign._scripted_route_evidence_risks(overworld, SimpleNamespace(objective_id=objective_id)) == ()
+    assert campaign._scripted_route_evidence_risks(overworld, SimpleNamespace(objective_id="defeat_brock")) != ()

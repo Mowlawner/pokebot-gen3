@@ -1611,8 +1611,14 @@ def _scripted_route_evidence_risks(overworld, objective=None) -> tuple[TrainerRo
     evidence = getattr(context, "campaign_scripted_route", None)
     if evidence is None:
         return ()
-    # Travel evidence (a map target whose every exit was cut under AVOID) applies to any objective; the scripted kind
-    # only to an objective that owns a story battle.
+    # Travel evidence (a map target whose every exit was cut under AVOID) applies to any MANDATORY objective (a boss, a story gate, the way out); the
+    # scripted kind only to an objective that owns a story battle. An optional objective (preparation, an encounter hunt, a pickup) never turns a
+    # trainer into a required fight: supervised run 181116 promoted Forest trainer 5 for a Poké Ball pickup, readiness failed, preparation took over,
+    # the pickup was re-selected, and the two swapped for 140k frames.
+    from modules.nuzlocke.campaign_controller import _objective_is_optional_work
+
+    if _objective_is_optional_work(getattr(objective, "objective_id", None)):
+        return ()
     if not (getattr(evidence, "travel", False) or _objective_owns_scripted_trainer_battle(objective)):
         return ()
     from modules.nuzlocke.resource_runtime import _cleared_trainer_ids
