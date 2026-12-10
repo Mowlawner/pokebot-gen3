@@ -540,7 +540,7 @@ class PlannerDecision:
     # The whole-plan reading of this battle (``battle_rollout.PlanSummary``) when rollout planning chose this action: the idea, what it is expected
     # to cost, and who may be lost. ``None`` for every other decision.
     battle_plan: object | None = None
-    # Why a RunAway was chosen, as a short code: ``level_cap`` (every member is over the cap, or a win would push someone past it), ``safety`` (no line keeps
+    # Why a RunAway was chosen, as a short code: ``level_cap`` (every member is over the cap, or a win would push someone past it), ``safety`` (the search gave no root detail; the generic search now says ``unsafe_matchup``, ``no_exp_value``, ``low_value``, ``transit`` or ``avoid`` instead, see ``nuzlocke.flee_reason``; no line keeps
     # the lead within the faint bound, or the search ranked running best), or ``no_balls`` (a capture target and nothing to catch it with). ``None`` otherwise.
     flee_reason: str | None = None
 
@@ -1349,9 +1349,16 @@ class BattlePlanner:
             no_balls = bool(getattr(context, "capture_target", False)) and not bool(
                 getattr(context, "capture_available", False)
             )
-            return PlannerDecision(
-                PlannerAction.RunAway, None, flee_reason="no_balls" if no_balls else "safety", **common
+            from modules.nuzlocke.flee_reason import classify_flee
+
+            reason = classify_flee(
+                objective=getattr(stochastic, "objective", None) or getattr(context, "battle_objective", None),
+                no_balls=no_balls,
+                active_blocked=getattr(context, "active_party_index", None)
+                in set(getattr(context, "ceiling_blocked_indices", ()) or ()),
+                roots=getattr(stochastic, "root_evaluations", ()),
             )
+            return PlannerDecision(PlannerAction.RunAway, None, flee_reason=reason, **common)
         if stochastic.action_kind == "switch":
             replacement = next(
                 (candidate for candidate in context.switches if candidate.party_index == stochastic.action_index),
