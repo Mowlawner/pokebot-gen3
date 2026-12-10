@@ -76,7 +76,7 @@ from modules.overworld import (
     trainer_hazard_locations,
 )
 from modules.interaction_state import InteractionPhase, observe_interaction
-from modules.player import get_player_avatar, player_avatar_is_controllable
+from modules.player import get_player_avatar, get_player_location, player_avatar_is_controllable
 from modules.memory import GameState, get_game_state
 from modules.pokemon_party import get_party
 from modules.pokemon import get_species_by_index
@@ -1369,6 +1369,27 @@ def _hazard_may_not_own_boss_preparation(trainer_id, route_analysis=None) -> boo
             )
         )
     return declinable
+
+
+def _current_map_value():
+    try:
+        location = get_player_location()
+        return tuple(getattr(location[0], "value", location[0]))
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
+def _arrival_lead_due(objective_id, current_map, checked) -> bool:
+    """Whether the player has just arrived on the map an ``obtain_encounter:<group>:<number>`` objective hunts, and the lead was not re-chosen there yet."""
+
+    if not isinstance(objective_id, str) or not objective_id.startswith("obtain_encounter:") or current_map is None:
+        return False
+    try:
+        _, group, number = objective_id.split(":")
+        target = (int(group), int(number))
+    except ValueError:
+        return False
+    return tuple(current_map) == target and checked != (objective_id, tuple(current_map))
 
 
 def _engage_all_trainers() -> bool:
@@ -4826,6 +4847,16 @@ class CampaignProgressionMode(BotMode):
             self._observe_campaign_boundary(controller)
             state = controller.step()
             marker = (state.status, state.objective_id, state.reason)
+            if _arrival_lead_due(state.objective_id, _current_map_value(), getattr(self, "_lead_arrival_checked", None)):
+                # The capture lead is only chosen once the player stands on the hunt map (``_capture_lead_candidate``), but the handoff that picks
+                # leads ran earlier, in another town (audit B1, the Route 22 Mankey). Arrival is a lead boundary too.
+                self._lead_arrival_checked = (state.objective_id, _current_map_value())
+                self._lead_handoff_pending = True
+                diagnostic_print(
+                    lambda: f"CAMPAIGN_FIELD_LEAD_ARRIVAL: objective={state.objective_id!r} map={_current_map_value()!r} reason='re-evaluate the capture lead on the hunt map'",
+                    trace=True,
+                    prefix="CAMPAIGN_FIELD_LEAD_ARRIVAL",
+                )
             lead_handoff_pending = getattr(self, "_lead_handoff_pending", False)
             if (
                 getattr(state, "execution_phase", "CAMPAIGN") == "RECOVERY"

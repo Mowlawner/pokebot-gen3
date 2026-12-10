@@ -97,3 +97,13 @@ def test_the_config_flag_defaults_to_engage_and_can_restore_avoid(monkeypatch):
     assert campaign._engage_all_trainers() is False
     monkeypatch.setattr(campaign.context, "config", SimpleNamespace(nuzlocke_rules=NuzlockeRules()), raising=False)
     assert campaign._engage_all_trainers() is True
+
+
+def test_the_capture_lead_is_re_evaluated_once_on_arrival_at_the_hunt_map():
+    objective = "obtain_encounter:0:5"
+    assert campaign._arrival_lead_due(objective, (0, 5), None) is True
+    assert campaign._arrival_lead_due(objective, (0, 5), (objective, (0, 5))) is False  # already done for this arrival
+    assert campaign._arrival_lead_due(objective, (0, 6), None) is False  # still on the way
+    assert campaign._arrival_lead_due("prepare_brock", (0, 5), None) is False
+    assert campaign._arrival_lead_due(objective, None, None) is False
+    assert campaign._arrival_lead_due("obtain_encounter:x", (0, 5), None) is False
