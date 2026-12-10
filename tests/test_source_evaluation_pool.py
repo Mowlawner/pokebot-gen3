@@ -29,7 +29,9 @@ def member(index=0, hp=20):
 
 
 def checkpoint(name="cp"):
-    return SimpleNamespace(checkpoint_id=name, party=(SimpleNamespace(species="Zigzagoon", level=7, moves=("Tackle",)),))
+    return SimpleNamespace(
+        checkpoint_id=name, party=(SimpleNamespace(species="Zigzagoon", level=7, moves=("Tackle",)),)
+    )
 
 
 def ready(name="cp"):
@@ -79,7 +81,18 @@ def test_the_synchronous_live_path_does_not_repeat_a_budget_limited_search():
         calls.append(kwargs.get("time_budget_seconds"))
         return limited()
 
-    party = [SimpleNamespace(is_egg=False, current_hp=20, total_hp=28, level=8, species=SimpleNamespace(name="Mudkip"), name="M", moves=(), stats=SimpleNamespace(hp=28, attack=12, defence=11, speed=10, special_attack=9, special_defence=9))]
+    party = [
+        SimpleNamespace(
+            is_egg=False,
+            current_hp=20,
+            total_hp=28,
+            level=8,
+            species=SimpleNamespace(name="Mudkip"),
+            name="M",
+            moves=(),
+            stats=SimpleNamespace(hp=28, attack=12, defence=11, speed=10, special_attack=9, special_defence=9),
+        )
+    ]
     with patch.object(tr, "assess_trainer_checkpoint", fake_assess), patch.object(tr, "BACKGROUND_ASSESSMENT", False):
         for budget in (6.0, 6.0, 3.0, 12.0):
             tr.assess_live_trainer_checkpoint(checkpoint(), party, expected_exp=50, time_budget_seconds=budget)
@@ -217,8 +230,14 @@ def sources_and_party():
     growth = SimpleNamespace(get_experience_needed_for_level=lambda level: 1000)
     party = (
         SimpleNamespace(
-            is_egg=False, current_hp=20, total_hp=20, level=4, total_exp=100, name="M",
-            species=SimpleNamespace(level_up_type=growth, name="Mudkip"), moves=(),
+            is_egg=False,
+            current_hp=20,
+            total_hp=20,
+            level=4,
+            total_exp=100,
+            name="M",
+            species=SimpleNamespace(level_up_type=growth, name="Mudkip"),
+            moves=(),
             stats=SimpleNamespace(hp=20, attack=9, defence=9, speed=9, special_attack=9, special_defence=9),
         ),
     )
@@ -261,9 +280,9 @@ def test_selection_falls_back_to_sequential_when_the_pool_is_unusable():
     safe = SimpleNamespace(status=BattleReadinessStatus.READY, win_probability=0.9, catastrophic_probability=0.02)
     tp.set_source_pool(FakePool(answers=None))
     try:
-        with patch.object(tp, "get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)), patch.object(
-            tp, "assess_live_trainer_checkpoint", return_value=safe
-        ):
+        with patch.object(
+            tp, "get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)
+        ), patch.object(tp, "assess_live_trainer_checkpoint", return_value=safe):
             selected, evaluations = tp.select_trainer_source(sources, party, level_cap=5)
     finally:
         tp.set_source_pool(None)
@@ -315,8 +334,15 @@ def test_a_real_process_pool_matches_the_sequential_answer():
 
     battler = _trainer_battler("Mudkip", 8)
     live = TrainerReadinessMember(
-        0, "Mudkip", "Mudkip", 8, battler.stats.hp, battler.stats.hp, battler.stats.speed,
-        (NS(move=get_move_by_name("Tackle"), pp=20),), battler.stats,
+        0,
+        "Mudkip",
+        "Mudkip",
+        8,
+        battler.stats.hp,
+        battler.stats.hp,
+        battler.stats.speed,
+        (NS(move=get_move_by_name("Tackle"), pp=20),),
+        battler.stats,
     )
     cp = TrainerCheckpoint("t:magikarp", (0, 19), "trainer:t", "T", (TrainerPokemon("Magikarp", 5, ("Splash",)),))
     expected = tr.assess_trainer_checkpoint(cp, (tr.to_plain_member(live),), expected_exp=40)
@@ -456,7 +482,9 @@ def test_a_late_answer_for_a_different_party_does_not_interrupt_training():
     for future, _args in executor.futures[1:]:
         future.set_result(ready("cp0"))
     grown = member(hp=20)
-    grown = type(grown)(*(*[getattr(grown, f) for f in ("party_index", "name", "species")], 9, 20, 30, 11, grown.moves, grown.stats))
+    grown = type(grown)(
+        *(*[getattr(grown, f) for f in ("party_index", "name", "species")], 9, 20, 30, 11, grown.moves, grown.stats)
+    )
     with patch("modules.trainer_readiness.live_members_with_exact_stats", return_value=[grown]):
         assert pool.settled_late_answer_applies([object()]) is False
 
@@ -554,7 +582,9 @@ def test_the_trip_to_the_training_map_starts_a_prefetch_for_its_undefeated_train
         patch.object(rr, "get_party", return_value=[]),
     ):
         rr._prefetch_training_map_evaluations((0, 31))
-    assert [(s.trainer_id, s.mandatory, s.gym_trainer) for s in seen["sources"]] == [("trainer:(0, 31):27", True, False)]
+    assert [(s.trainer_id, s.mandatory, s.gym_trainer) for s in seen["sources"]] == [
+        ("trainer:(0, 31):27", True, False)
+    ]
 
     with patch("modules.trainer_checkpoints.trainer_checkpoints_for_map", side_effect=RuntimeError("boom")):
         rr._prefetch_training_map_evaluations((0, 31))  # must not raise

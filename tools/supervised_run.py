@@ -30,7 +30,12 @@ from tools.analyze_run import load_events, number, summarize  # noqa: E402
 from modules.local_settings import supervised_run_root
 
 PYTHON = os.environ.get("POKEBOT_PYTHON", sys.executable)
-STOP_KINDS = {"CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_CONTROLLER_STALLED", "CAMPAIGN_NO_VALID_ACTION"}
+STOP_KINDS = {
+    "CAMPAIGN_NO_PROGRESS",
+    "CAMPAIGN_RECOVERY_STALLED",
+    "CAMPAIGN_CONTROLLER_STALLED",
+    "CAMPAIGN_NO_VALID_ACTION",
+}
 MAX_STALL_SECONDS = 8.0
 MAX_TACTICAL_REPEATS = 8
 # A run is stopped, not just flagged, when one tactical failure repeats this many times: run 130522 spent 77 minutes on one (93 repeats, backoff
@@ -50,7 +55,19 @@ def build_command(
     trace: bool = False,
     battle_animations: bool = True,
 ) -> tuple[list[str], dict]:
-    command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "--verbose-console", "-s", str(speed)]
+    command = [
+        PYTHON,
+        "pokebot.py",
+        profile,
+        "-m",
+        "Campaign Progression",
+        "-na",
+        "-nt",
+        "--no-save-state",
+        "--verbose-console",
+        "-s",
+        str(speed),
+    ]
     if trace:
         command.append("--trace")
     if headless:
@@ -111,7 +128,11 @@ def evaluate_invariants(events: list[dict]) -> list[str]:
                 broken.append(f"the same tactical failure repeated {repeats:.0f} times")
     if manual_mode_entered(events):
         broken.append("the bot switched to manual mode (a battle safety stop or a manual handover)")
-    rates = [(number(e.get("fields", {}), "fps"), number(e.get("fields", {}), "best_recent")) for e in events if e["kind"] == "SLOW_RATE"]
+    rates = [
+        (number(e.get("fields", {}), "fps"), number(e.get("fields", {}), "best_recent"))
+        for e in events
+        if e["kind"] == "SLOW_RATE"
+    ]
     worst = min((a / b for a, b in rates if a is not None and b), default=1.0)
     if worst < MIN_RATE_RATIO and sum(1 for a, b in rates if a is not None and b and a / b < MIN_RATE_RATIO) > 3:
         broken.append(f"frame rate fell below {MIN_RATE_RATIO:.0%} of its recent best in several windows")
@@ -161,7 +182,11 @@ def copy_profile(source: str, destination_root: Path) -> str:
     stamp = datetime.now().strftime("%m%d_%H%M%S")
     name = f"supervised_{stamp}"
     target = Path("profiles") / name
-    shutil.copytree(Path("profiles") / source, target, ignore=shutil.ignore_patterns(".pokebot.lock", "stutter_trace.jsonl", "events.jsonl"))
+    shutil.copytree(
+        Path("profiles") / source,
+        target,
+        ignore=shutil.ignore_patterns(".pokebot.lock", "stutter_trace.jsonl", "events.jsonl"),
+    )
     return name
 
 
@@ -171,7 +196,9 @@ def main(argv=None) -> int:
     parser.add_argument("--minutes", type=float, default=8.0)
     parser.add_argument("--speed", type=int, default=0)
     parser.add_argument("--window", action="store_true", help="show the emulator window (default: headless)")
-    parser.add_argument("--on-top", action="store_true", help="keep the emulator window on top (passes -t; windowed runs only)")
+    parser.add_argument(
+        "--on-top", action="store_true", help="keep the emulator window on top (passes -t; windowed runs only)"
+    )
     parser.add_argument(
         "--capture-state-at",
         metavar="OBJECTIVE[,OBJECTIVE]",
@@ -189,7 +216,11 @@ def main(argv=None) -> int:
         help="turn the game's Battle Scene option off for this run (battles ~30%% shorter; for development, not for streaming)",
     )
     parser.add_argument("--silent-seconds", type=float, default=180.0)
-    parser.add_argument("--trace", action="store_true", help="start the bot with --trace (high-volume diagnostic records; for diagnostic runs, not routine ones)")
+    parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="start the bot with --trace (high-volume diagnostic records; for diagnostic runs, not routine ones)",
+    )
     parser.add_argument("--check-only", help="judge an existing events.jsonl without starting a run")
     args = parser.parse_args(argv)
 
@@ -206,7 +237,13 @@ def main(argv=None) -> int:
     event_log = root / f"{profile}.events.jsonl"
     console_log = root / f"{profile}.stdout"
     command, env = build_command(
-        profile, speed=args.speed, headless=not args.window, event_log=event_log, on_top=args.on_top, capture_state_at=args.capture_state_at, trace=args.trace,
+        profile,
+        speed=args.speed,
+        headless=not args.window,
+        event_log=event_log,
+        on_top=args.on_top,
+        capture_state_at=args.capture_state_at,
+        trace=args.trace,
         battle_animations=not args.no_battle_animations,
     )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
@@ -222,9 +259,14 @@ def main(argv=None) -> int:
                 age = time.time() - (event_log.stat().st_mtime if event_log.exists() else time.time() - 0)
                 # A run that has not written its first event yet is given the full silent window from its start.
                 age = min(age, time.monotonic() - started)
-                reason = should_stop(events, last_write_age=age, silent_seconds=args.silent_seconds,
-                                     elapsed=time.monotonic() - started, limit_seconds=args.minutes * 60,
-                                     stop_after=stop_after)
+                reason = should_stop(
+                    events,
+                    last_write_age=age,
+                    silent_seconds=args.silent_seconds,
+                    elapsed=time.monotonic() - started,
+                    limit_seconds=args.minutes * 60,
+                    stop_after=stop_after,
+                )
                 if reason:
                     process.terminate()
                     try:
@@ -240,8 +282,10 @@ def main(argv=None) -> int:
     print(summarize(events))
     states = captured_states(profile)
     if states:
-        print(f"captured state: {states[-1]}\nresume from it with:  cp -R profiles/{profile} profiles/diag_resume_here && "
-              f"python3 tools/supervised_run.py --profile diag_resume_here --speed 0 --minutes 30 --window --on-top")
+        print(
+            f"captured state: {states[-1]}\nresume from it with:  cp -R profiles/{profile} profiles/diag_resume_here && "
+            f"python3 tools/supervised_run.py --profile diag_resume_here --speed 0 --minutes 30 --window --on-top"
+        )
     broken = evaluate_invariants(events)
     print("INVARIANTS HELD" if not broken else "INVARIANTS BROKEN:\n  " + "\n  ".join(broken))
     return 0 if not broken else 1

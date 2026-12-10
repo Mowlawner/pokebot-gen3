@@ -10,11 +10,23 @@ from modules.pokemon import Type
 
 
 def make_types():
-    water, grass, rock, ground, normal, fire = (Type(i, n) for i, n in enumerate(("Water", "Grass", "Rock", "Ground", "Normal", "Fire")))
+    water, grass, rock, ground, normal, fire = (
+        Type(i, n) for i, n in enumerate(("Water", "Grass", "Rock", "Ground", "Normal", "Fire"))
+    )
     chart = {
-        (water, rock): 2.0, (water, ground): 2.0, (grass, rock): 2.0, (grass, ground): 2.0,
-        (normal, rock): 0.5, (fire, rock): 0.5, (rock, water): 0.5, (rock, fire): 2.0, (ground, fire): 2.0,
-        (rock, grass): 1.0, (ground, grass): 0.5, (ground, water): 1.0, (rock, normal): 1.0,
+        (water, rock): 2.0,
+        (water, ground): 2.0,
+        (grass, rock): 2.0,
+        (grass, ground): 2.0,
+        (normal, rock): 0.5,
+        (fire, rock): 0.5,
+        (rock, water): 0.5,
+        (rock, fire): 2.0,
+        (ground, fire): 2.0,
+        (rock, grass): 1.0,
+        (ground, grass): 0.5,
+        (ground, water): 1.0,
+        (rock, normal): 1.0,
     }
     for (attacker, defender), value in chart.items():
         attacker.set_effectiveness(defender, value)
@@ -116,7 +128,9 @@ def test_a_wurmple_is_half_available_when_exactly_one_branch_is_settled():
     result = build_outlook(
         (0, 1),
         table,
-        availability=lambda name: species_clause_availability(NuzlockeCampaignState(captured_species=("Silcoon",)), name),
+        availability=lambda name: species_clause_availability(
+            NuzlockeCampaignState(captured_species=("Silcoon",)), name
+        ),
         family_best=lambda sp: 300.0,
     )
     odds = {r.species: r.probability for r in result.rows}

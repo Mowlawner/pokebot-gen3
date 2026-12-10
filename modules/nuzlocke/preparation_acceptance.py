@@ -18,8 +18,10 @@ STALL_LIMIT = 3
 
 
 def _identity(pokemon):
-    return getattr(pokemon, "identity", None) or getattr(pokemon, "personality_value", None) or getattr(
-        getattr(pokemon, "species", None), "name", None
+    return (
+        getattr(pokemon, "identity", None)
+        or getattr(pokemon, "personality_value", None)
+        or getattr(getattr(pokemon, "species", None), "name", None)
     )
 
 

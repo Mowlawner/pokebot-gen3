@@ -101,7 +101,9 @@ def main() -> None:
             }
             surfing = replace(walking, tiles=opened)
         except Exception as error:  # a map the static build cannot materialize is reported, never guessed at
-            rows.append({"map": map_id, "name": map_address.name, "status": "unavailable", "error": type(error).__name__})
+            rows.append(
+                {"map": map_id, "name": map_address.name, "status": "unavailable", "error": type(error).__name__}
+            )
             continue
 
         # A port is a tile where some transition can actually be taken: the entry tile, an activation tile, or a
@@ -110,10 +112,21 @@ def main() -> None:
             source
             for source in walking._transitions_by_source
             if source[0] == map_id
-            and any(t.destination is not None and t.destination[0] != map_id for t in walking._transitions_by_source[source])
+            and any(
+                t.destination is not None and t.destination[0] != map_id for t in walking._transitions_by_source[source]
+            )
         }
         if len(ports) < 2:
-            rows.append({"map": map_id, "name": map_address.name, "status": "ok", "ports": len(ports), "groups": 1, "groups_surfing": 1})
+            rows.append(
+                {
+                    "map": map_id,
+                    "name": map_address.name,
+                    "status": "ok",
+                    "ports": len(ports),
+                    "groups": 1,
+                    "groups_surfing": 1,
+                }
+            )
             continue
         walking_groups, one_way = groups_for(walking, map_id, ports)
         surfing_groups, _ = groups_for(surfing, map_id, ports)
@@ -145,7 +158,9 @@ def main() -> None:
             f"sizes={row['group_sizes_surfing']} one_way_pairs={row['one_way_pairs']}"
         )
     for row in surf_gated:
-        print(f"SURF_GATED   {row['map']} {row['name']}: ports={row['ports']} groups={row['groups']} sizes={row['group_sizes']}")
+        print(
+            f"SURF_GATED   {row['map']} {row['name']}: ports={row['ports']} groups={row['groups']} sizes={row['group_sizes']}"
+        )
     for row in one_way_only:
         print(f"ONE_WAY   {row['map']} {row['name']}: ports={row['ports']} one_way_pairs={row['one_way_pairs']}")
     for row in unavailable:

@@ -263,7 +263,11 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
             or getattr(constraints, "allow_forced_trainer_exposure", False)
         ):
             return
-        from modules.nuzlocke.scripted_route_evidence import ProbeInconclusive, ScriptedRouteEvidence, find_forced_trainers
+        from modules.nuzlocke.scripted_route_evidence import (
+            ProbeInconclusive,
+            ScriptedRouteEvidence,
+            find_forced_trainers,
+        )
 
         def plan(probe_world, probe_start, probe_goal):
             return plan_with_world_navigation(
@@ -343,7 +347,6 @@ def _dump_slow_navigation_search(world, start, goal, elapsed_ms: float) -> None:
         )
 
 
-
 _navigation_search_failures = 0
 
 
@@ -361,6 +364,7 @@ def navigation_search_failure_count() -> int:
 
     return _navigation_search_failures
 
+
 class _SingleFlightNavigationPlanner:
     """Run one tactical world search away from the emulator frame thread."""
 
@@ -369,9 +373,7 @@ class _SingleFlightNavigationPlanner:
     def __init__(self, *, search_timeout_seconds: float | None = None):
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pokebot-navigation")
         self._search_timeout_seconds = (
-            self.DEFAULT_SEARCH_TIMEOUT_SECONDS
-            if search_timeout_seconds is None
-            else float(search_timeout_seconds)
+            self.DEFAULT_SEARCH_TIMEOUT_SECONDS if search_timeout_seconds is None else float(search_timeout_seconds)
         )
         if self._search_timeout_seconds <= 0:
             raise ValueError("search_timeout_seconds must be positive")
@@ -467,13 +469,11 @@ class _SingleFlightNavigationPlanner:
             # still being unusable from the current observation, so never
             # expose it to action selection.
             self._last_discard_reason = (
-                "request_key_changed "
-                f"changed={_navigation_request_key_changes(completed_key, key)!r}"
+                "request_key_changed " f"changed={_navigation_request_key_changes(completed_key, key)!r}"
             )
             if completed_owner != owner:
                 self._last_discard_reason = (
-                    "request_owner_changed "
-                    f"owner={completed_owner_label!r} replacement={owner_label!r}"
+                    "request_owner_changed " f"owner={completed_owner_label!r} replacement={owner_label!r}"
                 )
             self._event(
                 "result_discarded",
@@ -487,9 +487,7 @@ class _SingleFlightNavigationPlanner:
         # start-only change is ordinary frame progress and is allowed to
         # finish below; the exact key still prevents its result from being
         # exposed from the wrong origin.
-        if self._future is not None and not self._future.done() and (
-            self._key != key or self._owner != owner
-        ):
+        if self._future is not None and not self._future.done() and (self._key != key or self._owner != owner):
             changed = _navigation_request_key_changes(self._key, key)
             # The exact start remains in the key so a completed route can
             # never be accepted from the wrong origin. While a search is
@@ -504,22 +502,12 @@ class _SingleFlightNavigationPlanner:
                 and not self._cancel_event.is_set()
             ):
                 previous_key = self._key
-                elapsed_ms = (
-                    (monotonic() - self._started_at) * 1000.0
-                    if self._started_at is not None
-                    else None
-                )
+                elapsed_ms = (monotonic() - self._started_at) * 1000.0 if self._started_at is not None else None
                 self._cancel_event.set()
                 self._last_discard_reason = (
-                    (
-                        "request_owner_changed "
-                        f"owner={self._owner_label!r} replacement={owner_label!r}"
-                    )
+                    ("request_owner_changed " f"owner={self._owner_label!r} replacement={owner_label!r}")
                     if self._owner != owner
-                    else (
-                        "request_superseded "
-                        f"changed={_navigation_request_key_changes(previous_key, key)!r}"
-                    )
+                    else ("request_superseded " f"changed={_navigation_request_key_changes(previous_key, key)!r}")
                 )
                 self._event(
                     "request_cancelled",
@@ -589,14 +577,8 @@ class _SingleFlightNavigationPlanner:
         if self._cancel_event.is_set():
             return True
         self._cancel_event.set()
-        elapsed_ms = (
-            (monotonic() - self._started_at) * 1000.0
-            if self._started_at is not None
-            else None
-        )
-        self._last_discard_reason = (
-            f"request_cancelled reason={reason!r} owner={self._owner_label!r}"
-        )
+        elapsed_ms = (monotonic() - self._started_at) * 1000.0 if self._started_at is not None else None
+        self._last_discard_reason = f"request_cancelled reason={reason!r} owner={self._owner_label!r}"
         self._event(
             "request_cancelled",
             owner=self._owner_label,
@@ -713,12 +695,7 @@ def _navigation_request_keys_equivalent(previous, current) -> bool:
         return True
     # Keep this boundary explicit so future diagnostic-only fields can be
     # added to a request without making a completed equivalent plan stale.
-    if (
-        isinstance(previous, tuple)
-        and isinstance(current, tuple)
-        and len(previous) >= 4
-        and len(current) >= 4
-    ):
+    if isinstance(previous, tuple) and isinstance(current, tuple) and len(previous) >= 4 and len(current) >= 4:
         return tuple(previous[:4]) == tuple(current[:4])
     return False
 
@@ -845,9 +822,7 @@ def _navigation_request_key(start, planning_goal, world) -> tuple:
         # planner resolves its map edge.  Keep the executable transition
         # catalog as a stable topology identity for those requests; dynamic
         # occupancy remains an execution-time concern.
-        selected_transition = tuple(
-            sorted((_navigation_key_value(item) for item in transition_revision), key=repr)
-        )
+        selected_transition = tuple(sorted((_navigation_key_value(item) for item in transition_revision), key=repr))
     return (
         canonical_location(start),
         _navigation_goal_identity(planning_goal),
@@ -959,6 +934,7 @@ def _force_universal_reobserve() -> bool:
 
 
 _DIALOGUE_ADVANCE_MIN_FRAMES = 12
+
 
 class AgentActionType(Enum):
     ADVANCE_DIALOGUE = auto()
@@ -1435,7 +1411,9 @@ def evaluate_goal(observation: AgentObservation, *, navigation_result=_NAVIGATIO
         return _evaluate_goal_instrumented(observation, navigation_result=navigation_result)
 
 
-def _evaluate_goal_instrumented(observation: AgentObservation, *, navigation_result=_NAVIGATION_PLAN_UNSET) -> GoalEvaluation:
+def _evaluate_goal_instrumented(
+    observation: AgentObservation, *, navigation_result=_NAVIGATION_PLAN_UNSET
+) -> GoalEvaluation:
     if observation.goal is None:
         return GoalEvaluation(GoalStatus.NOT_APPLICABLE, reason="no goal supplied")
     if observation.overworld is None or observation.interaction_type is not InteractionType.OVERWORLD:
@@ -1585,9 +1563,7 @@ def _evaluate_goal_instrumented(observation: AgentObservation, *, navigation_res
         )
         constraints = getattr(observation.goal, "constraints", None)
         trainer_avoidance_enabled = getattr(constraints, "trainer_mode", None) is TrainerMode.AVOID
-        forced_trainer_exposure_allowed = bool(
-            getattr(constraints, "allow_forced_trainer_exposure", False)
-        )
+        forced_trainer_exposure_allowed = bool(getattr(constraints, "allow_forced_trainer_exposure", False))
         if (
             getattr(plan, "forced_trainer_exposure", False)
             and trainer_avoidance_enabled
@@ -1702,7 +1678,8 @@ def _evaluate_goal_instrumented(observation: AgentObservation, *, navigation_res
         )
     if isinstance(goal_target, EngageTrainer):
         trainer = next(
-            (obj for obj in observation.overworld.objects if trainer_ids_match(obj.trainer_id, goal_target.trainer_id)), None
+            (obj for obj in observation.overworld.objects if trainer_ids_match(obj.trainer_id, goal_target.trainer_id)),
+            None,
         )
         if trainer is not None and trainer.trainer_defeated is True:
             return GoalEvaluation(
@@ -1742,7 +1719,9 @@ def select_action(observation: AgentObservation, *, navigation_result=_NAVIGATIO
         return _select_action_instrumented(observation, navigation_result=navigation_result)
 
 
-def _select_action_instrumented(observation: AgentObservation, *, navigation_result=_NAVIGATION_PLAN_UNSET) -> ActionDecision:
+def _select_action_instrumented(
+    observation: AgentObservation, *, navigation_result=_NAVIGATION_PLAN_UNSET
+) -> ActionDecision:
     interaction_type = observation.interaction_type
     if interaction_type is not InteractionType.OVERWORLD:
         decision = ActionDecision(available_actions(observation)[0])
@@ -1939,7 +1918,9 @@ def _movement_span(action: NavigationAction) -> int:
 
     if action.destination is None or action.destination[0] != action.source[0]:
         return 1
-    return max(1, abs(action.destination[1][0] - action.source[1][0]) + abs(action.destination[1][1] - action.source[1][1]))
+    return max(
+        1, abs(action.destination[1][0] - action.source[1][0]) + abs(action.destination[1][1] - action.source[1][1])
+    )
 
 
 def _movement_wait_limit(action: NavigationAction) -> int:
@@ -2136,7 +2117,11 @@ class AgentActionExecutor:
             # avatar is controllable again and still faces the sign.
             frame = getattr(context, "frame", None)
             last_advance = getattr(self, "_last_advance_frame", None)
-            if frame is not None and last_advance is not None and 0 <= frame - last_advance < _DIALOGUE_ADVANCE_MIN_FRAMES:
+            if (
+                frame is not None
+                and last_advance is not None
+                and 0 <= frame - last_advance < _DIALOGUE_ADVANCE_MIN_FRAMES
+            ):
                 return ActionResult(ActionResultType.WAITING, action, "dialogue advance input is settling")
             self._last_advance_frame = frame
             diagnostic_print(
@@ -2381,9 +2366,7 @@ class AgentControlLoop:
         """
 
         return (
-            self._pending_transition is not None
-            or self._expected_world_transition is not None
-            or self._warp_settling
+            self._pending_transition is not None or self._expected_world_transition is not None or self._warp_settling
         )
 
     def _resolve_stale_post_battle_movement(self, observation: AgentObservation) -> AgentObservation:
@@ -2534,8 +2517,7 @@ class AgentControlLoop:
         current_location = canonical_location((observation.overworld.map_id, observation.overworld.player_coordinates))
         if canonical_location(origin) != current_location:
             self._report(
-                "ROUTE_PLAN_REJECTED "
-                f"reason='origin mismatch' origin={origin!r} current={current_location!r}"
+                "ROUTE_PLAN_REJECTED " f"reason='origin mismatch' origin={origin!r} current={current_location!r}"
             )
             # A recovery continuation is valid only from the exact Center
             # exit where the planner composed it. If the first observation
@@ -2546,9 +2528,7 @@ class AgentControlLoop:
         constraints = getattr(self._goal, "constraints", None)
         trainer_mode = getattr(constraints, "trainer_mode", None)
         trainer_avoidance_enabled = getattr(trainer_mode, "name", None) == "AVOID"
-        forced_trainer_exposure_allowed = bool(
-            getattr(constraints, "allow_forced_trainer_exposure", False)
-        )
+        forced_trainer_exposure_allowed = bool(getattr(constraints, "allow_forced_trainer_exposure", False))
         # A trainer the goal itself allows (a scene battle its caller owns) is not a hazard to this walk.
         allowed_trainer_ids = frozenset(getattr(constraints, "allow_trainer_ids", ()) or ())
         avoid_trainer_ids = frozenset(getattr(constraints, "avoid_trainer_ids", ()) or ())
@@ -2581,8 +2561,10 @@ class AgentControlLoop:
             ),
             None,
         )
-        if trainer_avoidance_enabled and not forced_trainer_exposure_allowed and (
-            hazard_conflict is not None or getattr(plan, "forced_trainer_exposure", False)
+        if (
+            trainer_avoidance_enabled
+            and not forced_trainer_exposure_allowed
+            and (hazard_conflict is not None or getattr(plan, "forced_trainer_exposure", False))
         ):
             if hazard_conflict is None:
                 detail = "planner marked route as forced trainer exposure"
@@ -2652,7 +2634,9 @@ class AgentControlLoop:
         )
 
     @staticmethod
-    def _trainer_hazard_coordinates(world, allowed_ids: frozenset = frozenset(), avoid_ids: frozenset = frozenset()) -> set[tuple[int, int]]:
+    def _trainer_hazard_coordinates(
+        world, allowed_ids: frozenset = frozenset(), avoid_ids: frozenset = frozenset()
+    ) -> set[tuple[int, int]]:
         """Return live trainer sight and approach positions on this map.
 
         Trainer hazards are deliberately separate from collision.  The player
@@ -2742,7 +2726,10 @@ class AgentControlLoop:
             and action.action_type is NavigationActionType.MOVE
             and action.destination is not None
             and self._trainer_avoidance_enabled()
-            and action.destination in self._trainer_hazard_coordinates(observation.overworld, self._allowed_trainer_ids(), self._avoid_trainer_ids())
+            and action.destination
+            in self._trainer_hazard_coordinates(
+                observation.overworld, self._allowed_trainer_ids(), self._avoid_trainer_ids()
+            )
         ):
             self._report("TRAINER_HAZARD_BLOCKED " f"source={action.source!r} destination={action.destination!r}")
             return action
@@ -2855,7 +2842,11 @@ class AgentControlLoop:
         """
 
         now = int(getattr(context, "frame", 0) or 0)
-        for destination in [d for d in self._locally_blocked_destinations if now - self._local_block_frames.get(d, now) >= _LOCAL_BLOCK_LIFETIME_FRAMES]:
+        for destination in [
+            d
+            for d in self._locally_blocked_destinations
+            if now - self._local_block_frames.get(d, now) >= _LOCAL_BLOCK_LIFETIME_FRAMES
+        ]:
             self._locally_blocked_destinations.discard(destination)
             self._local_block_frames.pop(destination, None)
 
@@ -2973,7 +2964,9 @@ class AgentControlLoop:
 
         world = NavigationWorld.from_overworld(world_observation)
         trainer_hazards = (
-            self._trainer_hazard_coordinates(world_observation, self._allowed_trainer_ids(), self._avoid_trainer_ids()) if self._trainer_avoidance_enabled() else set()
+            self._trainer_hazard_coordinates(world_observation, self._allowed_trainer_ids(), self._avoid_trainer_ids())
+            if self._trainer_avoidance_enabled()
+            else set()
         )
         start = (world_observation.map_id, world_observation.player_coordinates)
         blocked_coordinates = self._blocked_coordinates(world_observation)
@@ -3478,6 +3471,7 @@ class AgentControlLoop:
         key = _navigation_request_key(start, planning_goal, world)
         dynamic_blocked_revision, _transition_revision = world.revision_key()
         failure_key = (key, dynamic_blocked_revision, _navigation_failure_revision(world))
+
         def operation(cancel_check):
             began = monotonic()
             search_telemetry.begin()
@@ -3617,10 +3611,7 @@ class AgentControlLoop:
         self._automatic_trainer_wait_observations = 0
         self._invalidate_plan(reason, observation=observation)
         state_cache.invalidate_runtime_observations()
-        self._report(
-            f"WATCHDOG: {reason} trainer={key[0]!r} location={key[1]!r} "
-            f"action='invalidate_and_reobserve'"
-        )
+        self._report(f"WATCHDOG: {reason} trainer={key[0]!r} location={key[1]!r} " f"action='invalidate_and_reobserve'")
         wait_action = AgentAction(AgentActionType.WAIT_REOBSERVE, reason=reason)
         wait_decision = ActionDecision(wait_action, decision.goal_evaluation)
         return wait_decision, self._executor.execute(wait_action, observation)
@@ -3889,9 +3880,7 @@ class AgentControlLoop:
         route_coordinates = {
             location[1]
             for location in route_locations
-            if isinstance(location, tuple)
-            and len(location) == 2
-            and location[0] == current[0]
+            if isinstance(location, tuple) and len(location) == 2 and location[0] == current[0]
         }
         names = {
             0: "map",
@@ -3922,9 +3911,7 @@ class AgentControlLoop:
             next_action_coordinates = {
                 location[1]
                 for location in next_action_locations
-                if isinstance(location, tuple)
-                and len(location) == 2
-                and location[0] == current[0]
+                if isinstance(location, tuple) and len(location) == 2 and location[0] == current[0]
             }
             if changed_blocked & next_action_coordinates:
                 return True, detail + " relevant=immediate_blocked_route_tile"
@@ -3976,8 +3963,7 @@ class AgentControlLoop:
                 if old_trigger == new_trigger:
                     continue
                 if all(
-                    trigger is None or is_nontrainer_runtime_object(trigger)
-                    for trigger in (old_trigger, new_trigger)
+                    trigger is None or is_nontrainer_runtime_object(trigger) for trigger in (old_trigger, new_trigger)
                 ):
                     continue
                 for trigger in (old_triggers.get(trigger_id), new_triggers.get(trigger_id)):
@@ -4212,10 +4198,7 @@ class AgentControlLoop:
             # the terminal evaluation alive and let the goal-specific
             # completion/interaction branch below inspect the fresh world.
             self._cached_world_signature = current_world_signature
-            self._report(
-                "ROUTE_SIGNATURE_UPDATED "
-                f"reason='completed route at destination' location={location!r}"
-            )
+            self._report("ROUTE_SIGNATURE_UPDATED " f"reason='completed route at destination' location={location!r}")
             world_signature_changed = False
         if world_signature_changed and cached_action is not None:
             # A newly loaded trainer can make a later edge unsafe before it
@@ -4274,9 +4257,7 @@ class AgentControlLoop:
                     cached_target = cached_engagement.interaction_target
                 if isinstance(cached_target, (ActivateTrigger, ReachInteractionPosition)):
                     world = NavigationWorld.from_overworld(observation.overworld)
-                    if not GoalAwareNavigator(world).satisfies(
-                        location, observation.overworld.facing, cached_target
-                    ):
+                    if not GoalAwareNavigator(world).satisfies(location, observation.overworld.facing, cached_target):
                         # A plan may have reached the source tile without the
                         # final turn being accepted by the emulator. Never
                         # issue A on geometric adjacency alone.
@@ -5113,14 +5094,11 @@ class AgentControlLoop:
             # background search for the already-satisfied ReachLocation can
             # occupy the single-flight worker and delay that handoff.
             local_completion_reason = (
-                _map_goal_completion_reason(observation)
-                if interaction_type is InteractionType.OVERWORLD
-                else None
+                _map_goal_completion_reason(observation) if interaction_type is InteractionType.OVERWORLD else None
             )
             if local_completion_reason is not None:
                 self._report(
-                    "NAVIGATION_PLAN_SUPPRESSED "
-                    f"reason='goal already reached' target={_goal_target(self._goal)!r}"
+                    "NAVIGATION_PLAN_SUPPRESSED " f"reason='goal already reached' target={_goal_target(self._goal)!r}"
                 )
                 # Keep the normal goal evaluator responsible for the terminal
                 # result and supply it an already-complete empty plan.  This

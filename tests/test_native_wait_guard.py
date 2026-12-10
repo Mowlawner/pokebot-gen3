@@ -52,7 +52,9 @@ def test_an_unreadable_game_is_not_a_wait():
 
 def test_the_release_is_reported_on_the_first_press():
     reports = []
-    guard, _, _ = make(True, release_after=1, press_every=1, report=lambda frames, presses: reports.append((frames, presses)))
+    guard, _, _ = make(
+        True, release_after=1, press_every=1, report=lambda frames, presses: reports.append((frames, presses))
+    )
     guard.step()
     assert reports == [(1, 1)]
 
@@ -73,7 +75,9 @@ def test_the_captured_viridian_forest_sign_wait_is_released_by_the_guard():
     directory = ROOT / "profiles" / "_probe_firered"
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: BPR\n  revision: 1\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: BPR\n  revision: 1\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 
@@ -85,7 +89,9 @@ def test_the_captured_viridian_forest_sign_wait_is_released_by_the_guard():
     from modules.native_wait_guard import NativeWaitGuard, live_native_wait
     from modules.tasks import get_global_script_context
 
-    context.emulator.load_save_state((ROOT / "tests" / "states" / "firered" / "viridian_forest_exit_sign_waiting_for_a.ss1").read_bytes())
+    context.emulator.load_save_state(
+        (ROOT / "tests" / "states" / "firered" / "viridian_forest_exit_sign_waiting_for_a.ss1").read_bytes()
+    )
     for _ in range(5):
         context.emulator.run_single_frame()
     assert get_global_script_context().native_function_name == "WaitForAorBPress"

@@ -13,7 +13,13 @@ from modules.navigation import (
     plan_observed_warp_locally,
     plan_with_world_navigation,
 )
-from modules.overworld import MapConnectionObservation, TriggerObservation, WarpActivation, WarpObservation, WorldTransition
+from modules.overworld import (
+    MapConnectionObservation,
+    TriggerObservation,
+    WarpActivation,
+    WarpObservation,
+    WorldTransition,
+)
 from modules.world_navigation import WorldEdge, WorldMapGraph
 
 
@@ -168,9 +174,7 @@ class GlobalNavigationTests(unittest.TestCase):
         source_map, middle_map, target_map = (704, 0), (704, 1), (704, 2)
         tiles = {}
         for x in range(5):
-            tiles[(source_map, (x, 0))] = NavigableTile(
-                (source_map, (x, 0)), False, frozenset(Direction)
-            )
+            tiles[(source_map, (x, 0))] = NavigableTile((source_map, (x, 0)), False, frozenset(Direction))
             # The two middle-map corridors are deliberately independent. The
             # upper corridor contains the trainer hazard; only its lower
             # counterpart can reach the final exit under AVOID.
@@ -180,12 +184,8 @@ class GlobalNavigationTests(unittest.TestCase):
                     False,
                     frozenset((Direction.East, Direction.West)),
                 )
-        tiles[(source_map, (4, 1))] = NavigableTile(
-            (source_map, (4, 1)), False, frozenset(Direction)
-        )
-        tiles[(target_map, (0, 0))] = NavigableTile(
-            (target_map, (0, 0)), False, frozenset(Direction)
-        )
+        tiles[(source_map, (4, 1))] = NavigableTile((source_map, (4, 1)), False, frozenset(Direction))
+        tiles[(target_map, (0, 0))] = NavigableTile((target_map, (0, 0)), False, frozenset(Direction))
 
         upper_entry = WorldTransition(
             (source_map, (4, 0)),
@@ -295,8 +295,7 @@ class GlobalNavigationTests(unittest.TestCase):
     def test_general_route_cannot_use_pokemon_center_as_transit(self):
         source_map, center_map, target_map = (91, 0), (91, 1), (91, 2)
         tiles = {
-            (source_map, (x, 0)): NavigableTile((source_map, (x, 0)), False, frozenset(Direction))
-            for x in range(9)
+            (source_map, (x, 0)): NavigableTile((source_map, (x, 0)), False, frozenset(Direction)) for x in range(9)
         }
         tiles.update(
             {
@@ -431,9 +430,7 @@ class GlobalNavigationTests(unittest.TestCase):
             for x in range(4)
         }
         tiles[(target_map, (0, 0))] = NavigableTile((target_map, (0, 0)), False, frozenset(Direction))
-        graph = WorldMapGraph(
-            (WorldEdge(source_map, target_map, "warp", ((2, 1),), ((0, 0),)),)
-        )
+        graph = WorldMapGraph((WorldEdge(source_map, target_map, "warp", ((2, 1),), ((0, 0),)),))
 
         plan, _ = plan_with_world_navigation(
             NavigationWorld(tiles=tiles, transitions=(warp,), facing=Direction.East),
@@ -648,9 +645,7 @@ class AllowTrainerIdsTests(unittest.TestCase):
     MAP = (57, 0)
 
     def _world(self, *affordance_ids):
-        tiles = {
-            (self.MAP, (x, 0)): NavigableTile((self.MAP, (x, 0)), False, frozenset(Direction)) for x in range(6)
-        }
+        tiles = {(self.MAP, (x, 0)): NavigableTile((self.MAP, (x, 0)), False, frozenset(Direction)) for x in range(6)}
         triggers = tuple(
             TriggerObservation(
                 affordance_id,
@@ -722,7 +717,9 @@ class SameMapInteractionTests(unittest.TestCase):
             if with_trigger
             else ()
         )
-        return map_id, NavigationWorld(tiles=tiles, triggers=triggers, facing=Direction.East, static_metadata_frozen=True)
+        return map_id, NavigationWorld(
+            tiles=tiles, triggers=triggers, facing=Direction.East, static_metadata_frozen=True
+        )
 
     def test_the_player_walks_to_the_interaction_position_not_nowhere(self):
         map_id, nav_world = self.make()

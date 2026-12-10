@@ -42,7 +42,6 @@ from modules.pokemon_party import get_party
 from modules.state_cache import state_cache
 from modules.trainer_checkpoints import trainer_checkpoint_for_battle
 
-
 _CAMPAIGN_PLANNER_RETRY_LIMIT = 60
 
 # The expectiminimax search is pure and CPU-bound (up to 1.5 s per turn). Run on the emulator thread it froze every frame while it
@@ -165,9 +164,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
     def switch_target_validation_reason(self, battle_state: BattleState, party_index: int) -> str:
         try:
             active_indices = {
-                battler.party_index
-                for battler in battle_state.own_side.active_battlers
-                if battler is not None
+                battler.party_index for battler in battle_state.own_side.active_battlers if battler is not None
             }
             if party_index in active_indices:
                 return "target is already active"
@@ -462,10 +459,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             return None
         context.battle_empty_root_replan_used = True
         diagnostic_print(
-            lambda: (
-                "CAMPAIGN_PLANNER_REFRESH: "
-                "status='empty_root' action='fresh_observation_replan' attempt=1"
-            ),
+            lambda: ("CAMPAIGN_PLANNER_REFRESH: " "status='empty_root' action='fresh_observation_replan' attempt=1"),
             trace=False,
             prefix="CAMPAIGN_PLANNER_REFRESH",
         )
@@ -553,7 +547,10 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 return prefetched[1]
         if not _background_planning_enabled():
             return plan_battle_state(
-                battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                battle_state,
+                default_battle_recorder.knowledge,
+                incoming_opponent=incoming_opponent,
+                free_switch=free_switch,
             )
         signature = _plan_signature(battle_state)
         if free_switch:
@@ -583,7 +580,10 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                     )
                 )
                 return plan_battle_state(
-                    battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                    battle_state,
+                    default_battle_recorder.knowledge,
+                    incoming_opponent=incoming_opponent,
+                    free_switch=free_switch,
                 )
             else:
                 try:
@@ -591,9 +591,14 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 except Exception as error:
                     # A worker process that died or could not return its answer: the pool is switched off and the thread path decides this turn.
                     battle_search_pool.disable(f"search failed: {type(error).__name__}: {str(error)[:120]}")
-                    print_always(lambda: f"BATTLE_SEARCH_POOL: worker search failed ({error!r}); using the thread path from now on")
+                    print_always(
+                        lambda: f"BATTLE_SEARCH_POOL: worker search failed ({error!r}); using the thread path from now on"
+                    )
                     return plan_battle_state(
-                        battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                        battle_state,
+                        default_battle_recorder.knowledge,
+                        incoming_opponent=incoming_opponent,
+                        free_switch=free_switch,
                     )
                 finish_planner_decision(decision, pending.planner_context)
                 # How long the battle menu waited for this answer: the game idles (frames, no input) until the search returns, which is the
@@ -616,7 +621,9 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             via = "process"
             if future is None:
                 future, via = _plan_executor().submit(BattlePlanner().plan, planner_context), "thread"
-            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0), via)
+            self._pending_plan = _PendingPlan(
+                signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0), via
+            )
             raise PlanPending
 
         return plan_battle_state(
@@ -718,8 +725,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         # relevant to classification and diagnostics, while missing roots,
         # untranslatable roots, and known objective failure still stop below.
         autonomous_root_allowed = bool(
-            stochastic_result is not None
-            and getattr(stochastic_result, "is_autonomous_root", False)
+            stochastic_result is not None and getattr(stochastic_result, "is_autonomous_root", False)
         )
         accepted = (safe or autonomous_root_allowed) and planner_action is not None
         diagnostic_print(
@@ -737,9 +743,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         )
         if accepted:
             context.battle_decision_source = (
-                "CAMPAIGN EXPECTIMINIMAX"
-                if safe
-                else "CAMPAIGN EXPECTIMINIMAX BEST_AVAILABLE"
+                "CAMPAIGN EXPECTIMINIMAX" if safe else "CAMPAIGN EXPECTIMINIMAX BEST_AVAILABLE"
             )
             rationale = getattr(planner_decision, "rationale", "planner-selected action")
             context.battle_decision_detail = (
@@ -881,13 +885,18 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         """
 
         try:
-            from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap, _encounter_experience_reward
+            from modules.battle_strategies.nuzlocke_level_balancing import (
+                _active_level_cap,
+                _encounter_experience_reward,
+            )
             from modules.nuzlocke.level_cap import experience_remaining_in_cap
 
             cap = _active_level_cap()
             if cap is None:
                 return None
-            reward = max((_encounter_experience_reward(battle_state, opponent=foe) or 0 for foe in foes.values()), default=0)
+            reward = max(
+                (_encounter_experience_reward(battle_state, opponent=foe) or 0 for foe in foes.values()), default=0
+            )
             share = reward // 2
             if share <= 0:
                 return None
@@ -928,8 +937,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             bench = [
                 (index, pokemon)
                 for index, pokemon in enumerate(party)
-                if index not in active
-                and self.pokemon_can_battle(pokemon)
+                if index not in active and self.pokemon_can_battle(pokemon)
                 # Members above the level cap are benched (owner, 2026-11-30), unless nobody else is left.
                 and (index not in roster.benched or roster.forced)
             ]

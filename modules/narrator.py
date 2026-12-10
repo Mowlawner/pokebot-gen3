@@ -107,9 +107,13 @@ def narrate(
         template = _BATTLE_PHRASES.get(fields.get("kind", ""))
         if template is None:
             return None
-        return template.format(opponent=fields.get("opponent", "Pokémon"), reason=fields.get("reason", "no reason given"))
+        return template.format(
+            opponent=fields.get("opponent", "Pokémon"), reason=fields.get("reason", "no reason given")
+        )
     if kind == "CAMPAIGN_HEALING_NECESSARY":
-        reason = _HEAL_REASONS.get(fields.get("reasons", ""), (fields.get("reasons") or "the party is hurt").replace("_", " "))
+        reason = _HEAL_REASONS.get(
+            fields.get("reasons", ""), (fields.get("reasons") or "the party is hurt").replace("_", " ")
+        )
         return f"Going to heal first: {reason}."
     if kind == "CAMPAIGN_TRAINER_HUNT":
         trainer = (fields.get("trainer") or "a trainer").rsplit(":", 1)[-1]
@@ -119,7 +123,9 @@ def narrate(
     if kind == "CAMPAIGN_LEVEL_SPREAD":
         spread, band = fields.get("spread", "?"), fields.get("band", "?")
         outside = fields.get("outside_band", "[]")
-        return f"Team level spread is {spread} (band {band})" + ("." if outside in ("[]", "") else f"; ahead of the band: {outside.strip('[]')}.")
+        return f"Team level spread is {spread} (band {band})" + (
+            "." if outside in ("[]", "") else f"; ahead of the band: {outside.strip('[]')}."
+        )
     if kind == "CAMPAIGN_TRAINING_DECLINED_RECOVERY":
         return "A training fight went badly; healing before training again."
     if kind == "PICKUP_COLLECTED":
@@ -195,6 +201,8 @@ class Narrator:
             return None
         self._last_by_sentence[sentence] = now
         if len(self._last_by_sentence) > 200:
-            self._last_by_sentence = {key: stamp for key, stamp in self._last_by_sentence.items() if now - stamp < self._repeat_seconds}
+            self._last_by_sentence = {
+                key: stamp for key, stamp in self._last_by_sentence.items() if now - stamp < self._repeat_seconds
+            }
         self._say(sentence)
         return sentence

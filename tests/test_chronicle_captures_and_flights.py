@@ -6,12 +6,39 @@ from unittest.mock import patch
 from modules import battle_plan_log
 from modules.nuzlocke import chronicle_live
 from modules.nuzlocke.identity import PokemonIdentity
-from modules.nuzlocke.events import BattleStarted, PokemonCaptured, PokemonFainted, PokemonStorageLocation, StorageChanged, WhiteoutOccurred
-from tests.test_chronicle import ALICE, BOB, battler, ended, member, of, recorder, snapshot, started, store  # noqa: F401  (store is a fixture)
+from modules.nuzlocke.events import (
+    BattleStarted,
+    PokemonCaptured,
+    PokemonFainted,
+    PokemonStorageLocation,
+    StorageChanged,
+    WhiteoutOccurred,
+)
+from tests.test_chronicle import (
+    ALICE,
+    BOB,
+    battler,
+    ended,
+    member,
+    of,
+    recorder,
+    snapshot,
+    started,
+    store,
+)  # noqa: F401  (store is a fixture)
 
 
 def tutorial_started(frame):
-    return BattleStarted(frame, ("IsMaster", "WallyTutorial"), False, True, False, location=(0, 17), encounter_eligible=False, opponent_species=("Ralts",))
+    return BattleStarted(
+        frame,
+        ("IsMaster", "WallyTutorial"),
+        False,
+        True,
+        False,
+        location=(0, 17),
+        encounter_eligible=False,
+        opponent_species=("Ralts",),
+    )
 
 
 class TestCaptures:
@@ -19,12 +46,20 @@ class TestCaptures:
         rec = recorder(store)
         mine = member(ALICE, "Linda", "Mudkip", 14)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Nincada", 20, 20)]), events=[started(110, species=("Nincada",))])
-        rec.observe(snapshot(300, [mine]), events=[
-            StorageChanged(290, (PokemonStorageLocation(BOB, 0, 0),), ()),  # stored before the capture event arrives (live run 105702)
-            PokemonCaptured(300, BOB, (0, 31), "Nincada"),
-            ended(300, "Caught"),
-        ])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Nincada", 20, 20)]),
+            events=[started(110, species=("Nincada",))],
+        )
+        rec.observe(
+            snapshot(300, [mine]),
+            events=[
+                StorageChanged(
+                    290, (PokemonStorageLocation(BOB, 0, 0),), ()
+                ),  # stored before the capture event arrives (live run 105702)
+                PokemonCaptured(300, BOB, (0, 31), "Nincada"),
+                ended(300, "Caught"),
+            ],
+        )
         captured = of(store, "pokemon_captured")
         assert len(captured) == 1
         assert captured[0]["details"]["species"] == "Nincada" and captured[0]["details"]["destination"] == "box"
@@ -34,7 +69,10 @@ class TestCaptures:
         rec = recorder(store)
         mine = member(ALICE, "Linda", "Mudkip", 14)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Wurmple", 20, 20)]), events=[started(110, species=("Wurmple",))])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Wurmple", 20, 20)]),
+            events=[started(110, species=("Wurmple",))],
+        )
         rec.observe(snapshot(300, [mine]), events=[PokemonCaptured(300, BOB, (0, 16), "Wurmple"), ended(300, "Caught")])
         rec.observe(snapshot(310, [mine, member(BOB, "Edward", "Wurmple", 3, index=1)]))
         details = of(store, "pokemon_captured")[0]["details"]
@@ -45,7 +83,10 @@ class TestCaptures:
         rec = recorder(store)
         mine = member(ALICE, "Linda", "Mudkip", 14)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Wurmple", 20, 20)]), events=[started(110)])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Wurmple", 20, 20)]),
+            events=[started(110)],
+        )
         rec.observe(snapshot(300, [mine]), events=[PokemonCaptured(300, BOB, (0, 16), "Wurmple"), ended(300, "Caught")])
         assert of(store, "pokemon_captured") == []
         rec.observe(snapshot(300 + 3601, [mine]))
@@ -108,7 +149,8 @@ class TestPartySwap:
 
     def test_a_lent_pokemon_built_over_several_frames_is_taken_back(self, store):
         """Run 48 (Ruby): the lent Zigzagoon appears at level 0 with no moves next to the player's party, gets its level and moves over the next frames, and only
-        then does the real party vanish. Everything recorded for it is retracted, and the real party coming back is not a join."""
+        then does the real party vanish. Everything recorded for it is retracted, and the real party coming back is not a join.
+        """
 
         rec = recorder(store)
         mine = member(ALICE, "Richard", "Treecko", 7)
@@ -125,7 +167,8 @@ class TestPartySwap:
 
     def test_the_party_changes_before_a_tutorial_battle_are_taken_back(self, store):
         """Run 49 (Emerald): the lent Zigzagoon is in the party, with its moves rewritten two frames later, before the tutorial battle is announced.
-        The player's whole party never leaves the snapshot in that time, so only the battle's own announcement can say it was not theirs."""
+        The player's whole party never leaves the snapshot in that time, so only the battle's own announcement can say it was not theirs.
+        """
 
         rec = recorder(store)
         mine = member(ALICE, "Richard", "Treecko", 7)
@@ -133,7 +176,9 @@ class TestPartySwap:
         rec.observe(snapshot(100, [mine, other]))
         rec.observe(snapshot(200, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 7)]))
         rec.observe(snapshot(202, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]))
-        rec.observe(snapshot(260, [member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]), events=[tutorial_started(260)])
+        rec.observe(
+            snapshot(260, [member(BOB, "ZIGZAGOON", "Zigzagoon", 7, moves=("Tackle",))]), events=[tutorial_started(260)]
+        )
         rec.observe(snapshot(900, [mine, other]), events=[ended(900, "Caught")])
         assert of(store, "pokemon_joined") == []
         assert of(store, "moves_changed") == []
@@ -150,7 +195,9 @@ class TestPartySwap:
         rec.observe(snapshot(100, [mine, other]))
         rec.observe(snapshot(200, [mine, other, member(BOB, "ZIGZAGOON", "Zigzagoon", 0, moves=())]))
         rec.observe(snapshot(201, [mine, other, lent]))
-        in_battle = snapshot(260, [mine, other, lent], own=[battler("Zigzagoon", 20, 20)], opponent=[battler("Ralts", 15, 15)])
+        in_battle = snapshot(
+            260, [mine, other, lent], own=[battler("Zigzagoon", 20, 20)], opponent=[battler("Ralts", 15, 15)]
+        )
         in_battle.battle.battle_type = ("IsMaster", "WallyTutorial")
         rec.observe(in_battle)
         rec.observe(snapshot(900, [mine, other]))
@@ -189,14 +236,23 @@ class TestFlights:
         rec = recorder(store)
         mine = member(ALICE, "Linda", "Mudkip", 14)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Seedot", 18, 18)]), events=[started(110, trainer=trainer, species=("Seedot",))])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Seedot", 18, 18)]),
+            events=[started(110, trainer=trainer, species=("Seedot",))],
+        )
         if flee is not None:
-            battle_plan_log.note_flee(*flee)  # the planner decides to run during the battle, after the chronicle opened it
+            battle_plan_log.note_flee(
+                *flee
+            )  # the planner decides to run during the battle, after the chronicle opened it
         rec.observe(snapshot(300, [mine]), events=[ended(300, outcome, trainer=trainer)])
         return rec
 
     def test_the_player_running_is_recorded_as_the_player_with_the_reason(self, store):
-        self.run_battle(store, "RanAway", flee=("safety", "capture planner: no plan keeps the active Pokemon within the faint bound"))
+        self.run_battle(
+            store,
+            "RanAway",
+            flee=("safety", "capture planner: no plan keeps the active Pokemon within the faint bound"),
+        )
         fled = of(store, "battle_fled")[0]["details"]
         assert fled["fled_by"] == "player" and fled["reason"] == "safety" and "faint bound" in fled["detail"]
         assert fled["opponent_species"] == ["Seedot"]
@@ -233,8 +289,14 @@ class TestWildFaints:
         rec = recorder(store)
         mine = member(ALICE, "Omar", "Shroomish", 9)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Shroomish", 17, 31)], opponent=[battler("Taillow", 13, 21)]), events=[started(110, species=("Taillow",))])
-        rec.observe(snapshot(300, [mine], own=[battler("Shroomish", 0, 31)], opponent=[battler("Taillow", 13, 21)]), events=[self.faint()])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Shroomish", 17, 31)], opponent=[battler("Taillow", 13, 21)]),
+            events=[started(110, species=("Taillow",))],
+        )
+        rec.observe(
+            snapshot(300, [mine], own=[battler("Shroomish", 0, 31)], opponent=[battler("Taillow", 13, 21)]),
+            events=[self.faint()],
+        )
         death = of(store, "pokemon_fainted")[0]["details"]
         assert death["wild"] is True and death["nickname"] == "Omar"
 
@@ -242,7 +304,10 @@ class TestWildFaints:
         rec = recorder(store)
         mine = member(ALICE, "Omar", "Shroomish", 9)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Shroomish", 17, 31)], opponent=[battler("Taillow", 13, 21)]), events=[started(110, species=("Taillow",))])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Shroomish", 17, 31)], opponent=[battler("Taillow", 13, 21)]),
+            events=[started(110, species=("Taillow",))],
+        )
         rec.observe(snapshot(300, [mine]), events=[ended(300, "Lost"), self.faint()])  # the end is processed first
         assert of(store, "pokemon_fainted")[0]["details"]["wild"] is True
 
@@ -250,9 +315,15 @@ class TestWildFaints:
         rec = recorder(store)
         mine = member(ALICE, "Omar", "Shroomish", 9)
         rec.observe(snapshot(100, [mine]))
-        rec.observe(snapshot(110, [mine], own=[battler("Shroomish", 5, 31)], opponent=[battler("Taillow", 13, 21)]), events=[started(110, species=("Taillow",))])
+        rec.observe(
+            snapshot(110, [mine], own=[battler("Shroomish", 5, 31)], opponent=[battler("Taillow", 13, 21)]),
+            events=[started(110, species=("Taillow",))],
+        )
         rec.observe(snapshot(300, [mine]), events=[self.faint(), ended(300, "Lost"), WhiteoutOccurred(300, True)])
-        assert [entry["kind"] for entry in store.pending if entry["kind"] in ("pokemon_fainted", "whiteout")] == ["pokemon_fainted", "whiteout"]
+        assert [entry["kind"] for entry in store.pending if entry["kind"] in ("pokemon_fainted", "whiteout")] == [
+            "pokemon_fainted",
+            "whiteout",
+        ]
 
 
 class TestTrainerClassLabels:

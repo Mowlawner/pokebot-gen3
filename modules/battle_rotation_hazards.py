@@ -136,7 +136,8 @@ def level_up_move_names(species: Any, level: int) -> set[str]:
         return {
             entry.move.name
             for entry in getattr(getattr(species, "learnset", None), "level_up", ())
-            if int(getattr(entry, "level", 0) or 0) <= int(level) and getattr(getattr(entry, "move", None), "name", None)
+            if int(getattr(entry, "level", 0) or 0) <= int(level)
+            and getattr(getattr(entry, "move", None), "name", None)
         }
     except (AttributeError, TypeError, ValueError):
         return set()

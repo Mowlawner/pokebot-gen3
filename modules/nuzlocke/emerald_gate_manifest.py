@@ -37,7 +37,6 @@ from .gate_impact import (
 )
 from modules.trainer_checkpoints import TrainerPokemon
 
-
 EMERALD_GAME_ID = "emerald"
 EMERALD_SOURCE_REVISION = "5eff78649e7170a877b961ef0b3da13b81a16038"
 EMERALD_SCANNER_VERSION = "emerald-source-1"
@@ -358,9 +357,11 @@ def _annotate_report(
         )
 
     annotated = tuple(
-        annotate_candidate_with_route_impact(candidate, annotations[candidate.candidate_id])
-        if candidate.candidate_id in annotations
-        else candidate
+        (
+            annotate_candidate_with_route_impact(candidate, annotations[candidate.candidate_id])
+            if candidate.candidate_id in annotations
+            else candidate
+        )
         for candidate in report.candidates
     )
     return (
@@ -438,10 +439,7 @@ EMERALD_GATE_MANIFEST = EmeraldGateManifest(
                 28,
                 "PetalburgCity_OnFrame",
             ),
-            guard_expression=(
-                "map_script_2 VAR_PETALBURG_CITY_STATE, 2, "
-                "PetalburgCity_EventScript_WallyTutorial"
-            ),
+            guard_expression=("map_script_2 VAR_PETALBURG_CITY_STATE, 2, " "PetalburgCity_EventScript_WallyTutorial"),
             guard_symbol="VAR_PETALBURG_CITY_STATE",
             guard_value="2",
             affected_maps=("MAP_PETALBURG_CITY",),
@@ -458,10 +456,7 @@ EMERALD_GATE_MANIFEST = EmeraldGateManifest(
                 8,
                 "OldaleTown_OnTransition",
             ),
-            guard_expression=(
-                "call_if_unset FLAG_ADVENTURE_STARTED, "
-                "OldaleTown_EventScript_BlockWestEntrance"
-            ),
+            guard_expression=("call_if_unset FLAG_ADVENTURE_STARTED, " "OldaleTown_EventScript_BlockWestEntrance"),
             guard_symbol="FLAG_ADVENTURE_STARTED",
             guard_value="OldaleTown_EventScript_BlockWestEntrance",
             affected_maps=("MAP_OLDALE_TOWN",),
@@ -505,10 +500,7 @@ EMERALD_GATE_MANIFEST = EmeraldGateManifest(
             candidate_id="emerald:script_event:3b0fd3f96b9dcdd8ed31",
             map_id=MapRSE.ROUTE104.value,
             required_facts=("petalburg_wally_scene_complete",),
-            description=(
-                "Petalburg westward traversal into Route 104 requires the "
-                "completed Wally scene"
-            ),
+            description=("Petalburg westward traversal into Route 104 requires the " "completed Wally scene"),
         ),
     ),
     trainer_overrides=(

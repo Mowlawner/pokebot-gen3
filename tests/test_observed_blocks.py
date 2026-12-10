@@ -10,7 +10,7 @@ from modules.map_path import Direction
 from modules.nuzlocke import observed_blocks as ob
 
 OLDALE, ROUTE102 = (0, 10), (0, 17)
-STEP = (((OLDALE, (1, 10)), (OLDALE, (0, 10))))
+STEP = ((OLDALE, (1, 10)), (OLDALE, (0, 10)))
 
 
 @pytest.fixture(autouse=True)
@@ -68,10 +68,17 @@ def fake_loop(step_goal_map=ROUTE102, action_type=NavigationActionType.MOVE):
     action = NavigationAction(action_type, Direction.West, (OLDALE, (1, 10)), (OLDALE, (0, 10)))
     goal = NavigationGoal(ReachWarp(destination_map=step_goal_map, destination=None, warp=None))
     reports = []
-    return SimpleNamespace(
-        _cached_actions=(action,), _cached_action_index=0, _cached_goal=goal, _goal=goal, _report=reports.append,
-        _explain_observed_block=AgentControlLoop._explain_observed_block,
-    ), reports
+    return (
+        SimpleNamespace(
+            _cached_actions=(action,),
+            _cached_action_index=0,
+            _cached_goal=goal,
+            _goal=goal,
+            _report=reports.append,
+            _explain_observed_block=AgentControlLoop._explain_observed_block,
+        ),
+        reports,
+    )
 
 
 def test_the_loop_raises_once_a_step_has_ended_in_a_script_three_times():
@@ -105,7 +112,9 @@ def test_the_runtime_reachability_check_refuses_a_map_behind_a_learned_block(mon
     monkeypatch.setattr(
         campaign_reachability,
         "assess_campaign_reachability",
-        lambda state, destination, **kwargs: CampaignReachability(destination, CampaignReachabilityStatus.REACHABLE_NOW, route),
+        lambda state, destination, **kwargs: CampaignReachability(
+            destination, CampaignReachabilityStatus.REACHABLE_NOW, route
+        ),
     )
     assert resource_runtime._campaign_can_reach_now((24, 11)) is True
     interrupt(3, signature=("sig", 0))
@@ -123,7 +132,9 @@ def _state(**facts):
         return SimpleNamespace(status=FactStatus.KNOWN, value=value)
 
     return SimpleNamespace(
-        campaign_facts=SimpleNamespace(**{name: fact(value) for name, value in facts.items()}, capability=lambda name: fact(False)),
+        campaign_facts=SimpleNamespace(
+            **{name: fact(value) for name, value in facts.items()}, capability=lambda name: fact(False)
+        ),
         has_badge=lambda name: fact(False),
     )
 
@@ -132,17 +143,22 @@ def test_a_learned_block_is_explained_by_the_reviewed_requirement_for_the_map_it
     from modules.nuzlocke.campaign_access import CampaignAccessRequirement
 
     requirement = CampaignAccessRequirement(
-        "route102:oldale_adventure_started", ROUTE102, required_facts=("pokedex_received",),
+        "route102:oldale_adventure_started",
+        ROUTE102,
+        required_facts=("pokedex_received",),
         description="Oldale's westward exit requires the Pokédex handoff",
         provenance=(
-            ("producer_actions", "setflag:GivePokedex"), ("completion_evidence", "pokedex_received"),
+            ("producer_actions", "setflag:GivePokedex"),
+            ("completion_evidence", "pokedex_received"),
             ("source", "data/maps/OldaleTown/scripts.inc:8#OldaleTown_OnTransition"),
         ),
     )
     explanation = ob.explain_block(_block(), _state(pokedex_received=False), [requirement])
     assert explanation.requirement_id == "route102:oldale_adventure_started"
     assert explanation.unmet_facts and "pokedex_received" in explanation.unmet_facts[0]
-    assert explanation.producer_actions == "setflag:GivePokedex" and explanation.completion_evidence == "pokedex_received"
+    assert (
+        explanation.producer_actions == "setflag:GivePokedex" and explanation.completion_evidence == "pokedex_received"
+    )
     text = ob.describe_block(_block(), explanation)
     assert "explained by route102:oldale_adventure_started" in text and "GivePokedex" in text
 

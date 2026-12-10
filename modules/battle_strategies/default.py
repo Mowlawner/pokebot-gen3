@@ -45,9 +45,7 @@ def _double_battle_response_profile(util: BattleStrategyUtil, opponent, defender
         try:
             damage = util.calculate_move_damage_range(move, opponent, defender)
             normal.append(max(0, int(getattr(damage, "max", 0))))
-            critical_damage = util.calculate_move_damage_range(
-                move, opponent, defender, is_critical_hit=True
-            )
+            critical_damage = util.calculate_move_damage_range(move, opponent, defender, is_critical_hit=True)
             critical.append(max(0, int(getattr(critical_damage, "max", normal[-1]))))
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             continue
@@ -98,9 +96,7 @@ class DefaultBattleStrategy(BattleStrategy):
 
         try:
             active_indices = {
-                battler.party_index
-                for battler in battle_state.own_side.active_battlers
-                if battler is not None
+                battler.party_index for battler in battle_state.own_side.active_battlers if battler is not None
             }
             if party_index in active_indices:
                 return "target is already active"
@@ -558,9 +554,7 @@ class DefaultBattleStrategy(BattleStrategy):
             critical_incoming = {logical_index: 0 for logical_index, battler in own if battler is not None}
             for opponent_name, _opponent in opponents:
                 defeated_before_response = any(
-                    candidate is not None
-                    and candidate["opponent"] == opponent_name
-                    and candidate["ko_before_response"]
+                    candidate is not None and candidate["opponent"] == opponent_name and candidate["ko_before_response"]
                     for candidate in selected
                 )
                 for logical_index, battler in own:

@@ -11,7 +11,13 @@ import modules.nuzlocke.campaign_reachability as reach
 from modules.map_items import load_map_items
 from modules.nuzlocke.campaign_execution import CampaignExecutionAdapter, CampaignExecutionStatus
 from modules.nuzlocke.campaign_objectives import (
-    CampaignObjective, CampaignPredicate, ObjectiveSelection, ObjectiveStatus, RouteContext, RouteRelation, _select_available_campaign_tasks,
+    CampaignObjective,
+    CampaignPredicate,
+    ObjectiveSelection,
+    ObjectiveStatus,
+    RouteContext,
+    RouteRelation,
+    _select_available_campaign_tasks,
 )
 from modules.nuzlocke.campaign_state import Fact
 from modules.nuzlocke.item_pickups import PickupPolicy, PickupVerdict
@@ -35,7 +41,13 @@ class Flags(SceneReader):
 
 def route(detour):
     return lambda state, task, progression, graph=None: RouteContext(
-        (0, 9), (0, 15), task.destination, 10, 10 + detour, detour, RouteRelation.ON_ROUTE if detour == 0 else RouteRelation.DETOUR
+        (0, 9),
+        (0, 15),
+        task.destination,
+        10,
+        10 + detour,
+        detour,
+        RouteRelation.ON_ROUTE if detour == 0 else RouteRelation.DETOUR,
     )
 
 
@@ -50,7 +62,8 @@ class PickupTaskTests(unittest.TestCase):
 
     def open_access(self, status=None):
         patcher = patch.object(
-            reach, "assess_campaign_reachability",
+            reach,
+            "assess_campaign_reachability",
             lambda *a, **k: SimpleNamespace(status=status or reach.CampaignReachabilityStatus.REACHABLE_NOW),
         )
         patcher.start()
@@ -60,8 +73,15 @@ class PickupTaskTests(unittest.TestCase):
         no_table = lambda map_id: ()
         with patch.object(objectives, "measure_route_context", route(detour)):
             return pickup_tasks.discover_pickup_tasks(
-                self.state, (0, 15), None, pickups=pickups, reader=Flags(flags), party=(), wild_table=no_table,
-                steps_fn=lambda start, map_id, pickup: detour, **kw
+                self.state,
+                (0, 15),
+                None,
+                pickups=pickups,
+                reader=Flags(flags),
+                party=(),
+                wild_table=no_table,
+                steps_fn=lambda start, map_id, pickup: detour,
+                **kw,
             )
 
     def test_an_available_on_route_pickup_becomes_a_collect_task_with_its_reason(self):
@@ -81,14 +101,28 @@ class PickupTaskTests(unittest.TestCase):
         self.assertIn("900-step round trip", task.pickup_assessment.reason)
 
     def test_a_map_with_no_route_is_counted_not_tasked(self):
-        with patch.object(objectives, "measure_route_context", lambda *a, **k: RouteContext((0, 9), (0, 15), (0, 1), None, None, None, RouteRelation.UNREACHABLE)):
-            tasks = pickup_tasks.discover_pickup_tasks(self.state, (0, 15), None, pickups=(POTION, ELSEWHERE), reader=Flags(), party=(), wild_table=lambda m: ())
+        with patch.object(
+            objectives,
+            "measure_route_context",
+            lambda *a, **k: RouteContext((0, 9), (0, 15), (0, 1), None, None, None, RouteRelation.UNREACHABLE),
+        ):
+            tasks = pickup_tasks.discover_pickup_tasks(
+                self.state,
+                (0, 15),
+                None,
+                pickups=(POTION, ELSEWHERE),
+                reader=Flags(),
+                party=(),
+                wild_table=lambda m: (),
+            )
         self.assertEqual(tasks, ())
         self.assertEqual(pickup_tasks.unrouted[0], 2)
 
     def test_selection_takes_a_collectable_pickup_before_required_progression_and_not_a_deferred_one(self):
         required = CampaignObjective(
-            "required", "required", (CampaignPredicate("ready", "ready", lambda _: Fact.known(True)),),
+            "required",
+            "required",
+            (CampaignPredicate("ready", "ready", lambda _: Fact.known(True)),),
             CampaignPredicate("done", "done", lambda _: Fact.known(False)),
         )
         (collect,) = self.discover((POTION,))
@@ -96,11 +130,16 @@ class PickupTaskTests(unittest.TestCase):
         self.assertEqual(picked.objective.objective_id, collect.objective_id)
         self.assertIn("free item", picked.reason)
         (deferred,) = self.discover((POTION,), detour=900)
-        self.assertEqual(_select_available_campaign_tasks((required, deferred), self.state).objective.objective_id, "required")
+        self.assertEqual(
+            _select_available_campaign_tasks((required, deferred), self.state).objective.objective_id, "required"
+        )
 
     def test_a_pending_safety_task_outranks_a_pickup(self):
         safety = CampaignObjective(
-            "HEAL", "heal", (CampaignPredicate("r", "r", lambda _: Fact.known(True)),), CampaignPredicate("d", "d", lambda _: Fact.known(False)),
+            "HEAL",
+            "heal",
+            (CampaignPredicate("r", "r", lambda _: Fact.known(True)),),
+            CampaignPredicate("d", "d", lambda _: Fact.known(False)),
             task_kind="safety",
         )
         (collect,) = self.discover((POTION,))
@@ -116,8 +155,11 @@ class PickupTaskTests(unittest.TestCase):
     def test_an_unjudgeable_pickup_is_reported_not_dropped_silently(self):
         from modules.map_items import Pickup
 
-        unreadable = replace(POTION, condition_sources=("",) * (len(POTION.conditions) - 1) + ("unknown",),
-                             conditions=POTION.conditions + (("VAR_RESULT", "!=", "FALSE"),))
+        unreadable = replace(
+            POTION,
+            condition_sources=("",) * (len(POTION.conditions) - 1) + ("unknown",),
+            conditions=POTION.conditions + (("VAR_RESULT", "!=", "FALSE"),),
+        )
         printed = []
         pickup_tasks._UNRESOLVED_REPORTED[0] = None
         with patch.object(pickup_tasks, "print_always", lambda fn: printed.append(fn())):
@@ -127,7 +169,6 @@ class PickupTaskTests(unittest.TestCase):
         self.assertEqual(len(reports), 1)
         self.assertIn(unreadable.pickup_id, reports[0])
         self.assertIn("script value the scanner does not model", reports[0])
-
 
     def test_a_report_names_what_waits_and_why(self):
         (deferred,) = self.discover((POTION,), detour=900)
@@ -139,8 +180,6 @@ class PickupTaskTests(unittest.TestCase):
         self.assertEqual(len(printed), 1)
         self.assertIn("CAMPAIGN_PICKUPS_DEFER", printed[0])
         self.assertIn("900-step round trip", printed[0])
-
-
 
     def test_nothing_is_collected_before_the_pokedex_ends_the_opening(self):
         self.state = self.helper.state(balls=3)  # pokedex_received is not known true
@@ -168,7 +207,14 @@ class PickupTaskTests(unittest.TestCase):
         no_table = lambda map_id: ()
         with patch.object(objectives, "measure_route_context", route(0)):
             tasks = pickup_tasks.discover_pickup_tasks(
-                self.state, (0, 15), None, pickups=(POTION,), reader=Flags(), party=(), wild_table=no_table, steps_fn=lambda *a: None
+                self.state,
+                (0, 15),
+                None,
+                pickups=(POTION,),
+                reader=Flags(),
+                party=(),
+                wild_table=no_table,
+                steps_fn=lambda *a: None,
             )
         self.assertEqual(tasks, ())
         self.assertEqual(pickup_tasks.unrouted[0], 1)
@@ -176,8 +222,13 @@ class PickupTaskTests(unittest.TestCase):
 
 class RoundTripTests(unittest.TestCase):
     def test_a_round_trip_is_there_plus_back_on_foot_and_unreachable_is_none(self):
-        walks = {"out": SimpleNamespace(status="reachable", cost=30), "back": SimpleNamespace(status="unknown", cost=25)}
-        graph = SimpleNamespace(walking_cost=lambda a, b: walks["out"] if b[1] == (POTION.x, POTION.y) else walks["back"])
+        walks = {
+            "out": SimpleNamespace(status="reachable", cost=30),
+            "back": SimpleNamespace(status="unknown", cost=25),
+        }
+        graph = SimpleNamespace(
+            walking_cost=lambda a, b: walks["out"] if b[1] == (POTION.x, POTION.y) else walks["back"]
+        )
         self.assertEqual(pickup_tasks._round_trip_steps(graph, ((0, 9), (3, 3)), POTION.map_id, POTION), 55)
         walks["out"] = SimpleNamespace(status="unreachable", cost=None)
         self.assertIsNone(pickup_tasks._round_trip_steps(graph, ((0, 9), (3, 3)), POTION.map_id, POTION))

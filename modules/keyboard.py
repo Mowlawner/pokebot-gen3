@@ -154,7 +154,8 @@ def get_naming_screen_data() -> NamingScreen | None:
 
 def _ok_button_column(page: KeyboardPage) -> int:
     """The cursor column of the OK button. Emerald's cursor columns end where the page's characters do; Ruby and Sapphire always have nine columns, so
-    the buttons stay in column 8 even on the six-column symbols page (``COLUMN_COUNT`` in pokeruby's ``naming_screen.c``)."""
+    the buttons stay in column 8 even on the six-column symbols page (``COLUMN_COUNT`` in pokeruby's ``naming_screen.c``).
+    """
 
     return 8 if context.rom is not None and context.rom.is_rs else page.width
 

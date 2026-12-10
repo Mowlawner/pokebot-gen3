@@ -26,7 +26,6 @@ from modules.safari_strategy import (
     RSESafariStrategy,
 )
 
-
 _CAPTURE_DIRECT_STATUS_EFFECTS = frozenset({"SLEEP", "PARALYZE"})
 # These effects either inflict a status that damages the target between turns
 # or create delayed damage/fainting. They are deliberately excluded from the
@@ -331,9 +330,7 @@ class CatchStrategy(DefaultBattleStrategy):
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
             return False
 
-    def _get_safe_weakening_move(
-        self, battle_state: BattleState, ball_to_throw: Item | None = None
-    ) -> int | None:
+    def _get_safe_weakening_move(self, battle_state: BattleState, ball_to_throw: Item | None = None) -> int | None:
         """Choose a weakening move when it lowers eventual capture failure.
 
         A ball is a finite resource. Compare a weakening turn with the
@@ -346,9 +343,7 @@ class CatchStrategy(DefaultBattleStrategy):
         active = battle_state.own_side.active_battler
         util = BattleStrategyUtil(battle_state)
         ball_multiplier = (
-            self._get_poke_ball_catch_rate_multiplier(battle_state, ball_to_throw)
-            if ball_to_throw is not None
-            else 1.0
+            self._get_poke_ball_catch_rate_multiplier(battle_state, ball_to_throw) if ball_to_throw is not None else 1.0
         )
 
         ball_probability = util.calculate_catch_success_chance(
@@ -474,9 +469,7 @@ class CatchStrategy(DefaultBattleStrategy):
     def _capture_ball_count() -> int:
         try:
             return sum(
-                max(0, int(ball.quantity))
-                for ball in get_item_bag().poke_balls
-                if getattr(ball, "quantity", 0) > 0
+                max(0, int(ball.quantity)) for ball in get_item_bag().poke_balls if getattr(ball, "quantity", 0) > 0
             )
         except (AttributeError, RuntimeError, TypeError, ValueError):
             return 0
@@ -491,9 +484,7 @@ class CatchStrategy(DefaultBattleStrategy):
 
         return float("inf")
 
-    def _capture_response_profile(
-        self, battle_state: BattleState
-    ) -> tuple[float, int | None, int | None, str] | None:
+    def _capture_response_profile(self, battle_state: BattleState) -> tuple[float, int | None, int | None, str] | None:
         """Return survival probability and response ceilings for one response turn."""
 
         return 1.0, None, None, "opponent response not modeled by generic capture strategy"
@@ -540,9 +531,7 @@ class CatchStrategy(DefaultBattleStrategy):
         active_survival = max(0.0, min(1.0, active_survival))
         opponent_hp = max(0, int(opponent.current_hp))
         ball_multiplier = (
-            self._get_poke_ball_catch_rate_multiplier(battle_state, ball_to_throw)
-            if ball_to_throw is not None
-            else 1.0
+            self._get_poke_ball_catch_rate_multiplier(battle_state, ball_to_throw) if ball_to_throw is not None else 1.0
         )
         outcomes = self._capture_damage_outcomes(
             damage_min,
@@ -574,8 +563,7 @@ class CatchStrategy(DefaultBattleStrategy):
             expected_capture += probability * active_survival * capture_after_move
             active_faint_probability += probability * (1.0 - active_survival)
             eventual_failure_probability += probability * (
-                (1.0 - active_survival)
-                + active_survival * (1.0 - capture_after_move) ** ball_count
+                (1.0 - active_survival) + active_survival * (1.0 - capture_after_move) ** ball_count
             )
 
         utility = 1.0 - eventual_failure_probability
@@ -593,9 +581,7 @@ class CatchStrategy(DefaultBattleStrategy):
             active_survival,
             active_faint_probability,
             utility,
-            (
-                f"response={response_reason}; incoming={normal_incoming}/{critical_incoming}"
-            ),
+            (f"response={response_reason}; incoming={normal_incoming}/{critical_incoming}"),
             eventual_failure_probability,
         )
 
@@ -632,7 +618,9 @@ class CatchStrategy(DefaultBattleStrategy):
         return tuple(outcomes.items())
 
     @staticmethod
-    def _trace_capture_evaluation(index: int, learned_move, evaluation: CaptureMoveEvaluation | None, result: str) -> None:
+    def _trace_capture_evaluation(
+        index: int, learned_move, evaluation: CaptureMoveEvaluation | None, result: str
+    ) -> None:
         diagnostic_print(
             lambda: (
                 "BATTLE_CAPTURE_CANDIDATE: "

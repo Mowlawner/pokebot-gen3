@@ -6,8 +6,20 @@ from tools.analyze_run import load_events, summarize
 def test_the_summary_reads_a_structured_log(tmp_path):
     path = tmp_path / "events.jsonl"
     rows = [
-        {"t": "2026-11-17T18:00:00.000+00:00", "kind": "CAMPAIGN_CONTROLLER_SLOW_STEP", "frame": 10, "fields": {"elapsed_s": "24.0", "objective": "x"}, "text": "a"},
-        {"t": "2026-11-17T18:01:30.000+00:00", "kind": "FRAME_STALL", "frame": 99, "fields": {"duration_s": "5.8"}, "text": "b"},
+        {
+            "t": "2026-11-17T18:00:00.000+00:00",
+            "kind": "CAMPAIGN_CONTROLLER_SLOW_STEP",
+            "frame": 10,
+            "fields": {"elapsed_s": "24.0", "objective": "x"},
+            "text": "a",
+        },
+        {
+            "t": "2026-11-17T18:01:30.000+00:00",
+            "kind": "FRAME_STALL",
+            "frame": 99,
+            "fields": {"duration_s": "5.8"},
+            "text": "b",
+        },
         {"t": "2026-11-17T18:02:00.000+00:00", "kind": "CAMPAIGN_NO_PROGRESS", "frame": 120, "fields": {}, "text": "c"},
     ]
     path.write_text("\n".join(json.dumps(row) for row in rows))

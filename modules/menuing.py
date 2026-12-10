@@ -31,14 +31,13 @@ from modules.pokemon_party import get_party, get_party_size, PartyPokemon
 from modules.console import diagnostic_print
 from modules.tasks import get_task, get_tasks, task_is_active
 
-
 _MENU_NAVIGATION_TIMEOUT = 240
 _ROTATE_PHASE_TIMEOUT = 180
 _ROTATE_EXIT_TIMEOUT = 180
 
 
-
 _IDLE_TASK_SYMBOLS = frozenset({"TaskDummy", "Task_WeatherMain", "Task_RunPerStepCallback", "Task_RunTimeBasedEvents"})
+
 
 class MenuRotationFailure(RuntimeError):
     """Structured failure raised only when a lead rotation cannot finish."""
@@ -936,10 +935,10 @@ def should_check_for_pickup():
         [
             pokemon.ability.name == "Pickup"
             and not pokemon.is_egg
-                and (
-                    (held_item := pokemon.held_item) is None
-                    or any(_item_name_matches(held_item.name, name) for name in items_available_for_pickup)
-                )
+            and (
+                (held_item := pokemon.held_item) is None
+                or any(_item_name_matches(held_item.name, name) for name in items_available_for_pickup)
+            )
             for pokemon in get_party()
         ]
     ):
@@ -952,10 +951,7 @@ def should_check_for_pickup():
                 pokemon.ability.name == "Pickup"
                 and not pokemon.is_egg
                 and pokemon.held_item is not None
-                and any(
-                    _item_name_matches(pokemon.held_item.name, name)
-                    for name in items_available_for_pickup
-                )
+                and any(_item_name_matches(pokemon.held_item.name, name) for name in items_available_for_pickup)
             ):
                 pokemon_with_items_to_pick_up += 1
         if pokemon_with_items_to_pick_up >= context.config.battle.pickup_threshold:

@@ -65,11 +65,31 @@ def test_a_badge_guard_is_followed_through_its_switch_to_the_flag_it_checks(tmp_
     (tmp_path / "data" / "maps" / "Gateville" / "map.json").write_text(MAP_JSON)
     (tmp_path / "data" / "scripts" / "g.inc").write_text(SCRIPTS)
     (tile,) = derive_locked_tiles(tmp_path, FIRERED)
-    assert (tile.x, tile.y, tile.variable, tile.value, tile.unless_flag) == (2, 3, "VAR_GATE_SCENE", "1", "FLAG_BADGE02_GET")  # the case VAR_TEMP_1 picked, not the first
+    assert (tile.x, tile.y, tile.variable, tile.value, tile.unless_flag) == (
+        2,
+        3,
+        "VAR_GATE_SCENE",
+        "1",
+        "FLAG_BADGE02_GET",
+    )  # the case VAR_TEMP_1 picked, not the first
 
 
 def test_a_flag_gated_tile_opens_when_the_flag_is_set_and_stays_closed_when_it_is_unknown():
-    tile = LockedTile("pokefirered", "r", "v", "MAP_ROUTE23", "Route23", 13, 149, "s", "VAR_MAP_SCENE_ROUTE23", "==", "1", "refusal", "FLAG_BADGE02_GET")
+    tile = LockedTile(
+        "pokefirered",
+        "r",
+        "v",
+        "MAP_ROUTE23",
+        "Route23",
+        13,
+        149,
+        "s",
+        "VAR_MAP_SCENE_ROUTE23",
+        "==",
+        "1",
+        "refusal",
+        "FLAG_BADGE02_GET",
+    )
     assert locked_tile_coordinates(tile.map_id, Reader(1, False), (tile,)) == {(13, 149)}
     assert locked_tile_coordinates(tile.map_id, Reader(1, True), (tile,)) == frozenset()
     assert locked_tile_coordinates(tile.map_id, Reader(1, None), (tile,)) == {(13, 149)}
@@ -100,7 +120,9 @@ def test_a_firered_coordinate_scene_is_a_trainer_hazard_on_its_own_tiles_while_i
 
 
 def test_a_gym_leader_scene_is_an_interaction_not_a_hazard():
-    brock = next(b for b in _derived_scene_bindings("pokefirered") if b.script_symbol == "PewterCity_Gym_EventScript_Brock")
+    brock = next(
+        b for b in _derived_scene_bindings("pokefirered") if b.script_symbol == "PewterCity_Gym_EventScript_Brock"
+    )
     assert brock.hazard_kind is None and brock.trigger_tiles == ()
 
 
@@ -111,7 +133,10 @@ def test_a_walk_may_cross_the_scene_trainer_it_names_and_no_other():
 
     def trigger(affordance, tiles):
         return SimpleNamespace(
-            hazard_kind="trainer", kind="semantic_object", affordance_id=affordance, hazard_locations=frozenset(((1, 1), t) for t in tiles),
+            hazard_kind="trainer",
+            kind="semantic_object",
+            affordance_id=affordance,
+            hazard_locations=frozenset(((1, 1), t) for t in tiles),
             activation_locations=frozenset(),
         )
 

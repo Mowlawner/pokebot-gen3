@@ -97,17 +97,25 @@ def test_plays_the_best_rated_assignment_and_logs_the_risk_when_no_joint_action_
     right = _mon("Right", 4, 45, [tackle], 1)
     foe_a = _mon("A", 40, 10, [tackle])
     foe_b = _mon("B", 40, 10, [tackle])
-    table = {
-        (foe, "Tackle", own): (5, 6) for foe in ("A", "B") for own in ("Left", "Right")
-    }
+    table = {(foe, "Tackle", own): (5, 6) for foe in ("A", "B") for own in ("Left", "Right")}
     strategy = CampaignExpectiminimaxStrategy.__new__(CampaignExpectiminimaxStrategy)
     state = _state(left, right, foe_a, foe_b)
     lines = []
-    with patch("modules.battle_strategies.campaign.print_always", lambda message: lines.append(message() if callable(message) else message)):
-        action, _ = _run(strategy, (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage(table)), state, 1)
+    with patch(
+        "modules.battle_strategies.campaign.print_always",
+        lambda message: lines.append(message() if callable(message) else message),
+    ):
+        action, _ = _run(
+            strategy,
+            (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage(table)),
+            state,
+            1,
+        )
     assert action is not TurnAction.SwitchToManual
     assert context.battle_decision_source == "CAMPAIGN DOUBLE PLANNER"
-    assert "RISK ACCEPTED" in context.battle_decision_detail and "keeps every slot alive" in context.battle_decision_detail
+    assert (
+        "RISK ACCEPTED" in context.battle_decision_detail and "keeps every slot alive" in context.battle_decision_detail
+    )
     assert len(lines) == 1 and lines[0].startswith("CAMPAIGN_DOUBLE_PLANNER_RISK:")
 
 
@@ -121,6 +129,11 @@ def test_still_stops_for_review_when_no_assignment_can_be_built_at_all():
     foe_b = _mon("B", 40, 10, [tackle])
     strategy = CampaignExpectiminimaxStrategy.__new__(CampaignExpectiminimaxStrategy)
     state = _state(left, right, foe_a, foe_b)
-    action, _ = _run(strategy, (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage({})), state, 1)
+    action, _ = _run(
+        strategy,
+        (patch("modules.battle_strategies.campaign.get_party", return_value=[left, right]), _damage({})),
+        state,
+        1,
+    )
     assert action is TurnAction.SwitchToManual
     assert context.battle_decision_source == "CAMPAIGN DOUBLE PLANNER STOP"

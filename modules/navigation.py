@@ -58,7 +58,6 @@ from modules.profiler import (
     pathfinding_searches,
 )
 
-
 _pathfinding_call_ids = count(1)
 _failed_reach_warp_diagnostics: OrderedDict[tuple, None] = OrderedDict()
 _failed_reach_warp_diagnostics_lock = RLock()
@@ -485,10 +484,7 @@ def _reach_warp_transition_matches(transition: WorldTransition, target: ReachWar
         return True
     return any(
         transitions_match(transition, allowed)
-        or (
-            target.destination is None
-            and transition_source_matches(transition, allowed)
-        )
+        or (target.destination is None and transition_source_matches(transition, allowed))
         for allowed in target.warps
     )
 
@@ -560,16 +556,9 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
         static_models=(),
         metadata_frozen=False,
     ):
-        normalized_initial = {
-            canonical_location(location): tile
-            for location, tile in initial.items()
-        }
+        normalized_initial = {canonical_location(location): tile for location, tile in initial.items()}
         self._observed = {
-            map_id: dict(
-                (location, tile)
-                for location, tile in normalized_initial.items()
-                if location[0] == map_id
-            )
+            map_id: dict((location, tile) for location, tile in normalized_initial.items() if location[0] == map_id)
             for map_id in {location[0] for location in normalized_initial}
         }
         # Live perception is often a partial window around the avatar.  Do
@@ -581,9 +570,7 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
         self._map_ids = frozenset(canonical_map_id(map_id) for map_id in map_ids)
         self._static_maps = frozenset(canonical_map_id(map_id) for map_id in static_maps)
         self._static_models = {
-            canonical_map_id(map_id): {
-                canonical_location(location): tile for location, tile in tiles
-            }
+            canonical_map_id(map_id): {canonical_location(location): tile for location, tile in tiles}
             for map_id, tiles in static_models
         }
         self._metadata_frozen = bool(metadata_frozen)
@@ -641,7 +628,9 @@ class _LazyStaticTileMapping(Mapping[Location, NavigableTile]):
 
             metadata = get_map_metadata(map_id)
             # Trainers and Cut trees are objects the map's own collision does not show (see ``static_blocked_object_coordinates``).
-            tiles = static_trainer_blocked_coordinates(map_id, metadata) | static_blocked_object_coordinates(map_id, metadata)
+            tiles = static_trainer_blocked_coordinates(map_id, metadata) | static_blocked_object_coordinates(
+                map_id, metadata
+            )
         except Exception:  # no readable metadata: keep the map's own collision
             return
         model = self._models[map_id]
@@ -1011,9 +1000,7 @@ def resolve_trainer_engagement_plan(world: NavigationWorld, trainer_id: str) -> 
             reason="adjacent interaction geometry is positively observed",
         )
 
-    sightline_candidates = tuple(
-        trigger for trigger in matching if getattr(trigger, "engagement_locations", ())
-    )
+    sightline_candidates = tuple(trigger for trigger in matching if getattr(trigger, "engagement_locations", ()))
     if sightline_candidates:
         trigger = sightline_candidates[0]
         return TrainerEngagementPlan(
@@ -1185,9 +1172,7 @@ def _enforce_plan_limits(
     """Reject a manually-composed plan that exceeds speculative limits."""
 
     _validate_search_limit(max_route_cost, "max_route_cost")
-    if isinstance(cost_ceiling, bool) or (
-        cost_ceiling is not None and not isinstance(cost_ceiling, (int, tuple))
-    ):
+    if isinstance(cost_ceiling, bool) or (cost_ceiling is not None and not isinstance(cost_ceiling, (int, tuple))):
         raise ValueError("cost_ceiling must be an integer, tuple, or None")
     if isinstance(cost_ceiling, tuple) and not all(
         isinstance(item, int) and not isinstance(item, bool) for item in cost_ceiling
@@ -1765,6 +1750,7 @@ def _global_navigation_world(
         static_models=observation_world.static_tile_catalog,
         metadata_frozen=observation_world.static_metadata_frozen,
     )
+
     def transition_key(transition: WorldTransition) -> tuple:
         """Identify a transition by the state from which the ROM executes it.
 
@@ -1782,11 +1768,7 @@ def _global_navigation_world(
         source = (
             activation_sources
             if activation_sources
-            else (
-                transition_approach_position(transition)
-                if transition.kind == "map_connection"
-                else transition.entry
-            )
+            else (transition_approach_position(transition) if transition.kind == "map_connection" else transition.entry)
         )
         return transition.kind, source, transition.destination
 
@@ -1874,9 +1856,7 @@ def _global_navigation_world(
                     # live trainer orientation. Add the ROM fallback only
                     # when the current-map trigger is absent or geometrically
                     # unresolved. This also covers unseen destination maps.
-                    if not hazard_locations or any(
-                        getattr(trigger, "hazard_locations", ()) for trigger in matching
-                    ):
+                    if not hazard_locations or any(getattr(trigger, "hazard_locations", ()) for trigger in matching):
                         continue
                     enriched_triggers.append(
                         TriggerObservation(
@@ -1887,7 +1867,9 @@ def _global_navigation_world(
                             affordance_id=trainer.trainer_id,
                             hazard_locations=hazard_locations,
                             hazard_kind="trainer",
-                            engagement_locations=trainer_engagement_locations(trainer, static_map_tiles, static_objects),
+                            engagement_locations=trainer_engagement_locations(
+                                trainer, static_map_tiles, static_objects
+                            ),
                             trainer_defeated=trainer.trainer_defeated,
                             requires_input=False,
                         )
@@ -1952,8 +1934,7 @@ def _plan_exact_cross_map_warp_chain(
         diagnostic_print(
             lambda: (
                 "CAMPAIGN_EXACT_WARP_CHAIN: "
-                f"status='fallback' reason={reason!r} "
-                + " ".join(f"{key}={value!r}" for key, value in details.items())
+                f"status='fallback' reason={reason!r} " + " ".join(f"{key}={value!r}" for key, value in details.items())
             ),
             trace=True,
             prefix="CAMPAIGN_EXACT_WARP_CHAIN",
@@ -1989,16 +1970,10 @@ def _plan_exact_cross_map_warp_chain(
             if transition.entry[0] == edge.source_map
             and transition.destination is not None
             and transition.destination[0] == edge.destination_map
-            and (
-                transition.kind == "map_connection"
-                if edge.kind == "connection"
-                else transition.kind == edge.kind
-            )
+            and (transition.kind == "map_connection" if edge.kind == "connection" else transition.kind == edge.kind)
         )
         if edge_index == len(edges) - 1:
-            candidates = tuple(
-                transition for transition in candidates if transitions_match(transition, selected)
-            )
+            candidates = tuple(transition for transition in candidates if transitions_match(transition, selected))
         if not candidates:
             return abort(
                 "transition_candidates_missing",
@@ -2051,9 +2026,7 @@ def _plan_exact_cross_map_warp_chain(
                         encounter_penalty=navigation_goal.encounter_penalty,
                         constraints=navigation_goal.constraints,
                         max_expansions=max_expansions,
-                        max_route_cost=(
-                            None if max_route_cost is None else max_route_cost - total_cost
-                        ),
+                        max_route_cost=(None if max_route_cost is None else max_route_cost - total_cost),
                         cancel_check=cancel_check,
                     )
                     if not shared_local_plans:
@@ -2077,13 +2050,15 @@ def _plan_exact_cross_map_warp_chain(
             if segment_plans:
                 best_segment = min(
                     segment_plans,
-                    key=lambda item: navigation_candidate_key(
-                        item[0].metrics,
-                        navigation_goal.encounter_mode,
-                        repr(item[1].entry),
-                    )
-                    if item[0].metrics is not None
-                    else (float("inf"),) * 6 + (repr(item[1].entry),),
+                    key=lambda item: (
+                        navigation_candidate_key(
+                            item[0].metrics,
+                            navigation_goal.encounter_mode,
+                            repr(item[1].entry),
+                        )
+                        if item[0].metrics is not None
+                        else (float("inf"),) * 6 + (repr(item[1].entry),)
+                    ),
                 )[0]
                 best_encounters = best_segment.metrics.encounter_opportunities if best_segment.metrics else None
                 best_cost = best_segment.metrics.total_route_cost if best_segment.metrics else None
@@ -2127,9 +2102,7 @@ def _plan_exact_cross_map_warp_chain(
                 encounter_mode=navigation_goal.encounter_mode,
                 encounter_penalty=navigation_goal.encounter_penalty,
             )
-            remaining_cost = (
-                None if max_route_cost is None else max_route_cost - total_cost
-            )
+            remaining_cost = None if max_route_cost is None else max_route_cost - total_cost
             if remaining_cost is not None and remaining_cost < 0:
                 continue
             try:
@@ -2191,13 +2164,15 @@ def _plan_exact_cross_map_warp_chain(
             )
         segment, transition = min(
             segment_plans,
-            key=lambda item: navigation_candidate_key(
-                item[0].metrics,
-                navigation_goal.encounter_mode,
-                repr(item[1].entry),
-            )
-            if item[0].metrics is not None
-            else (float("inf"),) * 6 + (repr(item[1].entry),),
+            key=lambda item: (
+                navigation_candidate_key(
+                    item[0].metrics,
+                    navigation_goal.encounter_mode,
+                    repr(item[1].entry),
+                )
+                if item[0].metrics is not None
+                else (float("inf"),) * 6 + (repr(item[1].entry),)
+            ),
         )
         actions.extend(segment.actions)
         if segment.metrics is not None:
@@ -2238,10 +2213,7 @@ def _semantic_interaction_local_goal(world: NavigationWorld, target: SemanticTar
             getattr(trigger, "script_symbol", None),
             getattr(trigger, "affordance_id", None),
         }
-        and (
-            getattr(trigger, "activation_locations", ())
-            or getattr(trigger, "navigation_locations", ())
-        )
+        and (getattr(trigger, "activation_locations", ()) or getattr(trigger, "navigation_locations", ()))
     )
     if not matching:
         return None
@@ -2300,9 +2272,7 @@ def _semantic_cost_tuple(metrics: NavigationMetrics, encounter_mode: EncounterMo
     """Return the additive lexicographic cost used by portal routing."""
 
     return (
-        metrics.encounter_opportunities
-        if encounter_mode in (EncounterMode.AVOID, EncounterMode.NORMAL)
-        else 0,
+        metrics.encounter_opportunities if encounter_mode in (EncounterMode.AVOID, EncounterMode.NORMAL) else 0,
         metrics.total_route_cost,
         metrics.movement_actions,
         metrics.encounter_terrain_moves,
@@ -2407,20 +2377,12 @@ def _route_for_map_sequence(
 
     maps = tuple(map_sequence)
     if len(maps) < 2 or maps[0] != start_map or maps[-1] != target_map:
-        raise WorldNavigationError(
-            f"preferred map route does not connect {start_map!r} to {target_map!r}: {maps!r}"
-        )
+        raise WorldNavigationError(f"preferred map route does not connect {start_map!r} to {target_map!r}: {maps!r}")
     edges = []
     for source_map, destination_map in zip(maps, maps[1:]):
-        candidates = tuple(
-            edge
-            for edge in graph.outgoing(source_map)
-            if edge.destination_map == destination_map
-        )
+        candidates = tuple(edge for edge in graph.outgoing(source_map) if edge.destination_map == destination_map)
         if not candidates:
-            raise WorldNavigationError(
-                f"preferred map route edge is absent: {source_map!r} -> {destination_map!r}"
-            )
+            raise WorldNavigationError(f"preferred map route edge is absent: {source_map!r} -> {destination_map!r}")
         edges.append(
             min(
                 candidates,
@@ -2514,9 +2476,7 @@ def _weighted_semantic_world_route(
             if target.kind is SemanticTargetKind.MAP or final_local_goal is None:
                 best_terminal = (current_cost, current, edge_path, transition_path)
                 break
-            remaining_cost = (
-                None if max_route_cost is None else max_route_cost - current_cost[1]
-            )
+            remaining_cost = None if max_route_cost is None else max_route_cost - current_cost[1]
             if remaining_cost is not None and remaining_cost < 0:
                 continue
             try:
@@ -2546,9 +2506,7 @@ def _weighted_semantic_world_route(
 
         outgoing: list[tuple[object, WorldTransition]] = []
         candidate_edges = (
-            corridor_edges.get(current[0], ())
-            if corridor_edges is not None
-            else graph.outgoing(current[0])
+            corridor_edges.get(current[0], ()) if corridor_edges is not None else graph.outgoing(current[0])
         )
         for edge in candidate_edges:
             candidates_for_edge = edge_candidates.get(edge)
@@ -2562,11 +2520,7 @@ def _weighted_semantic_world_route(
             continue
 
         target_locations = tuple(
-            dict.fromkeys(
-                source
-                for _, transition in outgoing
-                for source in _semantic_portal_sources(transition)
-            )
+            dict.fromkeys(source for _, transition in outgoing for source in _semantic_portal_sources(transition))
         )
         if not target_locations:
             continue
@@ -2600,13 +2554,15 @@ def _weighted_semantic_world_route(
                 continue
             selected_plan, selected_source = min(
                 options,
-                key=lambda item: navigation_candidate_key(
-                    item[0].metrics,
-                    navigation_goal.encounter_mode,
-                    repr(item[1]),
-                )
-                if item[0].metrics is not None
-                else (float("inf"),) * 6 + (repr(item[1]),),
+                key=lambda item: (
+                    navigation_candidate_key(
+                        item[0].metrics,
+                        navigation_goal.encounter_mode,
+                        repr(item[1]),
+                    )
+                    if item[0].metrics is not None
+                    else (float("inf"),) * 6 + (repr(item[1]),)
+                ),
             )
             best_for_transition[transition] = (selected_plan, edge)
 
@@ -2698,10 +2654,7 @@ def _plan_semantic_cross_map_chain(
         )
         if weighted_route is None:
             diagnostic_print(
-                lambda: (
-                    "CAMPAIGN_SEMANTIC_ROUTE: "
-                    "status='fallback' reason='no_weighted_portal_route'"
-                ),
+                lambda: ("CAMPAIGN_SEMANTIC_ROUTE: " "status='fallback' reason='no_weighted_portal_route'"),
                 trace=True,
                 prefix="CAMPAIGN_SEMANTIC_ROUTE",
             )
@@ -2726,11 +2679,7 @@ def _plan_semantic_cross_map_chain(
         selected_transitions = tuple(getattr(route, "selected_transitions", ()) or ())
         if edge_index < len(selected_transitions):
             selected = selected_transitions[edge_index]
-            candidates = tuple(
-                transition
-                for transition in candidates
-                if transitions_match(transition, selected)
-            )
+            candidates = tuple(transition for transition in candidates if transitions_match(transition, selected))
         if not candidates:
             diagnostic_print(
                 lambda: (
@@ -2932,7 +2881,9 @@ def _prefer_observed_boundary_candidates(
     )
 
 
-def _goal_target_coordinates(world: NavigationWorld, goal: NavigationGoal, map_id: MapId) -> tuple[tuple[int, int], ...]:
+def _goal_target_coordinates(
+    world: NavigationWorld, goal: NavigationGoal, map_id: MapId
+) -> tuple[tuple[int, int], ...]:
     """Tiles of ``map_id`` that satisfy ``goal`` and can be judged for walkability; empty when the goal names none."""
 
     target = goal.target
@@ -3091,10 +3042,7 @@ def plan_with_world_navigation(
         target = navigation_goal.target
         observed_warps = target.warps or ((target.warp,) if target.warp is not None else ())
         local_observed_warp = bool(observed_warps) and all(
-            warp is not None
-            and warp.entry[0] == start[0]
-            and warp.destination is not None
-            for warp in observed_warps
+            warp is not None and warp.entry[0] == start[0] and warp.destination is not None for warp in observed_warps
         )
         if local_observed_warp:
             # ``_observed_exit_goal`` has already selected one or more
@@ -3301,11 +3249,7 @@ def plan_with_world_navigation(
         selected = navigation_goal.target.warp
         if selected is not None:
             transitions = list(global_world.transitions)
-            transitions = [
-                transition
-                for transition in transitions
-                if not transitions_match(transition, selected)
-            ]
+            transitions = [transition for transition in transitions if not transitions_match(transition, selected)]
             transitions.append(selected)
             global_world = replace(global_world, transitions=tuple(transitions))
         if navigation_goal.target.warp is not None:
@@ -4125,9 +4069,7 @@ def navigation_diagnostics(world: NavigationWorld, start: Location, goal: Goal) 
             else (
                 "STATIC_TARGET_UNAVAILABLE"
                 if any(
-                    binding.static_match
-                    and not binding.static_available
-                    and binding.static_availability is None
+                    binding.static_match and not binding.static_available and binding.static_availability is None
                     for binding in matching_bindings
                 )
                 else (
@@ -4240,9 +4182,7 @@ class GoalAwareNavigator:
         )
         _validate_search_limit(max_expansions, "max_expansions")
         _validate_search_limit(max_route_cost, "max_route_cost")
-        if isinstance(cost_ceiling, bool) or (
-            cost_ceiling is not None and not isinstance(cost_ceiling, (int, tuple))
-        ):
+        if isinstance(cost_ceiling, bool) or (cost_ceiling is not None and not isinstance(cost_ceiling, (int, tuple))):
             raise ValueError("cost_ceiling must be an integer, tuple, or None")
         if isinstance(cost_ceiling, tuple) and not all(
             isinstance(item, int) and not isinstance(item, bool) for item in cost_ceiling
@@ -4400,9 +4340,7 @@ class GoalAwareNavigator:
             check_cancel()
             if max_expansions is not None and expanded >= max_expansions:
                 record(False)
-                raise NavigationSearchLimitExceeded(
-                    f"navigation search exceeded max_expansions {max_expansions}"
-                )
+                raise NavigationSearchLimitExceeded(f"navigation search exceeded max_expansions {max_expansions}")
             _, _, (current, facing), current_cost = heapq.heappop(queue)
             state = (current, facing)
             if current_cost != costs[state]:
@@ -4447,7 +4385,11 @@ class GoalAwareNavigator:
                 if isinstance(cost_ceiling, int) and metrics.total_route_cost > cost_ceiling:
                     limit_pruned = True
                     continue
-                if isinstance(cost_ceiling, tuple) and cost_ceiling and _cost_prefix(metrics)[: len(cost_ceiling)] > cost_ceiling:
+                if (
+                    isinstance(cost_ceiling, tuple)
+                    and cost_ceiling
+                    and _cost_prefix(metrics)[: len(cost_ceiling)] > cost_ceiling
+                ):
                     limit_pruned = True
                     continue
                 if not collect_candidate_diagnostics:
@@ -4529,7 +4471,9 @@ class GoalAwareNavigator:
                     # warp activation reads it.
                     next_facing = (
                         direction
-                        if (emit_orientation_actions or (price_grass_turns and tile is not None and tile.has_encounters))
+                        if (
+                            emit_orientation_actions or (price_grass_turns and tile is not None and tile.has_encounters)
+                        )
                         else None
                     )
                     turn_cost = int(price_grass_turns and facing is not None and facing is not direction)
@@ -4712,7 +4656,9 @@ class GoalAwareNavigator:
         # do not change inside one search, so one answer per tile per question.
         approach_memo: dict = {}
         expansion_memo: dict = {}
-        expansion_constraints = NavigationGoal(ReachLocation(next(iter(requested))), constraints=target_constraints).constraints
+        expansion_constraints = NavigationGoal(
+            ReachLocation(next(iter(requested))), constraints=target_constraints
+        ).constraints
 
         def approach_undesirable(location) -> bool:
             known = approach_memo.get(location)
@@ -4730,9 +4676,7 @@ class GoalAwareNavigator:
             if cancel_check is not None:
                 cancel_check()
             if max_expansions is not None and expanded >= max_expansions:
-                raise NavigationSearchLimitExceeded(
-                    f"navigation search exceeded max_expansions {max_expansions}"
-                )
+                raise NavigationSearchLimitExceeded(f"navigation search exceeded max_expansions {max_expansions}")
             _, _, state, current_cost = heapq.heappop(queue)
             if current_cost != costs.get(state):
                 continue
@@ -4963,9 +4907,7 @@ class GoalAwareNavigator:
                     else trigger.trigger_id == target.trigger_id
                 )
                 if matches:
-                    positions_for_engagement = (
-                        getattr(trigger, "engagement_locations", ())
-                    )
+                    positions_for_engagement = getattr(trigger, "engagement_locations", ())
                     positions.extend(
                         positions_for_engagement
                         if isinstance(target, EngageTrainer)
@@ -5047,11 +4989,7 @@ class GoalAwareNavigator:
                 and _reach_warp_transition_matches(warp, target)
                 and any(
                     transitions_match(warp, allowed)
-                    or (
-                        target.destination is None
-                        and target.warps
-                        and transition_source_matches(warp, allowed)
-                    )
+                    or (target.destination is None and target.warps and transition_source_matches(warp, allowed))
                     for allowed in allowed_transitions
                 )
                 for warp in transitions
@@ -5066,11 +5004,7 @@ class GoalAwareNavigator:
         for transition in transitions:
             if not any(
                 transitions_match(transition, allowed)
-                or (
-                    target.destination is None
-                    and target.warps
-                    and transition_source_matches(transition, allowed)
-                )
+                or (target.destination is None and target.warps and transition_source_matches(transition, allowed))
                 for allowed in allowed_transitions
             ):
                 continue
@@ -5081,9 +5015,11 @@ class GoalAwareNavigator:
                 else (
                     current
                     if current in transition.activation_locations
-                    else next(iter(transition.activation_locations), transition.entry)
-                    if transition.activation_locations
-                    else transition.entry
+                    else (
+                        next(iter(transition.activation_locations), transition.entry)
+                        if transition.activation_locations
+                        else transition.entry
+                    )
                 )
             )
             if current != source or transition.destination is None:
@@ -5204,7 +5140,10 @@ class GoalAwareNavigator:
                 )
                 and not (
                     goal_trigger_ids
-                    and (trigger.trigger_id in goal_trigger_ids or getattr(trigger, "affordance_id", None) in goal_trigger_ids)
+                    and (
+                        trigger.trigger_id in goal_trigger_ids
+                        or getattr(trigger, "affordance_id", None) in goal_trigger_ids
+                    )
                 )
                 and getattr(trigger, "affordance_id", None) not in getattr(constraints, "allow_trainer_ids", ())
                 # A trainer already beaten is no hazard, whatever its envelope: its sight line is gone, and a beaten trainer's envelope is empty,

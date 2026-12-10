@@ -106,8 +106,7 @@ def _wait_for_emerald_field_item_context() -> Generator:
     else:
         yield from _close_emerald_bag_after_item_context_failure()
         raise BotModeError(
-            "Emerald field-item context menu did not start after "
-            f"{_EMERALD_FIELD_ITEM_CONTEXT_TIMEOUT} frames"
+            "Emerald field-item context menu did not start after " f"{_EMERALD_FIELD_ITEM_CONTEXT_TIMEOUT} frames"
         )
 
     for _ in range(_EMERALD_FIELD_ITEM_CONTEXT_TIMEOUT):

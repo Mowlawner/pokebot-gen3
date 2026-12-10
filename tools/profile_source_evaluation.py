@@ -57,14 +57,24 @@ def build_party():
         learned = tuple(SimpleNamespace(move=get_move_by_name(name), pp=20) for name in default_moves(species, level))
         members.append(
             TrainerReadinessMember(
-                index, species, species, level, battler.stats.hp, battler.stats.hp, battler.stats.speed, learned, battler.stats
+                index,
+                species,
+                species,
+                level,
+                battler.stats.hp,
+                battler.stats.hp,
+                battler.stats.speed,
+                learned,
+                battler.stats,
             )
         )
     return tuple(members)
 
 
 def main() -> None:
-    root = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--pokeemerald=")), str(pret_source_tree("emerald"))))
+    root = Path(
+        next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--pokeemerald=")), str(pret_source_tree("emerald")))
+    )
     budget = float(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--budget=")), 6.0))
     party = build_party()
     profiler = cProfile.Profile() if "--profile" in sys.argv else None
@@ -81,7 +91,9 @@ def main() -> None:
         elapsed = time.perf_counter() - started
         total += elapsed
         roster_text = ", ".join(f"{p.species} Lv{p.level}" for p in roster)
-        print(f"{trainer:10s} {elapsed:6.2f}s status={readiness.status.value:8s} [{roster_text}] {readiness.reason[:70]!r}")
+        print(
+            f"{trainer:10s} {elapsed:6.2f}s status={readiness.status.value:8s} [{roster_text}] {readiness.reason[:70]!r}"
+        )
     print(f"total {total:.2f}s (budget {budget}s per source)")
     if profiler:
         out = io.StringIO()

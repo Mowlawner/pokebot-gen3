@@ -59,6 +59,8 @@ def _no_tile_walkability_in_selection_tests():
 
     with patch("modules.nuzlocke.resource_runtime._trainer_walking_costs", return_value={}):
         yield
+
+
 from modules.map_path import Direction
 from modules.modes.util.pokecenter_loop import PokecenterLoopController
 from modules.overworld import MovementState, OverworldObservation, TileObservation, TriggerObservation
@@ -143,9 +145,7 @@ class CampaignCapabilityTests(unittest.TestCase):
             "trainer_checkpoint_for_source",
             side_effect=lambda trainer_id, **_: SimpleNamespace(trainer_affordance_id=trainer_id),
         ):
-            return _encounter_stage_route_cut_hazards(
-                overworld, safe_candidates=(), permissive_candidates=candidates
-            )
+            return _encounter_stage_route_cut_hazards(overworld, safe_candidates=(), permissive_candidates=candidates)
 
     def test_route_cut_does_not_promote_a_trainer_whose_facing_is_a_guess(self):
         # No FACE_* template and no readable facing: the hazard area is all four
@@ -356,9 +356,7 @@ class CampaignCapabilityTests(unittest.TestCase):
             trainer_defeated=False,
         )
 
-        evidence = _encounter_stage_trainer_evidence(
-            SimpleNamespace(objects=(trainer,), triggers=(trigger,))
-        )
+        evidence = _encounter_stage_trainer_evidence(SimpleNamespace(objects=(trainer,), triggers=(trigger,)))
 
         self.assertEqual(len(evidence), 1)
         self.assertEqual(evidence[0].trainer_id, "trainer:(0, 19):28")
@@ -513,10 +511,13 @@ class CampaignCapabilityTests(unittest.TestCase):
             transitions=(transition,),
         )
 
-        with patch.object(runtime, "_encounter_stage_world_signature", return_value=("route104",)), patch.object(
-            runtime,
-            "_encounter_stage_probe_cache_get",
-            return_value=batch,
+        with (
+            patch.object(runtime, "_encounter_stage_world_signature", return_value=("route104",)),
+            patch.object(
+                runtime,
+                "_encounter_stage_probe_cache_get",
+                return_value=batch,
+            ),
         ):
             reused = _cached_encounter_stage_plan(
                 overworld,
@@ -548,9 +549,7 @@ class CampaignCapabilityTests(unittest.TestCase):
             patch.object(runtime, "get_map_metadata", return_value=object()),
             patch.object(runtime, "static_trainer_observations", return_value=(static_trainer,)),
         ):
-            evidence = _encounter_stage_trainer_evidence(
-                SimpleNamespace(map_id=(0, 19), objects=(), triggers=())
-            )
+            evidence = _encounter_stage_trainer_evidence(SimpleNamespace(map_id=(0, 19), objects=(), triggers=()))
 
         self.assertEqual(evidence[0].movement_type, "WALK_SEQUENCE_DOWN_RIGHT_UP_LEFT")
         self.assertEqual(evidence[0].movement_origin, ((0, 19), (18, 67)))
@@ -594,9 +593,7 @@ class CampaignCapabilityTests(unittest.TestCase):
             patch.object(context, "campaign_trainer_readiness", SimpleNamespace(ready=True)),
         ):
             transition, mode, reason = _encounter_stage_trainer_mode(overworld, transitions, (0, 2))
-            cached_transition, cached_mode, _ = _encounter_stage_trainer_mode(
-                overworld, transitions, (0, 2)
-            )
+            cached_transition, cached_mode, _ = _encounter_stage_trainer_mode(overworld, transitions, (0, 2))
 
         self.assertIs(transition, transitions[0])
         self.assertIs(cached_transition, transitions[0])
@@ -715,9 +712,11 @@ class CampaignCapabilityTests(unittest.TestCase):
             bag_healing_items=(HealingResource("Potion", 1, 20),),
         )
         stop = SimpleNamespace(route=None, destination=None)
-        with patch.object(runtime, "observe_resource_snapshot", return_value=snapshot), patch.object(
-            runtime, "get_game_state", return_value=GameState.OVERWORLD
-        ), patch.object(runtime, "_use_field_recovery_item", return_value=iter(())) as use_item:
+        with (
+            patch.object(runtime, "observe_resource_snapshot", return_value=snapshot),
+            patch.object(runtime, "get_game_state", return_value=GameState.OVERWORLD),
+            patch.object(runtime, "_use_field_recovery_item", return_value=iter(())) as use_item,
+        ):
             with self.assertRaisesRegex(RuntimeError, "no usable campaign recovery"):
                 list(runtime.execute_campaign_recovery(stop))
 
@@ -735,9 +734,11 @@ class CampaignCapabilityTests(unittest.TestCase):
             destination=None,
             reason="FAINTED_PARTY_MEMBER",
         )
-        with patch.object(runtime, "observe_resource_snapshot", return_value=snapshot), patch.object(
-            runtime, "get_game_state", return_value=GameState.OVERWORLD
-        ), patch.object(runtime, "_use_field_recovery_item", return_value=iter(())) as use_item:
+        with (
+            patch.object(runtime, "observe_resource_snapshot", return_value=snapshot),
+            patch.object(runtime, "get_game_state", return_value=GameState.OVERWORLD),
+            patch.object(runtime, "_use_field_recovery_item", return_value=iter(())) as use_item,
+        ):
             with self.assertRaisesRegex(RuntimeError, "mandatory Center recovery"):
                 list(runtime.execute_campaign_recovery(stop))
 
@@ -756,9 +757,11 @@ class CampaignCapabilityTests(unittest.TestCase):
             reason="OPPORTUNISTIC_RECOVERY",
             execution_kind="center_route",
         )
-        with patch.object(runtime, "observe_resource_snapshot", return_value=snapshot), patch.object(
-            runtime, "get_game_state", return_value=GameState.OVERWORLD
-        ), patch.object(runtime, "_use_field_recovery_item", return_value=iter(())) as use_item:
+        with (
+            patch.object(runtime, "observe_resource_snapshot", return_value=snapshot),
+            patch.object(runtime, "get_game_state", return_value=GameState.OVERWORLD),
+            patch.object(runtime, "_use_field_recovery_item", return_value=iter(())) as use_item,
+        ):
             with self.assertRaisesRegex(RuntimeError, "planned Center recovery has no executable route"):
                 list(runtime.execute_campaign_recovery(stop))
 
@@ -899,9 +902,7 @@ class CampaignCapabilityTests(unittest.TestCase):
         from modules.nuzlocke import resource_runtime as runtime
 
         map_id = MapRSE.OLDALE_TOWN_POKEMON_CENTER_1F.value
-        observation = SimpleNamespace(
-            overworld=SimpleNamespace(map_id=map_id, player_coordinates=(7, 8))
-        )
+        observation = SimpleNamespace(overworld=SimpleNamespace(map_id=map_id, player_coordinates=(7, 8)))
         source = SimpleNamespace(
             source_id="pokemon_center:oldale",
             center_pc_approach=((map_id, (7, 8)), Direction.North),
@@ -1003,7 +1004,10 @@ class CampaignCapabilityTests(unittest.TestCase):
         overworld = self._encounter_world(tiles=((1, 1), (2, 1)))
         plain, _ = _encounter_roll_direction(overworld)
 
-        with patch("modules.nuzlocke.resource_runtime._interaction_blocked_buttons", return_value=frozenset({plain.button_name})):
+        with patch(
+            "modules.nuzlocke.resource_runtime._interaction_blocked_buttons",
+            return_value=frozenset({plain.button_name}),
+        ):
             direction, reason = _encounter_roll_direction(overworld)
 
         self.assertNotEqual(direction, plain)
@@ -1077,27 +1081,35 @@ class CampaignCapabilityTests(unittest.TestCase):
             def run(self):
                 return iter(())
 
-        with patch(
-            "modules.nuzlocke.resource_runtime._preparation_training_location",
-            return_value=(MapRSE.ROUTE102.value, ((1, 1),)),
-        ), patch(
-            "modules.nuzlocke.resource_runtime._preparation_navigation_goal",
-            return_value=(ReachLocation((MapRSE.ROUTE102.value, (1, 1))), None),
-        ) as select_goal, patch(
-            "modules.nuzlocke.resource_runtime.get_world_map_graph",
-            return_value=SimpleNamespace(),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop",
-            return_value=FakeNavigationLoop(),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            side_effect=observations,
-        ), patch(
-            "modules.nuzlocke.resource_runtime._preparation_encounter_resolved",
-            return_value=False,
-        ), patch(
-            "modules.nuzlocke.resource_runtime.context",
-            SimpleNamespace(emulator=emulator, nuzlocke_runtime=None),
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_training_location",
+                return_value=(MapRSE.ROUTE102.value, ((1, 1),)),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_navigation_goal",
+                return_value=(ReachLocation((MapRSE.ROUTE102.value, (1, 1))), None),
+            ) as select_goal,
+            patch(
+                "modules.nuzlocke.resource_runtime.get_world_map_graph",
+                return_value=SimpleNamespace(),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.AgentControlLoop",
+                return_value=FakeNavigationLoop(),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                side_effect=observations,
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_encounter_resolved",
+                return_value=False,
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.context",
+                SimpleNamespace(emulator=emulator, nuzlocke_runtime=None),
+            ),
         ):
             execution = execute_campaign_encounter(MapRSE.ROUTE102.value)
             next(execution)
@@ -1124,8 +1136,7 @@ class CampaignCapabilityTests(unittest.TestCase):
                 return iter(())
 
         with (
-            patch.object(runtime, "_preparation_training_location",
-                         return_value=(MapRSE.ROUTE102.value, ((1, 1),))),
+            patch.object(runtime, "_preparation_training_location", return_value=(MapRSE.ROUTE102.value, ((1, 1),))),
             patch.object(runtime, "get_world_map_graph", return_value=SimpleNamespace()),
             patch.object(runtime, "observe_agent", side_effect=observe),
             patch.object(runtime, "_preparation_navigation_goal", return_value=goal_result),
@@ -1136,7 +1147,9 @@ class CampaignCapabilityTests(unittest.TestCase):
             patch.object(runtime, "_rom_backed_encounter_route") as route,
             patch.object(runtime, "static_map_transitions") as static,
             patch.object(runtime, "_cached_encounter_stage_plan", return_value=None),
-            patch.object(runtime, "_acquire_campaign_encounter", **patches.get("acquire", {"return_value": iter(())})) as acquire,
+            patch.object(
+                runtime, "_acquire_campaign_encounter", **patches.get("acquire", {"return_value": iter(())})
+            ) as acquire,
             patch.object(runtime, "_ENCOUNTER_TRAINER_GATE_WAIT_LIMIT", 3),
             patch.object(runtime, "_ENCOUNTER_POST_TRANSITION_UNSETTLED_LIMIT", 3),
         ):
@@ -1380,15 +1393,15 @@ class CampaignCapabilityTests(unittest.TestCase):
         overworld = replace(
             overworld,
             triggers=(
-                    TriggerObservation(
-                        trigger_id="static_object:2:Route102_EventScript_Calvin",
-                        locations=frozenset({(map_id, (2, 1))}),
-                        affordance_id=trainer_id,
-                        hazard_locations=frozenset({(map_id, (2, 1))}),
-                        hazard_kind="trainer",
-                        engagement_locations=frozenset({(map_id, (2, 1))}),
-                    ),
+                TriggerObservation(
+                    trigger_id="static_object:2:Route102_EventScript_Calvin",
+                    locations=frozenset({(map_id, (2, 1))}),
+                    affordance_id=trainer_id,
+                    hazard_locations=frozenset({(map_id, (2, 1))}),
+                    hazard_kind="trainer",
+                    engagement_locations=frozenset({(map_id, (2, 1))}),
                 ),
+            ),
         )
         forced = NavigationPlan(actions=(), destination=(map_id, (1, 1)), forced_trainer_exposure=True)
         with patch(
@@ -1406,9 +1419,7 @@ class CampaignCapabilityTests(unittest.TestCase):
         self.assertIn("safe encounter route is unavailable", error)
 
     def test_campaign_encounter_advances_dialogue_before_overworld_is_available(self):
-        dialogue = AgentObservation(
-            InteractionObservation(GameState.OVERWORLD, dialogue_waiting=True)
-        )
+        dialogue = AgentObservation(InteractionObservation(GameState.OVERWORLD, dialogue_waiting=True))
         action = ActionDecision(AgentAction(AgentActionType.ADVANCE_DIALOGUE))
         executor = Mock()
 
@@ -1596,10 +1607,10 @@ class CampaignCapabilityTests(unittest.TestCase):
             list(runtime._use_field_recovery_item(item))
 
         assert emulator.press_button_fresh.call_args_list == [
-            (('A',),),
-            (('B',),),
-            (('B',),),
-            (('B',),),
+            (("A",),),
+            (("B",),),
+            (("B",),),
+            (("B",),),
         ]
         emulator.press_button.assert_not_called()
 
@@ -1664,8 +1675,7 @@ class CampaignCapabilityTests(unittest.TestCase):
 
             self.assertEqual(context.campaign_recovery_pc_status, "no_stock")
             rendered = [
-                call.args[0]() if callable(call.args[0]) else call.args[0]
-                for call in diagnostic.call_args_list
+                call.args[0]() if callable(call.args[0]) else call.args[0] for call in diagnostic.call_args_list
             ]
             self.assertTrue(any("status='no_stock'" in message for message in rendered))
         finally:
@@ -1751,27 +1761,35 @@ class CampaignCapabilityTests(unittest.TestCase):
             return bool(recovery_calls)
 
         encounter_spot = SimpleNamespace(local_position=(3, 3))
-        with patch(
-            "modules.modes.util.pokecenter_loop.get_map_data_for_current_position",
-            return_value=encounter_spot,
-        ), patch(
-            "modules.modes.util.pokecenter_loop.find_closest_pokemon_center",
-            return_value=PokemonCenter.OldaleTown,
-        ), patch(
-            "modules.modes.util.pokecenter_loop.navigate_to",
-            return_value=iter(()),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.get_map_enum",
-            return_value=MapRSE.ROUTE101,
-        ), patch(
-            "modules.modes.util.pokecenter_loop.apply_white_flute_if_available",
-            return_value=iter(()),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.spin",
-            side_effect=lambda *, stop_condition: iter(()),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.heal_in_pokemon_center",
-            side_effect=AssertionError("legacy blocked-door recovery was used"),
+        with (
+            patch(
+                "modules.modes.util.pokecenter_loop.get_map_data_for_current_position",
+                return_value=encounter_spot,
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.find_closest_pokemon_center",
+                return_value=PokemonCenter.OldaleTown,
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.navigate_to",
+                return_value=iter(()),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.get_map_enum",
+                return_value=MapRSE.ROUTE101,
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.apply_white_flute_if_available",
+                return_value=iter(()),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.spin",
+                side_effect=lambda *, stop_condition: iter(()),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.heal_in_pokemon_center",
+                side_effect=AssertionError("legacy blocked-door recovery was used"),
+            ),
         ):
             controller = PokecenterLoopController(recovery_handler=recovery_handler)
             self.assertEqual(list(controller.run(stop_condition=stop_condition)), ["door-aware-recovery"])
@@ -1795,27 +1813,35 @@ class CampaignCapabilityTests(unittest.TestCase):
             has_encounters=True,
             is_surfable=False,
         )
-        with patch(
-            "modules.modes.util.pokecenter_loop.get_map_data_for_current_position",
-            return_value=encounter_spot,
-        ), patch(
-            "modules.modes.util.pokecenter_loop.get_effective_encounter_rates_for_current_map",
-            return_value=SimpleNamespace(land_encounters=(object(),), surf_encounters=()),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.find_closest_pokemon_center",
-            side_effect=AssertionError("preparation must use its injected Center selector"),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.navigate_to",
-            return_value=iter(()),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.get_map_enum",
-            return_value=MapRSE.ROUTE101,
-        ), patch(
-            "modules.modes.util.pokecenter_loop.apply_white_flute_if_available",
-            return_value=iter(()),
-        ), patch(
-            "modules.modes.util.pokecenter_loop.spin",
-            side_effect=lambda *, stop_condition: iter(()),
+        with (
+            patch(
+                "modules.modes.util.pokecenter_loop.get_map_data_for_current_position",
+                return_value=encounter_spot,
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.get_effective_encounter_rates_for_current_map",
+                return_value=SimpleNamespace(land_encounters=(object(),), surf_encounters=()),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.find_closest_pokemon_center",
+                side_effect=AssertionError("preparation must use its injected Center selector"),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.navigate_to",
+                return_value=iter(()),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.get_map_enum",
+                return_value=MapRSE.ROUTE101,
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.apply_white_flute_if_available",
+                return_value=iter(()),
+            ),
+            patch(
+                "modules.modes.util.pokecenter_loop.spin",
+                side_effect=lambda *, stop_condition: iter(()),
+            ),
         ):
             controller = PokecenterLoopController(
                 recovery_handler=recovery_handler,
@@ -1829,16 +1855,20 @@ class CampaignCapabilityTests(unittest.TestCase):
 
     def test_preparation_recovery_leaves_the_exit_to_the_goal_aware_travel_that_follows_it(self):
         interior = MapRSE.OLDALE_TOWN_POKEMON_CENTER_1F
-        with patch(
-            "modules.nuzlocke.resource_runtime.execute_planned_recovery",
-            return_value=iter(("healed",)),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.get_player_location",
-            return_value=(interior, (7, 4)),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            return_value=SimpleNamespace(
-                overworld=SimpleNamespace(map_id=interior, controllable=True),
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.execute_planned_recovery",
+                return_value=iter(("healed",)),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.get_player_location",
+                return_value=(interior, (7, 4)),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                return_value=SimpleNamespace(
+                    overworld=SimpleNamespace(map_id=interior, controllable=True),
+                ),
             ),
         ):
             # Healing, then wait until the avatar is controllable. The walk out is the preparation loop's next step (the goal-aware
@@ -1847,9 +1877,10 @@ class CampaignCapabilityTests(unittest.TestCase):
 
     def test_preparation_stops_without_navigation_when_target_is_already_met(self):
         party = (SimpleNamespace(is_egg=False, level=14),)
-        with patch("modules.nuzlocke.resource_runtime.get_party", return_value=party), patch(
-            "modules.nuzlocke.resource_runtime._preparation_training_location"
-        ) as training_location:
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_party", return_value=party),
+            patch("modules.nuzlocke.resource_runtime._preparation_training_location") as training_location,
+        ):
             self.assertEqual(list(execute_campaign_preparation((0, 18), target_level=14)), [])
 
         training_location.assert_not_called()
@@ -1874,23 +1905,30 @@ class CampaignCapabilityTests(unittest.TestCase):
                 return iter(())
 
         pokecenter_loop = FakePokecenterLoop()
-        with patch("modules.nuzlocke.resource_runtime.get_party", return_value=party), patch(
-            "modules.nuzlocke.resource_runtime._preparation_training_location",
-            return_value=((0, 16), ((1, 1),)),
-        ), patch("modules.nuzlocke.resource_runtime.AgentControlLoop", return_value=FakeNavigationLoop()), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld",
-            return_value=object(),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
-            return_value=(object(), None),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.pokemon_center_candidates",
-            return_value=(PokemonCenter.OldaleTown,),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController", return_value=pokecenter_loop
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_party", return_value=party),
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_training_location",
+                return_value=((0, 16), ((1, 1),)),
+            ),
+            patch("modules.nuzlocke.resource_runtime.AgentControlLoop", return_value=FakeNavigationLoop()),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld",
+                return_value=object(),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+                return_value=(object(), None),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.pokemon_center_candidates",
+                return_value=(PokemonCenter.OldaleTown,),
+            ),
+            patch("modules.nuzlocke.resource_runtime.CampaignPreparationLoopController", return_value=pokecenter_loop),
         ):
             self.assertEqual(list(execute_campaign_preparation((0, 16), target_level=14)), [])
 
@@ -1919,8 +1957,9 @@ class CampaignCapabilityTests(unittest.TestCase):
 
         logs = []
         fake_context = SimpleNamespace(campaign_preparation_target=None, campaign_status=None)
-        with patch.object(runtime, "context", fake_context), patch.object(
-            runtime, "print_always", side_effect=lambda message: logs.append(message())
+        with (
+            patch.object(runtime, "context", fake_context),
+            patch.object(runtime, "print_always", side_effect=lambda message: logs.append(message())),
         ):
             result = runtime._publish_preparation_target(object(), SimpleNamespace(objects=(), triggers=()))
 
@@ -1932,11 +1971,12 @@ class CampaignCapabilityTests(unittest.TestCase):
 
         training_map = (0, 16)
         overworld = SimpleNamespace(map_id=training_map, player_coordinates=(1, 1), objects=(), triggers=())
-        with patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
-            return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+        with (
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch(
+                "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+                return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+            ),
         ):
             selected, error = _preparation_navigation_goal(overworld, training_map, ((8, 8),))
 
@@ -1951,11 +1991,12 @@ class CampaignCapabilityTests(unittest.TestCase):
 
         training_map = (0, 16)
         overworld = SimpleNamespace(map_id=training_map, player_coordinates=(1, 1), objects=(), triggers=())
-        with patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
-            side_effect=NavigationError("trainer-safe route not found"),
+        with (
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch(
+                "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+                side_effect=NavigationError("trainer-safe route not found"),
+            ),
         ):
             selected, error = _preparation_navigation_goal(overworld, training_map, ((8, 8),))
 
@@ -1965,11 +2006,12 @@ class CampaignCapabilityTests(unittest.TestCase):
     def test_preparation_rejects_grass_route_that_requires_trainer_exposure(self):
         training_map = (0, 16)
         overworld = SimpleNamespace(map_id=training_map, player_coordinates=(1, 1), objects=(), triggers=())
-        with patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
-            return_value=(SimpleNamespace(forced_trainer_exposure=True), None),
+        with (
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch(
+                "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+                return_value=(SimpleNamespace(forced_trainer_exposure=True), None),
+            ),
         ):
             selected, error = _preparation_navigation_goal(overworld, training_map, ((8, 8),))
 
@@ -2004,20 +2046,26 @@ class CampaignCapabilityTests(unittest.TestCase):
             goals.append(goal)
             return FakeNavigationLoop()
 
-        with patch("modules.nuzlocke.resource_runtime.get_party", return_value=party), patch(
-            "modules.nuzlocke.resource_runtime._preparation_training_location",
-            return_value=((0, 16), ((1, 1),)),
-        ), patch("modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=make_loop), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
-            return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController",
-            return_value=FakePokecenterLoop(),
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_party", return_value=party),
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_training_location",
+                return_value=((0, 16), ((1, 1),)),
+            ),
+            patch("modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=make_loop),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
+            ),
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch(
+                "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+                return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController",
+                return_value=FakePokecenterLoop(),
+            ),
         ):
             list(execute_campaign_preparation((0, 16), target_level=14))
 
@@ -2042,9 +2090,7 @@ class CampaignCapabilityTests(unittest.TestCase):
                 if self.fails:
 
                     def failed():
-                        raise NavigationError(
-                            "preferred map route is currently unreachable: (a, b, c)"
-                        )
+                        raise NavigationError("preferred map route is currently unreachable: (a, b, c)")
                         yield
 
                     return failed()
@@ -2074,24 +2120,25 @@ class CampaignCapabilityTests(unittest.TestCase):
             return staged_result
             yield
 
-        with patch("modules.nuzlocke.resource_runtime.get_party", return_value=party), patch.object(
-            runtime, "_preparation_training_location", return_value=((0, 16), ((1, 1),))
-        ), patch.object(runtime, "AgentControlLoop", side_effect=make_loop), patch.object(
-            runtime,
-            "observe_agent",
-            return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
-        ), patch.object(runtime, "get_world_map_graph", return_value=SimpleNamespace()), patch.object(
-            runtime, "_travel_to_map_staged", side_effect=fake_travel
-        ), patch.object(
-            runtime.NavigationWorld, "from_overworld", return_value=object()
-        ), patch.object(
-            runtime,
-            "plan_with_world_navigation",
-            return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
-        ), patch.object(
-            runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
-        ), patch.object(
-            runtime, "print_always", side_effect=lambda message: logs.append(message())
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_party", return_value=party),
+            patch.object(runtime, "_preparation_training_location", return_value=((0, 16), ((1, 1),))),
+            patch.object(runtime, "AgentControlLoop", side_effect=make_loop),
+            patch.object(
+                runtime,
+                "observe_agent",
+                return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
+            ),
+            patch.object(runtime, "get_world_map_graph", return_value=SimpleNamespace()),
+            patch.object(runtime, "_travel_to_map_staged", side_effect=fake_travel),
+            patch.object(runtime.NavigationWorld, "from_overworld", return_value=object()),
+            patch.object(
+                runtime,
+                "plan_with_world_navigation",
+                return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+            ),
+            patch.object(runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()),
+            patch.object(runtime, "print_always", side_effect=lambda message: logs.append(message())),
         ):
             try:
                 list(execute_campaign_preparation((0, 16), target_level=14))
@@ -2155,9 +2202,10 @@ class CampaignCapabilityTests(unittest.TestCase):
                 raise NavigationError("grass component is blocked")
             return object(), None
 
-        with patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan):
+        with (
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan),
+        ):
             _preparation_navigation_goal(overworld, training_map, ((8, 8),))
 
         self.assertEqual(engaged, [])
@@ -2189,10 +2237,13 @@ class CampaignCapabilityTests(unittest.TestCase):
             self.assertIsInstance(goal.target, EngageTrainer)
             return object(), None
 
-        with patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld",
-            return_value=object(),
-        ), patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan):
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld",
+                return_value=object(),
+            ),
+            patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan),
+        ):
             selected, error = _preparation_navigation_goal(overworld, training_map, ((8, 8),))
 
         self.assertIsNone(error)
@@ -2270,10 +2321,13 @@ class CampaignCapabilityTests(unittest.TestCase):
             self.assertIsInstance(goal.target, EngageTrainer)
             return object(), None
 
-        with patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld",
-            return_value=object(),
-        ), patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan):
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld",
+                return_value=object(),
+            ),
+            patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plan),
+        ):
             selected, error = _preparation_navigation_goal(overworld, training_map, ((8, 8),))
 
         self.assertIsNone(error)
@@ -2325,7 +2379,9 @@ class CampaignCapabilityTests(unittest.TestCase):
                 self.goal = goal
 
             def run(self):
-                if isinstance(self.goal, NavigationGoal) and isinstance(self.goal.target, (EngageTrainer, ReachLocation)):
+                if isinstance(self.goal, NavigationGoal) and isinstance(
+                    self.goal.target, (EngageTrainer, ReachLocation)
+                ):
                     party[0].level = 14
                 return iter(())
 
@@ -2343,23 +2399,25 @@ class CampaignCapabilityTests(unittest.TestCase):
                 stop_condition()
                 return iter(())
 
-        with patch("modules.nuzlocke.resource_runtime.context", SimpleNamespace(nuzlocke_runtime=runtime)), patch(
-            "modules.nuzlocke.resource_runtime.get_party", return_value=party
-        ), patch("modules.nuzlocke.resource_runtime.PokemonIdentity.from_pokemon", return_value=object()), patch(
-            "modules.nuzlocke.resource_runtime._preparation_training_location",
-            return_value=(training_map, ((8, 8),)),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop",
-            side_effect=lambda _factory, goal: FakeNavigationLoop(goal),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=observations
-        ), patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation", return_value=(object(), None)
-        ), patch(
-            "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController",
-            return_value=FakePokecenterLoop(),
+        with (
+            patch("modules.nuzlocke.resource_runtime.context", SimpleNamespace(nuzlocke_runtime=runtime)),
+            patch("modules.nuzlocke.resource_runtime.get_party", return_value=party),
+            patch("modules.nuzlocke.resource_runtime.PokemonIdentity.from_pokemon", return_value=object()),
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_training_location",
+                return_value=(training_map, ((8, 8),)),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.AgentControlLoop",
+                side_effect=lambda _factory, goal: FakeNavigationLoop(goal),
+            ),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", side_effect=observations),
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", return_value=(object(), None)),
+            patch(
+                "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController",
+                return_value=FakePokecenterLoop(),
+            ),
         ):
             self.assertEqual(list(execute_campaign_preparation(training_map, target_level=14)), [])
 
@@ -2401,19 +2459,21 @@ class CampaignCapabilityTests(unittest.TestCase):
             SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(2, 2))),
         ]
         loops = iter((FakeNavigationLoop(failure=False), FakeNavigationLoop(failure=True), FakeNavigationLoop()))
-        with patch("modules.nuzlocke.resource_runtime.get_party", return_value=party), patch(
-            "modules.nuzlocke.resource_runtime._preparation_training_location",
-            return_value=((0, 16), ((3, 3),)),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=lambda *_args, **_kwargs: next(loops)
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=observations
-        ) as observe, patch(
-            "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch(
-            "modules.nuzlocke.resource_runtime.plan_with_world_navigation", return_value=(object(), None)
-        ), patch(
-            "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController", return_value=FakePokecenterLoop()
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_party", return_value=party),
+            patch(
+                "modules.nuzlocke.resource_runtime._preparation_training_location",
+                return_value=((0, 16), ((3, 3),)),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=lambda *_args, **_kwargs: next(loops)
+            ),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", side_effect=observations) as observe,
+            patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
+            patch("modules.nuzlocke.resource_runtime.plan_with_world_navigation", return_value=(object(), None)),
+            patch(
+                "modules.nuzlocke.resource_runtime.CampaignPreparationLoopController", return_value=FakePokecenterLoop()
+            ),
         ):
             self.assertEqual(list(execute_campaign_preparation((0, 16), target_level=14)), [])
 
@@ -2446,15 +2506,16 @@ class CampaignCapabilityTests(unittest.TestCase):
             def run(self):
                 return iter(())
 
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop",
-            side_effect=lambda _factory, goal, **_kwargs: FakeLoop(goal=goal),
-        ), patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=interior), patch(
-            "modules.nuzlocke.resource_runtime.discover_healing_source", return_value=nurse
-        ), patch(
-            "modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())
-        ), patch(
-            "modules.nuzlocke.resource_runtime._wait_for_center_interior", return_value=iter(())
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]),
+            patch(
+                "modules.nuzlocke.resource_runtime.AgentControlLoop",
+                side_effect=lambda _factory, goal, **_kwargs: FakeLoop(goal=goal),
+            ),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=interior),
+            patch("modules.nuzlocke.resource_runtime.discover_healing_source", return_value=nurse),
+            patch("modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())),
+            patch("modules.nuzlocke.resource_runtime._wait_for_center_interior", return_value=iter(())),
         ):
             list(execute_planned_recovery(PokemonCenter.OldaleTown.value))
 
@@ -2500,14 +2561,13 @@ class CampaignCapabilityTests(unittest.TestCase):
             def run(self):
                 return iter(())
 
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=FakeLoop
-        ), patch("modules.nuzlocke.resource_runtime._wait_for_center_interior", return_value=iter(())), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", return_value=interior
-        ), patch(
-            "modules.nuzlocke.resource_runtime.discover_healing_source", return_value=nurse
-        ), patch(
-            "modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]),
+            patch("modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=FakeLoop),
+            patch("modules.nuzlocke.resource_runtime._wait_for_center_interior", return_value=iter(())),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=interior),
+            patch("modules.nuzlocke.resource_runtime.discover_healing_source", return_value=nurse),
+            patch("modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())),
         ):
             list(execute_planned_recovery(PokemonCenter.OldaleTown.value, planned_route=planned_route))
 
@@ -2562,16 +2622,15 @@ class CampaignCapabilityTests(unittest.TestCase):
         context.campaign_trainer_readiness = SimpleNamespace(status=SimpleNamespace(value="prepare"))
         context.campaign_readiness_diagnostic = diagnostic
         try:
-            with patch("modules.nuzlocke.resource_runtime.party_is_restored", return_value=False), patch(
-                "modules.nuzlocke.resource_runtime.AgentControlLoop"
-            ) as control_loop:
+            with (
+                patch("modules.nuzlocke.resource_runtime.party_is_restored", return_value=False),
+                patch("modules.nuzlocke.resource_runtime.AgentControlLoop") as control_loop,
+            ):
                 with self.assertRaisesRegex(RecoveryTrainerSafetyError, "explicitly unready trainer"):
                     list(
                         execute_planned_recovery(
                             destination,
-                            planned_source=SimpleNamespace(
-                                interior_map=MapRSE.OLDALE_TOWN_POKEMON_CENTER_1F
-                            ),
+                            planned_source=SimpleNamespace(interior_map=MapRSE.OLDALE_TOWN_POKEMON_CENTER_1F),
                             planned_route=route,
                             planned_goal=goal,
                         )
@@ -2702,14 +2761,13 @@ class CampaignCapabilityTests(unittest.TestCase):
             def run(self):
                 return iter(())
 
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=FakeLoop
-        ), patch("modules.nuzlocke.resource_runtime._wait_for_center_interior", return_value=iter(())), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", return_value=interior
-        ), patch(
-            "modules.nuzlocke.resource_runtime.discover_healing_source", return_value=nurse
-        ), patch(
-            "modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]),
+            patch("modules.nuzlocke.resource_runtime.AgentControlLoop", side_effect=FakeLoop),
+            patch("modules.nuzlocke.resource_runtime._wait_for_center_interior", return_value=iter(())),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=interior),
+            patch("modules.nuzlocke.resource_runtime.discover_healing_source", return_value=nurse),
+            patch("modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())),
         ):
             list(
                 execute_planned_recovery(
@@ -2760,16 +2818,18 @@ class CampaignCapabilityTests(unittest.TestCase):
             def run(self):
                 return iter(())
 
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", return_value=False), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=[outdoor, interior]
-        ), patch(
-            "modules.nuzlocke.resource_runtime.discover_healing_source",
-            side_effect=[None, destination_source, nurse],
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentControlLoop",
-            side_effect=lambda _factory, goal: FakeLoop(goal=goal),
-        ), patch(
-            "modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", return_value=False),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", side_effect=[outdoor, interior]),
+            patch(
+                "modules.nuzlocke.resource_runtime.discover_healing_source",
+                side_effect=[None, destination_source, nurse],
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.AgentControlLoop",
+                side_effect=lambda _factory, goal: FakeLoop(goal=goal),
+            ),
+            patch("modules.nuzlocke.resource_runtime._execute_healing_source_interaction", return_value=iter(())),
         ):
             list(execute_heal_party())
 
@@ -2831,10 +2891,11 @@ class CampaignCapabilityTests(unittest.TestCase):
             ActionDecision(AgentAction(AgentActionType.ADVANCE_DIALOGUE)),
             ActionDecision(AgentAction(AgentActionType.WAIT_REOBSERVE)),
         ]
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=[dialogue, overworld]
-        ), patch("modules.nuzlocke.resource_runtime.select_action", side_effect=actions), patch(
-            "modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", side_effect=[dialogue, overworld]),
+            patch("modules.nuzlocke.resource_runtime.select_action", side_effect=actions),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
         ):
             list(_execute_healing_source_interaction(source))
 
@@ -2848,9 +2909,11 @@ class CampaignCapabilityTests(unittest.TestCase):
         source = HealingSource("nurse", HealingSourceType.FULL_PARTY_PROVIDER, None, None)
         overworld = AgentObservation(InteractionObservation(GameState.OVERWORLD, controllable=True))
         executor = type("Executor", (), {"execute": lambda self, action, observed: None})()
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False] * 40), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", return_value=overworld
-        ), patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor):
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False] * 40),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=overworld),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
+        ):
             with self.assertRaisesRegex(RuntimeError, "HEALING_NOT_CONFIRMED"):
                 list(_execute_healing_source_interaction(source))
 
@@ -2862,15 +2925,17 @@ class CampaignCapabilityTests(unittest.TestCase):
         )
         finished = AgentObservation(InteractionObservation(GameState.OVERWORLD, controllable=True))
         executor = type("Executor", (), {"execute": lambda self, action, observed: None})()
-        with patch(
-            "modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, False, False, True]
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=[overworld, overworld, dialogue, finished]
-        ), patch(
-            "modules.nuzlocke.resource_runtime.select_action",
-            return_value=ActionDecision(AgentAction(AgentActionType.ADVANCE_DIALOGUE)),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, False, False, True]),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                side_effect=[overworld, overworld, dialogue, finished],
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.select_action",
+                return_value=ActionDecision(AgentAction(AgentActionType.ADVANCE_DIALOGUE)),
+            ),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
         ):
             list(_execute_healing_source_interaction(source))
 
@@ -2900,14 +2965,16 @@ class CampaignCapabilityTests(unittest.TestCase):
         )
         actions = []
         executor = type("Executor", (), {"execute": lambda self, action, observed: actions.append(action)})()
-        with patch(
-            "modules.nuzlocke.resource_runtime.party_is_restored",
-            side_effect=[False, False, False, True],
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            side_effect=[moving, standing, standing, finished],
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.party_is_restored",
+                side_effect=[False, False, False, True],
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                side_effect=[moving, standing, standing, finished],
+            ),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
         ):
             list(_execute_healing_source_interaction(source))
 
@@ -2937,14 +3004,16 @@ class CampaignCapabilityTests(unittest.TestCase):
         )
         actions = []
         executor = type("Executor", (), {"execute": lambda self, action, observed: actions.append(action)})()
-        with patch(
-            "modules.nuzlocke.resource_runtime.party_is_restored",
-            side_effect=[False, False, True],
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            side_effect=[standing, standing, standing],
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.party_is_restored",
+                side_effect=[False, False, True],
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                side_effect=[standing, standing, standing],
+            ),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
         ):
             list(_execute_healing_source_interaction(source))
 
@@ -2964,13 +3033,13 @@ class CampaignCapabilityTests(unittest.TestCase):
         actions = []
         executor = type("Executor", (), {"execute": lambda self, action, observed: actions.append(action)})()
         finished = AgentObservation(InteractionObservation(GameState.OVERWORLD, controllable=True))
-        with patch(
-            "modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, False, True, True]
-        ), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent",
-            side_effect=[script_owned, script_owned, script_owned, finished],
-        ), patch(
-            "modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, False, True, True]),
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_agent",
+                side_effect=[script_owned, script_owned, script_owned, finished],
+            ),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
         ):
             list(_execute_healing_source_interaction(source))
         # The active script preserves ownership without emitting another
@@ -2993,10 +3062,11 @@ class CampaignCapabilityTests(unittest.TestCase):
         executor = type("Executor", (), {"execute": lambda self, action, observed: None})()
         decisions = [ActionDecision(AgentAction(AgentActionType.CHOOSE_DIALOGUE_OPTION, option="YES"))]
         finished = AgentObservation(InteractionObservation(GameState.OVERWORLD, controllable=True))
-        with patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=[confirmation, finished]
-        ), patch("modules.nuzlocke.resource_runtime.select_action", side_effect=decisions), patch(
-            "modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor
+        with (
+            patch("modules.nuzlocke.resource_runtime.party_is_restored", side_effect=[False, True]),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", side_effect=[confirmation, finished]),
+            patch("modules.nuzlocke.resource_runtime.select_action", side_effect=decisions),
+            patch("modules.nuzlocke.resource_runtime.AgentActionExecutor", return_value=executor),
         ):
             list(_execute_healing_source_interaction(source))
 
@@ -3005,30 +3075,36 @@ class CampaignCapabilityTests(unittest.TestCase):
     def test_campaign_recovery_executes_the_selected_observation_driven_source(self):
         destination = PokemonCenter.OldaleTown.value
         planned_route = object()
-        with patch(
-            "modules.nuzlocke.resource_runtime.observe_route_recovery",
-            return_value=RouteRecovery(
-                center_available=True,
-                center_location=destination,
-                safe_to_reach_center=True,
-                route=planned_route,
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_route_recovery",
+                return_value=RouteRecovery(
+                    center_available=True,
+                    center_location=destination,
+                    safe_to_reach_center=True,
+                    route=planned_route,
+                ),
             ),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.execute_planned_recovery",
-            return_value=iter(("planned-recovery",)),
-        ) as execute:
+            patch(
+                "modules.nuzlocke.resource_runtime.execute_planned_recovery",
+                return_value=iter(("planned-recovery",)),
+            ) as execute,
+        ):
             self.assertEqual(list(execute_campaign_recovery()), ["planned-recovery"])
         self.assertEqual(execute.call_args.args[0], destination)
         self.assertEqual(execute.call_args.args[1].source_id, "pokemon_center:oldale")
         self.assertIs(execute.call_args.kwargs["planned_route"], planned_route)
 
     def test_campaign_recovery_rejects_a_route_without_an_executable_source(self):
-        with patch(
-            "modules.nuzlocke.resource_runtime.observe_route_recovery",
-            return_value=RouteRecovery(center_available=True, safe_to_reach_center=True),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.find_closest_pokemon_center",
-            side_effect=AssertionError("campaign recovery must not reopen Center selection"),
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.observe_route_recovery",
+                return_value=RouteRecovery(center_available=True, safe_to_reach_center=True),
+            ),
+            patch(
+                "modules.nuzlocke.resource_runtime.find_closest_pokemon_center",
+                side_effect=AssertionError("campaign recovery must not reopen Center selection"),
+            ),
         ):
             with self.assertRaisesRegex(RuntimeError, "no executable healing source"):
                 list(execute_campaign_recovery())
@@ -3132,8 +3208,9 @@ class CampaignCapabilityTests(unittest.TestCase):
                 )()
             },
         )()
-        with patch("modules.nuzlocke.resource_runtime.get_map_metadata") as warm, patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", return_value=interior
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_map_metadata") as warm,
+            patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=interior),
         ):
             self.assertEqual(list(_wait_for_center_interior(PokemonCenter.OldaleTown)), [])
         warm.assert_called_once_with(MapRSE.OLDALE_TOWN_POKEMON_CENTER_1F.value)
@@ -3156,9 +3233,11 @@ class CampaignCapabilityTests(unittest.TestCase):
                 )()
             },
         )()
-        with patch("modules.nuzlocke.resource_runtime.get_map_metadata"), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", return_value=stale_interior
-        ) as observe, patch("modules.nuzlocke.resource_runtime._MAP_IDENTITY_RESOLUTION_TIMEOUT", 2):
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_map_metadata"),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", return_value=stale_interior) as observe,
+            patch("modules.nuzlocke.resource_runtime._MAP_IDENTITY_RESOLUTION_TIMEOUT", 2),
+        ):
             with self.assertRaisesRegex(RuntimeError, "map identity did not resolve"):
                 list(_wait_for_center_interior(PokemonCenter.OldaleTown))
         self.assertEqual(observe.call_count, 2)
@@ -3197,8 +3276,9 @@ class CampaignCapabilityTests(unittest.TestCase):
                 )()
             },
         )()
-        with patch("modules.nuzlocke.resource_runtime.get_map_metadata"), patch(
-            "modules.nuzlocke.resource_runtime.observe_agent", side_effect=[stale] * 91 + [interior]
+        with (
+            patch("modules.nuzlocke.resource_runtime.get_map_metadata"),
+            patch("modules.nuzlocke.resource_runtime.observe_agent", side_effect=[stale] * 91 + [interior]),
         ):
             self.assertEqual(len(list(_wait_for_center_interior(PokemonCenter.OldaleTown))), 91)
 
@@ -3217,11 +3297,11 @@ class CampaignCapabilityTests(unittest.TestCase):
         )
         capability = CampaignCapability("complete_intro_rival", object(), goal, delegate)
 
-        with patch(
-            "modules.nuzlocke.resource_runtime.observe_resource_snapshot", return_value=snapshot
-        ) as observe, patch("modules.nuzlocke.resource_runtime.assess_campaign_resources") as assess, patch(
-            "modules.nuzlocke.resource_runtime.observe_route_recovery"
-        ) as find_center:
+        with (
+            patch("modules.nuzlocke.resource_runtime.observe_resource_snapshot", return_value=snapshot) as observe,
+            patch("modules.nuzlocke.resource_runtime.assess_campaign_resources") as assess,
+            patch("modules.nuzlocke.resource_runtime.observe_route_recovery") as find_center,
+        ):
             self.assertEqual(next(capability()), "tactical")
 
         self.assertEqual(delegated, [goal])
@@ -3243,15 +3323,15 @@ class CampaignCapabilityTests(unittest.TestCase):
             pc_healing_items=(),
         )
         capability = CampaignCapability("complete_intro_rival", object(), goal, delegate)
-        with patch(
-            "modules.nuzlocke.resource_runtime.observe_resource_snapshot", return_value=snapshot
-        ) as observe, patch("modules.nuzlocke.resource_runtime.assess_campaign_resources") as assess:
+        with (
+            patch("modules.nuzlocke.resource_runtime.observe_resource_snapshot", return_value=snapshot) as observe,
+            patch("modules.nuzlocke.resource_runtime.assess_campaign_resources") as assess,
+        ):
             self.assertEqual(list(capability()), ["tactical"])
 
         self.assertEqual(delegated, [goal])
         observe.assert_not_called()
         assess.assert_not_called()
-
 
 
 class PreparationEarlyStopTests(unittest.TestCase):
@@ -3294,20 +3374,23 @@ class PreparationEarlyStopTests(unittest.TestCase):
                     stop_results.append(stop_condition())
                 return iter(())
 
-        with patch.object(runtime, "get_party", side_effect=lambda: party), patch.object(
-            runtime, "_preparation_training_location", return_value=((0, 16), ((1, 1),))
-        ), patch.object(runtime, "AgentControlLoop", side_effect=lambda *a, **k: FakeNavigationLoop()), patch.object(
-            runtime,
-            "observe_agent",
-            return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
-        ), patch.object(runtime.NavigationWorld, "from_overworld", return_value=object()), patch.object(
-            runtime,
-            "plan_with_world_navigation",
-            return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
-        ), patch.object(
-            runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
-        ), patch.object(
-            runtime, "print_always", side_effect=lambda message: logs.append(message())
+        with (
+            patch.object(runtime, "get_party", side_effect=lambda: party),
+            patch.object(runtime, "_preparation_training_location", return_value=((0, 16), ((1, 1),))),
+            patch.object(runtime, "AgentControlLoop", side_effect=lambda *a, **k: FakeNavigationLoop()),
+            patch.object(
+                runtime,
+                "observe_agent",
+                return_value=SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 16), player_coordinates=(1, 1))),
+            ),
+            patch.object(runtime.NavigationWorld, "from_overworld", return_value=object()),
+            patch.object(
+                runtime,
+                "plan_with_world_navigation",
+                return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+            ),
+            patch.object(runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()),
+            patch.object(runtime, "print_always", side_effect=lambda message: logs.append(message())),
         ):
             list(execute_campaign_preparation((0, 16), target_level=9, ready_check=ready_check))
         return stop_results, logs
@@ -3381,8 +3464,9 @@ class TrainerCheckpointReadyCheckTests(unittest.TestCase):
         from modules.nuzlocke import resource_runtime as runtime
 
         readiness = SimpleNamespace(status=SimpleNamespace(value=status))
-        with patch.object(runtime, "assess_live_trainer_checkpoint", return_value=readiness) as assess, patch.object(
-            runtime, "get_party", return_value=["party"]
+        with (
+            patch.object(runtime, "assess_live_trainer_checkpoint", return_value=readiness) as assess,
+            patch.object(runtime, "get_party", return_value=["party"]),
         ):
             return runtime.trainer_checkpoint_ready_check("checkpoint")(), assess
 
@@ -3396,7 +3480,6 @@ class TrainerCheckpointReadyCheckTests(unittest.TestCase):
                 self.assertFalse(self._check(status)[0])
 
 
-
 class PreparationSettledAssessmentTests(unittest.TestCase):
     """Near the cap a preparation waits for the boss assessment instead of going in on levels alone (run 085045)."""
 
@@ -3404,8 +3487,9 @@ class PreparationSettledAssessmentTests(unittest.TestCase):
         from modules.nuzlocke import resource_runtime as runtime
 
         readiness = SimpleNamespace(status=SimpleNamespace(value=status)) if status is not None else None
-        with patch.object(runtime, "assess_live_trainer_checkpoint", return_value=readiness), patch.object(
-            runtime, "get_party", return_value=["party"]
+        with (
+            patch.object(runtime, "assess_live_trainer_checkpoint", return_value=readiness),
+            patch.object(runtime, "get_party", return_value=["party"]),
         ):
             check = runtime.trainer_checkpoint_ready_check("checkpoint")
             living = [SimpleNamespace(level=15)]
@@ -3595,7 +3679,9 @@ class PreparationFirstStageSelectionTests(unittest.TestCase):
         from modules.nuzlocke import resource_runtime as runtime
 
         party = [
-            SimpleNamespace(is_egg=False, level=1, species=SimpleNamespace(name="Lead"), total_hp=20, current_hp=20, total_exp=1)
+            SimpleNamespace(
+                is_egg=False, level=1, species=SimpleNamespace(name="Lead"), total_hp=20, current_hp=20, total_exp=1
+            )
         ]
         built = []
         logs = []
@@ -3623,24 +3709,23 @@ class PreparationFirstStageSelectionTests(unittest.TestCase):
             built.append(goal)
             return FakeNavigationLoop()
 
-        with patch.object(runtime, "get_party", side_effect=lambda: party), patch.object(
-            runtime, "_preparation_training_location", return_value=(self.MAP, ((1, 1),))
-        ), patch.object(runtime, "AgentControlLoop", side_effect=make_loop), patch.object(
-            runtime,
-            "observe_agent",
-            return_value=SimpleNamespace(
-                overworld=SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+        with (
+            patch.object(runtime, "get_party", side_effect=lambda: party),
+            patch.object(runtime, "_preparation_training_location", return_value=(self.MAP, ((1, 1),))),
+            patch.object(runtime, "AgentControlLoop", side_effect=make_loop),
+            patch.object(
+                runtime,
+                "observe_agent",
+                return_value=SimpleNamespace(
+                    overworld=SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+                ),
             ),
-        ), patch.object(runtime, "_preparation_encounter_resolved", return_value=resolved), patch.object(
-            runtime, "_preparation_navigation_goal", side_effect=picker
-        ), patch.object(
-            runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
-        ), patch.object(
-            runtime, "print_always", side_effect=lambda message: logs.append(message())
-        ), patch.object(
-            runtime, "_training_trainee_and_partners", side_effect=lambda living: (living[0], [])
-        ), patch(
-            "modules.nuzlocke.training_maps.choose_training_map_options", return_value=()
+            patch.object(runtime, "_preparation_encounter_resolved", return_value=resolved),
+            patch.object(runtime, "_preparation_navigation_goal", side_effect=picker),
+            patch.object(runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()),
+            patch.object(runtime, "print_always", side_effect=lambda message: logs.append(message())),
+            patch.object(runtime, "_training_trainee_and_partners", side_effect=lambda living: (living[0], [])),
+            patch("modules.nuzlocke.training_maps.choose_training_map_options", return_value=()),
         ):  # a map with nothing reachable now sends the wrapper looking for another map; none is offered here
             try:
                 list(execute_campaign_preparation(self.MAP, target_level=9))
@@ -3702,10 +3787,13 @@ class PreparationFirstStageSelectionTests(unittest.TestCase):
         from modules.nuzlocke import resource_runtime as runtime
 
         overworld = SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
-        with patch.object(runtime.NavigationWorld, "from_overworld", return_value=object()), patch.object(
-            runtime,
-            "plan_with_world_navigation",
-            return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+        with (
+            patch.object(runtime.NavigationWorld, "from_overworld", return_value=object()),
+            patch.object(
+                runtime,
+                "plan_with_world_navigation",
+                return_value=(SimpleNamespace(forced_trainer_exposure=False), None),
+            ),
         ):
             goal, error = runtime._preparation_goal_for_area(
                 overworld, self.MAP, ((8, 8),), encounter_resolved=True, target_level=9
@@ -3787,19 +3875,22 @@ class PreparationContinuationTests(unittest.TestCase):
             built.append(goal)
             return FakeNavigationLoop()
 
-        with patch.object(runtime, "get_party", side_effect=lambda: party), patch.object(
-            runtime, "_preparation_training_location", return_value=(self.MAP, ((1, 1),))
-        ), patch.object(runtime, "AgentControlLoop", side_effect=make_loop), patch.object(
-            runtime,
-            "observe_agent",
-            return_value=SimpleNamespace(
-                overworld=SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+        with (
+            patch.object(runtime, "get_party", side_effect=lambda: party),
+            patch.object(runtime, "_preparation_training_location", return_value=(self.MAP, ((1, 1),))),
+            patch.object(runtime, "AgentControlLoop", side_effect=make_loop),
+            patch.object(
+                runtime,
+                "observe_agent",
+                return_value=SimpleNamespace(
+                    overworld=SimpleNamespace(map_id=self.MAP, player_coordinates=(1, 1), objects=(), triggers=())
+                ),
             ),
-        ), patch.object(runtime, "_preparation_encounter_resolved", return_value=True), patch.object(
-            runtime, "_preparation_navigation_goal", side_effect=picker
-        ), patch.object(
-            runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()
-        ), patch.object(runtime, "print_always"):
+            patch.object(runtime, "_preparation_encounter_resolved", return_value=True),
+            patch.object(runtime, "_preparation_navigation_goal", side_effect=picker),
+            patch.object(runtime, "CampaignPreparationLoopController", return_value=FakePokecenterLoop()),
+            patch.object(runtime, "print_always"),
+        ):
             try:
                 list(execute_campaign_preparation(self.MAP, target_level=9))
                 error = None
@@ -3818,9 +3909,7 @@ class PreparationContinuationTests(unittest.TestCase):
             return (grass, None) if allow_wild else (None, RuntimeError("no trainer line"))
 
         # No growth: the grass loop runs once and the capability ends.
-        error, goals = self._run(
-            party=party, picker=picker, loop_runs=[lambda stop, p: stop(), lambda stop, p: stop()]
-        )
+        error, goals = self._run(party=party, picker=picker, loop_runs=[lambda stop, p: stop(), lambda stop, p: stop()])
 
         self.assertIsNone(error)
         # First stage and continuation each tried trainers (False) before grass (True).
@@ -3847,9 +3936,7 @@ class PreparationContinuationTests(unittest.TestCase):
             p[0].total_hp = 26
             self.assertTrue(stop())  # growth stops grass training so the pick is redone
 
-        error, goals = self._run(
-            party=party, picker=picker, loop_runs=[stop_training, grass_training_with_a_level_up]
-        )
+        error, goals = self._run(party=party, picker=picker, loop_runs=[stop_training, grass_training_with_a_level_up])
 
         self.assertIsNone(error)
         self.assertEqual([goal is trainer for goal in goals], [False, False, True])
@@ -3939,10 +4026,10 @@ class PreparationMapSwitchTests(unittest.TestCase):
                 raise TrainingMapUnsafe("too strong")
 
         option = TrainingMapOption((0, 99), 12, 30.0, 8, "ok")
-        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
-            rr, "get_party", return_value=self._party()
-        ), patch(
-            "modules.nuzlocke.training_maps.choose_training_map_options", return_value=(option,)
+        with (
+            patch.object(rr, "_execute_campaign_preparation", fake),
+            patch.object(rr, "get_party", return_value=self._party()),
+            patch("modules.nuzlocke.training_maps.choose_training_map_options", return_value=(option,)),
         ):
             list(rr.execute_campaign_preparation((0, 18), target_level=6))
         self.assertEqual(attempts, [(0, 18), (0, 99)])
@@ -3955,9 +4042,11 @@ class PreparationMapSwitchTests(unittest.TestCase):
             yield None
             raise TrainingMapUnsafe("too strong")
 
-        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
-            rr, "get_party", return_value=self._party()
-        ), patch("modules.nuzlocke.training_maps.choose_training_map_options", return_value=()):
+        with (
+            patch.object(rr, "_execute_campaign_preparation", fake),
+            patch.object(rr, "get_party", return_value=self._party()),
+            patch("modules.nuzlocke.training_maps.choose_training_map_options", return_value=()),
+        ):
             with self.assertRaises(TrainingMapUnsafe):
                 list(rr.execute_campaign_preparation((0, 18), target_level=6))
 
@@ -3968,8 +4057,9 @@ class PreparationMapSwitchTests(unittest.TestCase):
             yield None
             raise RuntimeError("stale route")
 
-        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
-            rr, "get_party", return_value=self._party()
+        with (
+            patch.object(rr, "_execute_campaign_preparation", fake),
+            patch.object(rr, "get_party", return_value=self._party()),
         ):
             with self.assertRaises(RuntimeError):
                 list(rr.execute_campaign_preparation((0, 18), target_level=6))
@@ -3990,9 +4080,11 @@ class PreparationMapSwitchTests(unittest.TestCase):
             pool = [TrainingMapOption((0, n), n, 10.0 - n, 8, "ok") for n in (91, 92)]
             return tuple(item for item in pool if item.map_id not in exclude)
 
-        with patch.object(rr, "_execute_campaign_preparation", fake), patch.object(
-            rr, "get_party", return_value=self._party()
-        ), patch("modules.nuzlocke.training_maps.choose_training_map_options", options):
+        with (
+            patch.object(rr, "_execute_campaign_preparation", fake),
+            patch.object(rr, "get_party", return_value=self._party()),
+            patch("modules.nuzlocke.training_maps.choose_training_map_options", options),
+        ):
             with self.assertRaises(rr.NavigationError):
                 list(rr.execute_campaign_preparation((0, 18), target_level=6))
         self.assertEqual(attempts, [(0, 18), (0, 91), (0, 92)])
@@ -4114,7 +4206,11 @@ class TrainerProgressGuardTests(unittest.TestCase):
 
         with patch.object(self.rr, "_preparation_navigation_goal", fake):
             self.rr._preparation_goal_for_area(
-                None, (0, 1), (), encounter_resolved=True, target_level=5,
+                None,
+                (0, 1),
+                (),
+                encounter_resolved=True,
+                target_level=5,
                 excluded_trainer_ids=frozenset({"trainer:Woods:9"}),
             )
         self.assertTrue(seen and all(item == frozenset({"trainer:Woods:9"}) for item in seen))
@@ -4193,7 +4289,9 @@ class BossReadyCheckWrapperTests(unittest.TestCase):
                 with patches[0], patches[1], patches[2]:
                     check = runtime.boss_ready_check("defeat_roxanne")
                     living = [SimpleNamespace(level=15)]
-                    reason = runtime._preparation_readiness(living, minimum_level=10, ready_check=check, guaranteed_check=None, near_cap=True)
+                    reason = runtime._preparation_readiness(
+                        living, minimum_level=10, ready_check=check, guaranteed_check=None, near_cap=True
+                    )
                 self.assertEqual(reason, expected)
 
     def test_an_unresolvable_boss_has_no_checkpoint_and_never_settles(self):
@@ -4221,10 +4319,15 @@ class TrainerCheckpointCheckExposesItsCheckpointTests(unittest.TestCase):
 
         checkpoint = SimpleNamespace(checkpoint_id="rom:boss")
         seen = []
-        with patch(
-            "modules.nuzlocke.roster_projection_diagnostic.report_in_background", side_effect=lambda cp, *a, **k: seen.append(cp)
-        ), patch("modules.nuzlocke.roster_projection_diagnostic.due", return_value=True), patch(
-            "modules.nuzlocke.benching.active_level_cap", return_value=15
-        ), patch.object(runtime, "get_party", return_value=[]), patch.object(runtime, "get_pokemon_storage", return_value=None):
+        with (
+            patch(
+                "modules.nuzlocke.roster_projection_diagnostic.report_in_background",
+                side_effect=lambda cp, *a, **k: seen.append(cp),
+            ),
+            patch("modules.nuzlocke.roster_projection_diagnostic.due", return_value=True),
+            patch("modules.nuzlocke.benching.active_level_cap", return_value=15),
+            patch.object(runtime, "get_party", return_value=[]),
+            patch.object(runtime, "get_pokemon_storage", return_value=None),
+        ):
             runtime._report_roster_projection(runtime.trainer_checkpoint_ready_check(checkpoint))
         self.assertEqual(seen, [checkpoint])

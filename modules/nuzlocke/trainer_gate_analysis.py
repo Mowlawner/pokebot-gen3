@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from .gate_discovery import GateCandidate
 
-
 TRAINER_GATE_CLASSIFICATIONS = frozenset({"mandatory", "costly_to_avoid", "avoidable", "unknown"})
 
 

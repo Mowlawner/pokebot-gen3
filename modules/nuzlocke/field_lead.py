@@ -62,11 +62,7 @@ class CampaignFieldLeadDecision:
 def _map_id(value) -> MapId | None:
     """Return a map identifier, rejecting coordinate-like or malformed data."""
 
-    if (
-        isinstance(value, tuple)
-        and len(value) == 2
-        and all(isinstance(component, int) for component in value)
-    ):
+    if isinstance(value, tuple) and len(value) == 2 and all(isinstance(component, int) for component in value):
         return value
     return None
 
@@ -114,10 +110,7 @@ def _route_corridor(
         corridor = tuple(
             map_id
             for map_id, cost_to_map in sorted(forward.items(), key=lambda item: (item[1], item[0]))
-            if (
-                map_id in reverse
-                and max(0, cost_to_map + reverse[map_id] - direct) <= detour_limit
-            )
+            if (map_id in reverse and max(0, cost_to_map + reverse[map_id] - direct) <= detour_limit)
         )
         shortest = graph.route(current_map, target_map).maps
         return tuple(dict.fromkeys((*shortest, *corridor))), direct

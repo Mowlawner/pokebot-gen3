@@ -26,7 +26,9 @@ def test_the_slice_runs_in_the_story_order_and_names_a_scene_executor_for_each()
 
     listed = initial_frlg_campaign()
     assert [item.objective_id for item in listed] == ORDER
-    assert {item.objective_id for item in listed} <= {definition.objective_id for definition in registry.FRLG_CAPABILITY_DEFINITIONS}
+    assert {item.objective_id for item in listed} <= {
+        definition.objective_id for definition in registry.FRLG_CAPABILITY_DEFINITIONS
+    }
     # every completion is a registered FireRed/LeafGreen fact or a derived predicate, never an unregistered name
     facts = set(CampaignFacts.__dataclass_fields__)
     for item in listed:
@@ -37,17 +39,28 @@ def test_the_slice_runs_in_the_story_order_and_names_a_scene_executor_for_each()
 
 def test_each_objective_waits_for_the_one_before_it():
     listed = {item.objective_id: item for item in initial_frlg_campaign()}
-    assert listed["complete_intro_rival"].resource_policy.losing_is_acceptable  # the lab fight may be lost: the run restarts
-    assert [p.predicate_id for p in listed["obtain_oaks_parcel"].prerequisites] == ["campaign_fact:intro_rival_battle_complete"]
+    assert listed[
+        "complete_intro_rival"
+    ].resource_policy.losing_is_acceptable  # the lab fight may be lost: the run restarts
+    assert [p.predicate_id for p in listed["obtain_oaks_parcel"].prerequisites] == [
+        "campaign_fact:intro_rival_battle_complete"
+    ]
     assert [p.predicate_id for p in listed["receive_pokedex"].prerequisites] == ["campaign_fact:oak_parcel_obtained"]
-    assert [p.predicate_id for p in listed["complete_viridian_old_man"].prerequisites] == ["campaign_fact:pokedex_received"]
+    assert [p.predicate_id for p in listed["complete_viridian_old_man"].prerequisites] == [
+        "campaign_fact:pokedex_received"
+    ]
 
 
 def test_the_active_games_list_is_used(monkeypatch):
     from modules.nuzlocke import game_data
     from modules.game_profile import EMERALD, FIRERED, LEAFGREEN, RUBY
 
-    for profile, expected_first in ((FIRERED, "complete_new_game_setup"), (LEAFGREEN, "complete_new_game_setup"), (EMERALD, "set_text_speed"), (RUBY, "set_text_speed")):
+    for profile, expected_first in (
+        (FIRERED, "complete_new_game_setup"),
+        (LEAFGREEN, "complete_new_game_setup"),
+        (EMERALD, "set_text_speed"),
+        (RUBY, "set_text_speed"),
+    ):
         monkeypatch.setattr(game_data, "active_profile", lambda profile=profile: profile)
         assert objectives.initial_campaign()[0].objective_id == expected_first
 
@@ -102,7 +115,9 @@ def test_every_poke_mart_task_the_restock_checks_resolves_on_kanto():
 
     resolvable = {name for name, alias in TABLES["frlg"].items() if alias.name is not None}
     missing = [name for name in _POKEMART_LOGICAL_TASK_NAMES if name not in TABLES["frlg"]]
-    assert missing == ["Task_ReturnToMartMenu"]  # Ruby's name for Task_ReturnToShopMenu: not a logical name, and never read through ``native_symbol`` on Kanto
+    assert missing == [
+        "Task_ReturnToMartMenu"
+    ]  # Ruby's name for Task_ReturnToShopMenu: not a logical name, and never read through ``native_symbol`` on Kanto
     assert {"Task_ShopMenu", "Task_BuyMenu", "Task_ReturnToShopMenu"} <= resolvable
 
 
@@ -113,7 +128,10 @@ def test_kantos_mom_is_a_healing_source_and_the_field_message_task_resolves():
     from modules.nuzlocke.resource_runtime import HealingSourceType, _healing_source_type
 
     assert _healing_source_type("PalletTown_PlayersHouse_1F_EventScript_Mom") is HealingSourceType.FULL_PARTY_PROVIDER
-    assert _healing_source_type("ViridianCity_PokemonCenter_1F_EventScript_Nurse") is HealingSourceType.POKEMON_CENTER_NURSE
+    assert (
+        _healing_source_type("ViridianCity_PokemonCenter_1F_EventScript_Nurse")
+        is HealingSourceType.POKEMON_CENTER_NURSE
+    )
     assert TABLES["frlg"]["Task_DrawFieldMessage"].name == "Task_DrawFieldMessageBox"
 
 
@@ -136,7 +154,12 @@ def test_a_two_row_kanto_multichoice_is_a_confirmation_and_a_bigger_menu_is_not(
             return confirmation.observe_emerald_confirmation()
 
     yes_no = observe(2)
-    assert yes_no is not None and yes_no.active and yes_no.input_ready and yes_no.selected is confirmation.EmeraldConfirmationChoice.YES
+    assert (
+        yes_no is not None
+        and yes_no.active
+        and yes_no.input_ready
+        and yes_no.selected is confirmation.EmeraldConfirmationChoice.YES
+    )
     assert observe(4) is None  # the PC main menu
     assert observe(2, frlg=False) is None  # other games read their own yes/no task
 
@@ -187,7 +210,10 @@ def test_the_battle_text_controllers_of_the_optional_switch_prompt_resolve_on_ka
         is_frlg = True
 
     with patch.object(type(context), "rom", new_callable=PropertyMock, return_value=Rom()):
-        assert set(native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS)) == {"CompleteOnInactiveTextPrinter", "CompleteOnInactiveTextPrinter2"}
+        assert set(native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS)) == {
+            "CompleteOnInactiveTextPrinter",
+            "CompleteOnInactiveTextPrinter2",
+        }
 
 
 def test_finish_share_weighs_each_level_slot_not_the_species_top_level(monkeypatch):
@@ -204,7 +230,9 @@ def test_finish_share_weighs_each_level_slot_not_the_species_top_level(monkeypat
         SimpleNamespace(species=pidgey, max_level=5, encounter_rate=40),
     ]
     monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: level <= 3)
-    assert independence.finish_share(object(), slots) == 0.6  # the level-2 and level-3 slots, not 0% from the level-5 top
+    assert (
+        independence.finish_share(object(), slots) == 0.6
+    )  # the level-2 and level-3 slots, not 0% from the level-5 top
     monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: None)
     assert independence.finish_share(object(), slots) is None  # unknown stays unknown
     monkeypatch.setattr(independence, "can_finish_wild_fight", lambda member, species, level, **kw: True)
@@ -235,7 +263,9 @@ def test_only_a_hurt_or_afflicted_party_is_a_reason_to_heal_before_a_known_train
     from modules.nuzlocke.resource_runtime import _party_health_or_status_risk
 
     def member(hp, total=20, status="none", egg=False):
-        return SimpleNamespace(is_egg=egg, current_hp=hp, total_hp=total, status_condition=SimpleNamespace(value=status))
+        return SimpleNamespace(
+            is_egg=egg, current_hp=hp, total_hp=total, status_condition=SimpleNamespace(value=status)
+        )
 
     assert _party_health_or_status_risk([member(20), member(15)]) is False
     assert _party_health_or_status_risk([member(20), member(9)]) is True  # under half
@@ -254,7 +284,9 @@ def test_a_failed_runs_reset_sees_kantos_new_game_begin():
     from modules.memory import GameState
     import importlib
 
-    reset = importlib.import_module("modules.modes.util.soft_reset")  # the package re-exports the function under the same name
+    reset = importlib.import_module(
+        "modules.modes.util.soft_reset"
+    )  # the package re-exports the function under the same name
 
     class FakeTask:
         def __init__(self, symbol):
@@ -300,15 +332,26 @@ def test_closing_the_field_recovery_menus_answers_the_item_use_message_and_waits
         return GameState.OVERWORLD
 
     # the Start menu appears at frame 230 and closes on the first B pressed after that
-    start_menu_open = lambda: bool(presses) and script["frame"] > 230 and not any(frame > 230 for frame, _button in presses)
+    start_menu_open = (
+        lambda: bool(presses) and script["frame"] > 230 and not any(frame > 230 for frame, _button in presses)
+    )
 
     monkeypatch.setattr(rr, "get_game_state", state)
     monkeypatch.setattr(rr, "task_is_active", lambda name: start_menu_open() and name == "Task_StartMenuHandleInput")
-    monkeypatch.setattr(rr, "_press_field_recovery_button_fresh", lambda button: presses.append((script["frame"], button)))
+    monkeypatch.setattr(
+        rr, "_press_field_recovery_button_fresh", lambda button: presses.append((script["frame"], button))
+    )
     monkeypatch.setattr(rr, "parse_start_menu", lambda: {"open": False}, raising=False)
     import modules.game_symbols as symbols
 
-    monkeypatch.setattr(symbols, "native_symbol", lambda name: {"Task_BagMenu_HandleInput": "Task_BagMenu_HandleInput", "Task_ShowStartMenu": "Task_StartMenuHandleInput"}[name])
+    monkeypatch.setattr(
+        symbols,
+        "native_symbol",
+        lambda name: {
+            "Task_BagMenu_HandleInput": "Task_BagMenu_HandleInput",
+            "Task_ShowStartMenu": "Task_StartMenuHandleInput",
+        }[name],
+    )
 
     generator = rr._close_field_recovery_menus("Antidote")
     frames = 0

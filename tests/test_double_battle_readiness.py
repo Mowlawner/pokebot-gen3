@@ -26,15 +26,25 @@ GINA_AND_MIA = SimpleNamespace(
 def member(index, species, level, hp, moves, max_hp=None):
     sp = get_species_by_name(species)
     neutral = _neutral_stats(sp, level)
-    stats = SimpleNamespace(**{k: getattr(neutral, k) for k in ("hp", "attack", "defence", "speed", "special_attack", "special_defence")})
+    stats = SimpleNamespace(
+        **{k: getattr(neutral, k) for k in ("hp", "attack", "defence", "speed", "special_attack", "special_defence")}
+    )
     learned = tuple(SimpleNamespace(move=get_move_by_name(m), pp=get_move_by_name(m).pp) for m in moves)
     return TrainerReadinessMember(index, species, species, level, hp, max_hp or hp, stats.speed, learned, stats)
 
 
 def ready(lead=0, partner=1, ratio=0.9):
     return BattleReadiness(
-        "rom:BPEE0:483", BattleReadinessStatus.READY, 0.99, 0.01, required_hp_ratio=ratio, reason="solo lines ready",
-        lead_party_index=lead, lead_name="x", double_battle=True, partner_party_index=partner,
+        "rom:BPEE0:483",
+        BattleReadinessStatus.READY,
+        0.99,
+        0.01,
+        required_hp_ratio=ratio,
+        reason="solo lines ready",
+        lead_party_index=lead,
+        lead_name="x",
+        double_battle=True,
+        partner_party_index=partner,
     )
 
 

@@ -105,8 +105,12 @@ def test_the_cap_legality_fact_covers_the_active_member_and_earlier_participants
             patch.object(Strategy, "_read_sent_pokes_to_opponent", staticmethod(lambda: (0,))),
         ):
             Strategy._publish_expectiminimax_experience_facts(battle_state)
-            assert seen == [{0, 1}] and context.battle_cap_illegal_win is True  # the earlier participant counts, not only the active one
+            assert (
+                seen == [{0, 1}] and context.battle_cap_illegal_win is True
+            )  # the earlier participant counts, not only the active one
             Strategy._publish_expectiminimax_experience_facts(battle_state, cap_applies=False)
-            assert context.battle_cap_illegal_win is False  # while the boss that sets the cap is fought the cap no longer applies
+            assert (
+                context.battle_cap_illegal_win is False
+            )  # while the boss that sets the cap is fought the cap no longer applies
     finally:
         context.battle_cap_illegal_win = previous

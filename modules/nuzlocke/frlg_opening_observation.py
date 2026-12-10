@@ -156,7 +156,9 @@ class FrlgNamingTarget(Enum):
 _NAMING_TEMPLATE_OFFSET = 0x1E2C
 
 
-_NAMING_SPECIES_OFFSET = 0x1E34  # ``monSpecies`` (u16) and ``monGender`` (u16: 0 male, 254 female, 255 none) follow the destination pointer
+_NAMING_SPECIES_OFFSET = (
+    0x1E34  # ``monSpecies`` (u16) and ``monGender`` (u16: 0 male, 254 female, 255 none) follow the destination pointer
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,7 +189,11 @@ def observe_frlg_naming() -> FrlgNamingObservation | None:
     except ValueError:
         target = FrlgNamingTarget.UNKNOWN
     screen = get_naming_screen_data()
-    ready = bool(screen is not None and getattr(screen, "enabled", False) and getattr(screen, "state", None) is NamingScreenState.HandleInput)
+    ready = bool(
+        screen is not None
+        and getattr(screen, "enabled", False)
+        and getattr(screen, "state", None) is NamingScreenState.HandleInput
+    )
     species_id = species_name = pokemon_gender = None
     if target in (FrlgNamingTarget.NICKNAME, FrlgNamingTarget.CAUGHT_POKEMON):
         from modules.memory import unpack_uint16

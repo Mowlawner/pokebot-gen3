@@ -8,7 +8,11 @@ MAP = (0, 31)
 
 
 def grass_goal(tile):
-    return NavigationGoal(ReachLocation((MAP, tile)), constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID), encounter_mode=EncounterMode.AVOID)
+    return NavigationGoal(
+        ReachLocation((MAP, tile)),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+        encounter_mode=EncounterMode.AVOID,
+    )
 
 
 def test_one_failed_walk_is_not_an_exclusion_a_battle_may_have_moved_the_avatar():
@@ -33,7 +37,11 @@ def test_tiles_are_counted_separately():
 
 def test_a_trainer_goal_is_never_remembered_as_an_unreachable_tile():
     failures = {}
-    goal = NavigationGoal(EngageTrainer("trainer:(0, 31):13"), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE), encounter_mode=EncounterMode.IGNORE)
+    goal = NavigationGoal(
+        EngageTrainer("trainer:(0, 31):13"),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE),
+        encounter_mode=EncounterMode.IGNORE,
+    )
     for _ in range(3):
         rr._remember_unreachable_tile(goal, failures, explain=None)
     assert failures == {}
@@ -82,8 +90,12 @@ def test_the_crossings_search_avoids_exactly_the_chosen_trainers_and_ignores_the
 
     world = SimpleNamespace(
         triggers=(
-            SimpleNamespace(affordance_id="trainer:X", hazard_locations=frozenset({((0, 31), (5, 5))}), hazard_kind="trainer"),
-            SimpleNamespace(affordance_id="trainer:Y", hazard_locations=frozenset({((0, 31), (7, 7))}), hazard_kind="trainer"),
+            SimpleNamespace(
+                affordance_id="trainer:X", hazard_locations=frozenset({((0, 31), (5, 5))}), hazard_kind="trainer"
+            ),
+            SimpleNamespace(
+                affordance_id="trainer:Y", hazard_locations=frozenset({((0, 31), (7, 7))}), hazard_kind="trainer"
+            ),
             SimpleNamespace(affordance_id=None, hazard_locations=frozenset({((0, 31), (9, 9))}), hazard_kind="trainer"),
         )
     )

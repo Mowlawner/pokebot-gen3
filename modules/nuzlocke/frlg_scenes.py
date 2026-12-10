@@ -23,9 +23,16 @@ from typing import Iterator
 
 from modules.context import context
 from modules.game_profile import UnsupportedGameError
-from modules.start_game import PlayerGender, StartGameInitialization, resolve_rival_name, resolve_start_game_initialization
+from modules.start_game import (
+    PlayerGender,
+    StartGameInitialization,
+    resolve_rival_name,
+    resolve_start_game_initialization,
+)
 
-from .resource_runtime import withdraw_bedroom_pc_medicine  # noqa: F401  (the generic step; the FireRed/LeafGreen starter scene calls it)
+from .resource_runtime import (
+    withdraw_bedroom_pc_medicine,
+)  # noqa: F401  (the generic step; the FireRed/LeafGreen starter scene calls it)
 from .frlg_opening_observation import (
     FrlgMainMenuItem,
     FrlgNamingTarget,
@@ -50,7 +57,10 @@ def configured_initialization(rng: random.Random | None = None) -> StartGameInit
     if rng is None:
         rng = random.Random(getattr(getattr(context, "nuzlocke_runtime", None), "session_id", None))
     initialization = resolve_start_game_initialization(name, gender, rng)
-    return replace(initialization, rival_name=resolve_rival_name(getattr(config, "rival_name", "random"), max_length=RIVAL_NAME_MAX_LENGTH))
+    return replace(
+        initialization,
+        rival_name=resolve_rival_name(getattr(config, "rival_name", "random"), max_length=RIVAL_NAME_MAX_LENGTH),
+    )
 
 
 def _press(button: str) -> None:
@@ -129,7 +139,10 @@ def execute_new_game_setup(initialization: StartGameInitialization | None = None
 
 
 KANTO_STARTERS = ("Bulbasaur", "Charmander", "Squirtle")
-OAK_TRIGGER_TILE = (12, 1)  # ``PalletTown_EventScript_OakTriggerLeft`` (the right one is (13, 1)): coord events of Pallet Town while ``VAR_MAP_SCENE_PALLET_TOWN_OAK`` is 0
+OAK_TRIGGER_TILE = (
+    12,
+    1,
+)  # ``PalletTown_EventScript_OakTriggerLeft`` (the right one is (13, 1)): coord events of Pallet Town while ``VAR_MAP_SCENE_PALLET_TOWN_OAK`` is 0
 QUIET_FRAMES_BEFORE_ACTING = 40  # a script's gaps (a movement ending, a flag set) are not freedom: wait this long with no script before navigating
 POKEMON_NICKNAME_MAX_LENGTH = 10
 
@@ -139,7 +152,9 @@ def configured_kanto_starter(rng: random.Random | None = None) -> str:
 
     configured = getattr(getattr(context.config, "start_game", None), "starter", None)
     if configured not in (*KANTO_STARTERS, "Random"):
-        raise ValueError(f"start_game.starter must be Bulbasaur, Charmander, Squirtle or Random for FireRed/LeafGreen campaign progression; got {configured!r}")
+        raise ValueError(
+            f"start_game.starter must be Bulbasaur, Charmander, Squirtle or Random for FireRed/LeafGreen campaign progression; got {configured!r}"
+        )
     if configured != "Random":
         return configured
     if rng is None:
@@ -266,11 +281,17 @@ def execute_obtain_starter(species: str | None = None) -> Iterator[object]:
         elif here == MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value and not bedroom_pc_done:
             bedroom_pc_done = True
             yield from withdraw_bedroom_pc_medicine()
-        elif here in (MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value, MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F.value, MapFRLG.PALLET_TOWN.value):
+        elif here in (
+            MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_2F.value,
+            MapFRLG.PALLET_TOWN_PLAYERS_HOUSE_1F.value,
+            MapFRLG.PALLET_TOWN.value,
+        ):
             # Oak's trigger tile: he stops the player at the grass. The navigator crosses the house's stairs and door by itself.
             yield from _walk(MapFRLG.PALLET_TOWN, OAK_TRIGGER_TILE)
         else:
-            raise UnsupportedGameError(f"the starter executor was mounted on map {here}, which is not part of its scene")
+            raise UnsupportedGameError(
+                f"the starter executor was mounted on map {here}, which is not part of its scene"
+            )
         yield
 
 
@@ -331,7 +352,9 @@ def execute_complete_intro_rival() -> Iterator[object]:
             tile, owned = _lab_rival_walk()
             yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, tile, allow_trainer_ids=owned)
         else:
-            raise UnsupportedGameError(f"the lab rival executor was mounted on map {_current_map()}, which is not part of its scene")
+            raise UnsupportedGameError(
+                f"the lab rival executor was mounted on map {_current_map()}, which is not part of its scene"
+            )
         yield
 
 
@@ -343,7 +366,10 @@ def _parcel_obtained() -> bool:
     return get_event_var("MAP_SCENE_VIRIDIAN_CITY_MART") >= 1
 
 
-VIRIDIAN_MART_ENTRY_TILE = (4, 6)  # one step inside the door row (the warps are at y = 7); the scene starts on the first controllable frame after the map loads
+VIRIDIAN_MART_ENTRY_TILE = (
+    4,
+    6,
+)  # one step inside the door row (the warps are at y = 7); the scene starts on the first controllable frame after the map loads
 
 
 def execute_obtain_oaks_parcel() -> Iterator[object]:
@@ -379,7 +405,9 @@ def execute_obtain_oaks_parcel() -> Iterator[object]:
         if _parcel_obtained():
             return
         # Route 1 is mostly tall grass: grass is avoided where a way around exists and crossed where there is none (the route is the only one to Viridian).
-        yield from _walk(MapFRLG.VIRIDIAN_CITY_MART, VIRIDIAN_MART_ENTRY_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID)
+        yield from _walk(
+            MapFRLG.VIRIDIAN_CITY_MART, VIRIDIAN_MART_ENTRY_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID
+        )
         yield
 
 
@@ -444,7 +472,9 @@ def execute_receive_pokedex() -> Iterator[object]:
                     yield
                 _press("A")
         else:
-            yield from _walk(MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, _oak_standing_tile(), encounter_mode=EncounterMode.MOSTLY_AVOID)
+            yield from _walk(
+                MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB, _oak_standing_tile(), encounter_mode=EncounterMode.MOSTLY_AVOID
+            )
         yield
 
 
@@ -454,7 +484,10 @@ def _old_man_tutorial_done() -> bool:
     return get_event_var("MAP_SCENE_VIRIDIAN_CITY_OLD_MAN") >= 2
 
 
-VIRIDIAN_OLD_MAN_TRIGGER_TILE = (20, 8)  # ``ViridianCity_EventScript_TutorialTriggerLeft`` (a coordinate event while the scene variable is 1); the right one is at (22, 8)
+VIRIDIAN_OLD_MAN_TRIGGER_TILE = (
+    20,
+    8,
+)  # ``ViridianCity_EventScript_TutorialTriggerLeft`` (a coordinate event while the scene variable is 1); the right one is at (22, 8)
 
 
 def execute_complete_viridian_old_man() -> Iterator[object]:
@@ -489,7 +522,9 @@ def execute_complete_viridian_old_man() -> Iterator[object]:
             continue
         if _old_man_tutorial_done():
             return
-        yield from _walk(MapFRLG.VIRIDIAN_CITY, VIRIDIAN_OLD_MAN_TRIGGER_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID)
+        yield from _walk(
+            MapFRLG.VIRIDIAN_CITY, VIRIDIAN_OLD_MAN_TRIGGER_TILE, encounter_mode=EncounterMode.MOSTLY_AVOID
+        )
         yield
 
 

@@ -1,5 +1,6 @@
 """The chronicle records the facts a story needs: who a trainer was, how a Pokémon died, level-ups and moves, burned encounters, and critical hits
-that decided something (owner, 2026-11-23). The owner writes the prose; this layer only records, and never reaches the run."""
+that decided something (owner, 2026-11-23). The owner writes the prose; this layer only records, and never reaches the run.
+"""
 
 import json
 from types import SimpleNamespace
@@ -28,7 +29,13 @@ from modules.nuzlocke.rules import LocationEncounter
 
 ALICE = PokemonIdentity(1, 10, 20)
 BOB = PokemonIdentity(2, 10, 20)
-ROXANNE = {"name": "ROXANNE", "class_id": 0x20, "class_name": "Gym Leader", "is_boss": True, "roster": [{"species": "Geodude", "level": 12}]}
+ROXANNE = {
+    "name": "ROXANNE",
+    "class_id": 0x20,
+    "class_name": "Gym Leader",
+    "is_boss": True,
+    "roster": [{"species": "Geodude", "level": 12}],
+}
 JOHNSON = {"name": "JOHNSON", "class_id": 0x01, "class_name": None, "is_boss": False, "roster": []}
 
 
@@ -38,8 +45,15 @@ def move(name):
 
 def member(identity, nickname, species, level, moves=("Tackle",), held_item=None, index=0):
     return SimpleNamespace(
-        identity=identity, nickname=nickname, species=species, level=level, moves=tuple(move(m) for m in moves), held_item=held_item,
-        egg=False, met_location="Route 101", party_index=index,
+        identity=identity,
+        nickname=nickname,
+        species=species,
+        level=level,
+        moves=tuple(move(m) for m in moves),
+        held_item=held_item,
+        egg=False,
+        met_location="Route 101",
+        party_index=index,
     )
 
 
@@ -57,8 +71,12 @@ def snapshot(frame, party=(), own=None, opponent=None, items=None, badges=(), ma
         party=tuple(party),
         party_available=True,
         inventory=SimpleNamespace(
-            items=tuple(SimpleNamespace(name=n, quantity=q) for n, q in (items or {}).items() if not n.endswith("Ball")),
-            poke_balls=tuple(SimpleNamespace(name=n, quantity=q) for n, q in (items or {}).items() if n.endswith("Ball")),
+            items=tuple(
+                SimpleNamespace(name=n, quantity=q) for n, q in (items or {}).items() if not n.endswith("Ball")
+            ),
+            poke_balls=tuple(
+                SimpleNamespace(name=n, quantity=q) for n, q in (items or {}).items() if n.endswith("Ball")
+            ),
         ),
         inventory_available=True,
         battle=battle,
@@ -68,7 +86,13 @@ def snapshot(frame, party=(), own=None, opponent=None, items=None, badges=(), ma
 
 def started(frame, *, trainer=False, eligible=False, species=("Geodude",), double=False):
     return BattleStarted(
-        frame, ("Trainer",) if trainer else (), trainer, not trainer, double, location=(0, 31), encounter_eligible=eligible,
+        frame,
+        ("Trainer",) if trainer else (),
+        trainer,
+        not trainer,
+        double,
+        location=(0, 31),
+        encounter_eligible=eligible,
         opponent_species=species,
     )
 
@@ -91,7 +115,9 @@ def store(tmp_path):
 
 
 def recorder(store, trainer=None, probe=None):
-    return ChronicleRecorder(store, trainer_lookup=(lambda: trainer) if trainer is not None else None, battle_probe=probe)
+    return ChronicleRecorder(
+        store, trainer_lookup=(lambda: trainer) if trainer is not None else None, battle_probe=probe
+    )
 
 
 def kinds(store):
@@ -135,7 +161,20 @@ class TestStore:
 
 
 def hit(side, *, before=20, after=0, max_hp=30, critical=True):
-    return Hit(100, side, 1 if side == "opponent" else 0, "Geodude", 12, before, after, max_hp, "Mudkip", 14, "Water Gun", critical)
+    return Hit(
+        100,
+        side,
+        1 if side == "opponent" else 0,
+        "Geodude",
+        12,
+        before,
+        after,
+        max_hp,
+        "Mudkip",
+        14,
+        "Water Gun",
+        critical,
+    )
 
 
 WILD = BattleFacts(False, False, True, "Won")
@@ -145,7 +184,9 @@ TRAINER = BattleFacts(True, False, False, "Won")
 
 class TestStakes:
     def test_our_crit_that_kills_the_areas_encounter(self):
-        assert critical_hit_stakes(hit("opponent"), WILD, final_opponent_knockout=False) == (ch.STAKES_KILLED_ENCOUNTER,)
+        assert critical_hit_stakes(hit("opponent"), WILD, final_opponent_knockout=False) == (
+            ch.STAKES_KILLED_ENCOUNTER,
+        )
 
     def test_a_repeat_wild_pokemon_is_not_an_encounter(self):
         repeat = BattleFacts(False, False, False, "Won")
@@ -193,11 +234,32 @@ class TestPartyAndProgress:
             events=[PokemonCaptured(2, BOB, (0, 31), "Wurmple")],
         )
         joined = of(store, "pokemon_joined")[0]["details"]
-        assert (joined["how"], joined["nickname"], joined["species"], joined["level"]) == ("captured", "Wilma", "Wurmple", 3)
-        rec.observe(snapshot(3, [member(ALICE, "Linda", "Mudkip", 6, ("Tackle", "Mud-slap")), member(BOB, "Wilma", "Wurmple", 3, index=1)]))
+        assert (joined["how"], joined["nickname"], joined["species"], joined["level"]) == (
+            "captured",
+            "Wilma",
+            "Wurmple",
+            3,
+        )
+        rec.observe(
+            snapshot(
+                3,
+                [
+                    member(ALICE, "Linda", "Mudkip", 6, ("Tackle", "Mud-slap")),
+                    member(BOB, "Wilma", "Wurmple", 3, index=1),
+                ],
+            )
+        )
         assert of(store, "level_up")[0]["details"]["to_level"] == 6
         assert of(store, "moves_changed")[0]["details"]["learned"] == ["Mud-slap"]
-        rec.observe(snapshot(4, [member(ALICE, "Linda", "Marshtomp", 16, ("Tackle", "Mud-slap")), member(BOB, "Wilma", "Wurmple", 3, index=1)]))
+        rec.observe(
+            snapshot(
+                4,
+                [
+                    member(ALICE, "Linda", "Marshtomp", 16, ("Tackle", "Mud-slap")),
+                    member(BOB, "Wilma", "Wurmple", 3, index=1),
+                ],
+            )
+        )
         assert of(store, "evolution")[0]["details"]["from_species"] == "Mudkip"
 
     def test_a_party_member_that_was_not_captured_joined_some_other_way(self, store):
@@ -212,14 +274,25 @@ class TestPartyAndProgress:
             __dataclass_fields__={k: None for k in kw},
             **{k: SimpleNamespace(value=v) for k, v in kw.items()},
         )
-        rec.observe(snapshot(1, items={"Potion": 3}, badges=[("Stone", False)]), campaign_facts=facts(rival_met=False, pokeballs_ready=False))
+        rec.observe(
+            snapshot(1, items={"Potion": 3}, badges=[("Stone", False)]),
+            campaign_facts=facts(rival_met=False, pokeballs_ready=False),
+        )
         for frame in range(2, 2 + ch.STABLE_FRAMES):  # the change has to hold
             rec.observe(
-                snapshot(frame, items={"Potion": 2}, badges=[("Stone", True)]), campaign_facts=facts(rival_met=True, pokeballs_ready=True)
+                snapshot(frame, items={"Potion": 2}, badges=[("Stone", True)]),
+                campaign_facts=facts(rival_met=True, pokeballs_ready=True),
             )
         assert of(store, "badge_earned")[0]["details"] == {"badge": "Stone", "total": 1}
-        assert [e["details"]["fact"] for e in of(store, "story_milestone")] == ["rival_met"]  # bookkeeping facts are not story
-        assert of(store, "item_used")[0]["details"] == {"item": "Potion", "quantity": 1, "where": "overworld", "ball": False}
+        assert [e["details"]["fact"] for e in of(store, "story_milestone")] == [
+            "rival_met"
+        ]  # bookkeeping facts are not story
+        assert of(store, "item_used")[0]["details"] == {
+            "item": "Potion",
+            "quantity": 1,
+            "where": "overworld",
+            "ball": False,
+        }
 
     def test_a_flickering_read_is_not_a_milestone_a_badge_or_an_item_use(self, store):
         """Live run 53: 3,021 story milestones, 30 badges (none earned) and 648 item uses, all from reads that flickered."""
@@ -228,11 +301,17 @@ class TestPartyAndProgress:
         facts = lambda value: SimpleNamespace(  # noqa: E731
             __dataclass_fields__={"rival_met": None}, rival_met=SimpleNamespace(value=value)
         )
-        rec.observe(snapshot(1, items={"Potion": 3, "Antidote": 2}, badges=[("Stone", False)]), campaign_facts=facts(False))
+        rec.observe(
+            snapshot(1, items={"Potion": 3, "Antidote": 2}, badges=[("Stone", False)]), campaign_facts=facts(False)
+        )
         for frame in range(2, 400):  # true for a few frames, false again, over and over
             on = frame % 7 < 3
             rec.observe(
-                snapshot(frame, items={"Potion": 0, "Antidote": 2} if on else {"Potion": 3, "Antidote": 2}, badges=[("Stone", on)]),
+                snapshot(
+                    frame,
+                    items={"Potion": 0, "Antidote": 2} if on else {"Potion": 3, "Antidote": 2},
+                    badges=[("Stone", on)],
+                ),
                 campaign_facts=facts(on),
             )
         assert store.pending == ()
@@ -281,7 +360,6 @@ class TestPartyAndProgress:
             rec.observe(snapshot(frame, items={}))
         assert of(store, "item_used") == []
 
-
     def test_wallys_tutorial_bag_swap_is_not_using_the_players_items(self, store):
         """Runs 121421 and 143050: Wally's tutorial saves the Items and Poké Balls pockets, empties them, puts in 1 Potion and 1 Poké Ball, and restores
         them afterwards (``DoWallyTutorialBagMenu``, pokeruby and pokeemerald alike). The chronicle recorded the difference as 'Potion 2, Antidote 4, Poké Ball
@@ -291,7 +369,12 @@ class TestPartyAndProgress:
         real = {"Potion": 3, "Antidote": 4, "Poké Ball": 4}
         rec.observe(snapshot(1, items=real))
         for frame in range(2, 2 + 3 * ch.STABLE_FRAMES):  # the swap holds for the whole bag menu and the throw
-            tutorial = snapshot(frame, own=[battler("Zigzagoon", 17, 17)], opponent=[battler("Ralts", 15, 15)], items={"Potion": 1, "Poké Ball": 1})
+            tutorial = snapshot(
+                frame,
+                own=[battler("Zigzagoon", 17, 17)],
+                opponent=[battler("Ralts", 15, 15)],
+                items={"Potion": 1, "Poké Ball": 1},
+            )
             tutorial.battle.battle_type = ("WallyTutorial",)
             rec.observe(tutorial)
         for frame in range(200, 200 + 2 * ch.STABLE_FRAMES):  # the real pockets come back
@@ -303,19 +386,30 @@ class TestPartyAndProgress:
         rec = recorder(store)
         real = {"Potion": 3, "Antidote": 4}
         rec.observe(snapshot(1, items=real))
-        tutorial = snapshot(2, own=[battler("Zigzagoon", 17, 17)], opponent=[battler("Ralts", 15, 15)], items={"Potion": 1, "Poké Ball": 1})
+        tutorial = snapshot(
+            2,
+            own=[battler("Zigzagoon", 17, 17)],
+            opponent=[battler("Ralts", 15, 15)],
+            items={"Potion": 1, "Poké Ball": 1},
+        )
         tutorial.battle.battle_type = ("WallyTutorial",)
         for frame in range(2, 2 + ch.STABLE_FRAMES):
             rec.observe(tutorial)
         for frame in range(100, 100 + ch.STABLE_FRAMES):
             rec.observe(snapshot(frame, items={"Potion": 2, "Antidote": 4}))
-        assert [e["details"] for e in of(store, "item_used")] == [{"item": "Potion", "quantity": 1, "where": "overworld", "ball": False}]
+        assert [e["details"] for e in of(store, "item_used")] == [
+            {"item": "Potion", "quantity": 1, "where": "overworld", "ball": False}
+        ]
 
     def test_the_same_drop_in_an_ordinary_battle_is_still_an_item_use(self, store):
         rec = recorder(store)
         rec.observe(snapshot(1, items={"Potion": 3}))
         for frame in range(2, 2 + ch.STABLE_FRAMES):
-            rec.observe(snapshot(frame, own=[battler("Mudkip", 20, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 1}))
+            rec.observe(
+                snapshot(
+                    frame, own=[battler("Mudkip", 20, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 1}
+                )
+            )
         assert [e["details"]["quantity"] for e in of(store, "item_used")] == [2]
 
     def test_shopping_is_not_using(self, store):
@@ -351,10 +445,15 @@ def fight(rec, trainer, *, eligible, our_hits, outcome="Won", is_trainer=True, s
     """Play one battle. ``our_hits`` is a list of (frame, own_hp, opp_hp, probe reading)."""
 
     mine = member(ALICE, "Linda", "Mudkip", 14)
-    rec.observe(snapshot(100, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)]), events=[started(100, trainer=is_trainer, eligible=eligible, species=species)])
+    rec.observe(
+        snapshot(100, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)]),
+        events=[started(100, trainer=is_trainer, eligible=eligible, species=species)],
+    )
     for frame, own_hp, opp_hp, reading in our_hits:
         rec._battle_probe.reading = reading
-        rec.observe(snapshot(frame, [mine], own=[battler("Mudkip", own_hp, 40)], opponent=[battler("Geodude", opp_hp, 30)]))
+        rec.observe(
+            snapshot(frame, [mine], own=[battler("Mudkip", own_hp, 40)], opponent=[battler("Geodude", opp_hp, 30)])
+        )
     rec.observe(snapshot(400, [mine]), events=[ended(400, outcome, trainer=is_trainer)])
 
 
@@ -388,9 +487,16 @@ class TestBattles:
         )
         rec.observe(snapshot(400, [mine]), events=[ended(400, "Lost", trainer=True)])
         death = of(store, "pokemon_fainted")[0]["details"]
-        assert (death["nickname"], death["killed_by"], death["move"], death["critical"]) == ("Linda", "Geodude", "Rock Throw", True)
+        assert (death["nickname"], death["killed_by"], death["move"], death["critical"]) == (
+            "Linda",
+            "Geodude",
+            "Rock Throw",
+            True,
+        )
         assert of(store, "critical_hit")[0]["details"]["stakes"] == [ch.STAKES_UNLUCKY_DEATH]
-        assert of(store, "trainer_defeated") == [] and of(store, "trainer_battle_ended")[0]["details"]["outcome"] == "Lost"
+        assert (
+            of(store, "trainer_defeated") == [] and of(store, "trainer_battle_ended")[0]["details"]["outcome"] == "Lost"
+        )
 
     def test_killing_the_areas_encounter_with_a_crit_and_the_burned_encounter_itself(self, store):
         rec = recorder(store, probe=Probe())
@@ -405,20 +511,29 @@ class TestBattles:
         )
         rec._battle_probe.reading = CRIT_BY_US
         rec.observe(
-            snapshot(200, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 0, 30)]), rules_state=before
+            snapshot(200, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 0, 30)]),
+            rules_state=before,
         )
         rec.observe(snapshot(400, [mine]), events=[ended(400, "Won")], rules_state=after)
         assert of(store, "critical_hit")[0]["details"]["stakes"] == [ch.STAKES_KILLED_ENCOUNTER]
         burned = of(store, "encounter_burned")[0]["details"]
         assert burned["species"] == "Geodude" and burned["area"] == [0, 31] and burned["status"] == "fainted"
-        assert burned["battle_outcome"] == "Won" and burned["last_hit"]["critical"] is True and burned["last_hit"]["attacker"] == "Mudkip"
+        assert (
+            burned["battle_outcome"] == "Won"
+            and burned["last_hit"]["critical"] is True
+            and burned["last_hit"]["attacker"] == "Mudkip"
+        )
 
     def test_an_encounter_that_got_away_is_burned_too(self, store):
         rec = recorder(store, probe=Probe())
         before = SimpleNamespace(encounters=(LocationEncounter((0, 31), "pending", None, 90, True, "Whismur"),))
-        after = SimpleNamespace(encounters=(LocationEncounter((0, 31), "lost_without_capture", None, 90, True, "Whismur"),))
+        after = SimpleNamespace(
+            encounters=(LocationEncounter((0, 31), "lost_without_capture", None, 90, True, "Whismur"),)
+        )
         rec.observe(snapshot(99, [member(ALICE, "Linda", "Mudkip", 14)]), rules_state=before)
-        rec.observe(snapshot(400, [member(ALICE, "Linda", "Mudkip", 14)]), events=[ended(400, "RanAway")], rules_state=after)
+        rec.observe(
+            snapshot(400, [member(ALICE, "Linda", "Mudkip", 14)]), events=[ended(400, "RanAway")], rules_state=after
+        )
         burned = of(store, "encounter_burned")[0]["details"]
         assert burned["status"] == "lost_without_capture" and burned["species"] == "Whismur"
 
@@ -441,11 +556,21 @@ class TestBattles:
         mine = member(ALICE, "Linda", "Mudkip", 14)
         rec.observe(snapshot(99, [mine], items={"Potion": 2}))
         rec.observe(
-            snapshot(100, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 2}),
+            snapshot(
+                100, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 2}
+            ),
             events=[started(100, trainer=True)],
         )
         for frame in range(200, 200 + ch.STABLE_FRAMES):
-            rec.observe(snapshot(frame, [mine], own=[battler("Mudkip", 40, 40)], opponent=[battler("Geodude", 30, 30)], items={"Potion": 1}))
+            rec.observe(
+                snapshot(
+                    frame,
+                    [mine],
+                    own=[battler("Mudkip", 40, 40)],
+                    opponent=[battler("Geodude", 30, 30)],
+                    items={"Potion": 1},
+                )
+            )
         rec.observe(snapshot(400, [mine], items={"Potion": 1}), events=[ended(400, "Won", trainer=True)])
         assert of(store, "item_used")[0]["details"]["where"] == "battle"
         assert of(store, "trainer_defeated")[0]["details"]["items_used"] == [{"item": "Potion", "quantity": 1}]
@@ -463,7 +588,9 @@ class TestBattles:
         rec = recorder(store, trainer=JOHNSON, probe=Probe())
         fight(rec, JOHNSON, eligible=False, our_hits=[(300, 40, 0, PLAIN_BY_US)])
         rec.observe(snapshot(5000, [member(ALICE, "Linda", "Mudkip", 14)]))
-        rec.observe(snapshot(5100, [member(ALICE, "Linda", "Mudkip", 14)]), events=[started(5100, species=("Poochyena",))])
+        rec.observe(
+            snapshot(5100, [member(ALICE, "Linda", "Mudkip", 14)]), events=[started(5100, species=("Poochyena",))]
+        )
         rec.observe(snapshot(5200, [member(ALICE, "Linda", "Mudkip", 15)]))  # the experience arrives before BattleEnded
         context = of(store, "level_up")[0]["details"]["after_battle"]
         assert context == {"trainer": None, "opponent_species": ["Poochyena"], "outcome": "in_progress"}
@@ -476,9 +603,21 @@ class TestKnockoutCount:
     def test_a_trainer_cannot_lose_more_pokemon_than_it_has(self, store):
         """Live run 53 recorded four knockouts for Tommy's two Geodudes (a flickering HP read repeats a knockout)."""
 
-        tommy = {"name": "TOMMY", "class_id": 1, "class_name": None, "is_boss": False, "roster": [{"species": "Geodude", "level": 8}] * 2}
+        tommy = {
+            "name": "TOMMY",
+            "class_id": 1,
+            "class_name": None,
+            "is_boss": False,
+            "roster": [{"species": "Geodude", "level": 8}] * 2,
+        }
         rec = recorder(store, trainer=tommy, probe=Probe())
-        hits = [(200, 40, 0, PLAIN_BY_US), (210, 40, 30, PLAIN_BY_US), (220, 40, 0, PLAIN_BY_US), (230, 40, 30, PLAIN_BY_US), (240, 40, 0, PLAIN_BY_US)]
+        hits = [
+            (200, 40, 0, PLAIN_BY_US),
+            (210, 40, 30, PLAIN_BY_US),
+            (220, 40, 0, PLAIN_BY_US),
+            (230, 40, 30, PLAIN_BY_US),
+            (240, 40, 0, PLAIN_BY_US),
+        ]
         fight(rec, tommy, eligible=False, our_hits=hits)
         assert of(store, "trainer_defeated")[0]["details"]["our_knockouts"] == 2
 
@@ -515,11 +654,20 @@ class TestRuntimeHooks:
 
 
 def bt(species, hp, max_hp, *, index=0, identity=None, status="none"):
-    return SimpleNamespace(species=species, current_hp=hp, max_hp=max_hp, party_index=index, identity=identity, status=status)
+    return SimpleNamespace(
+        species=species, current_hp=hp, max_hp=max_hp, party_index=index, identity=identity, status=status
+    )
 
 
 def reading(attacker, target, move, *, critical=False, temporary=None):
-    return {"critical": critical, "attacker": attacker, "target": target, "move": move, "levels": {0: 14, 1: 12}, "temporary": temporary or {}}
+    return {
+        "critical": critical,
+        "attacker": attacker,
+        "target": target,
+        "move": move,
+        "levels": {0: 14, 1: 12},
+        "temporary": temporary or {},
+    }
 
 
 class TestBattleReport:
@@ -535,17 +683,52 @@ class TestBattleReport:
             rec._battle_probe.reading = probe
             rec.observe(snapshot(n, party, own=[own], opponent=[opp]), events=list(events))
 
-        frame(100, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 30, 30, index=0), events=[started(100, trainer=True)])
+        frame(
+            100,
+            bt("Mudkip", 40, 40, identity=ALICE),
+            bt("Geodude", 30, 30, index=0),
+            events=[started(100, trainer=True)],
+        )
         frame(200, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 18, 30, index=0), reading(0, 1, "Water Gun"))
-        frame(300, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 0, 30, index=0), reading(0, 1, "Water Gun", critical=True))
+        frame(
+            300,
+            bt("Mudkip", 40, 40, identity=ALICE),
+            bt("Geodude", 0, 30, index=0),
+            reading(0, 1, "Water Gun", critical=True),
+        )
         frame(350, bt("Mudkip", 40, 40, identity=ALICE), bt("Geodude", 30, 30, index=1))
-        frame(400, bt("Mudkip", 28, 40, identity=ALICE), bt("Geodude", 30, 30, index=1), reading(1, 0, "Rock Throw", temporary={0: []}))
+        frame(
+            400,
+            bt("Mudkip", 28, 40, identity=ALICE),
+            bt("Geodude", 30, 30, index=1),
+            reading(1, 0, "Rock Throw", temporary={0: []}),
+        )
         frame(450, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 30, 30, index=1))
         frame(500, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 21, 30, index=1), reading(0, 1, "Ember"))
-        frame(520, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 21, 30, index=1, status="burned"), reading(0, 1, "Ember"))
-        frame(540, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 18, 30, index=1, status="burned"), reading(1, 1, "Ember"))  # burn tick: 30 // 8 = 3
-        frame(560, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 18, 30, index=1, status="burned"), reading(1, 0, "Confuse Ray", temporary={0: ["Confused"]}))
-        frame(580, bt("Torchic", 36, 36, index=1, identity=BOB), bt("Geodude", 0, 30, index=1, status="burned"), reading(0, 1, "Ember"))
+        frame(
+            520,
+            bt("Torchic", 36, 36, index=1, identity=BOB),
+            bt("Geodude", 21, 30, index=1, status="burned"),
+            reading(0, 1, "Ember"),
+        )
+        frame(
+            540,
+            bt("Torchic", 36, 36, index=1, identity=BOB),
+            bt("Geodude", 18, 30, index=1, status="burned"),
+            reading(1, 1, "Ember"),
+        )  # burn tick: 30 // 8 = 3
+        frame(
+            560,
+            bt("Torchic", 36, 36, index=1, identity=BOB),
+            bt("Geodude", 18, 30, index=1, status="burned"),
+            reading(1, 0, "Confuse Ray", temporary={0: ["Confused"]}),
+        )
+        frame(
+            580,
+            bt("Torchic", 36, 36, index=1, identity=BOB),
+            bt("Geodude", 0, 30, index=1, status="burned"),
+            reading(0, 1, "Ember"),
+        )
         rec.observe(snapshot(600, party), events=[ended(600, "Won", trainer=True)])
         return of(store, "trainer_defeated")[0]["details"]["battle_report"]
 
@@ -553,16 +736,36 @@ class TestBattleReport:
         report = self.play(store)
         linda, bob = report["damage_dealt"]
         assert (linda["nickname"], linda["species"], linda["total"]) == ("Linda", "Mudkip", 30)
-        assert len(linda["targets"]) == 1 and linda["targets"][0]["damage"] == 30 and linda["targets"][0]["fainted"] is True
-        assert (bob["nickname"], bob["total"]) == ("Bob", 9 + 18)  # the second Geodude: Ember 9, then the finishing hit (18 left after the burn tick)
+        assert (
+            len(linda["targets"]) == 1
+            and linda["targets"][0]["damage"] == 30
+            and linda["targets"][0]["fainted"] is True
+        )
+        assert (bob["nickname"], bob["total"]) == (
+            "Bob",
+            9 + 18,
+        )  # the second Geodude: Ember 9, then the finishing hit (18 left after the burn tick)
         assert len(bob["targets"]) == 1 and bob["targets"][0]["species"] == "Geodude" and bob["targets"][0]["hits"] == 2
 
     def test_the_heaviest_hit_and_the_moves_used_on_each_side(self, store):
         report = self.play(store)
-        assert report["heaviest_hit"]["dealt"] == {"attacker": "Mudkip", "nickname": "Linda", "move": "Water Gun", "damage": 18, "critical": True, "target": "Geodude"}
-        assert report["heaviest_hit"]["taken"]["move"] == "Rock Throw" and report["heaviest_hit"]["taken"]["damage"] == 12
+        assert report["heaviest_hit"]["dealt"] == {
+            "attacker": "Mudkip",
+            "nickname": "Linda",
+            "move": "Water Gun",
+            "damage": 18,
+            "critical": True,
+            "target": "Geodude",
+        }
+        assert (
+            report["heaviest_hit"]["taken"]["move"] == "Rock Throw" and report["heaviest_hit"]["taken"]["damage"] == 12
+        )
         dealt_moves = {entry["move"]: entry for entry in report["moves"]["dealt"]}
-        assert dealt_moves["Water Gun"]["total"] == 30 and dealt_moves["Water Gun"]["hits"] == 2 and dealt_moves["Ember"]["max"] == 18
+        assert (
+            dealt_moves["Water Gun"]["total"] == 30
+            and dealt_moves["Water Gun"]["hits"] == 2
+            and dealt_moves["Ember"]["max"] == 18
+        )
         assert [entry["move"] for entry in report["moves"]["dealt"]][0] == "Water Gun"  # heaviest single hit first
         assert report["damage_taken"][0]["species"] == "Geodude" and report["damage_taken"][0]["total"] == 12
 
@@ -575,14 +778,20 @@ class TestBattleReport:
 
     def test_status_effects_started_and_ended_are_listed_with_what_the_rom_blamed(self, store):
         report = self.play(store)
-        effects = [(e["side"], e["species"], e["status"], e["change"], (e["by"] or {}).get("move")) for e in report["status_effects"]]
+        effects = [
+            (e["side"], e["species"], e["status"], e["change"], (e["by"] or {}).get("move"))
+            for e in report["status_effects"]
+        ]
         assert ("theirs", "Geodude", "burned", "inflicted", "Ember") in effects
         assert ("ours", "Torchic", "Confused", "started", "Confuse Ray") in effects  # Bob had switched in by then
 
     def test_a_lost_trainer_battle_carries_the_report_too(self, store):
         rec = recorder(store, trainer=JOHNSON, probe=Probe())
         mine = member(ALICE, "Linda", "Mudkip", 14)
-        rec.observe(snapshot(100, [mine], own=[bt("Mudkip", 40, 40, identity=ALICE)], opponent=[bt("Geodude", 30, 30)]), events=[started(100, trainer=True)])
+        rec.observe(
+            snapshot(100, [mine], own=[bt("Mudkip", 40, 40, identity=ALICE)], opponent=[bt("Geodude", 30, 30)]),
+            events=[started(100, trainer=True)],
+        )
         rec._battle_probe.reading = reading(1, 0, "Rock Throw")
         rec.observe(snapshot(200, [mine], own=[bt("Mudkip", 25, 40, identity=ALICE)], opponent=[bt("Geodude", 30, 30)]))
         rec.observe(snapshot(400, [mine]), events=[ended(400, "Lost", trainer=True)])
@@ -596,15 +805,31 @@ class TestBattleReport:
 
 
 def _hit(side, damage, *, attacker="Mudkip", move="Tackle", max_hp=30, target="Geodude", **extra):
-    return Hit(frame=1, target_side=side, target_slot=1 if side == "opponent" else 0, target_species=target, target_level=10, hp_before=max_hp,
-               hp_after=max_hp - damage, max_hp=max_hp, attacker_species=attacker, attacker_level=10, move=move, **extra)
+    return Hit(
+        frame=1,
+        target_side=side,
+        target_slot=1 if side == "opponent" else 0,
+        target_species=target,
+        target_level=10,
+        hp_before=max_hp,
+        hp_after=max_hp - damage,
+        max_hp=max_hp,
+        attacker_species=attacker,
+        attacker_level=10,
+        move=move,
+        **extra,
+    )
 
 
 class TestBattleReportPure:
     def test_status_tick_sizes(self):
         from modules.nuzlocke.battle_report import status_tick_matches
 
-        assert status_tick_matches("burned", 30, 3) and status_tick_matches("poisoned", 8, 1) and not status_tick_matches("burned", 30, 4)
+        assert (
+            status_tick_matches("burned", 30, 3)
+            and status_tick_matches("poisoned", 8, 1)
+            and not status_tick_matches("burned", 30, 4)
+        )
         assert status_tick_matches("badly poisoned", 32, 6) and not status_tick_matches("asleep", 30, 3)
         assert status_tick_matches("poisoned", 40, 2, fainted=True)  # a knockout deals less than the full tick
 
@@ -621,6 +846,17 @@ class TestBattleReportPure:
 
         from modules.nuzlocke.battle_report import build_battle_report
 
-        hits = [_hit("opponent", 5, attacker_slot=0, attacker_side="own"), _hit("own", 7, attacker="Geodude", move="Rock Throw", target="Mudkip", attacker_slot=1, attacker_side="opponent")]
+        hits = [
+            _hit("opponent", 5, attacker_slot=0, attacker_side="own"),
+            _hit(
+                "own",
+                7,
+                attacker="Geodude",
+                move="Rock Throw",
+                target="Mudkip",
+                attacker_slot=1,
+                attacker_side="opponent",
+            ),
+        ]
         first, second = build_battle_report(hits), build_battle_report(list(hits))
         assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)

@@ -13,9 +13,13 @@ def game(monkeypatch):
 
     from modules import memory, player, tasks
 
-    state = SimpleNamespace(game_state=memory.GameState.OVERWORLD, script_active=False, controllable=True, presses=[], walks=[], map=(3, 0))
+    state = SimpleNamespace(
+        game_state=memory.GameState.OVERWORLD, script_active=False, controllable=True, presses=[], walks=[], map=(3, 0)
+    )
     monkeypatch.setattr(memory, "get_game_state", lambda: state.game_state)
-    monkeypatch.setattr(tasks, "get_global_script_context", lambda: SimpleNamespace(is_active=state.script_active, stack=[]))
+    monkeypatch.setattr(
+        tasks, "get_global_script_context", lambda: SimpleNamespace(is_active=state.script_active, stack=[])
+    )
     monkeypatch.setattr(player, "player_avatar_is_controllable", lambda: state.controllable)
     monkeypatch.setattr(scenes, "_press", lambda button: state.presses.append(button))
     monkeypatch.setattr(scenes, "_current_map", lambda: state.map)
@@ -54,14 +58,20 @@ def test_each_executor_ends_once_its_scene_is_over_and_the_player_is_quiet(game,
     assert steps + 1 >= scenes.QUIET_FRAMES_BEFORE_ACTING  # not before the scene has gone quiet
 
 
-@pytest.mark.parametrize("executor", [scenes.execute_obtain_oaks_parcel, scenes.execute_receive_pokedex, scenes.execute_complete_viridian_old_man])
+@pytest.mark.parametrize(
+    "executor",
+    [scenes.execute_obtain_oaks_parcel, scenes.execute_receive_pokedex, scenes.execute_complete_viridian_old_man],
+)
 def test_a_script_is_answered_with_a_and_never_walked_through(game, executor):
     game.script_active = True
     run(executor(), 40)
     assert game.presses and set(game.presses) == {"A"} and game.walks == []
 
 
-@pytest.mark.parametrize("executor", [scenes.execute_obtain_oaks_parcel, scenes.execute_receive_pokedex, scenes.execute_complete_viridian_old_man])
+@pytest.mark.parametrize(
+    "executor",
+    [scenes.execute_obtain_oaks_parcel, scenes.execute_receive_pokedex, scenes.execute_complete_viridian_old_man],
+)
 def test_a_battle_is_left_to_the_battle_layer(game, executor):
     from modules.memory import GameState
 
@@ -78,7 +88,10 @@ def test_the_parcel_walk_is_one_plan_to_the_mart_and_may_cross_grass(game, monke
         game.walks.clear()
         game.map = start
         run(scenes.execute_obtain_oaks_parcel(), scenes.QUIET_FRAMES_BEFORE_ACTING + 3)
-        assert game.walks[0][:2] == (MapFRLG.VIRIDIAN_CITY_MART.value, scenes.VIRIDIAN_MART_ENTRY_TILE)  # one plan, from wherever the player is
+        assert game.walks[0][:2] == (
+            MapFRLG.VIRIDIAN_CITY_MART.value,
+            scenes.VIRIDIAN_MART_ENTRY_TILE,
+        )  # one plan, from wherever the player is
         assert "encounter_mode" in game.walks[0][2]
 
 
@@ -86,7 +99,9 @@ def test_the_pokedex_walk_is_one_plan_to_oak_from_the_mart(game, monkeypatch):
     from modules.map_data import MapFRLG
 
     monkeypatch.setattr(scenes, "_pokedex_received", lambda: False)
-    monkeypatch.setattr(scenes, "_oak_standing_tile", lambda: (6, 4))  # read from the ROM's object templates in the game; the position is not the point here
+    monkeypatch.setattr(
+        scenes, "_oak_standing_tile", lambda: (6, 4)
+    )  # read from the ROM's object templates in the game; the position is not the point here
     game.map = MapFRLG.VIRIDIAN_CITY_MART.value
     run(scenes.execute_receive_pokedex(), scenes.QUIET_FRAMES_BEFORE_ACTING + 3)
     assert game.walks[0][:2] == (MapFRLG.PALLET_TOWN_PROFESSOR_OAKS_LAB.value, (6, 4))
@@ -134,5 +149,7 @@ def test_the_brock_executor_walks_to_brock_with_the_capability_goal_and_then_tal
 
     monkeypatch.setattr(scenes, "_run_goal", fake_run_goal)
     run(scenes.execute_defeat_brock(), scenes.QUIET_FRAMES_BEFORE_ACTING + 4)
-    assert goals and goals[0] is frlg_capability_definition("defeat_brock").readiness_goal  # the definition's own goal, trainers avoided
+    assert (
+        goals and goals[0] is frlg_capability_definition("defeat_brock").readiness_goal
+    )  # the definition's own goal, trainers avoided
     assert "A" in game.presses  # at the end of the navigation the executor starts the conversation

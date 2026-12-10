@@ -18,9 +18,19 @@ def fresh_pool(monkeypatch):
 
 def simple_context():
     return PlannerContext(
-        active_name="Lead", active_hp=24, active_max_hp=24, opponent_name="Foe", opponent_hp=20, opponent_max_hp=20,
-        moves=(PlannerMove(0, "Pound", 5, 7),), opponent_moves=(PlannerOpponentMove("Tackle", 4, 5),),
-        active_speed=17, opponent_speed=9, is_trainer=True, campaign_owned=True, opponent_response_facts_complete=True,
+        active_name="Lead",
+        active_hp=24,
+        active_max_hp=24,
+        opponent_name="Foe",
+        opponent_hp=20,
+        opponent_max_hp=20,
+        moves=(PlannerMove(0, "Pound", 5, 7),),
+        opponent_moves=(PlannerOpponentMove("Tackle", 4, 5),),
+        active_speed=17,
+        opponent_speed=9,
+        is_trainer=True,
+        campaign_owned=True,
+        opponent_response_facts_complete=True,
         battle_objective="defeat",
     )
 

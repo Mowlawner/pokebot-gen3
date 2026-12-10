@@ -44,9 +44,7 @@ def _table(entries, default=0):
 
 
 def _plan(own, foes, entries, bench=(), banned=()):
-    return plan_double_battle(
-        own, foes, bench=list(bench), damage=_table(entries), banned_moves=banned
-    )
+    return plan_double_battle(own, foes, bench=list(bench), damage=_table(entries), banned_moves=banned)
 
 
 TACKLE = _move("Tackle", 35)

@@ -105,11 +105,7 @@ def _readiness_route_origin(readiness: Any) -> tuple[Any, tuple[int, int]] | Non
 
     current_map = getattr(readiness, "current_map", None)
     current_coordinates = getattr(readiness, "current_coordinates", None)
-    if (
-        current_map is not None
-        and isinstance(current_coordinates, tuple)
-        and len(current_coordinates) == 2
-    ):
+    if current_map is not None and isinstance(current_coordinates, tuple) and len(current_coordinates) == 2:
         return current_map, current_coordinates
     return None
 
@@ -214,8 +210,10 @@ def _poison_cure_stop(
     current_map = getattr(readiness, "current_map", None)
     current_coordinates = getattr(readiness, "current_coordinates", None)
     if not (
-        isinstance(current_map, tuple) and len(current_map) == 2
-        and isinstance(current_coordinates, tuple) and len(current_coordinates) == 2
+        isinstance(current_map, tuple)
+        and len(current_map) == 2
+        and isinstance(current_coordinates, tuple)
+        and len(current_coordinates) == 2
     ):
         return None
     location = (current_map, current_coordinates)
@@ -348,8 +346,7 @@ def build_campaign_plan(
         }
         if (
             not requires_center_recovery
-            and
-            resources is not None
+            and resources is not None
             and getattr(resources, "bag_healing_items", ())
             and isinstance(current_map, tuple)
             and len(current_map) == 2

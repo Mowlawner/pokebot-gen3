@@ -329,7 +329,6 @@ def _item_cures_status(item: SearchItem, status: str | None) -> bool:
     return not coverage or "all" in coverage or _normalized_status(status) in coverage
 
 
-
 # ``dataclasses.replace`` introspects every field on each call. A search copies a 41-field state millions of times
 # (2.0M copies and 38 of 80 profiled seconds for one Route 103 rival assessment), so copy it through the slot
 # descriptors instead. Results are identical: the state has no ``__post_init__``. Its one ``init=False`` field is the cached hash, which a copy must
@@ -571,7 +570,8 @@ class SearchResult:
         """
 
         return bool(
-            self.category in {
+            self.category
+            in {
                 SearchResultCategory.INCOMPLETE,
                 SearchResultCategory.HORIZON_PROJECTION,
             }
@@ -671,10 +671,7 @@ def _escape_probability(state: SearchState) -> float:
         if state.player_speed > state.opponent_speed:
             return 1.0
         if state.opponent_speed > 0:
-            chance = (
-                (state.player_speed * 128) // state.opponent_speed
-                + max(0, state.escape_attempts) * 30
-            ) % 256
+            chance = ((state.player_speed * 128) // state.opponent_speed + max(0, state.escape_attempts) * 30) % 256
             return _clamp_probability(chance / 255.0)
     return _clamp_probability(state.escape_probability)
 
@@ -684,9 +681,7 @@ def _failed_escape_state(state: SearchState) -> SearchState:
 
     return replace(
         state,
-        escape_attempts=(
-            None if state.escape_attempts is None else max(0, state.escape_attempts) + 1
-        ),
+        escape_attempts=(None if state.escape_attempts is None else max(0, state.escape_attempts) + 1),
         healing_streak=0,
     )
 
@@ -745,15 +740,9 @@ def _success_state_utility(state: SearchState) -> float:
 
     active_ratio = state.player_hp / max(1, state.player_max_hp)
     reserve_ratio = sum(
-        switch.hp / max(1, switch.max_hp)
-        for switch in state.player_switches
-        if switch.hp > 0 and switch.max_hp > 0
+        switch.hp / max(1, switch.max_hp) for switch in state.player_switches if switch.hp > 0 and switch.max_hp > 0
     )
-    remaining_balls = sum(
-        max(0, int(item.quantity))
-        for item in state.player_items
-        if item.is_capture_ball
-    )
+    remaining_balls = sum(max(0, int(item.quantity)) for item in state.player_items if item.is_capture_ball)
     # Keep state quality large enough to distinguish two successful lines,
     # while leaving the objective-success value dominant over ordinary HP and
     # finite-resource tradeoffs.
@@ -807,10 +796,15 @@ def _value_selection_key(
         and value.run_loss <= 1e-9
         and value.encounter_loss <= 1e-9
     )
-    unresolved_line = effective_category in (
-        SearchResultCategory.INCOMPLETE,
-        SearchResultCategory.HORIZON_PROJECTION,
-    ) and not value.objective_failed and max(value.party_wipe, value.run_loss, value.loss, value.encounter_loss) < 1.0
+    unresolved_line = (
+        effective_category
+        in (
+            SearchResultCategory.INCOMPLETE,
+            SearchResultCategory.HORIZON_PROJECTION,
+        )
+        and not value.objective_failed
+        and max(value.party_wipe, value.run_loss, value.loss, value.encounter_loss) < 1.0
+    )
     unresolved_nonterminal = (
         prefer_unresolved
         and unresolved_line
@@ -868,7 +862,9 @@ def _value_selection_key(
     # a root whose apparent value came from an unmodified pre-action state.
     # This is the key distinction between a useful partial line and a
     # speculative switch or item action.
-    projection_rank = int(value.projection_safe) if effective_category is not SearchResultCategory.TERMINAL_COMPLETE else 0
+    projection_rank = (
+        int(value.projection_safe) if effective_category is not SearchResultCategory.TERMINAL_COMPLETE else 0
+    )
     return (
         outcome_rank,
         projection_rank,
@@ -1034,7 +1030,9 @@ def _cross_stat_dominance_is_safe(state: SearchState | None, dominator: SearchMo
     return True
 
 
-def _prune_dominated_player_moves(moves: tuple[SearchMove, ...], state: SearchState | None = None) -> tuple[SearchMove, ...]:
+def _prune_dominated_player_moves(
+    moves: tuple[SearchMove, ...], state: SearchState | None = None
+) -> tuple[SearchMove, ...]:
     """Remove strictly weaker copies of the same state-changing action.
 
     Distinct setup/status effects remain candidates. A move is dominated only
@@ -1096,8 +1094,7 @@ def _objective_move_candidates(state: SearchState, keep_setup: bool = False) -> 
     moves = tuple(
         move
         for move in state.player_moves
-        if (move.pp is None or move.pp > 0)
-        and _move_has_effective_player_action(state, move)
+        if (move.pp is None or move.pp > 0) and _move_has_effective_player_action(state, move)
     )
     if state.campaign_owned and state.battle_objective in {"defeat", "training"} and not keep_setup:
         damaging = tuple(move for move in moves if move.damage_max > 0)
@@ -1121,9 +1118,7 @@ def _move_has_effective_player_action(state: SearchState, move: SearchMove) -> b
     if effect is None:
         return True
     target_is_player, stat, delta = effect
-    stages = _stage_map(
-        state.player_stat_stages if target_is_player else state.opponent_stat_stages
-    )
+    stages = _stage_map(state.player_stat_stages if target_is_player else state.opponent_stat_stages)
     current = stages.get(stat, 0)
     projected = max(-6, min(6, current + delta))
     return projected != current
@@ -1166,7 +1161,9 @@ def _multi_hit_outcomes(move: SearchMove, accuracy: float) -> tuple[_MoveOutcome
     if accuracy < 1:
         outcomes.append(_MoveOutcome(1 - accuracy, 0, label="MISS", hit=False))
     if accuracy > 0:
-        outcomes.extend(_MoveOutcome(accuracy * share, per_hit * hits, label=f"HIT x{hits}") for hits, share in MULTI_HIT_COUNTS)
+        outcomes.extend(
+            _MoveOutcome(accuracy * share, per_hit * hits, label=f"HIT x{hits}") for hits, share in MULTI_HIT_COUNTS
+        )
     return tuple(outcomes)
 
 
@@ -1307,9 +1304,9 @@ def _is_bide_move_cached(move: SearchMove) -> bool:
 
 
 def _compute_is_bide_move(move: SearchMove) -> bool:
-    return str(move.name or "").strip().casefold() == "bide" or str(
-        move.secondary_effect or ""
-    ).strip().upper() == "BIDE"
+    return (
+        str(move.name or "").strip().casefold() == "bide" or str(move.secondary_effect or "").strip().upper() == "BIDE"
+    )
 
 
 def _bide_state(state: SearchState, *, attacker_is_player: bool) -> tuple[int, int]:
@@ -1357,7 +1354,19 @@ def _move_outcomes_for_state(
 
 # ``sAccuracyStageRatios`` from the ROM, stage -6 to +6: the move's accuracy is multiplied by numerator/denominator (integer percent, as the game does).
 _ACCURACY_STAGE_RATIOS = (
-    (33, 100), (36, 100), (43, 100), (50, 100), (60, 100), (75, 100), (1, 1), (133, 100), (166, 100), (2, 1), (233, 100), (133, 50), (3, 1)
+    (33, 100),
+    (36, 100),
+    (43, 100),
+    (50, 100),
+    (60, 100),
+    (75, 100),
+    (1, 1),
+    (133, 100),
+    (166, 100),
+    (2, 1),
+    (233, 100),
+    (133, 50),
+    (3, 1),
 )
 
 
@@ -1452,7 +1461,9 @@ def _reactive_outcomes(
         return None
     # Revenge
     if damage_taken > 0:
-        return tuple(replace(outcome, damage=outcome.damage * 2) for outcome in _move_outcomes(move, attacker_is_player=True))
+        return tuple(
+            replace(outcome, damage=outcome.damage * 2) for outcome in _move_outcomes(move, attacker_is_player=True)
+        )
     return None
 
 
@@ -1531,9 +1542,7 @@ def _stat_effect_info(move: SearchMove, *, attacker_is_player: bool) -> tuple[bo
     return target_is_player, stat, delta
 
 
-_STAGE_MULTIPLIERS = {
-    stage: (2.0 + stage) / 2.0 if stage >= 0 else 2.0 / (2.0 - stage) for stage in range(-6, 7)
-}
+_STAGE_MULTIPLIERS = {stage: (2.0 + stage) / 2.0 if stage >= 0 else 2.0 / (2.0 - stage) for stage in range(-6, 7)}
 
 
 def _stage_multiplier(stage: int) -> float:
@@ -1581,7 +1590,8 @@ def _relative_damage(state: SearchState, move: SearchMove, damage: int, *, attac
         "special_attack": "special_defense",
     }.get(stat, "defense")
     multiplier = (
-        _stage_multiplier(_stage_value(attacker_stages, stat)) / _stage_multiplier(_stage_value(attacker_baseline, stat))
+        _stage_multiplier(_stage_value(attacker_stages, stat))
+        / _stage_multiplier(_stage_value(attacker_baseline, stat))
     ) / (
         _stage_multiplier(_stage_value(defender_stages, defense_stat))
         / _stage_multiplier(_stage_value(defender_baseline, defense_stat))
@@ -1610,7 +1620,8 @@ def _stage_is_read(state: SearchState, target_is_player: bool, stat: str) -> boo
     if stat in _DEFENSE_FOR_DAMAGE_STAT:
         return any(move.damage_max > 0 and (move.damage_stat or "attack") == stat for move in own_moves)
     return any(
-        move.damage_max > 0 and _DEFENSE_FOR_DAMAGE_STAT.get(move.damage_stat or "attack", "defense") == stat for move in aimed_moves
+        move.damage_max > 0 and _DEFENSE_FOR_DAMAGE_STAT.get(move.damage_stat or "attack", "defense") == stat
+        for move in aimed_moves
     )
 
 
@@ -1699,9 +1710,17 @@ def _apply_self_heal(state: SearchState, effect: str, *, attacker_is_player: boo
 
     rest = effect.upper() == "REST"
     if attacker_is_player:
-        healed = state.player_max_hp if rest else min(state.player_max_hp, state.player_hp + max(1, state.player_max_hp // 2))
+        healed = (
+            state.player_max_hp
+            if rest
+            else min(state.player_max_hp, state.player_hp + max(1, state.player_max_hp // 2))
+        )
         return replace(state, player_hp=healed, player_status="SLEEP" if rest else state.player_status)
-    healed = state.opponent_max_hp if rest else min(state.opponent_max_hp, state.opponent_hp + max(1, state.opponent_max_hp // 2))
+    healed = (
+        state.opponent_max_hp
+        if rest
+        else min(state.opponent_max_hp, state.opponent_hp + max(1, state.opponent_max_hp // 2))
+    )
     return replace(state, opponent_hp=healed, opponent_status="SLEEP" if rest else state.opponent_status)
 
 
@@ -1794,9 +1813,11 @@ def _consume_player_move_pp(state: SearchState, move: SearchMove) -> SearchState
         return state
     remaining_pp = max(0, int(move.pp) - 1)
     moves = tuple(
-        replace(candidate, pp=remaining_pp)
-        if candidate.index == move.index and candidate.name == move.name
-        else candidate
+        (
+            replace(candidate, pp=remaining_pp)
+            if candidate.index == move.index and candidate.name == move.name
+            else candidate
+        )
         for candidate in state.player_moves
     )
     return replace(state, player_moves=moves)
@@ -1938,10 +1959,7 @@ def _acts_first(
 def _faint_value(state: SearchState, line: tuple[str, ...]) -> _Value:
     """Represent an active faint and independently classify a party wipe."""
 
-    viable_switch = any(
-        switch.hp > 0 and switch.max_hp > 0 and switch.moves
-        for switch in state.player_switches
-    )
+    viable_switch = any(switch.hp > 0 and switch.max_hp > 0 and switch.moves for switch in state.player_switches)
     party_wipe = 0.0 if viable_switch else 1.0
     return _Value(
         -100000.0,
@@ -2016,7 +2034,9 @@ class Expectiminimax:
         self._free_memo: dict[SearchState, tuple[_Value, int]] = {}
 
     @staticmethod
-    def _switch_candidates(state: SearchState, *, ignore_history: bool = False, history_guard: bool = True) -> tuple[SearchSwitch, ...]:
+    def _switch_candidates(
+        state: SearchState, *, ignore_history: bool = False, history_guard: bool = True
+    ) -> tuple[SearchSwitch, ...]:
         """Return switches that do not immediately reverse recent movement (none while the active member is trapped).
 
         ``ignore_history`` lifts only the anti-oscillation guard: it is a tie-break against switching in circles and must never be the reason
@@ -2026,20 +2046,12 @@ class Expectiminimax:
         if state.player_trapped and not state.free_switch:
             return ()
         if not state.campaign_owned:
-            return tuple(
-                switch
-                for switch in state.player_switches
-                if switch.party_index != state.player_party_index
-            )
+            return tuple(switch for switch in state.player_switches if switch.party_index != state.player_party_index)
         # The optional trainer replacement is free and is evaluated before the
         # incoming Pokémon gets its turn. The ordinary anti-oscillation guard
         # must not hide a training choice or the previous active member here.
         if state.free_switch:
-            return tuple(
-                switch
-                for switch in state.player_switches
-                if switch.party_index != state.player_party_index
-            )
+            return tuple(switch for switch in state.player_switches if switch.party_index != state.player_party_index)
         response_ceiling = Expectiminimax._response_ceiling(state)
         emergency_reversal = response_ceiling > 0 and state.player_hp <= response_ceiling
         # An active member that cannot damage the foe has no line to victory, so returning to the member just left is a rotation, not
@@ -2047,7 +2059,9 @@ class Expectiminimax:
         # and the search scored the switch at 95642 against 14217 for Harden).
         cannot_damage = not any(move.damage_max > 0 for move in state.player_moves)
         blocked = (
-            frozenset() if emergency_reversal or ignore_history or cannot_damage or not history_guard else frozenset(state.switch_history[-2:])
+            frozenset()
+            if emergency_reversal or ignore_history or cannot_damage or not history_guard
+            else frozenset(state.switch_history[-2:])
         )
         return tuple(
             switch
@@ -2065,8 +2079,7 @@ class Expectiminimax:
         if response_ceiling > 0 and state.player_hp <= response_ceiling:
             return True
         has_nonlethal_progress = any(
-            move.damage_max > 0 and move.damage_max < state.opponent_hp
-            for move in state.player_moves
+            move.damage_max > 0 and move.damage_max < state.opponent_hp for move in state.player_moves
         )
         # When the active lead can survive the known response and has a legal
         # weakening action, changing leads spends a turn without moving the
@@ -2092,10 +2105,11 @@ class Expectiminimax:
         self._deepest = 0
         self._horizon_touched = False
         if state.player_hp <= 0:
-            party_wipe = 0.0 if any(
-                switch.hp > 0 and switch.max_hp > 0 and switch.moves
-                for switch in state.player_switches
-            ) else 1.0
+            party_wipe = (
+                0.0
+                if any(switch.hp > 0 and switch.max_hp > 0 and switch.moves for switch in state.player_switches)
+                else 1.0
+            )
             return SearchResult(
                 None,
                 None,
@@ -2141,18 +2155,12 @@ class Expectiminimax:
             if state.capture_target and state.battle_objective == "capture"
             else _prune_dominated_player_moves(capture_eligible_moves, state)
         )
-        root_actions = [
-            ("move", move, move.index, move.name)
-            for move in move_candidates
-        ]
+        root_actions = [("move", move, move.index, move.name) for move in move_candidates]
         if state.player_bide_turns <= 0:
             root_actions.extend(
                 ("switch", switch, switch.party_index, switch.name)
                 for switch in self._switch_candidates(state, history_guard=self.config.switch_history_guard)
-                if switch.hp > 0
-                and switch.max_hp > 0
-                and switch.moves
-                and self._capture_switch_allowed(state)
+                if switch.hp > 0 and switch.max_hp > 0 and switch.moves and self._capture_switch_allowed(state)
             )
             for item in state.player_items:
                 if item.quantity <= 0:
@@ -2164,14 +2172,15 @@ class Expectiminimax:
                 # Keep a merely injured target in the root report for
                 # diagnostics, but let _player_item_value reject a no-op or
                 # ineffective heal.
-                healed_hp = state.player_max_hp if item.full_heal else min(
-                    state.player_max_hp,
-                    state.player_hp + max(0, item.heal_amount),
+                healed_hp = (
+                    state.player_max_hp
+                    if item.full_heal
+                    else min(
+                        state.player_max_hp,
+                        state.player_hp + max(0, item.heal_amount),
+                    )
                 )
-                if (
-                    healed_hp > state.player_hp
-                    or self._healing_item_is_materially_needed(state, item)
-                ):
+                if healed_hp > state.player_hp or self._healing_item_is_materially_needed(state, item):
                     root_actions.append(("item", item, item.item_index, item.name))
             if _run_action_available(state):
                 root_actions.append(("run", None, None, "Run Away"))
@@ -2179,7 +2188,9 @@ class Expectiminimax:
             # No move survived pruning and the oscillation guard hid every switch: the guard yields rather than leave the planner without an action.
             root_actions.extend(
                 ("switch", switch, switch.party_index, switch.name)
-                for switch in self._switch_candidates(state, ignore_history=True, history_guard=self.config.switch_history_guard)
+                for switch in self._switch_candidates(
+                    state, ignore_history=True, history_guard=self.config.switch_history_guard
+                )
                 if switch.hp > 0 and switch.max_hp > 0 and switch.moves and self._capture_switch_allowed(state)
             )
         # Keep unnecessary items in the root report when another legal action
@@ -2189,8 +2200,7 @@ class Expectiminimax:
             root_actions = [
                 candidate
                 for candidate in root_actions
-                if candidate[1].is_capture_ball
-                or self._healing_item_is_materially_needed(state, candidate[1])
+                if candidate[1].is_capture_ball or self._healing_item_is_materially_needed(state, candidate[1])
             ]
         if not root_actions:
             return SearchResult(None, None, -100000.0, 0.0, 1.0, 1.0, reason="no legal player moves")
@@ -2200,11 +2210,7 @@ class Expectiminimax:
             # deepening still compares every root, so this is only a search
             # scheduling/tie-break preference; capture correctness comes from
             # the finite sequence valuation below.
-            root_actions.sort(
-                key=lambda candidate: 0
-                if candidate[0] == "item" and candidate[1].is_capture_ball
-                else 1
-            )
+            root_actions.sort(key=lambda candidate: 0 if candidate[0] == "item" and candidate[1].is_capture_ball else 1)
 
         # Use iterative deepening at the root. The first pass gives every
         # action a shallow post-action comparison; later passes deepen the
@@ -2241,8 +2247,10 @@ class Expectiminimax:
             # finished trees and cannot change them. A stability heuristic ("the leader did not change between the
             # shallow rounds") was tried and rejected: it changed the action or the safety verdict in 5 of 40
             # random scenarios (tools/compare_early_stop.py).
-            if round_number > 0 and best_by_root and all(
-                candidate[4] is SearchResultCategory.TERMINAL_COMPLETE for candidate in best_by_root.values()
+            if (
+                round_number > 0
+                and best_by_root
+                and all(candidate[4] is SearchResultCategory.TERMINAL_COMPLETE for candidate in best_by_root.values())
             ):
                 self.early_stop_reason = "every root is terminal-complete"
                 break
@@ -2268,10 +2276,14 @@ class Expectiminimax:
                         root_weights[(kind, index)] for kind, _action, index, _name in remaining_roots
                     )
                     root_duration = remaining_time * root_weights[root_key] / max(1e-9, still_to_search)
-                    self._deadline = min(
-                        global_deadline,
-                        self._now() + root_duration,
-                    ) if global_deadline is not None else self._now() + root_duration
+                    self._deadline = (
+                        min(
+                            global_deadline,
+                            self._now() + root_duration,
+                        )
+                        if global_deadline is not None
+                        else self._now() + root_duration
+                    )
                 else:
                     self._deadline = global_deadline
                 if action_kind == "move":
@@ -2293,10 +2305,8 @@ class Expectiminimax:
                     value = self._root_projection_value(state, action_kind, action, action_name)
                 root_category = (
                     SearchResultCategory.INCOMPLETE
-                    if self._budget_exhausted or (
-                        root_limit_reached
-                        and value.category is not SearchResultCategory.TERMINAL_COMPLETE
-                    )
+                    if self._budget_exhausted
+                    or (root_limit_reached and value.category is not SearchResultCategory.TERMINAL_COMPLETE)
                     else value.category
                 )
                 candidate_budget_exhaustion = self._budget_exhaustion or (
@@ -2353,9 +2363,7 @@ class Expectiminimax:
                             prefer_unresolved=True,
                         )
                         replace_root = candidate_key > previous_key or (
-                            candidate_key == previous_key
-                            and candidate[5] is None
-                            and previous[5] is not None
+                            candidate_key == previous_key and candidate[5] is None and previous[5] is not None
                         )
                     if replace_root:
                         best_by_root[root_key] = candidate
@@ -2387,10 +2395,7 @@ class Expectiminimax:
             """
 
             value, candidate_kind, _candidate_index, _name, category, _budget = candidate
-            if (
-                state.battle_objective not in {"avoid", "transit"}
-                or candidate_kind != "run"
-            ):
+            if state.battle_objective not in {"avoid", "transit"} or candidate_kind != "run":
                 return False
 
             probability = _escape_probability(state)
@@ -2477,9 +2482,7 @@ class Expectiminimax:
                     )
                     response_ceiling = max(
                         (
-                            move.critical_damage_max
-                            if move.critical_damage_max is not None
-                            else move.damage_max
+                            move.critical_damage_max if move.critical_damage_max is not None else move.damage_max
                             for move in state.opponent_moves
                         ),
                         default=0,
@@ -2506,14 +2509,20 @@ class Expectiminimax:
             if not state.campaign_owned:
                 # Preserve the established offline/legacy tie behavior. The
                 # campaign path uses the state-first comparison below.
-                return (avoidance_run_priority, avoidance_escape_rank) + value_key[:1] + (
-                    root_immediate_survival(candidate),
-                ) + value_key[1:]
+                return (
+                    (avoidance_run_priority, avoidance_escape_rank)
+                    + value_key[:1]
+                    + (root_immediate_survival(candidate),)
+                    + value_key[1:]
+                )
             # Immediate survival breaks close utility ties after the avoidance
             # objective and successor-state ranking have been considered.
-            return (avoidance_run_priority, avoidance_escape_rank) + value_key[:2] + (
-                root_immediate_survival(candidate),
-            ) + value_key[2:]
+            return (
+                (avoidance_run_priority, avoidance_escape_rank)
+                + value_key[:2]
+                + (root_immediate_survival(candidate),)
+                + value_key[2:]
+            )
 
         selected_candidate = max(
             candidates,
@@ -2521,18 +2530,28 @@ class Expectiminimax:
         )
         selected_candidate = self._prefer_clearly_better_attack(state, candidates, selected_candidate)
         selected_candidate = self._prefer_the_readiness_plan(state, candidates, selected_candidate)
-        value, action_kind, action_index, action_name, selected_category, selected_budget_exhaustion = selected_candidate
-        selected_move = next(
-            (move for move in state.player_moves if move.index == action_index),
-            None,
-        ) if action_kind == "move" else None
+        value, action_kind, action_index, action_name, selected_category, selected_budget_exhaustion = (
+            selected_candidate
+        )
+        selected_move = (
+            next(
+                (move for move in state.player_moves if move.index == action_index),
+                None,
+            )
+            if action_kind == "move"
+            else None
+        )
         immediate_ko_without_response = bool(
             selected_move is not None
             and getattr(selected_move, "turns_required", 1) == 1
             and _status_action_probability(state.player_status) >= 1.0
             and value.line[:2] == (selected_move.name, "KO")
         )
-        if selected_budget_exhaustion is not None and action_kind == "move" and state.battle_objective in {"defeat", "training"}:
+        if (
+            selected_budget_exhaustion is not None
+            and action_kind == "move"
+            and state.battle_objective in {"defeat", "training"}
+        ):
             selected_move = next(
                 (move for move in state.player_moves if move.index == action_index),
                 None,
@@ -2562,13 +2581,11 @@ class Expectiminimax:
                     None,
                 )
                 if fallback is not None:
-                    value, action_kind, action_index, action_name, selected_category, selected_budget_exhaustion = fallback
+                    value, action_kind, action_index, action_name, selected_category, selected_budget_exhaustion = (
+                        fallback
+                    )
         selected_candidate = next(
-            (
-                candidate
-                for candidate in candidates
-                if candidate[1] == action_kind and candidate[2] == action_index
-            ),
+            (candidate for candidate in candidates if candidate[1] == action_kind and candidate[2] == action_index),
             None,
         )
         if selected_candidate is not None:
@@ -2583,10 +2600,7 @@ class Expectiminimax:
         ):
             selected_category = SearchResultCategory.HORIZON_PROJECTION
         category = selected_category
-        if (
-            any_root_budget_exhausted
-            and category is SearchResultCategory.HORIZON_PROJECTION
-        ):
+        if any_root_budget_exhausted and category is SearchResultCategory.HORIZON_PROJECTION:
             # A horizon retained from an earlier root pass is still incomplete
             # once the shared node budget is consumed elsewhere. Preserve a
             # proven terminal success, but do not report a full line when the
@@ -2693,9 +2707,7 @@ class Expectiminimax:
                 (move for move in state.player_moves if move.index == action_index),
                 None,
             )
-            root_is_objective_progress = bool(
-                selected_root_move is not None and selected_root_move.damage_max > 0
-            )
+            root_is_objective_progress = bool(selected_root_move is not None and selected_root_move.damage_max > 0)
         return SearchResult(
             action_index=action_index,
             action_name=action_name,
@@ -2775,10 +2787,14 @@ class Expectiminimax:
         opponent_responses: list[SearchImmediateOutcome] = []
         turn_order: list[str] = []
 
-        selected_move = next(
-            (move for move in state.player_moves if move.index == action_index),
-            None,
-        ) if action_kind == "move" else None
+        selected_move = (
+            next(
+                (move for move in state.player_moves if move.index == action_index),
+                None,
+            )
+            if action_kind == "move"
+            else None
+        )
         if selected_move is not None:
             action_probability = _status_action_probability(state.player_status)
             if action_probability < 1.0:
@@ -2902,8 +2918,12 @@ class Expectiminimax:
             escape_probability = _escape_probability(state)
             player_outcomes.extend(
                 (
-                    SearchImmediateOutcome("player", action_name or "Run Away", escape_probability, "ESCAPED", target="encounter"),
-                    SearchImmediateOutcome("player", action_name or "Run Away", 1.0 - escape_probability, "FAILED", target="encounter"),
+                    SearchImmediateOutcome(
+                        "player", action_name or "Run Away", escape_probability, "ESCAPED", target="encounter"
+                    ),
+                    SearchImmediateOutcome(
+                        "player", action_name or "Run Away", 1.0 - escape_probability, "FAILED", target="encounter"
+                    ),
                 )
             )
         elif action_name is not None:
@@ -2935,9 +2955,15 @@ class Expectiminimax:
         kind, party_index = hint
         if kind == "stay":
             damaging = {move.index for move in state.player_moves if move.damage_max > 0}
-            return frozenset(("move", index) for action_kind, _a, index, _n in root_actions if action_kind == "move" and index in damaging)
+            return frozenset(
+                ("move", index)
+                for action_kind, _a, index, _n in root_actions
+                if action_kind == "move" and index in damaging
+            )
         return frozenset(
-            ("switch", index) for action_kind, _a, index, _n in root_actions if action_kind == "switch" and index == party_index
+            ("switch", index)
+            for action_kind, _a, index, _n in root_actions
+            if action_kind == "switch" and index == party_index
         )
 
     def _prefer_the_readiness_plan(self, state: SearchState, candidates, selected):
@@ -3106,7 +3132,8 @@ class Expectiminimax:
         if values and participants and reward > 0:
             share = reward / len(participants)
             gains = sorted(
-                ((min(share, float(values.get(index, 0.0))), index) for index in participants), key=lambda item: (-item[0], item[1])
+                ((min(share, float(values.get(index, 0.0))), index) for index in participants),
+                key=lambda item: (-item[0], item[1]),
             )
             benefit = sum(gain for gain, _ in gains[: max(1, int(self.config.experience_participant_limit))])
             rooms = dict(state.experience_cap_rooms)
@@ -3222,13 +3249,9 @@ class Expectiminimax:
                 action_probability = _status_action_probability(used.opponent_status)
                 branches = []
                 if action_probability < 1.0:
-                    branches.append(
-                        (1.0 - action_probability, sequence(_cancel_bide(used, player=False)))
-                    )
+                    branches.append((1.0 - action_probability, sequence(_cancel_bide(used, player=False))))
                 for outcome in _move_outcomes_for_state(used, response, attacker_is_player=False):
-                    after_damage = _apply_move_damage(
-                        used, response, outcome, attacker_is_player=False
-                    )
+                    after_damage = _apply_move_damage(used, response, outcome, attacker_is_player=False)
                     if after_damage.player_hp <= 0:
                         branches.append((action_probability * outcome.probability, 0.0))
                         continue
@@ -3252,11 +3275,7 @@ class Expectiminimax:
             cached = memo.get(current)
             if cached is not None:
                 return cached
-            balls = tuple(
-                item
-                for item in current.player_items
-                if item.is_capture_ball and item.quantity > 0
-            )
+            balls = tuple(item for item in current.player_items if item.is_capture_ball and item.quantity > 0)
             if not balls or current.player_hp <= 0:
                 memo[current] = 0.0
                 return 0.0
@@ -3267,9 +3286,7 @@ class Expectiminimax:
                 used = replace(current, player_items=remaining, capture_attempted=True)
                 probability = self._capture_probability(current, item)
                 failure_value = after_failed_throw(used) if probability < 1.0 else 0.0
-                choices.append(
-                    probability + (1.0 - probability) * failure_value
-                )
+                choices.append(probability + (1.0 - probability) * failure_value)
             value = _clamp_probability(max(choices, default=0.0))
             memo[current] = value
             return value
@@ -3281,9 +3298,11 @@ class Expectiminimax:
         """Consume one copy while preserving every normalized item fact."""
 
         return tuple(
-            replace(candidate, quantity=candidate.quantity - 1)
-            if candidate.item_index == item.item_index
-            else candidate
+            (
+                replace(candidate, quantity=candidate.quantity - 1)
+                if candidate.item_index == item.item_index
+                else candidate
+            )
             for candidate in state.player_items
             if candidate.item_index != item.item_index or candidate.quantity > 1
         )
@@ -3303,11 +3322,7 @@ class Expectiminimax:
         nominal_healing = state.player_max_hp if item.full_heal else max(0, item.heal_amount)
         effective_healing = min(nominal_healing, missing_hp)
         wasted_healing = max(0, nominal_healing - effective_healing)
-        return (
-            self.config.item_use_penalty
-            + scarcity
-            + self.config.item_waste_penalty * wasted_healing
-        )
+        return self.config.item_use_penalty + scarcity + self.config.item_waste_penalty * wasted_healing
 
     @staticmethod
     def _response_ceiling(state: SearchState) -> int:
@@ -3319,19 +3334,30 @@ class Expectiminimax:
         ceiling stops treating it as certain, so an attack that makes progress can be executed instead of one more heal.
         """
 
-        accept_crits = state.observed_heal_streak >= HEAL_STREAK_ACCEPTS_CRITS and state.battle_objective in {"defeat", "training"}
+        accept_crits = state.observed_heal_streak >= HEAL_STREAK_ACCEPTS_CRITS and state.battle_objective in {
+            "defeat",
+            "training",
+        }
         return max(
             max(
                 (
-                    state.opponent_bide_damage * 2
-                    if _is_bide_move(move) and state.opponent_bide_turns == 1
-                    else 0
-                    if _is_bide_move(move)
-                    else move.damage_max
-                    if accept_crits
-                    else move.critical_damage_max
-                    if move.critical_damage_max is not None
-                    else move.damage_max
+                    (
+                        state.opponent_bide_damage * 2
+                        if _is_bide_move(move) and state.opponent_bide_turns == 1
+                        else (
+                            0
+                            if _is_bide_move(move)
+                            else (
+                                move.damage_max
+                                if accept_crits
+                                else (
+                                    move.critical_damage_max
+                                    if move.critical_damage_max is not None
+                                    else move.damage_max
+                                )
+                            )
+                        )
+                    )
                     for move in state.opponent_moves
                 ),
                 default=0,
@@ -3352,16 +3378,17 @@ class Expectiminimax:
         # A healing turn is justified when the active Pokémon is within the
         # known one-turn faint envelope.  Spending a limited item while the
         # active lead already survives that response only buys overheal.
-        healed_hp = state.player_max_hp if item.full_heal else min(
-            state.player_max_hp,
-            state.player_hp + max(0, item.heal_amount),
+        healed_hp = (
+            state.player_max_hp
+            if item.full_heal
+            else min(
+                state.player_max_hp,
+                state.player_hp + max(0, item.heal_amount),
+            )
         )
         if (
             heals_hp
-            and not (
-                state.battle_objective in {"avoid", "transit"}
-                and state.healing_streak > 0
-            )
+            and not (state.battle_objective in {"avoid", "transit"} and state.healing_streak > 0)
             and response_ceiling > 0
             and state.player_hp <= response_ceiling
             and healed_hp > response_ceiling
@@ -3370,16 +3397,11 @@ class Expectiminimax:
         # The executor may target an injured benched member while the active
         # Pokémon safely absorbs the response. Keep that valid item boundary
         # available; the adapter reconciles the concrete target before input.
-        return (
-            any(
-                switch.hp > 0
-                and switch.max_hp > 0
-                and (
-                    (heals_hp and switch.hp < switch.max_hp)
-                    or _item_cures_status(item, switch.status)
-                )
-                for switch in state.player_switches
-            )
+        return any(
+            switch.hp > 0
+            and switch.max_hp > 0
+            and ((heals_hp and switch.hp < switch.max_hp) or _item_cures_status(item, switch.status))
+            for switch in state.player_switches
         )
 
     def _charge_item(self, value: _Value, state: SearchState, item: SearchItem) -> _Value:
@@ -3435,9 +3457,7 @@ class Expectiminimax:
                     )
                 )
             for outcome in _move_outcomes_for_state(state, response, attacker_is_player=False):
-                after_damage = _apply_move_damage(
-                    state, response, outcome, attacker_is_player=False
-                )
+                after_damage = _apply_move_damage(state, response, outcome, attacker_is_player=False)
                 if after_damage.player_hp <= 0:
                     value = self._faint_value(state, line + (response.name, "FAINT"))
                 else:
@@ -3480,9 +3500,7 @@ class Expectiminimax:
                 progress_baseline = state.root_opponent_hp or state.opponent_hp
                 expected_progress = min(
                     1.0,
-                    max(0.0, move.damage_max)
-                    * _clamp_probability(move.accuracy)
-                    / max(1, progress_baseline),
+                    max(0.0, move.damage_max) * _clamp_probability(move.accuracy) / max(1, progress_baseline),
                 )
             value = replace(
                 value,
@@ -3548,9 +3566,7 @@ class Expectiminimax:
                 branches = []
                 for player_outcome in _move_outcomes_for_state(state, move, attacker_is_player=True):
                     after_player = _apply_move_effect(
-                        _apply_move_damage(
-                            state, move, player_outcome, attacker_is_player=True
-                        ),
+                        _apply_move_damage(state, move, player_outcome, attacker_is_player=True),
                         move,
                         player_outcome,
                         attacker_is_player=True,
@@ -3598,9 +3614,7 @@ class Expectiminimax:
                         )
                     )
                 for response_outcome in _move_outcomes_for_state(state, response, attacker_is_player=False):
-                    after_damage = _apply_move_damage(
-                        state, response, response_outcome, attacker_is_player=False
-                    )
+                    after_damage = _apply_move_damage(state, response, response_outcome, attacker_is_player=False)
                     if after_damage.player_hp <= 0:
                         branches.append(
                             (
@@ -3630,7 +3644,9 @@ class Expectiminimax:
                                             line=(response.name,),
                                         ),
                                     )
-                                    for outcome in _move_outcomes_for_state(after_response, move, attacker_is_player=True)
+                                    for outcome in _move_outcomes_for_state(
+                                        after_response, move, attacker_is_player=True
+                                    )
                                 ]
                             ),
                         )
@@ -3642,11 +3658,7 @@ class Expectiminimax:
             elif order is False:
                 choices.append(opponent_first())
             else:
-                choices.append(
-                    self._weighted(
-                        [(0.5, player_first()), (0.5, opponent_first())]
-                    )
-                )
+                choices.append(self._weighted([(0.5, player_first()), (0.5, opponent_first())]))
         return self._charge_capture_move(self._choose_opponent_value(choices), state, move)
 
     def _project_switch_root(self, state: SearchState, replacement: SearchSwitch) -> _Value:
@@ -3677,16 +3689,17 @@ class Expectiminimax:
         cured_status = _item_cures_status(item, state.player_status)
         heals_hp = item.full_heal or item.heal_amount > 0
         response_ceiling = self._response_ceiling(state)
-        healed_hp = state.player_max_hp if item.full_heal else min(
-            state.player_max_hp,
-            state.player_hp + max(0, item.heal_amount),
+        healed_hp = (
+            state.player_max_hp
+            if item.full_heal
+            else min(
+                state.player_max_hp,
+                state.player_hp + max(0, item.heal_amount),
+            )
         )
         active_needs_item = (
             heals_hp
-            and not (
-                state.battle_objective in {"avoid", "transit"}
-                and state.healing_streak > 0
-            )
+            and not (state.battle_objective in {"avoid", "transit"} and state.healing_streak > 0)
             and response_ceiling > 0
             and state.player_hp <= response_ceiling
             and healed_hp > response_ceiling
@@ -3708,9 +3721,7 @@ class Expectiminimax:
                 if active_can_attack and not status_progress:
                     continue
                 healed_reserve_hp = (
-                    switch.max_hp
-                    if item.full_heal
-                    else min(switch.max_hp, switch.hp + max(0, item.heal_amount))
+                    switch.max_hp if item.full_heal else min(switch.max_hp, switch.hp + max(0, item.heal_amount))
                 )
                 hp_progress = heals_hp and healed_reserve_hp > switch.hp
                 if not hp_progress and not status_progress:
@@ -3738,13 +3749,15 @@ class Expectiminimax:
         if reserve_target is not None:
             target_switch = reserve_target[5]
             used_switches = tuple(
-                replace(
-                    switch,
-                    hp=reserve_target[6],
-                    status=None if reserve_target[7] else switch.status,
+                (
+                    replace(
+                        switch,
+                        hp=reserve_target[6],
+                        status=None if reserve_target[7] else switch.status,
+                    )
+                    if switch.party_index == target_switch.party_index
+                    else switch
                 )
-                if switch.party_index == target_switch.party_index
-                else switch
                 for switch in state.player_switches
             )
             return (
@@ -3793,10 +3806,7 @@ class Expectiminimax:
         value = replace(
             value,
             projection_safe=(
-                active_needs_item
-                and value.loss <= 0.0
-                and value.party_wipe <= 0.0
-                and value.run_loss <= 0.0
+                active_needs_item and value.loss <= 0.0 and value.party_wipe <= 0.0 and value.run_loss <= 0.0
             ),
             target_party_index=target_party_index,
         )
@@ -3851,8 +3861,7 @@ class Expectiminimax:
             )
         if state.capture_failed and state.capture_target:
             return _Value(
-                -self.config.capture_encounter_loss_penalty
-                + self.config.experience_weight * experience_utility,
+                -self.config.capture_encounter_loss_penalty + self.config.experience_weight * experience_utility,
                 0.0,
                 0.0,
                 line + ("ENCOUNTER_LOST",),
@@ -3876,9 +3885,7 @@ class Expectiminimax:
                 experience_utility=0.0,
             )
         return _Value(
-            100000.0
-            + _success_state_utility(state)
-            + self.config.experience_weight * experience_utility,
+            100000.0 + _success_state_utility(state) + self.config.experience_weight * experience_utility,
             1.0,
             0.0,
             line,
@@ -3889,29 +3896,19 @@ class Expectiminimax:
 
     @staticmethod
     def _capture_balls_remaining(state: SearchState) -> int:
-        return sum(
-            max(0, int(item.quantity))
-            for item in state.player_items
-            if item.is_capture_ball
-        )
+        return sum(max(0, int(item.quantity)) for item in state.player_items if item.is_capture_ball)
 
     @classmethod
     def _objective_after_capture_resources(cls, state: SearchState) -> SearchState:
         """Move a depleted capture encounter into ordinary battle policy."""
 
-        if (
-            state.capture_target
-            and state.battle_objective == "capture"
-            and cls._capture_balls_remaining(state) <= 0
-        ):
+        if state.capture_target and state.battle_objective == "capture" and cls._capture_balls_remaining(state) <= 0:
             return replace(state, battle_objective="defeat", capture_failed=True)
         return state
 
     def _run_success_value(self, state: SearchState) -> _Value:
         encounter_loss = (
-            1.0
-            if state.capture_target and (state.battle_objective == "capture" or state.capture_failed)
-            else 0.0
+            1.0 if state.capture_target and (state.battle_objective == "capture" or state.capture_failed) else 0.0
         )
         if encounter_loss:
             return _Value(
@@ -4006,7 +4003,8 @@ class Expectiminimax:
                     truant=state.player_truant,
                     # What the opponent's moves do to the member being switched out, so switching back re-targets them again.
                     incoming_moves=tuple(
-                        (move.name, move.damage_min, move.damage_max, move.critical_damage_max) for move in state.opponent_moves
+                        (move.name, move.damage_min, move.damage_max, move.critical_damage_max)
+                        for move in state.opponent_moves
                     ),
                 ),
             )
@@ -4021,9 +4019,7 @@ class Expectiminimax:
             escape_probability=(
                 1.0
                 if replacement.escape_guaranteed
-                else replacement.escape_probability
-                if replacement.escape_probability is not None
-                else 0.0
+                else replacement.escape_probability if replacement.escape_probability is not None else 0.0
             ),
             escape_guaranteed=replacement.escape_guaranteed,
             player_party_index=replacement.party_index,
@@ -4037,25 +4033,15 @@ class Expectiminimax:
             player_bide_damage=0,
             player_bide_target=None,
             experience_participants=state.experience_participants
-            | frozenset(
-                index
-                for index in (state.player_party_index, replacement.party_index)
-                if index is not None
-            ),
+            | frozenset(index for index in (state.player_party_index, replacement.party_index) if index is not None),
             switch_history=(
                 state.switch_history
-                + tuple(
-                    index
-                    for index in (state.player_party_index, replacement.party_index)
-                    if index is not None
-                )
+                + tuple(index for index in (state.player_party_index, replacement.party_index) if index is not None)
             )[-4:],
             campaign_owned=state.campaign_owned,
             free_switch=False,
             switch_streak=state.switch_streak + 1,
-            switch_cycle_pressure=state.switch_cycle_pressure + int(
-                replacement.party_index in state.switch_history
-            ),
+            switch_cycle_pressure=state.switch_cycle_pressure + int(replacement.party_index in state.switch_history),
             healing_streak=0,
         )
 
@@ -4085,10 +4071,7 @@ class Expectiminimax:
         # looking like a rotation that has not advanced the KO objective.
         penalty += self.config.switch_stall_penalty * max(0, state.switch_streak)
         penalty += self.config.switch_cycle_penalty * max(0, state.switch_cycle_pressure)
-        if value.objective_progress <= 0.0 and not (
-            state.battle_objective in {"avoid", "transit"}
-            and value.win > 0.0
-        ):
+        if value.objective_progress <= 0.0 and not (state.battle_objective in {"avoid", "transit"} and value.win > 0.0):
             penalty += self.config.switch_no_progress_penalty
         if penalty <= 0:
             return value
@@ -4178,9 +4161,7 @@ class Expectiminimax:
                                 1.0 - action_probability,
                                 self._prepend(
                                     (move.name, "STATUS_SKIP"),
-                                    self._opponent_response_value(
-                                        _cancel_bide(state, player=True), depth
-                                    ),
+                                    self._opponent_response_value(_cancel_bide(state, player=True), depth),
                                 ),
                             ),
                             (
@@ -4196,9 +4177,7 @@ class Expectiminimax:
         if state.opponent_max_hp > 0 and move.damage_max > 0:
             expected_progress = min(
                 1.0,
-                max(0.0, move.damage_max)
-                * _clamp_probability(move.accuracy)
-                / state.opponent_max_hp,
+                max(0.0, move.damage_max) * _clamp_probability(move.accuracy) / state.opponent_max_hp,
             )
         value = replace(
             value,
@@ -4226,10 +4205,7 @@ class Expectiminimax:
         responses = self._opponent_choices(state, move)
         if not responses:
             return self._player_first_without_response(state, move, depth)
-        choices = [
-            self._ordered_exchange_value(state, move, response, depth)
-            for response in responses
-        ]
+        choices = [self._ordered_exchange_value(state, move, response, depth) for response in responses]
         return self._choose_opponent_value(choices)
 
     def _ordered_exchange_value(
@@ -4363,18 +4339,16 @@ class Expectiminimax:
                     # usable move.
                     self._prepend(
                         (_opponent_skip_label(state),),
-                        self._player_first_without_response(
-                            _cancel_bide(state, player=False), player_move, depth
-                        ),
+                        self._player_first_without_response(_cancel_bide(state, player=False), player_move, depth),
                     ),
                 )
             )
         for outcome in (
-            () if action_probability <= 0.0 else _move_outcomes_for_state(state, response_move, attacker_is_player=False)
+            ()
+            if action_probability <= 0.0
+            else _move_outcomes_for_state(state, response_move, attacker_is_player=False)
         ):
-            after_damage = _apply_move_damage(
-                state, response_move, outcome, attacker_is_player=False
-            )
+            after_damage = _apply_move_damage(state, response_move, outcome, attacker_is_player=False)
             if after_damage.player_hp <= 0:
                 branches.append(
                     (
@@ -4396,9 +4370,7 @@ class Expectiminimax:
                 damage_taken=max(0, state.player_hp - after_damage.player_hp),
                 taken_category=response_move.damage_stat,
             ):
-                after_player = _apply_move_damage(
-                    next_state, player_move, player_outcome, attacker_is_player=True
-                )
+                after_player = _apply_move_damage(next_state, player_move, player_outcome, attacker_is_player=True)
                 if _is_self_faint_move(player_move):
                     branches.append(
                         (
@@ -4442,11 +4414,7 @@ class Expectiminimax:
 
         encounter_loss = 1.0 if state.capture_target else 0.0
         return _Value(
-            (
-                -self.config.capture_encounter_loss_penalty
-                if encounter_loss
-                else -1000.0
-            ),
+            (-self.config.capture_encounter_loss_penalty if encounter_loss else -1000.0),
             0.0,
             0.0,
             (response.name, "OPPONENT_FLED"),
@@ -4478,9 +4446,7 @@ class Expectiminimax:
         for outcome in (
             () if action_probability <= 0.0 else _move_outcomes_for_state(state, response, attacker_is_player=False)
         ):
-            after_damage = _apply_move_damage(
-                state, response, outcome, attacker_is_player=False
-            )
+            after_damage = _apply_move_damage(state, response, outcome, attacker_is_player=False)
             if after_damage.player_hp <= 0:
                 value = self._faint_value(state, (response.name, "FAINT"))
             else:
@@ -4524,9 +4490,7 @@ class Expectiminimax:
             for outcome in (
                 () if action_probability <= 0.0 else _move_outcomes_for_state(state, response, attacker_is_player=False)
             ):
-                after_damage = _apply_move_damage(
-                    state, response, outcome, attacker_is_player=False
-                )
+                after_damage = _apply_move_damage(state, response, outcome, attacker_is_player=False)
                 if after_damage.player_hp <= 0:
                     branches.append(
                         (
@@ -4660,7 +4624,11 @@ class Expectiminimax:
         if not state.opponent_moves:
             return ()
         # Uniform choice weighs every move slot once, so identical-looking moves must not be merged.
-        opponent_moves = state.opponent_moves if self.config.opponent_policy is OpponentPolicy.UNIFORM else _deduplicate_moves(state.opponent_moves)
+        opponent_moves = (
+            state.opponent_moves
+            if self.config.opponent_policy is OpponentPolicy.UNIFORM
+            else _deduplicate_moves(state.opponent_moves)
+        )
         if state.opponent_bide_turns > 0:
             # Gen III locks the opponent to Bide until its storing/release
             # sequence is complete. This also prevents the conservative
@@ -4732,17 +4700,17 @@ class Expectiminimax:
         category = (
             SearchResultCategory.INCOMPLETE
             if SearchResultCategory.INCOMPLETE in categories
-            else SearchResultCategory.HORIZON_PROJECTION
-            if SearchResultCategory.HORIZON_PROJECTION in categories
-            else SearchResultCategory.TERMINAL_COMPLETE
+            else (
+                SearchResultCategory.HORIZON_PROJECTION
+                if SearchResultCategory.HORIZON_PROJECTION in categories
+                else SearchResultCategory.TERMINAL_COMPLETE
+            )
         )
         projection_safe = all(
             value.category is SearchResultCategory.TERMINAL_COMPLETE or value.projection_safe
             for _, value in live_branches
         )
-        objective_failed = bool(live_branches) and all(
-            value.objective_failed for _, value in live_branches
-        )
+        objective_failed = bool(live_branches) and all(value.objective_failed for _, value in live_branches)
         return _Value(
             score,
             win,
@@ -4771,8 +4739,7 @@ class Expectiminimax:
             progress_baseline = state.opponent_hp
         objective_progress = min(
             1.0,
-            max(0.0, progress_baseline - state.opponent_hp)
-            / max(1, progress_baseline),
+            max(0.0, progress_baseline - state.opponent_hp) / max(1, progress_baseline),
         )
         experience_utility = self._experience_utility(state)
         if state.battle_objective in {"avoid", "transit"}:
@@ -4861,7 +4828,8 @@ class Expectiminimax:
                 move.accuracy
                 * (
                     (1 - move.critical_hit_chance) * (move.damage_min + move.damage_max) / 2
-                    + move.critical_hit_chance * (move.critical_damage_max if move.critical_damage_max is not None else move.damage_max)
+                    + move.critical_hit_chance
+                    * (move.critical_damage_max if move.critical_damage_max is not None else move.damage_max)
                 )
                 for move in state.opponent_moves
                 if move.damage_max > 0 and not _is_bide_move(move)
@@ -4994,12 +4962,12 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
                 move.accuracy,
                 move.priority,
                 secondary_chance=getattr(move, "secondary_chance", 0.0),
-            secondary_effect=getattr(move, "effect", None),
-            stat_target=getattr(move, "stat_target", None),
-            stat_delta=getattr(move, "stat_delta", 0),
-            damage_stat=getattr(move, "damage_stat", None),
-            causes_opponent_escape=False,
-            pp=getattr(move, "pp", None),
+                secondary_effect=getattr(move, "effect", None),
+                stat_target=getattr(move, "stat_target", None),
+                stat_delta=getattr(move, "stat_delta", 0),
+                damage_stat=getattr(move, "damage_stat", None),
+                causes_opponent_escape=False,
+                pp=getattr(move, "pp", None),
             )
             for move in getattr(switch, "moves", ())
             if getattr(move, "mechanics_supported", True)
@@ -5074,9 +5042,11 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
                 float(
                     getattr(item, "capture_probability", None)
                     if getattr(item, "capture_probability", None) is not None
-                    else getattr(planner_context, "capture_success_probability", None)
-                    if getattr(planner_context, "capture_success_probability", None) is not None
-                    else capture_fallback_probability
+                    else (
+                        getattr(planner_context, "capture_success_probability", None)
+                        if getattr(planner_context, "capture_success_probability", None) is not None
+                        else capture_fallback_probability
+                    )
                 ),
                 frozenset(getattr(item, "status_healed", ()) or ()),
             )
@@ -5124,10 +5094,7 @@ def search_planner_context(planner_context, *, config: SearchConfig | None = Non
         response_facts_complete=bool(
             getattr(planner_context, "opponent_response_facts_complete", True)
             and (opponent_moves or getattr(planner_context, "opponent_damage_max", None) is not None)
-            and all(
-                getattr(move, "response_facts_complete", True)
-                for move in raw_opponent_moves
-            )
+            and all(getattr(move, "response_facts_complete", True) for move in raw_opponent_moves)
             and not unsupported_opponent_moves
         ),
         campaign_owned=bool(getattr(planner_context, "campaign_owned", False)),

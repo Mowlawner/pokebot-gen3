@@ -193,8 +193,10 @@ _PARTICIPANT_STATUS_EFFECTS = frozenset(
 
 
 def _expected_move_damage(move) -> float:
-    return (float(getattr(move, "damage_min", 0) or 0) + float(getattr(move, "damage_max", 0) or 0)) / 2.0 * float(
-        getattr(move, "accuracy", 1.0) or 0.0
+    return (
+        (float(getattr(move, "damage_min", 0) or 0) + float(getattr(move, "damage_max", 0) or 0))
+        / 2.0
+        * float(getattr(move, "accuracy", 1.0) or 0.0)
     )
 
 
@@ -245,7 +247,10 @@ def _campaign_participant_limit(context) -> int | None:
         return _expected_move_damage(strongest), int(strongest.damage_max)
 
     def best_damage(moves) -> float:
-        return max((_expected_move_damage(move) for move in moves or () if int(getattr(move, "damage_max", 0) or 0) > 0), default=0.0)
+        return max(
+            (_expected_move_damage(move) for move in moves or () if int(getattr(move, "damage_max", 0) or 0) > 0),
+            default=0.0,
+        )
 
     active_index = int(getattr(context, "active_party_index", 0) or 0)
     members = [
@@ -262,7 +267,16 @@ def _campaign_participant_limit(context) -> int | None:
         if int(getattr(switch, "hp", 0) or 0) <= 0:
             continue
         expected, worst = against(switch)
-        members.append((int(switch.party_index), str(switch.name), int(switch.hp), expected, worst, best_damage(getattr(switch, "moves", ()))))
+        members.append(
+            (
+                int(switch.party_index),
+                str(switch.name),
+                int(switch.hp),
+                expected,
+                worst,
+                best_damage(getattr(switch, "moves", ())),
+            )
+        )
     opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
     finishers = [member for member in members if member[5] > 0 and member[2] > 0]
     if opponent_hp <= 0 or not finishers:
@@ -408,11 +422,7 @@ def format_search_principal_variation(result, planner_context=None) -> str:
         return ""
     player_speed = getattr(planner_context, "active_speed", None)
     opponent_speed = getattr(planner_context, "opponent_speed", None)
-    player_first = (
-        True
-        if player_speed is None or opponent_speed is None
-        else player_speed >= opponent_speed
-    )
+    player_first = True if player_speed is None or opponent_speed is None else player_speed >= opponent_speed
     if getattr(result, "action_kind", "move") in {"item", "switch", "run"}:
         player_first = True
     actor = "player" if player_first else "opponent"
@@ -427,7 +437,11 @@ def format_search_principal_variation(result, planner_context=None) -> str:
             continue
         formatted.append(f"{actor}:{token}")
         actor = "opponent" if actor == "player" else "player"
-    prefix = "projected " if getattr(result, "category", None) is not None and _search_category_text(result) != "terminal_complete" else ""
+    prefix = (
+        "projected "
+        if getattr(result, "category", None) is not None and _search_category_text(result) != "terminal_complete"
+        else ""
+    )
     return prefix + " -> ".join(formatted)
 
 
@@ -781,7 +795,9 @@ class PlannerContext:
     # one heals, the HP a held berry restores (0 when none or already eaten), its AI flag word, and how many of its Pokémon remain (this one included).
     # Its AI uses a Potion when the foe is missing more than the Potion heals, and only while few enough Pokémon remain (pret ShouldUseItem).
     opponent_potions: int = 0
-    opponent_items_total: int = 0  # the trainer's item count at battle start (pret itemsNo), which gates its second Potion
+    opponent_items_total: int = (
+        0  # the trainer's item count at battle start (pret itemsNo), which gates its second Potion
+    )
     opponent_potion_heal: int = 0
     opponent_berry_heal: int = 0
     opponent_ai_flags: int | None = None
@@ -843,7 +859,9 @@ class BattlePlanner:
 
         decision = self._plan(context)
         candidates = self._evaluate_candidates(context, decision)
-        autonomous = tuple(candidate for candidate in candidates if candidate.action is not PlannerAction.AbortForSafety)
+        autonomous = tuple(
+            candidate for candidate in candidates if candidate.action is not PlannerAction.AbortForSafety
+        )
         safe = tuple(candidate for candidate in autonomous if candidate.is_safe)
         available = tuple(candidate for candidate in autonomous if candidate.available)
         selected = next(
@@ -857,11 +875,15 @@ class BattlePlanner:
         # When the planner has selected a legal action, preserve that policy
         # choice as the reported best action.  If it aborted, rank the
         # remaining candidates comparatively for diagnostics only.
-        best_safe = selected if selected is not None and selected.is_safe else max(
-            safe, key=lambda candidate: candidate.score, default=None
+        best_safe = (
+            selected
+            if selected is not None and selected.is_safe
+            else max(safe, key=lambda candidate: candidate.score, default=None)
         )
-        best_available = selected if selected is not None and selected.available else max(
-            available, key=lambda candidate: candidate.score, default=None
+        best_available = (
+            selected
+            if selected is not None and selected.available
+            else max(available, key=lambda candidate: candidate.score, default=None)
         )
         return replace(
             decision,
@@ -923,7 +945,9 @@ class BattlePlanner:
             return bool(context.can_run)
         return False
 
-    _ROLLOUT_FAINT_MARGIN = 0.10  # the plan's next step may carry this much more immediate faint risk than the search's own pick
+    _ROLLOUT_FAINT_MARGIN = (
+        0.10  # the plan's next step may carry this much more immediate faint risk than the search's own pick
+    )
 
     def _rollout_choice(self, context: PlannerContext, stochastic):
         """Rank whole plans from this state and return ``(root, summary)`` for the plan's next step, or ``(None, None)`` to keep the search's pick.
@@ -944,14 +968,22 @@ class BattlePlanner:
             return None, None
         roots = tuple(getattr(stochastic, "root_evaluations", ()) or ())
         root = self._root_for_step(context, roots, summary)
-        selected = next((r for r in roots if r.action_kind == stochastic.action_kind and r.action_index == stochastic.action_index), None)
+        selected = next(
+            (r for r in roots if r.action_kind == stochastic.action_kind and r.action_index == stochastic.action_index),
+            None,
+        )
         verdict = "accepted"
         if root is None:
             verdict = "no matching search root"
         elif not self._root_is_executable(context, root):
             verdict = "root not executable now"
-        elif selected is not None and root.active_faint_probability > selected.active_faint_probability + self._ROLLOUT_FAINT_MARGIN:
-            verdict = f"search faint risk {root.active_faint_probability:.2f} vs {selected.active_faint_probability:.2f}"
+        elif (
+            selected is not None
+            and root.active_faint_probability > selected.active_faint_probability + self._ROLLOUT_FAINT_MARGIN
+        ):
+            verdict = (
+                f"search faint risk {root.active_faint_probability:.2f} vs {selected.active_faint_probability:.2f}"
+            )
         print_always(
             lambda: (
                 f"ROLLOUT_PLAN: verdict={verdict!r} plan={summary.label!r} next={summary.next_kind}:{summary.next_target!r} "
@@ -971,9 +1003,17 @@ class BattlePlanner:
             return next((r for r in roots if r.action_kind == "switch" and r.action_index == summary.next_target), None)
         if summary.next_kind == "move":
             index = next((m.index for m in context.moves if m.name == summary.next_target), None)
-            return next((r for r in roots if r.action_kind == "move" and r.action_index == index), None) if index is not None else None
+            return (
+                next((r for r in roots if r.action_kind == "move" and r.action_index == index), None)
+                if index is not None
+                else None
+            )
         if summary.next_kind == "potion":
-            healing = [(i, item) for i, item in enumerate(context.items) if item.quantity and item.heal_amount and not item.is_capture_ball]
+            healing = [
+                (i, item)
+                for i, item in enumerate(context.items)
+                if item.quantity and item.heal_amount and not item.is_capture_ball
+            ]
             if not healing:
                 return None
             index = max(healing, key=lambda pair: pair[1].heal_amount)[0]
@@ -1010,9 +1050,7 @@ class BattlePlanner:
             ),
         )
 
-    def _expectiminimax_decision(
-        self, context: PlannerContext, usable: list[PlannerMove]
-    ) -> PlannerDecision:
+    def _expectiminimax_decision(self, context: PlannerContext, usable: list[PlannerMove]) -> PlannerDecision:
         """Translate the search's selected root action into planner output.
 
         Every autonomous single-battle action is selected here.  A bounded or
@@ -1022,11 +1060,7 @@ class BattlePlanner:
         """
 
         evaluator_started_at = perf_counter()
-        search_config = (
-            _CAMPAIGN_SEARCH_CONFIG
-            if context.campaign_owned
-            else _LIVE_SEARCH_CONFIG
-        )
+        search_config = _CAMPAIGN_SEARCH_CONFIG if context.campaign_owned else _LIVE_SEARCH_CONFIG
         if context.campaign_owned:
             search_config = _scaled_campaign_config(search_config, context)
         if context.opponent_moveset_exact and context.is_wild and not context.is_trainer:
@@ -1119,8 +1153,7 @@ class BattlePlanner:
             (
                 candidate
                 for candidate in getattr(stochastic, "root_evaluations", ())
-                if candidate.action_kind == stochastic.action_kind
-                and candidate.action_index == stochastic.action_index
+                if candidate.action_kind == stochastic.action_kind and candidate.action_index == stochastic.action_index
             ),
             None,
         )
@@ -1190,24 +1223,22 @@ class BattlePlanner:
         if stochastic.action_kind == "move":
             selected_move = next((move for move in usable if move.index == stochastic.action_index), None)
             if selected_move is not None:
-                response_damage = {
-                    candidate.name: candidate.damage_max for candidate in context.opponent_moves
-                }
+                response_damage = {candidate.name: candidate.damage_max for candidate in context.opponent_moves}
                 projected_incoming = sum(
-                    response_damage.get(token, 0)
-                    for token in getattr(stochastic, "principal_variation", ())
+                    response_damage.get(token, 0) for token in getattr(stochastic, "principal_variation", ())
                 )
                 if selected_move.damage_min > 0 and context.opponent_moves:
                     minimum_hits = max(
                         1,
-                        (context.opponent_hp + selected_move.damage_min - 1)
-                        // selected_move.damage_min,
+                        (context.opponent_hp + selected_move.damage_min - 1) // selected_move.damage_min,
                     )
                     response_ceiling = max(
                         (
-                            candidate.critical_damage_max
-                            if candidate.critical_damage_max is not None
-                            else candidate.damage_max
+                            (
+                                candidate.critical_damage_max
+                                if candidate.critical_damage_max is not None
+                                else candidate.damage_max
+                            )
                             for candidate in context.opponent_moves
                         ),
                         default=0,
@@ -1226,31 +1257,28 @@ class BattlePlanner:
                 )
                 critical_ceiling = max(
                     (
-                        candidate.critical_damage_max
-                        if candidate.critical_damage_max is not None
-                        else candidate.damage_max
+                        (
+                            candidate.critical_damage_max
+                            if candidate.critical_damage_max is not None
+                            else candidate.damage_max
+                        )
                         for candidate in context.opponent_moves
                     ),
                     default=context.opponent_critical_damage_max or 0,
                 )
                 if critical_ceiling:
-                    rationale += (
-                        f" Known critical-hit ceiling is {critical_ceiling} damage."
-                    )
+                    rationale += f" Known critical-hit ceiling is {critical_ceiling} damage."
                 if selected_move.turns_required > 1:
                     rationale += (
                         f" {selected_move.name} (charge) → {selected_move.name}; "
                         f"Two-turn moves are modeled as a charge followed by an automatic strike ({selected_move.turns_required} turn(s))."
                     )
                 if selected_move.damage_min > 0:
-                    rationale += (
-                        f" estimated {max(1, (context.opponent_hp + selected_move.damage_min - 1) // selected_move.damage_min)} hits at minimum damage."
-                    )
+                    rationale += f" estimated {max(1, (context.opponent_hp + selected_move.damage_min - 1) // selected_move.damage_min)} hits at minimum damage."
                 setup_alternatives = tuple(
                     move.name
                     for move in usable
-                    if move.index != selected_move.index
-                    and (move.effect or move.stat_delta or move.damage_max == 0)
+                    if move.index != selected_move.index and (move.effect or move.stat_delta or move.damage_max == 0)
                 )
                 if setup_alternatives:
                     rationale += (
@@ -1292,15 +1320,12 @@ class BattlePlanner:
                     "the opponent response envelope is incomplete or unknown",
                 ),
             )
-        evidence += (
-            PlannerEvidence(PlannerEvidenceKind.DERIVED, rationale),
-        )
+        evidence += (PlannerEvidence(PlannerEvidenceKind.DERIVED, rationale),)
         rejected_candidates = tuple(
             f"{candidate.action_name}: expected score {candidate.expected_score:.2f}"
             for candidate in getattr(stochastic, "root_evaluations", ())
             if not (
-                candidate.action_kind == stochastic.action_kind
-                and candidate.action_index == stochastic.action_index
+                candidate.action_kind == stochastic.action_kind and candidate.action_index == stochastic.action_index
             )
         )
         if not rejected_candidates and not safe:
@@ -1321,8 +1346,12 @@ class BattlePlanner:
         )
 
         if stochastic.action_kind == "run":
-            no_balls = bool(getattr(context, "capture_target", False)) and not bool(getattr(context, "capture_available", False))
-            return PlannerDecision(PlannerAction.RunAway, None, flee_reason="no_balls" if no_balls else "safety", **common)
+            no_balls = bool(getattr(context, "capture_target", False)) and not bool(
+                getattr(context, "capture_available", False)
+            )
+            return PlannerDecision(
+                PlannerAction.RunAway, None, flee_reason="no_balls" if no_balls else "safety", **common
+            )
         if stochastic.action_kind == "switch":
             replacement = next(
                 (candidate for candidate in context.switches if candidate.party_index == stochastic.action_index),
@@ -1369,11 +1398,7 @@ class BattlePlanner:
                     )
                 else:
                     target = next(
-                        (
-                            switch
-                            for switch in context.switches
-                            if switch.party_index == target_index
-                        ),
+                        (switch for switch in context.switches if switch.party_index == target_index),
                         None,
                     )
                     if target is not None:
@@ -1656,9 +1681,14 @@ class BattlePlanner:
             bench = "Bench: " + "; ".join(describe_switch_candidates(context)) + ". "
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
             bench = ""
-        if choice.risk_accepted and context.can_run and context.escape_confidence in (
-            PlannerConfidence.HIGH,
-            PlannerConfidence.MEDIUM,
+        if (
+            choice.risk_accepted
+            and context.can_run
+            and context.escape_confidence
+            in (
+                PlannerConfidence.HIGH,
+                PlannerConfidence.MEDIUM,
+            )
         ):
             # Neither the lead nor any switch keeps the Pokemon in play within the
             # faint bound, and escape is legal: give up the encounter instead of
@@ -1739,9 +1769,7 @@ class BattlePlanner:
 
             # Not proven safe, but a concrete legal action the campaign gate may
             # accept for one turn; the result object declares exactly that.
-            common["stochastic_result"] = CaptureSolverResult(
-                plan.active_faint_probability, plan.capture_probability
-            )
+            common["stochastic_result"] = CaptureSolverResult(plan.active_faint_probability, plan.capture_probability)
         if plan.heal_item is not None:
             return PlannerDecision(
                 PlannerAction.UseItem,
@@ -1767,11 +1795,15 @@ class BattlePlanner:
             context.opponent_critical_damage_max or 0,
             max(
                 (
-                    0
-                    if _is_bide_move(candidate)
-                    else candidate.critical_damage_max
-                    if candidate.critical_damage_max is not None
-                    else candidate.damage_max
+                    (
+                        0
+                        if _is_bide_move(candidate)
+                        else (
+                            candidate.critical_damage_max
+                            if candidate.critical_damage_max is not None
+                            else candidate.damage_max
+                        )
+                    )
                     for candidate in context.opponent_moves
                 ),
                 default=0,
@@ -1829,9 +1861,8 @@ class BattlePlanner:
                 if not hp_progress and not status_progress:
                     continue
                 if is_active:
-                    safe = (
-                        (hp_progress and context.active_hp <= response_ceiling and healed_hp > response_ceiling)
-                        or (status_progress and context.active_hp > response_ceiling)
+                    safe = (hp_progress and context.active_hp <= response_ceiling and healed_hp > response_ceiling) or (
+                        status_progress and context.active_hp > response_ceiling
                     )
                 else:
                     # A benched target receives no opponent hit this turn, but
@@ -1861,9 +1892,7 @@ class BattlePlanner:
         selected = max(candidates, key=lambda candidate: candidate[:6])
         return selected[6:]
 
-    def _evaluate_candidates(
-        self, context: PlannerContext, decision: PlannerDecision
-    ) -> tuple[PlannerCandidate, ...]:
+    def _evaluate_candidates(self, context: PlannerContext, decision: PlannerDecision) -> tuple[PlannerCandidate, ...]:
         """Describe every action visible to the planner at this boundary.
 
         This is intentionally a report over the same normalized facts used by
@@ -1954,7 +1983,11 @@ class BattlePlanner:
                 safety = PlannerSafety.SAFE
                 risk = PlannerRisk.LOW if confidence is PlannerConfidence.HIGH else PlannerRisk.MODERATE
                 reason = rationale
-            elif decision.action is PlannerAction.UseMove and decision.target == move.index and decision.is_best_available:
+            elif (
+                decision.action is PlannerAction.UseMove
+                and decision.target == move.index
+                and decision.is_best_available
+            ):
                 safety = PlannerSafety.UNSAFE_OR_UNCERTAIN
                 risk = decision.risk
                 reason = decision.primary_rejection_reason or decision.rationale
@@ -2079,8 +2112,12 @@ class BattlePlanner:
                 # The live adapter supplies status only for the active target
                 # in this compatibility structure. Status-only cures remain
                 # valid even when HP is already full.
-                target_status = context.active_status if is_active else next(
-                    (switch.status for switch in context.switches if switch.party_index == target_index), None
+                target_status = (
+                    context.active_status
+                    if is_active
+                    else next(
+                        (switch.status for switch in context.switches if switch.party_index == target_index), None
+                    )
                 )
                 status_progress = _item_cures_status(item, target_status)
                 if not hp_progress and not status_progress:
@@ -2185,9 +2222,7 @@ class BattlePlanner:
 
     @classmethod
     def _is_candidate(cls, move: PlannerMove) -> bool:
-        is_bide = str(move.name or "").strip().casefold() == "bide" or str(
-            move.effect or ""
-        ).strip().upper() == "BIDE"
+        is_bide = str(move.name or "").strip().casefold() == "bide" or str(move.effect or "").strip().upper() == "BIDE"
         return move.mechanics_supported and (
             move.damage_max > 0
             or move.effect in cls._STAT_EFFECTS
@@ -2311,7 +2346,11 @@ class BattlePlanner:
                 critical_response = (
                     0
                     if is_charge
-                    else incoming_critical_max if response_available and (not player_first or next_opponent_hp > 0) else 0
+                    else (
+                        incoming_critical_max
+                        if response_available and (not player_first or next_opponent_hp > 0)
+                        else 0
+                    )
                 )
                 next_hp = hp - response
                 next_incoming = incoming + response
@@ -2698,8 +2737,7 @@ class BattlePlanner:
             return BattlePlanner._stat_effect_reason(move, stat_effect)
         if stat_effect is not None and move.damage_max <= 0:
             return (
-                f"{BattlePlanner._stat_effect_transition(move, stat_effect)}; "
-                "no safe winning sequence established"
+                f"{BattlePlanner._stat_effect_transition(move, stat_effect)}; " "no safe winning sequence established"
             )
         if move.damage_max <= 0:
             return f"{move.name}: no damaging progress and no effective stat change is modeled."
@@ -2788,9 +2826,7 @@ def format_planner_decision_diagnostic(decision: PlannerDecision, context: Plann
             f"{stat_effect['stat']} {stat_effect['current']:+d}->{stat_effect['target']:+d}; effective=True"
         )
     else:
-        move_effectiveness = (
-            f"{stat_effect['stat']} remains {stat_effect['current']:+d}; effective=False (stage limit)"
-        )
+        move_effectiveness = f"{stat_effect['stat']} remains {stat_effect['current']:+d}; effective=False (stage limit)"
     move_effectiveness_inventory = []
     for candidate_move in context.moves:
         candidate_effect = BattlePlanner._stat_effect(context, candidate_move, {})
@@ -2816,7 +2852,7 @@ def format_planner_decision_diagnostic(decision: PlannerDecision, context: Plann
         f"opponent_stat_stages={BattlePlanner._format_stat_stages(context.opponent_stat_stages)!r}; "
         f"selected_move_effectiveness={move_effectiveness!r}; "
         f"stat_move_effectiveness={move_effectiveness_inventory!r}; "
-                f"opponent_response_unknown={unknown}; response_facts_complete={response_complete}; "
+        f"opponent_response_unknown={unknown}; response_facts_complete={response_complete}; "
         f"selected_item_target={decision.target[1] if decision.action is PlannerAction.UseItem and isinstance(decision.target, tuple) else 'n/a'}; "
         f"risk={decision.risk.value}; setup_line={setup}; "
         f"fallback={fallback}; primary_reason={reason}; strongest_rejected_alternative={rejected}"
@@ -2924,9 +2960,7 @@ def _observed_switch_pressure(knowledge: BattleKnowledge | None) -> tuple[int, i
     events = tuple(getattr(knowledge, "events", ()) or ())
     progress_index = _net_progress_index(events)
     switches = tuple(
-        event
-        for event in events[progress_index + 1 :]
-        if isinstance(event, PokemonSwitched) and event.side == "player"
+        event for event in events[progress_index + 1 :] if isinstance(event, PokemonSwitched) and event.side == "player"
     )
     seen_slots: set[int] = set()
     repeated_slots = 0
@@ -3070,7 +3104,10 @@ def _wild_initial_moveset_names(opponent: Any) -> set[str]:
                 entries = [(lv, get_move_by_index(move).name) for lv, move in rom_entries]
         if entries is None:
             learnset = getattr(getattr(opponent.species, "learnset", None), "level_up", ())
-            entries = [(int(getattr(entry, "level", 0) or 0), getattr(getattr(entry, "move", None), "name", None)) for entry in learnset]
+            entries = [
+                (int(getattr(entry, "level", 0) or 0), getattr(getattr(entry, "move", None), "name", None))
+                for entry in learnset
+            ]
         known: list[str] = []
         for entry_level, name in entries:
             if entry_level > level:
@@ -3096,8 +3133,7 @@ def _wild_level_up_move_names(opponent: Any) -> set[str]:
         return {
             entry.move.name
             for entry in learnset
-            if int(getattr(entry, "level", 0) or 0) <= level
-            and getattr(getattr(entry, "move", None), "name", None)
+            if int(getattr(entry, "level", 0) or 0) <= level and getattr(getattr(entry, "move", None), "name", None)
         }
     except (AttributeError, TypeError, ValueError):
         return set()
@@ -3197,11 +3233,7 @@ def _battle_party_member(battler: Any, party: Any) -> Any | None:
         if member_index is None or member_index == party_index:
             return member
     try:
-        return next(
-            member
-            for member in party
-            if getattr(member, "index", None) == party_index
-        )
+        return next(member for member in party if getattr(member, "index", None) == party_index)
     except (StopIteration, TypeError):
         return None
 
@@ -3381,7 +3413,9 @@ def _capture_ball_multiplier(battle_state: Any, ball: Any) -> float:
         case 3 | 5:
             multiplier = 1.5
         case 6:
-            if opponent.species.has_type(get_type_by_name("Water")) or opponent.species.has_type(get_type_by_name("Bug")):
+            if opponent.species.has_type(get_type_by_name("Water")) or opponent.species.has_type(
+                get_type_by_name("Bug")
+            ):
                 multiplier = 3.0
         case 7:
             if get_map_data_for_current_position().map_type == "Underwater":
@@ -3455,7 +3489,6 @@ class PlanPending(Exception):
     """Raised by a ``planner_runner`` that has handed the search to a background worker; the caller waits and asks again."""
 
 
-
 def _party_labels() -> tuple:
     """``(party index, 'Nickname (Species)')`` for every party member; a plan names its members this way."""
 
@@ -3468,7 +3501,12 @@ def _party_labels() -> tuple:
                 continue
             nickname = str(getattr(member, "nickname", "") or "")
             species = str(getattr(getattr(member, "species", None), "name", "") or "")
-            labels.append((index, f"{nickname} ({species})" if nickname and nickname.casefold() != species.casefold() else species))
+            labels.append(
+                (
+                    index,
+                    f"{nickname} ({species})" if nickname and nickname.casefold() != species.casefold() else species,
+                )
+            )
         return tuple(labels)
     except (AttributeError, RuntimeError, TypeError, ValueError):
         return ()
@@ -3630,12 +3668,12 @@ def plan_battle_state(
     except (AttributeError, ImportError, TypeError, ValueError):
         first_battle_scripted = False
     # The first battle (Birch's rescue) and any other scripted encounter run the AI, not the wild random choice.
-    wild_foe_model = is_wild_encounter and not first_battle_scripted and bool(getattr(context, "campaign_wild_foe_model", True))
+    wild_foe_model = (
+        is_wild_encounter and not first_battle_scripted and bool(getattr(context, "campaign_wild_foe_model", True))
+    )
     exact_moveset = _wild_initial_moveset_names(opponent) if wild_foe_model else set()
     species_move_names: set[str] = (
-        (exact_moveset or _wild_level_up_move_names(opponent))
-        if is_wild_encounter
-        else set()
+        (exact_moveset or _wild_level_up_move_names(opponent)) if is_wild_encounter else set()
     )
     response_names = set(opponent_response_move_names(battle_state, visible, exact_wild_moveset=wild_foe_model))
     known_trainer_moves = set()
@@ -3700,9 +3738,7 @@ def plan_battle_state(
                     (
                         "observed"
                         if name in revealed
-                        else "species level-up envelope"
-                        if name in species_move_names
-                        else "known"
+                        else "species level-up envelope" if name in species_move_names else "known"
                     ),
                     critical_damage_max,
                     _opponent_critical_chance(util, move, opponent),
@@ -3833,9 +3869,7 @@ def plan_battle_state(
                                 getattr(real_move, "priority", 0),
                                 getattr(real_move, "effect", None),
                                 damage_stat=_damage_stat_for_move(real_move),
-                                turns_required=2
-                                if getattr(real_move, "effect", None) == "SEMI_INVULNERABLE"
-                                else 1,
+                                turns_required=2 if getattr(real_move, "effect", None) == "SEMI_INVULNERABLE" else 1,
                                 secondary_chance=getattr(real_move, "secondary_accuracy", 0.0),
                                 pp=learned.pp,
                             )
@@ -3867,7 +3901,9 @@ def plan_battle_state(
             )
         )
 
-    capture_target = bool(getattr(battle_state, "nuzlocke_capture_target", False)) and not battle_state.is_trainer_battle
+    capture_target = (
+        bool(getattr(battle_state, "nuzlocke_capture_target", False)) and not battle_state.is_trainer_battle
+    )
     items = []
     try:
         for slot in get_item_bag().items:
@@ -3882,20 +3918,14 @@ def plan_battle_state(
     except (AttributeError, RuntimeError, TypeError, ValueError):
         pass
 
-    capture_ball_count = sum(
-        max(0, int(item.quantity))
-        for item in items
-        if item.is_capture_ball
-    )
+    capture_ball_count = sum(max(0, int(item.quantity)) for item in items if item.is_capture_ball)
     capture_available = capture_target and capture_ball_count > 0
 
     capture_probability_for_state = getattr(context, "battle_capture_probability_for_state", None)
     capture_success_probability = getattr(context, "battle_capture_success_probability", None)
     if capture_target and capture_available and not callable(capture_probability_for_state):
         balls_by_name = {
-            getattr(item.item, "name", ""): item.item
-            for item in items
-            if item.is_capture_ball and item.quantity > 0
+            getattr(item.item, "name", ""): item.item for item in items if item.is_capture_ball and item.quantity > 0
         }
         status_by_value = {condition.value: condition for condition in StatusCondition}
 
@@ -3975,9 +4005,7 @@ def plan_battle_state(
         bool(getattr(battle_state, "capture_attempted", False)),
         max(
             (
-                candidate.critical_damage_max
-                if candidate.critical_damage_max is not None
-                else candidate.damage_max
+                candidate.critical_damage_max if candidate.critical_damage_max is not None else candidate.damage_max
                 for candidate in opponent_moves
             ),
             default=None,
@@ -4035,8 +4063,14 @@ def plan_battle_state(
         cap_illegal_win=bool(getattr(context, "battle_cap_illegal_win", False)),
         active_benched=roster.active_benched,
         roster_forced=roster.forced,
-        opponent_moveset_exact=bool(wild_foe_model and exact_moveset and response_facts_complete and response_names <= exact_moveset | revealed),
-        **(trainer_item_facts(battle_state, opponent, visible) if getattr(battle_state, "is_trainer_battle", False) else {}),
+        opponent_moveset_exact=bool(
+            wild_foe_model and exact_moveset and response_facts_complete and response_names <= exact_moveset | revealed
+        ),
+        **(
+            trainer_item_facts(battle_state, opponent, visible)
+            if getattr(battle_state, "is_trainer_battle", False)
+            else {}
+        ),
         rollout_planning=bool(
             getattr(battle_state, "is_trainer_battle", False)
             and getattr(context, "battle_rollout_planning", False)
@@ -4061,28 +4095,28 @@ def plan_battle_state(
             trace=True,
         )
     diagnostic_print(
-            lambda: (
-                "BATTLE_PLANNER_FACTS: "
-                f"human_knowledge_policy={getattr(visible, 'policy', None)} "
-                f"known_trainer_moves={sorted(known_trainer_moves)!r} "
-                f"opponent_moves={[move.name for move in planner_context.opponent_moves]!r} "
-                f"response_facts_complete={planner_context.opponent_response_facts_complete!r} "
-                f"opponent_damage_max={planner_context.opponent_damage_max!r} "
+        lambda: (
+            "BATTLE_PLANNER_FACTS: "
+            f"human_knowledge_policy={getattr(visible, 'policy', None)} "
+            f"known_trainer_moves={sorted(known_trainer_moves)!r} "
+            f"opponent_moves={[move.name for move in planner_context.opponent_moves]!r} "
+            f"response_facts_complete={planner_context.opponent_response_facts_complete!r} "
+            f"opponent_damage_max={planner_context.opponent_damage_max!r} "
             f"candidate_moves={[move.name for move in planner_context.moves]!r} "
             f"active_hp={planner_context.active_hp}/{planner_context.active_max_hp} "
             f"opponent_hp={planner_context.opponent_hp} "
             f"active_stat_stages={dict(planner_context.active_stat_stages)!r} "
-                f"opponent_stat_stages={dict(planner_context.opponent_stat_stages)!r} "
-                f"battle_objective={planner_context.battle_objective!r} "
-                f"nuzlocke_capture_target={planner_context.capture_target} "
-                f"campaign_owned={planner_context.campaign_owned!r} "
-                f"switch_streak={planner_context.switch_streak!r} "
-                f"switch_cycle_pressure={planner_context.switch_cycle_pressure!r} "
-                f"unsupported_opponent_moves={planner_context.unsupported_opponent_moves!r} "
-                f"unsupported_response_ceiling={planner_context.unsupported_response_ceiling!r} "
-                f"player_bide=({planner_context.player_bide_turns!r}, {planner_context.player_bide_damage!r}) "
-                f"opponent_bide=({planner_context.opponent_bide_turns!r}, {planner_context.opponent_bide_damage!r}) "
-                f"{objective_facts}"
+            f"opponent_stat_stages={dict(planner_context.opponent_stat_stages)!r} "
+            f"battle_objective={planner_context.battle_objective!r} "
+            f"nuzlocke_capture_target={planner_context.capture_target} "
+            f"campaign_owned={planner_context.campaign_owned!r} "
+            f"switch_streak={planner_context.switch_streak!r} "
+            f"switch_cycle_pressure={planner_context.switch_cycle_pressure!r} "
+            f"unsupported_opponent_moves={planner_context.unsupported_opponent_moves!r} "
+            f"unsupported_response_ceiling={planner_context.unsupported_response_ceiling!r} "
+            f"player_bide=({planner_context.player_bide_turns!r}, {planner_context.player_bide_damage!r}) "
+            f"opponent_bide=({planner_context.opponent_bide_turns!r}, {planner_context.opponent_bide_damage!r}) "
+            f"{objective_facts}"
         ),
         trace=True,
     )
@@ -4177,7 +4211,9 @@ def _readiness_plan_hint(battle_state, opponent, active_party_index, switches) -
         from modules.trainer_checkpoints import trainer_checkpoint_for_battle
 
         checkpoint = trainer_checkpoint_for_battle(battle_state, opponent)
-        if checkpoint is None or getattr(checkpoint, "checkpoint_id", None) != getattr(readiness, "checkpoint_id", None):
+        if checkpoint is None or getattr(checkpoint, "checkpoint_id", None) != getattr(
+            readiness, "checkpoint_id", None
+        ):
             return None
         species = getattr(getattr(opponent, "species", None), "name", None)
         level = getattr(opponent, "level", None)
@@ -4191,7 +4227,9 @@ def _readiness_plan_hint(battle_state, opponent, active_party_index, switches) -
     planned = {opponent_slot: member for opponent_slot, member in plan}
     members = {planned[slot] for slot in slots if slot in planned}
     if len(members) != 1:
-        return None  # no slot matches, or identical foes the plan answers with different members: not a single instruction
+        return (
+            None  # no slot matches, or identical foes the plan answers with different members: not a single instruction
+        )
     member = next(iter(members))
     if member == active_party_index:
         return ("stay", None)
@@ -4202,7 +4240,11 @@ def _readiness_plan_hint(battle_state, opponent, active_party_index, switches) -
 
 def _foe_type_names(opponent: Any) -> frozenset:
     try:
-        types = opponent.species.types if hasattr(opponent, "species") and hasattr(opponent.species, "types") else opponent.types
+        types = (
+            opponent.species.types
+            if hasattr(opponent, "species") and hasattr(opponent.species, "types")
+            else opponent.types
+        )
         return frozenset(str(getattr(item, "name", item)) for item in types)
     except (AttributeError, TypeError):
         return frozenset()
@@ -4244,7 +4286,8 @@ def _mechanic_damage(move: Any, damage_min: int, damage_max: int, foe_moves: Any
         pool = [
             candidate
             for candidate in (foe_moves or ())
-            if getattr(candidate, "damage_max", 0) > 0 and (getattr(candidate, "damage_stat", None) == "special_attack") == special
+            if getattr(candidate, "damage_max", 0) > 0
+            and (getattr(candidate, "damage_stat", None) == "special_attack") == special
         ]
         if not pool:
             return 0, 0
@@ -4267,19 +4310,16 @@ def _mechanics_supported(move: Any) -> bool:
 
 
 def _is_bide_move(move: Any) -> bool:
-    return str(getattr(move, "name", "") or "").strip().casefold() == "bide" or str(
-        getattr(move, "effect", "") or ""
-    ).strip().upper() == "BIDE"
+    return (
+        str(getattr(move, "name", "") or "").strip().casefold() == "bide"
+        or str(getattr(move, "effect", "") or "").strip().upper() == "BIDE"
+    )
 
 
 def _damage_stat_for_move(move: Any) -> str:
     """Return the Gen III attacking stat used by a move."""
 
-    return (
-        "special_attack"
-        if getattr(getattr(move, "type", None), "kind", None) == "Special"
-        else "attack"
-    )
+    return "special_attack" if getattr(getattr(move, "type", None), "kind", None) == "Special" else "attack"
 
 
 def _planner_stat_stages(pokemon: Any) -> tuple[tuple[str, int], ...]:

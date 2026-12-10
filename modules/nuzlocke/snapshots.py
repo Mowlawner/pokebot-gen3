@@ -436,6 +436,7 @@ def _battle(game_state: GameState) -> BattleSnapshot | None:
             return None
 
     from modules.battle_state import BattleState, BattleType, get_battle_state, get_last_battle_outcome
+
     if in_battle_game_state:
         from modules.memory import GameState
 

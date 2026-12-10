@@ -8,7 +8,6 @@ from dataclasses import replace
 from .gate_discovery import GateCandidate
 from .snapshots import CampaignObservationLifecycle, CampaignObservationSnapshot
 
-
 _COMMAND_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s+([^,\s]+)(?:\s*,\s*([^,\s]+))?")
 
 

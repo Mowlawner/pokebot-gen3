@@ -18,7 +18,6 @@ from modules.battle_strategies.nuzlocke_level_balancing import (
 from modules.nuzlocke.encounter_catalog import EncounterMethod
 from modules.nuzlocke.field_lead import CampaignFieldLeadContext, FieldEncounterThreat
 
-
 _REAL_SWAP_WORTH = NuzlockeLevelBalancingBattleStrategy._swap_worth_for
 
 
@@ -28,9 +27,7 @@ def _experience_swaps_are_worth_their_exposure():
 
     from modules.nuzlocke.experience_delivery import SwapWorth
 
-    with patch.object(
-        NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=SwapWorth(True, 1.0, 0.0)
-    ):
+    with patch.object(NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=SwapWorth(True, 1.0, 0.0)):
         yield
 
 
@@ -47,7 +44,9 @@ def test_rotation_target_builds_switch_facts_with_active_party_indices():
         patch("modules.battle_strategies._util.get_party", return_value=(active, replacement)),
         patch.object(util, "get_potential_rotation_targets", return_value=[1]),
         patch.object(util, "get_strongest_move_against", return_value=None),
-        patch("modules.battle_strategies._util.rank_switch_candidates", side_effect=lambda candidates, _policy: candidates),
+        patch(
+            "modules.battle_strategies._util.rank_switch_candidates", side_effect=lambda candidates, _policy: candidates
+        ),
     ):
         selected = util.select_rotation_target(battle_state)
 
@@ -171,12 +170,8 @@ def test_nuzlocke_level_policy_selects_the_lowest_living_member_after_battle():
 
 
 def test_battle_training_priority_prefers_exp_remaining_in_cap_over_level_order():
-    growth_with_less_headroom = SimpleNamespace(
-        get_experience_needed_for_level=lambda level: {16: 1600}[level]
-    )
-    growth_with_more_headroom = SimpleNamespace(
-        get_experience_needed_for_level=lambda level: {16: 3000}[level]
-    )
+    growth_with_less_headroom = SimpleNamespace(get_experience_needed_for_level=lambda level: {16: 1600}[level])
+    growth_with_more_headroom = SimpleNamespace(get_experience_needed_for_level=lambda level: {16: 3000}[level])
     party = (
         SimpleNamespace(
             level=10,
@@ -232,13 +227,21 @@ def test_forced_replacement_ranks_survival_before_training_priority():
     }
 
     with (
-        patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=(active, torchic, zigzagoon)),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=(active, torchic, zigzagoon)
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=(1, 2)),
         patch("modules.battle_strategies.nuzlocke_level_balancing._active_party_indices", return_value=frozenset({0})),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._opponent_move_names_for_safety", return_value=("Tackle",)),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._opponent_move_names_for_safety",
+            return_value=("Tackle",),
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing._known_opponent_can_poison", return_value=False),
         patch.object(strategy, "_switch_candidate_risk", side_effect=lambda _state, index, **_kwargs: profiles[index]),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._battle_training_priority", side_effect=lambda index, *args: (0, index)),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._battle_training_priority",
+            side_effect=lambda index, *args: (0, index),
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing._active_level_cap", return_value=None),
     ):
         assert strategy.choose_new_lead_after_faint(battle_state) == 1
@@ -509,9 +512,7 @@ def _trainer_replacement_fixture(*, enabled=True, double=False):
         opponent=SimpleNamespace(active_battler=current_opponent),
     )
     runtime = SimpleNamespace(
-        rule_config=CampaignRulesConfig(
-                frozenset({CampaignRuleId.SET_BATTLE_STYLE}) if enabled else frozenset()
-        )
+        rule_config=CampaignRulesConfig(frozenset({CampaignRuleId.SET_BATTLE_STYLE}) if enabled else frozenset())
     )
     current = SimpleNamespace(level=10, current_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
     candidate = SimpleNamespace(level=3, current_hp=12, moves=(SimpleNamespace(move=object(), pp=1),))
@@ -605,8 +606,12 @@ def test_nuzlocke_trainer_replacement_uses_free_switch_for_safe_exp_tag():
         opponent=SimpleNamespace(active_battler=current_opponent),
     )
     current = SimpleNamespace(level=10, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
-    tag = SimpleNamespace(level=3, total_exp=100, current_hp=12, total_hp=12, moves=(SimpleNamespace(move=object(), pp=1),))
-    finisher = SimpleNamespace(level=8, total_exp=500, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
+    tag = SimpleNamespace(
+        level=3, total_exp=100, current_hp=12, total_hp=12, moves=(SimpleNamespace(move=object(), pp=1),)
+    )
+    finisher = SimpleNamespace(
+        level=8, total_exp=500, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),)
+    )
     party = (current, tag, finisher)
 
     def strongest_move(pokemon, _opponent):
@@ -656,8 +661,12 @@ def _free_entry_replacement(*, foe_moves=("Tackle",), foe_ability=None, survives
         opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
     )
     current = SimpleNamespace(level=10, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
-    tag = SimpleNamespace(level=3, total_exp=100, current_hp=12, total_hp=12, moves=(SimpleNamespace(move=object(), pp=1),))
-    finisher = SimpleNamespace(level=8, total_exp=500, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),))
+    tag = SimpleNamespace(
+        level=3, total_exp=100, current_hp=12, total_hp=12, moves=(SimpleNamespace(move=object(), pp=1),)
+    )
+    finisher = SimpleNamespace(
+        level=8, total_exp=500, current_hp=20, total_hp=20, moves=(SimpleNamespace(move=object(), pp=1),)
+    )
     party = (current, tag, finisher)
     finisher_calls = []
 
@@ -717,14 +726,24 @@ def test_free_entry_tag_does_not_require_the_trainee_to_survive_a_hit_but_the_fi
     assert any(bar == _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY for _, bar in calls)
 
 
-def _trainee_first_action(*, moves=("Tackle",), foe_ability=None, survives=True, marker=(0, 1, "obj"), active_index=0,
-                          is_trainer=True, objective="obj"):
+def _trainee_first_action(
+    *,
+    moves=("Tackle",),
+    foe_ability=None,
+    survives=True,
+    marker=(0, 1, "obj"),
+    active_index=0,
+    is_trainer=True,
+    objective="obj",
+):
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     species = SimpleNamespace(types=())
     party = (SimpleNamespace(species=species, ability=None), SimpleNamespace(species=species, ability=None))
     foe = SimpleNamespace(ability=SimpleNamespace(name=foe_ability) if foe_ability else None)
     battle_state = SimpleNamespace(is_trainer_battle=is_trainer, opponent=SimpleNamespace(active_battler=foe))
-    fake_context = SimpleNamespace(campaign_trainee_first_rotation=marker, campaign_mandatory_battle_objective=objective)
+    fake_context = SimpleNamespace(
+        campaign_trainee_first_rotation=marker, campaign_mandatory_battle_objective=objective
+    )
     with (
         patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=party),
@@ -1137,11 +1156,19 @@ def test_preparation_ceiling_makes_the_member_below_it_the_field_lead():
 
     threat_species = SimpleNamespace(types=(object(),))
     weak = SimpleNamespace(
-        level=3, total_exp=100, current_hp=20, total_hp=20, is_egg=False,
+        level=3,
+        total_exp=100,
+        current_hp=20,
+        total_hp=20,
+        is_egg=False,
         moves=(SimpleNamespace(move=SimpleNamespace(type=FakeType(1), base_power=40), pp=10),),
     )
     strong_counter = SimpleNamespace(
-        level=9, total_exp=900, current_hp=20, total_hp=20, is_egg=False,
+        level=9,
+        total_exp=900,
+        current_hp=20,
+        total_hp=20,
+        is_egg=False,
         moves=(SimpleNamespace(move=SimpleNamespace(type=FakeType(2), base_power=40), pp=10),),
     )
 
@@ -1153,7 +1180,9 @@ def test_preparation_ceiling_makes_the_member_below_it_the_field_lead():
                 "modules.battle_strategies.nuzlocke_level_balancing._field_threats_for_current_map",
                 return_value=((threat_species, 20),),
             ),
-            patch("modules.battle_strategies.nuzlocke_level_balancing._field_encounter_level_ceiling", return_value=None),
+            patch(
+                "modules.battle_strategies.nuzlocke_level_balancing._field_encounter_level_ceiling", return_value=None
+            ),
             patch.object(strategy, "pokemon_can_battle", return_value=True),
             patch.object(context, "campaign_preparation_ceiling", ceiling),
         ):
@@ -1167,7 +1196,9 @@ def test_preparation_ceiling_makes_the_member_below_it_the_field_lead():
 # --- the trainer free-switch chain: a second bench member shares the foe between the free tag and the finisher -----------------
 
 
-def _free_entry_chain(*, chain_survives=True, foe_moves=("Tackle",), blocked=(), participated=(), opt_out=False, cap_legal=lambda s: True):
+def _free_entry_chain(
+    *, chain_survives=True, foe_moves=("Tackle",), blocked=(), participated=(), opt_out=False, cap_legal=lambda s: True
+):
     """The trainer free-switch prompt with a free tag (slot 1), a finisher (slot 2) and a chain candidate (slot 3)."""
 
     from modules.battle_strategies import nuzlocke_level_balancing as nlb
@@ -1176,16 +1207,24 @@ def _free_entry_chain(*, chain_survives=True, foe_moves=("Tackle",), blocked=(),
     strategy._pending_exp_chain_index = None
     active = SimpleNamespace(party_index=0)
     next_opponent = SimpleNamespace(
-        index=1, is_empty=False, is_valid=True, current_hp=10, level=5,
+        index=1,
+        is_empty=False,
+        is_valid=True,
+        current_hp=10,
+        level=5,
         moves=tuple(SimpleNamespace(move=SimpleNamespace(name=name), pp=1) for name in foe_moves),
-        species=SimpleNamespace(name="Zigzagoon"), ability=None,
+        species=SimpleNamespace(name="Zigzagoon"),
+        ability=None,
     )
     battle_state = SimpleNamespace(
-        is_double_battle=False, is_trainer_battle=True,
+        is_double_battle=False,
+        is_trainer_battle=True,
         own_side=SimpleNamespace(active_battler=active, active_battlers=[active]),
         opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
     )
-    mk = lambda level, hp, exp: SimpleNamespace(level=level, total_exp=exp, current_hp=hp, total_hp=hp, moves=(SimpleNamespace(move=object(), pp=1),))
+    mk = lambda level, hp, exp: SimpleNamespace(
+        level=level, total_exp=exp, current_hp=hp, total_hp=hp, moves=(SimpleNamespace(move=object(), pp=1),)
+    )
     current, tag, finisher, member = mk(10, 20, 900), mk(3, 12, 100), mk(8, 20, 500), mk(4, 14, 150)
     party = (current, tag, finisher, member)
     calls = []
@@ -1195,7 +1234,9 @@ def _free_entry_chain(*, chain_survives=True, foe_moves=("Tackle",), blocked=(),
 
     def damage(_move, attacker, _defender, **_kwargs):
         if attacker is member:
-            return SimpleNamespace(min=0, max=0)  # the chain member cannot finish the foe, so it can only be a chain member
+            return SimpleNamespace(
+                min=0, max=0
+            )  # the chain member cannot finish the foe, so it can only be a chain member
         return SimpleNamespace(min=10 if attacker is current else 8, max=10 if attacker is current else 8)
 
     def survives(_util, _opponent, pokemon, _moves, **kwargs):
@@ -1215,7 +1256,12 @@ def _free_entry_chain(*, chain_survives=True, foe_moves=("Tackle",), blocked=(),
         patch.object(nlb, "get_party", return_value=party),
         patch.object(nlb, "_eligible_indices", return_value=(0, 1, 2, 3)),
         patch.object(nlb, "_training_target_blocks", side_effect=lambda index: index in blocked),
-        patch.object(strategy, "_participated_against_current_opponent", side_effect=lambda index: index in participated, create=True),
+        patch.object(
+            strategy,
+            "_participated_against_current_opponent",
+            side_effect=lambda index: index in participated,
+            create=True,
+        ),
         patch.object(strategy, "pokemon_can_battle", return_value=True),
         patch.object(BattleStrategyUtil, "can_switch", return_value=True),
         patch.object(BattleStrategyUtil, "get_strongest_move_against", side_effect=strongest),
@@ -1240,7 +1286,9 @@ def test_the_chain_member_must_clear_the_finishers_strict_survival_bar_because_i
     strategy, _picked, member, calls, _cap = _free_entry_chain()
     assert (member, _EXP_TAG_FINISHER_MIN_SURVIVAL_PROBABILITY) in calls  # judged at the strict bar, not a looser one
     unsafe, picked, _m, _c, _caps = _free_entry_chain(chain_survives=False)
-    assert picked == 1 and unsafe._pending_exp_tag_index == 1 and unsafe._pending_exp_chain_index is None  # the line is unchanged
+    assert (
+        picked == 1 and unsafe._pending_exp_tag_index == 1 and unsafe._pending_exp_chain_index is None
+    )  # the line is unchanged
 
 
 @pytest.mark.parametrize(
@@ -1268,7 +1316,8 @@ def _continuation(strategy, active_slot, *, chain_safe=True, finisher_after=2):
     from modules.battle_strategies import nuzlocke_level_balancing as nlb
 
     battle_state = SimpleNamespace(
-        is_double_battle=False, is_trainer_battle=True,
+        is_double_battle=False,
+        is_trainer_battle=True,
         own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=active_slot)),
         opponent=SimpleNamespace(active_battler=SimpleNamespace(party_index=0)),
     )
@@ -1285,7 +1334,10 @@ def _continuation(strategy, active_slot, *, chain_safe=True, finisher_after=2):
 def test_the_chain_is_entered_only_if_it_is_still_safe_and_then_the_finisher_follows():
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     strategy._pending_exp_tag_index, strategy._pending_exp_chain_index, strategy._pending_exp_finisher_index = 1, 3, 2
-    assert _continuation(strategy, active_slot=1) == (TurnAction.RotateLead, 3)  # the free tag leaves for the chain member
+    assert _continuation(strategy, active_slot=1) == (
+        TurnAction.RotateLead,
+        3,
+    )  # the free tag leaves for the chain member
     assert strategy._pending_exp_tag_index == 3 and strategy._pending_exp_chain_index is None
     assert _continuation(strategy, active_slot=3) == (TurnAction.RotateLead, 2)  # which leaves for the finisher
     assert strategy._pending_exp_tag_index is None
@@ -1301,7 +1353,9 @@ def test_a_chain_step_that_is_no_longer_safe_is_skipped_straight_to_the_finisher
 def test_a_swap_that_is_not_worth_its_exposure_is_not_made():
     from modules.nuzlocke.experience_delivery import SwapWorth
 
-    with patch.object(NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=SwapWorth(False, 0.02, 0.2)):
+    with patch.object(
+        NuzlockeLevelBalancingBattleStrategy, "_swap_worth_for", return_value=SwapWorth(False, 0.02, 0.2)
+    ):
         action, fake_context, _survival, remember = _trainee_first_action()
     assert action is None
     remember.assert_not_called()
@@ -1322,7 +1376,10 @@ def _worth(weight, *, usable=100.0, reward=60, normal_incoming=8, survival=1.0, 
         patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=(object(), partner)),
         patch("modules.battle_strategies.nuzlocke_level_balancing._encounter_experience_reward", return_value=reward),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._response_risk_for_line", return_value=(normal_incoming, normal_incoming * 2, 0.06, survival)),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._response_risk_for_line",
+            return_value=(normal_incoming, normal_incoming * 2, 0.06, survival),
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing._non_damaging_move_count", return_value=foe_status),
     ):
         return _REAL_SWAP_WORTH(
@@ -1331,8 +1388,8 @@ def _worth(weight, *, usable=100.0, reward=60, normal_incoming=8, survival=1.0, 
 
 
 def test_the_same_swap_is_worth_it_in_an_ordinary_fight_and_not_in_a_boss_fight():
-    assert _worth(None).worth             # the campaign default weight
-    assert not _worth(0.5).worth          # a boss weight: benefit scaled down, same exposure
+    assert _worth(None).worth  # the campaign default weight
+    assert not _worth(0.5).worth  # a boss weight: benefit scaled down, same exposure
 
 
 def test_a_swap_exposing_a_member_that_would_faint_is_not_worth_it_at_any_weight():

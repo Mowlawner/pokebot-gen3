@@ -198,7 +198,11 @@ def party_near_level_cap(party, level_cap: int | None, margin: int = NEAR_CAP_MA
         return False
     levels = []
     for pokemon in party or ():
-        if getattr(pokemon, "is_egg", False) or getattr(pokemon, "egg", False) or getattr(pokemon, "current_hp", 1) <= 0:
+        if (
+            getattr(pokemon, "is_egg", False)
+            or getattr(pokemon, "egg", False)
+            or getattr(pokemon, "current_hp", 1) <= 0
+        ):
             continue
         level = getattr(pokemon, "level", None)
         if not isinstance(level, int):

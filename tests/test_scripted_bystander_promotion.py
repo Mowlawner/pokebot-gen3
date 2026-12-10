@@ -34,13 +34,20 @@ def test_without_an_exclusion_the_objectives_own_trainer_can_be_the_promoted_ris
 
 
 def test_the_objectives_own_trainer_is_excluded_so_a_bystander_is_promoted_first():
-    chosen = _trainer_risk_selected_for_engagement(WOODS, _Policy, exclude_trainer_ids=frozenset({"devon_goods_researcher"}))
+    chosen = _trainer_risk_selected_for_engagement(
+        WOODS, _Policy, exclude_trainer_ids=frozenset({"devon_goods_researcher"})
+    )
     assert chosen == "trainer:Petalburg Woods (24, 11):10"
 
 
 def test_an_avoidable_bystander_is_never_promoted():
     analysis = _analysis(_risk("devon_goods_researcher", "unavoidable"), _risk("trainer:x", "avoidable"))
-    assert _trainer_risk_selected_for_engagement(analysis, _Policy, exclude_trainer_ids=frozenset({"devon_goods_researcher"})) is None
+    assert (
+        _trainer_risk_selected_for_engagement(
+            analysis, _Policy, exclude_trainer_ids=frozenset({"devon_goods_researcher"})
+        )
+        is None
+    )
 
 
 def test_unknown_confidence_risks_are_not_promoted():

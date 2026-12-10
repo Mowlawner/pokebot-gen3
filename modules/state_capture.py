@@ -42,7 +42,9 @@ def capture_state_for(objective_id) -> bool:
         from modules.context import context
 
         context.emulator.create_save_state(suffix=f"at_{objective_id}")
-        print_always(lambda: f"CAMPAIGN_STATE_CAPTURED: objective={objective_id!r} frame={getattr(context, 'frame', None)!r}")
+        print_always(
+            lambda: f"CAMPAIGN_STATE_CAPTURED: objective={objective_id!r} frame={getattr(context, 'frame', None)!r}"
+        )
         return True
     except Exception:
         try:
@@ -77,10 +79,14 @@ def capture_stall_state(reason: str) -> bool:
 
         slug = "".join(ch if ch.isalnum() else "_" for ch in str(reason))[:40] or "stall"
         context.emulator.create_save_state(suffix=f"at_stall_{slug}")
-        print_always(lambda: f"CAMPAIGN_STALL_STATE_CAPTURED: reason={reason!r} frame={getattr(context, 'frame', None)!r}")
+        print_always(
+            lambda: f"CAMPAIGN_STALL_STATE_CAPTURED: reason={reason!r} frame={getattr(context, 'frame', None)!r}"
+        )
         recent = getattr(context.emulator, "recent_a_presses", ())
         for frame, path, callers in recent:
-            print_always(lambda frame=frame, path=path, callers=callers: f"RECENT_A_PRESS: frame={frame!r} path={path!r} callers={callers!r}")
+            print_always(
+                lambda frame=frame, path=path, callers=callers: f"RECENT_A_PRESS: frame={frame!r} path={path!r} callers={callers!r}"
+            )
         return True
     except Exception:
         return False
@@ -111,7 +117,9 @@ def capture_battle_state(kind: str) -> bool:
 
         slug = "".join(ch if ch.isalnum() else "_" for ch in str(kind))[:20] or "battle"
         context.emulator.create_save_state(suffix=f"at_battle_{_battle_captures}_{slug}")
-        print_always(lambda: f"CAMPAIGN_BATTLE_STATE_CAPTURED: kind={kind!r} number={_battle_captures} frame={getattr(context, 'frame', None)!r}")
+        print_always(
+            lambda: f"CAMPAIGN_BATTLE_STATE_CAPTURED: kind={kind!r} number={_battle_captures} frame={getattr(context, 'frame', None)!r}"
+        )
         return True
     except Exception:
         return False

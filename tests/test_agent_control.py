@@ -161,9 +161,7 @@ def test_tactical_search_cancels_superseded_request_before_submitting_new_tile()
         with patch("modules.agent_control.print_navigation_cancellation") as cancellation_log:
             assert planner.poll(second_key, work) is agent_control._NAVIGATION_PLAN_PENDING
             requested = [
-                call.kwargs
-                for call in cancellation_log.call_args_list
-                if call.kwargs.get("phase") == "requested"
+                call.kwargs for call in cancellation_log.call_args_list if call.kwargs.get("phase") == "requested"
             ]
             assert requested
             assert requested[0]["reason"] == "newer navigation request superseded the active request"
@@ -202,9 +200,7 @@ def test_tactical_search_coalesces_start_only_changes_without_cancelling_worker(
         with patch("modules.agent_control.print_navigation_cancellation") as cancellation_log:
             assert planner.poll(second_key, work) is agent_control._NAVIGATION_PLAN_PENDING
             requested = [
-                call.kwargs
-                for call in cancellation_log.call_args_list
-                if call.kwargs.get("phase") == "requested"
+                call.kwargs for call in cancellation_log.call_args_list if call.kwargs.get("phase") == "requested"
             ]
             assert requested == []
 
@@ -311,14 +307,14 @@ def test_tactical_search_does_not_outlive_its_navigation_owner():
     owner = object()
     replacement = object()
     try:
-        assert planner.poll(("owner", 1), work, owner=owner, owner_label="old-loop") is agent_control._NAVIGATION_PLAN_PENDING
+        assert (
+            planner.poll(("owner", 1), work, owner=owner, owner_label="old-loop")
+            is agent_control._NAVIGATION_PLAN_PENDING
+        )
         assert started.wait(1)
         with patch("modules.agent_control.print_navigation_cancellation") as cancellation_log:
             assert planner.cancel(owner, reason="loop disposed", owner_label="new-loop")
-            assert any(
-                item.kwargs.get("reason") == "loop disposed"
-                for item in cancellation_log.call_args_list
-            )
+            assert any(item.kwargs.get("reason") == "loop disposed" for item in cancellation_log.call_args_list)
 
         result = agent_control._NAVIGATION_PLAN_PENDING
         for _ in range(100):
@@ -1305,11 +1301,17 @@ class AgentActionSelectionTests(TestCase):
         )
         executor = AgentActionExecutor()
         action = AgentAction(AgentActionType.ADVANCE_DIALOGUE)
-        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch("modules.agent_control.context.frame", 100):
+        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch(
+            "modules.agent_control.context.frame", 100
+        ):
             first = executor.execute(action, ready)
-        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch("modules.agent_control.context.frame", 101):
+        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch(
+            "modules.agent_control.context.frame", 101
+        ):
             second = executor.execute(action, ready)
-        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch("modules.agent_control.context.frame", 130):
+        with patch("modules.agent_control.context.emulator", FreshEmulator()), patch(
+            "modules.agent_control.context.frame", 130
+        ):
             third = executor.execute(action, ready)
 
         self.assertEqual(first.result_type, ActionResultType.EXECUTED)
@@ -2962,9 +2964,7 @@ class AgentExecutionTests(TestCase):
         with patch("modules.agent_control.context.emulator", emulator):
             results = [loop.step() for _ in range(loop._stale_interaction_movement_limit)]
 
-        self.assertTrue(
-            all(result[1].action.action_type is AgentActionType.WAIT_REOBSERVE for result in results[:-1])
-        )
+        self.assertTrue(all(result[1].action.action_type is AgentActionType.WAIT_REOBSERVE for result in results[:-1]))
         self.assertEqual(results[-1][1].action.action_type, AgentActionType.INTERACT)
         self.assertEqual(results[-1][1].action.option, "rival")
         emulator.reset_held_buttons.assert_called_once_with()
@@ -2993,9 +2993,7 @@ class AgentExecutionTests(TestCase):
         with patch("modules.agent_control.context.emulator", emulator):
             results = [loop.step() for _ in range(loop._stale_interaction_movement_limit)]
 
-        self.assertTrue(
-            all(result[1].action.action_type is AgentActionType.WAIT_REOBSERVE for result in results[:-1])
-        )
+        self.assertTrue(all(result[1].action.action_type is AgentActionType.WAIT_REOBSERVE for result in results[:-1]))
         self.assertEqual(results[-1][1].action.action_type, AgentActionType.NAVIGATE_TOWARD_GOAL)
         self.assertEqual(results[-1][1].action.navigation.destination, (MAP, (2, 0)))
         emulator.reset_held_buttons.assert_called_once_with()
@@ -3037,9 +3035,7 @@ class AgentExecutionTests(TestCase):
         with patch("modules.agent_control.context.emulator", emulator):
             results = [loop.step() for _ in range(loop._stale_interaction_movement_limit)]
 
-        self.assertTrue(
-            all(result[1].action.action_type is AgentActionType.WAIT_REOBSERVE for result in results[:-1])
-        )
+        self.assertTrue(all(result[1].action.action_type is AgentActionType.WAIT_REOBSERVE for result in results[:-1]))
         self.assertEqual(results[-1][1].action.action_type, AgentActionType.NAVIGATE_TOWARD_GOAL)
         self.assertEqual(results[-1][1].action.navigation.destination, (MAP, (1, 0)))
         emulator.reset_held_buttons.assert_called_once_with()
@@ -3659,9 +3655,7 @@ class TrainerHazardValidatorTests(TestCase):
         loop = agent_control.AgentControlLoop(lambda: None, goal=goal)
         observation = SimpleNamespace(overworld=world)
 
-        with patch.object(
-            agent_control.AgentControlLoop, "_blocked_cached_action", return_value=None
-        ):
+        with patch.object(agent_control.AgentControlLoop, "_blocked_cached_action", return_value=None):
             blocked = loop._blocked_action(observation, action)
 
         self.assertIsNone(blocked)

@@ -142,7 +142,9 @@ class TestEffectiveEncounterRatesForCurrentMap(unittest.TestCase):
 
     def setUp(self):
         previous_profile = context.profile
-        self.addCleanup(setattr, context, "profile", previous_profile)  # a leaked synthetic ROM changes what later tests see
+        self.addCleanup(
+            setattr, context, "profile", previous_profile
+        )  # a leaked synthetic ROM changes what later tests see
         context.profile = Profile(
             ROM("", "", "POKEMON EMER", "", ROMLanguage.English, "", 0),
             "",

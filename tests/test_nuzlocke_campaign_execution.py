@@ -268,9 +268,7 @@ class CampaignExecutionAdapterTests(unittest.TestCase):
 
         mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
         selected = object()
-        with patch(
-            "modules.modes.campaign.NuzlockeLevelBalancingBattleStrategy", return_value=selected
-        ) as factory:
+        with patch("modules.modes.campaign.NuzlockeLevelBalancingBattleStrategy", return_value=selected) as factory:
             self.assertIs(mode.on_battle_started(None), selected)
         factory.assert_called_once_with()
 

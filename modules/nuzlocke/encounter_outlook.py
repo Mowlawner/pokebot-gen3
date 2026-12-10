@@ -102,14 +102,21 @@ def matchup_score(species_types, boss_member_types: Iterable) -> float | None:
     if not members or not own:
         return None
     offence = sum(max(_score(_multiplier(mine, theirs)) for mine in own) for theirs in members) / len(members)
-    defence = sum(-max(_score(_multiplier(theirs_type, own)) for theirs_type in theirs) for theirs in members) / len(members)
+    defence = sum(-max(_score(_multiplier(theirs_type, own)) for theirs_type in theirs) for theirs in members) / len(
+        members
+    )
     combined = OFFENCE_SHARE * offence + (1.0 - OFFENCE_SHARE) * defence
     return (combined + 1.0) / 2.0
 
 
 def _base_stat_total(species) -> float:
     stats = getattr(species, "base_stats", None)
-    return float(sum(int(getattr(stats, name, 0) or 0) for name in ("hp", "attack", "defence", "speed", "special_attack", "special_defence")))
+    return float(
+        sum(
+            int(getattr(stats, name, 0) or 0)
+            for name in ("hp", "attack", "defence", "speed", "special_attack", "special_defence")
+        )
+    )
 
 
 def _default_family_best(species) -> float:
@@ -167,7 +174,9 @@ def build_outlook(
         species = entry["species"]
         types = tuple(getattr(species, "types", ()) or ())
         match = matchup_score(types, boss_members) if boss_members else None
-        potential = max(0.0, min(1.0, (0.5 * _base_stat_total(species) + 0.5 * family_best(species)) / BASE_STAT_TOTAL_REFERENCE))
+        potential = max(
+            0.0, min(1.0, (0.5 * _base_stat_total(species) + 0.5 * family_best(species)) / BASE_STAT_TOTAL_REFERENCE)
+        )
         type_names = {getattr(t, "name", str(t)) for t in types}
         novelty = (len(type_names - owned_types) / len(type_names)) if type_names else 0.0
         parts = [(POTENTIAL_WEIGHT, potential), (NOVELTY_WEIGHT, novelty)]

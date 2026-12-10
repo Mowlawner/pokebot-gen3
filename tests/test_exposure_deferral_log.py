@@ -30,5 +30,7 @@ def test_the_exposure_loop_reports_a_deferral_with_an_always_on_record():
     from modules.nuzlocke import campaign_controller
 
     source = inspect.getsource(campaign_controller.CampaignController._trainer_exposure_tactical_loop)
-    block = source[source.index("state='deferred'"):][:1500]
-    assert "print_always(" in block and "CAMPAIGN_TRAINER_EXPOSURE_DEFERRED" in block and "deferral_log.reset()" in source
+    block = source[source.index("state='deferred'") :][:1500]
+    assert (
+        "print_always(" in block and "CAMPAIGN_TRAINER_EXPOSURE_DEFERRED" in block and "deferral_log.reset()" in source
+    )

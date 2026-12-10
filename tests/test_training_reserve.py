@@ -48,12 +48,22 @@ def test_members_already_at_the_floor_and_a_missing_floor_change_nothing():
 
 def test_the_search_stops_when_its_time_is_spent_and_says_so():
     clock = iter(range(100))
-    outcome = raise_to_floor({"Carry": 9, "Weak": 3}, {"Carry": 9, "Weak": 3}, 6, lambda t: False, budget_seconds=0, clock=lambda: next(clock))
+    outcome = raise_to_floor(
+        {"Carry": 9, "Weak": 3},
+        {"Carry": 9, "Weak": 3},
+        6,
+        lambda t: False,
+        budget_seconds=0,
+        clock=lambda: next(clock),
+    )
     assert outcome.raised == () and outcome.skipped == (("Weak", "reserve search ran out of time"),)
 
 
 def test_the_plan_reports_the_floor_and_raises_the_bench_from_the_objectives_table(monkeypatch):
-    from tests.test_training_independence import _plans, assess_trainee  # the real Woods / Route 102 / Route 104 tables of run 9
+    from tests.test_training_independence import (
+        _plans,
+        assess_trainee,
+    )  # the real Woods / Route 102 / Route 104 tables of run 9
 
     plan = _plans(monkeypatch, 9)(assess_trainee)
     assert plan.reserve is not None and plan.reserve.floor == 6  # the Woods' top level, not a farther map's

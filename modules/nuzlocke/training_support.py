@@ -70,7 +70,9 @@ def delivery_support(member, partners, encounters, *, minimum_share: float = MIN
     solo_share, covered_share = solo / total, covered / total
     if covered_share >= minimum_share:
         how = "alone" if solo_share >= minimum_share else "with a partner finishing"
-        return TrainingSupport(True, f"can deliver experience {how} for {covered_share:.0%} of the encounters", solo_share, covered_share)
+        return TrainingSupport(
+            True, f"can deliver experience {how} for {covered_share:.0%} of the encounters", solo_share, covered_share
+        )
     return TrainingSupport(
         False,
         f"neither it ({solo_share:.0%}) nor a partner reaches {minimum_share:.0%} of the encounters ({covered_share:.0%} covered)",

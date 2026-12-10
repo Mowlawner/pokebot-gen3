@@ -74,11 +74,15 @@ def choose_candy_recipient(
     choice = CandyChoice(best.key, missing_exp(best), level_span(best), "")
     if choice.fraction >= use_when_missing_at_least:
         return CandyChoice(
-            choice.key, choice.missing_exp, choice.level_span,
+            choice.key,
+            choice.missing_exp,
+            choice.level_span,
             f"{choice.fraction:.0%} of a level is still missing" + ("; the preferred target" if best.preferred else ""),
         )
     if not training_pending:
-        return CandyChoice(choice.key, choice.missing_exp, choice.level_span, "no training left to wait for: the largest gap")
+        return CandyChoice(
+            choice.key, choice.missing_exp, choice.level_span, "no training left to wait for: the largest gap"
+        )
     return None
 
 

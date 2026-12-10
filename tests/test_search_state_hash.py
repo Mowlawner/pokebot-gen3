@@ -9,7 +9,14 @@ def move(index=0, damage=5):
 
 
 def state(**changes):
-    values = dict(player_hp=20, player_max_hp=20, opponent_hp=15, opponent_max_hp=15, player_moves=(move(),), opponent_moves=(move(1),))
+    values = dict(
+        player_hp=20,
+        player_max_hp=20,
+        opponent_hp=15,
+        opponent_max_hp=15,
+        player_moves=(move(),),
+        opponent_moves=(move(1),),
+    )
     values.update(changes)
     return SearchState(**values)
 

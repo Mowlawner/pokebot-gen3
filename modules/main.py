@@ -146,7 +146,9 @@ def main_loop() -> None:
             from modules import event_log
             from modules.narrator import Narrator, game_map_label
 
-            narrator = Narrator(lambda sentence: console.print(escape(sentence), style="bold cyan"), map_label=game_map_label)
+            narrator = Narrator(
+                lambda sentence: console.print(escape(sentence), style="bold cyan"), map_label=game_map_label
+            )
             event_log.add_listener(narrator.observe)
         previous_frame_info: FrameInfo | None = None
         last_controller_boundary: tuple | None = None

@@ -90,21 +90,14 @@ def format_map_ids_in_text(value) -> str:
             return match.group(0)
         map_id = (int(tuple_match.group(1)), int(tuple_match.group(2)))
         name = map_display_name(map_id)
-        return (
-            f"{match.group('prefix')}{name} {map_id!r}"
-            if name is not None
-            else match.group(0)
-        )
+        return f"{match.group('prefix')}{name} {map_id!r}" if name is not None else match.group(0)
 
     text = explicit.sub(replace_explicit, text)
 
     # A nested location carries its own structure, so its first pair is the
     # map ID and the second pair is the coordinate. This also covers goal
     # reprs such as ``ReachLocation(((0, 10), (6, 17)))``.
-    nested = re.compile(
-        r"(?<=\()(?P<tuple>\((?P<group>-?\d+),\s*(?P<number>-?\d+)\))"
-        r"(?=\s*,\s*\()"
-    )
+    nested = re.compile(r"(?<=\()(?P<tuple>\((?P<group>-?\d+),\s*(?P<number>-?\d+)\))" r"(?=\s*,\s*\()")
     text = nested.sub(format_match, text)
 
     return text

@@ -79,7 +79,9 @@ def expected_wild_exp(encounters) -> float:
     return total / total_rate if total_rate else 0.0
 
 
-def trainer_exp_supply(map_id, trainee_level: int, checkpoints_for_map: Callable | None = None, species_by_name: Callable | None = None) -> float:
+def trainer_exp_supply(
+    map_id, trainee_level: int, checkpoints_for_map: Callable | None = None, species_by_name: Callable | None = None
+) -> float:
     """Experience a lone participant earns from the undefeated trainers on ``map_id`` (ROM static templates), 0.0 when none can be read.
 
     Each party member is worth ``base_experience_yield * level * 1.5 / 7``. A trainer whose top level is more than ``TRAINER_EXP_LEVEL_MARGIN`` above
@@ -103,7 +105,10 @@ def trainer_exp_supply(map_id, trainee_level: int, checkpoints_for_map: Callable
             continue
         try:
             total += sum(
-                int(getattr(species_by_name(member.species), "base_experience_yield", 0) or 0) * int(member.level) * TRAINER_EXP_MULTIPLIER / 7
+                int(getattr(species_by_name(member.species), "base_experience_yield", 0) or 0)
+                * int(member.level)
+                * TRAINER_EXP_MULTIPLIER
+                / 7
                 for member in party
             )
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
@@ -212,7 +217,15 @@ def rank_training_maps(
                 trainer_exp=float(trainer_exp_for(map_id, int(getattr(trainee, "level", 0) or 0)) or 0.0),
             )
         )
-    options.sort(key=lambda option: (option.finish_limited, -option.score, -option.expected_exp, option.route_cost, option.map_id))
+    options.sort(
+        key=lambda option: (
+            option.finish_limited,
+            -option.score,
+            -option.expected_exp,
+            option.route_cost,
+            option.map_id,
+        )
+    )
     return tuple(options)
 
 

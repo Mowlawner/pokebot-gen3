@@ -26,7 +26,10 @@ def test_the_same_stall_gets_a_bounded_number_of_soft_resets_and_then_no_valid_a
 def test_a_different_stall_starts_over():
     first, second = stall_signature(sample()), stall_signature(sample(objective="restock"))
     assert next_stall_action(first, MAX_SOFT_RESETS, second) == ("soft_reset", 1)
-    assert next_stall_action(first, MAX_SOFT_RESETS, None) == ("soft_reset", 1)  # an unreadable sample is never called a deadlock
+    assert next_stall_action(first, MAX_SOFT_RESETS, None) == (
+        "soft_reset",
+        1,
+    )  # an unreadable sample is never called a deadlock
 
 
 def test_the_controller_stops_with_a_rule_trace_instead_of_a_third_soft_reset():
@@ -45,15 +48,19 @@ def test_the_controller_stops_with_a_rule_trace_instead_of_a_third_soft_reset():
         _current_tactical_failure=lambda: None,
     )
     controller._no_valid_action_trace = lambda: cc.CampaignController._no_valid_action_trace(controller)
-    controller._report_no_valid_action = lambda kind, seconds, count: cc.CampaignController._report_no_valid_action(controller, kind, seconds, count)
+    controller._report_no_valid_action = lambda kind, seconds, count: cc.CampaignController._report_no_valid_action(
+        controller, kind, seconds, count
+    )
 
     def attempt():
         clock[0] += 10 * cc._CONFINED_WINDOW_SECONDS  # well past the two-window gap between soft resets
         return cc.CampaignController._try_soft_reset_for_stall(controller, "confined_loop", 600.0)
 
-    with patch.object(cc, "active_game_seconds", lambda: clock[0]), patch.object(cc, "print_always", lambda message: messages.append(message() if callable(message) else message)), patch(
-        "modules.state_capture.capture_stall_state", lambda kind: None
-    ), patch.object(cc.context, "set_manual_mode", lambda *a, **k: stops.append(1), create=True):
+    with patch.object(cc, "active_game_seconds", lambda: clock[0]), patch.object(
+        cc, "print_always", lambda message: messages.append(message() if callable(message) else message)
+    ), patch("modules.state_capture.capture_stall_state", lambda kind: None), patch.object(
+        cc.context, "set_manual_mode", lambda *a, **k: stops.append(1), create=True
+    ):
         assert [attempt() for _ in range(MAX_SOFT_RESETS + 1)] == [True] * (MAX_SOFT_RESETS + 1)
 
     resets = [m for m in messages if m.startswith("CAMPAIGN_STALL_SOFT_RESET")]

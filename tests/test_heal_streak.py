@@ -41,7 +41,16 @@ def test_foe_heals_empty_or_missing_knowledge_count_as_none():
 def state(streak, objective="defeat"):
     rock_throw = SearchMove(0, "Rock Throw", 12, 15, 1.0, critical_damage_max=30)
     return replace(
-        SearchState(24, 36, 25, 37, (SearchMove(0, "Bite", 5, 7, 1.0),), (rock_throw,), campaign_owned=True, response_facts_complete=True),
+        SearchState(
+            24,
+            36,
+            25,
+            37,
+            (SearchMove(0, "Bite", 5, 7, 1.0),),
+            (rock_throw,),
+            campaign_owned=True,
+            response_facts_complete=True,
+        ),
         observed_heal_streak=streak,
         battle_objective=objective,
     )

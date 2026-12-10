@@ -84,7 +84,9 @@ class BindingResolution:
     hazard_tiles: tuple[tuple[int, int], ...] = ()
 
 
-def _scene_binding(entry_script: str, trigger_id: str, *, affordance_id: str | None = None, hazard_kind: str | None = None, **residue):
+def _scene_binding(
+    entry_script: str, trigger_id: str, *, affordance_id: str | None = None, hazard_kind: str | None = None, **residue
+):
     """A binding for a scripted battle scene, with its map, scripts and object number taken from the derived scene.
 
     ``residue`` is what the scene's script cannot say: how the ROM's actor objects are numbered when their script pointer is empty, and the
@@ -93,17 +95,24 @@ def _scene_binding(entry_script: str, trigger_id: str, *, affordance_id: str | N
 
     from modules.scene_battles import load_scene_battles
 
-    scene = next((candidate for candidate in load_scene_battles("pokeemerald") if entry_script in candidate.scripts), None)
+    scene = next(
+        (candidate for candidate in load_scene_battles("pokeemerald") if entry_script in candidate.scripts), None
+    )
     if scene is None or scene.map_id is None:
         return None
     event = scene.events[0]
-    alternates = tuple(script for script in scene.scripts if script != event.script) + tuple(residue.pop("extra_script_symbols", ()))
+    alternates = tuple(script for script in scene.scripts if script != event.script) + tuple(
+        residue.pop("extra_script_symbols", ())
+    )
     return TriggerBinding(
         trigger_id=trigger_id,
         map_id=scene.map_id,
         script_symbol=event.script,
         alternate_script_symbols=alternates,
-        local_id=residue.pop("local_id", event.local_number if event.kind == "object" and residue.pop("use_object_number", False) else None),
+        local_id=residue.pop(
+            "local_id",
+            event.local_number if event.kind == "object" and residue.pop("use_object_number", False) else None,
+        ),
         affordance_id=affordance_id,
         hazard_kind=hazard_kind,
         **residue,
@@ -146,7 +155,12 @@ TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = tuple(
             alternate_local_ids=(3,),
             allow_scriptless_local_match=True,
         ),
-        _scene_binding("RusturfTunnel_EventScript_Grunt", "rusturf_tunnel_goods", affordance_id="rusturf_tunnel_goods", hazard_kind="trainer"),
+        _scene_binding(
+            "RusturfTunnel_EventScript_Grunt",
+            "rusturf_tunnel_goods",
+            affordance_id="rusturf_tunnel_goods",
+            hazard_kind="trainer",
+        ),
         _scene_binding("RustboroCity_Gym_EventScript_Roxanne", "roxanne"),
     )
     if binding is not None
@@ -193,16 +207,29 @@ def _derived_scene_bindings(game: str) -> tuple[TriggerBinding, ...]:
         if scene.map_id is None or not scene.events:
             continue
         event = scene.events[0]
-        coords = [candidate for candidate in scene.events if candidate.kind == "coord" and candidate.x is not None and candidate.guard_variable]
+        coords = [
+            candidate
+            for candidate in scene.events
+            if candidate.kind == "coord" and candidate.x is not None and candidate.guard_variable
+        ]
         guard = coords[0] if coords else None
         guard_value = None
         if guard is not None:
             try:
                 guard_value = int(guard.guard_value, 0)
             except (TypeError, ValueError):
-                guard = None  # a guard that is not a plain number cannot be read back: leave the scene an interaction only
+                guard = (
+                    None  # a guard that is not a plain number cannot be read back: leave the scene an interaction only
+                )
         tiles = tuple(
-            sorted({(candidate.x, candidate.y) for candidate in coords if guard is not None and (candidate.guard_variable, candidate.guard_value) == (guard.guard_variable, guard.guard_value)})
+            sorted(
+                {
+                    (candidate.x, candidate.y)
+                    for candidate in coords
+                    if guard is not None
+                    and (candidate.guard_variable, candidate.guard_value) == (guard.guard_variable, guard.guard_value)
+                }
+            )
         )
         bindings.append(
             TriggerBinding(

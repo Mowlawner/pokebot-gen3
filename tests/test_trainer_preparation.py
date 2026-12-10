@@ -48,7 +48,10 @@ class TrainerPreparationTests(unittest.TestCase):
             TrainerSource("near", self.checkpoint, distance=1, route_simplification=100),
             TrainerSource("safe", self.checkpoint, distance=20, route_simplification=0),
         )
-        with patch("modules.nuzlocke.trainer_preparation.get_species_by_name", return_value=SimpleNamespace(base_experience_yield=50)), patch(
+        with patch(
+            "modules.nuzlocke.trainer_preparation.get_species_by_name",
+            return_value=SimpleNamespace(base_experience_yield=50),
+        ), patch(
             "modules.nuzlocke.trainer_preparation.assess_live_trainer_checkpoint",
             side_effect=(less_safe, safer),
         ):
@@ -81,7 +84,10 @@ class TrainerPreparationTests(unittest.TestCase):
             catastrophic_probability=0.0,
         )
         source = TrainerSource("too_much", self.checkpoint)
-        with patch("modules.nuzlocke.trainer_preparation.get_species_by_name", return_value=SimpleNamespace(base_experience_yield=1000)), patch(
+        with patch(
+            "modules.nuzlocke.trainer_preparation.get_species_by_name",
+            return_value=SimpleNamespace(base_experience_yield=1000),
+        ), patch(
             "modules.nuzlocke.trainer_preparation.assess_live_trainer_checkpoint",
             return_value=ready,
         ):
@@ -91,26 +97,34 @@ class TrainerPreparationTests(unittest.TestCase):
         self.assertEqual(evaluations[0].cap_safe, False)
         self.assertIn("absorb", evaluations[0].rejection_reason)
 
-
     def test_a_member_with_no_damaging_move_does_not_count_as_room_for_the_experience(self):
         from modules.nuzlocke.trainer_preparation import _cap_assignment
 
         def member(power, headroom_level):
-            growth = SimpleNamespace(get_experience_needed_for_level=lambda level: {15: 3375, 16: 4096}.get(level, 1000))
+            growth = SimpleNamespace(
+                get_experience_needed_for_level=lambda level: {15: 3375, 16: 4096}.get(level, 1000)
+            )
             moves = (SimpleNamespace(move=SimpleNamespace(base_power=power)),)
             return SimpleNamespace(
-                is_egg=False, current_hp=30, total_hp=30, level=headroom_level, total_exp=3300 if headroom_level == 15 else 100,
-                species=SimpleNamespace(level_up_type=growth), moves=moves,
+                is_egg=False,
+                current_hp=30,
+                total_hp=30,
+                level=headroom_level,
+                total_exp=3300 if headroom_level == 15 else 100,
+                species=SimpleNamespace(level_up_type=growth),
+                moves=moves,
             )
 
         seedot_like = member(0, 11)  # Bide, Growth, Harden: all room, no attacks
         attacker_at_cap = member(40, 15)
-        with patch("modules.nuzlocke.trainer_preparation.experience_remaining_in_cap", side_effect=lambda pokemon, cap: 3000 if pokemon is seedot_like else 40):
+        with patch(
+            "modules.nuzlocke.trainer_preparation.experience_remaining_in_cap",
+            side_effect=lambda pokemon, cap: 3000 if pokemon is seedot_like else 40,
+        ):
             _recipient, _headroom, safe = _cap_assignment((seedot_like, attacker_at_cap), 200, 15)
             assert safe is False
             _recipient, _headroom, safe = _cap_assignment((seedot_like, attacker_at_cap), 30, 15)
             assert safe is True
-
 
     def test_bide_and_nature_power_count_as_attacks(self):
         from modules.nuzlocke.trainer_preparation import _can_attack
@@ -144,9 +158,13 @@ def test_trainer_sources_share_a_total_time_budget_and_a_skipped_source_is_unsel
 
     clock = [0.0]
     sources = tuple(tp.TrainerSource(f"t{index}", object()) for index in range(5))
-    with patch.object(tp, "evaluate_trainer_source", fake_evaluate), patch.object(tp.time, "monotonic", lambda: clock[0]):
+    with patch.object(tp, "evaluate_trainer_source", fake_evaluate), patch.object(
+        tp.time, "monotonic", lambda: clock[0]
+    ):
         selected, evaluations = tp.select_trainer_source(sources, (), per_source_seconds=6.0, total_seconds=25.0)
     # Budgets: 6 s, 6 s, then the 5 s that remain; the last two sources are never evaluated.
     assert [budget for _, budget in calls] == [6.0, 6.0, 5.0]
-    assert [item.rejection_reason for item in evaluations[3:]] == ["evaluation skipped: preparation time budget exhausted"] * 2
+    assert [item.rejection_reason for item in evaluations[3:]] == [
+        "evaluation skipped: preparation time budget exhausted"
+    ] * 2
     assert selected is None

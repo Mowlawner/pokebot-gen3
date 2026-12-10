@@ -19,7 +19,9 @@ def test_the_main_menu_items_follow_the_three_layouts():
     assert fo.main_menu_item(None, 0) is None and fo.main_menu_item(0, None) is None and fo.main_menu_item(3, 0) is None
 
 
-@pytest.mark.parametrize("symbols", ["pokefirered.sym", "pokefirered_rev1.sym", "pokeleafgreen.sym", "pokeleafgreen_rev1.sym"])
+@pytest.mark.parametrize(
+    "symbols", ["pokefirered.sym", "pokefirered_rev1.sym", "pokeleafgreen.sym", "pokeleafgreen_rev1.sym"]
+)
 def test_every_oak_speech_task_of_each_revision_is_in_the_step_table(symbols):
     """A task the table misses would read as 'no step' and stall the opening; the symbol tables of all four revisions name the same 39."""
 
@@ -29,15 +31,31 @@ def test_every_oak_speech_task_of_each_revision_is_in_the_step_table(symbols):
 
 def test_only_the_three_menus_take_input_and_the_rest_do_not():
     taking_input = {task for task, (_step, ready) in fo._OAK_SPEECH_TASKS.items() if ready}
-    assert taking_input == {"Task_OakSpeech_HandleGenderInput", "Task_OakSpeech_HandleConfirmNameInput", "Task_OakSpeech_HandleRivalNameInput"}
+    assert taking_input == {
+        "Task_OakSpeech_HandleGenderInput",
+        "Task_OakSpeech_HandleConfirmNameInput",
+        "Task_OakSpeech_HandleRivalNameInput",
+    }
 
 
 def test_the_naming_templates_follow_the_games_constants():
-    assert [target.value for target in (fo.FrlgNamingTarget.PLAYER, fo.FrlgNamingTarget.BOX, fo.FrlgNamingTarget.CAUGHT_POKEMON, fo.FrlgNamingTarget.NICKNAME, fo.FrlgNamingTarget.RIVAL)] == [0, 1, 2, 3, 4]
+    assert [
+        target.value
+        for target in (
+            fo.FrlgNamingTarget.PLAYER,
+            fo.FrlgNamingTarget.BOX,
+            fo.FrlgNamingTarget.CAUGHT_POKEMON,
+            fo.FrlgNamingTarget.NICKNAME,
+            fo.FrlgNamingTarget.RIVAL,
+        )
+    ] == [0, 1, 2, 3, 4]
 
 
 @pytest.mark.emulator
-@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+@pytest.mark.parametrize(
+    "pattern,code,revision,profile",
+    [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")],
+)
 def test_the_real_roms_are_observed_from_the_title_screen_to_the_rivals_naming_screen(pattern, code, revision, profile):
     rom = next(iter(sorted((ROOT / "roms").glob(pattern))), None)
     if rom is None:
@@ -45,7 +63,9 @@ def test_the_real_roms_are_observed_from_the_title_screen_to_the_rivals_naming_s
     directory = ROOT / "profiles" / profile
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 
@@ -123,7 +143,10 @@ def test_the_real_roms_are_observed_from_the_title_screen_to_the_rivals_naming_s
 
 
 @pytest.mark.emulator
-@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+@pytest.mark.parametrize(
+    "pattern,code,revision,profile",
+    [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")],
+)
 def test_the_facts_are_read_live_after_the_opening_on_each_real_rom(pattern, code, revision, profile):
     """Through Oak's speech to the player's room, then the campaign observation and facts: the family, the flag and variable offsets (two values the game sets itself)
     and the fresh-game boundaries."""
@@ -134,7 +157,9 @@ def test_the_facts_are_read_live_after_the_opening_on_each_real_rom(pattern, cod
     directory = ROOT / "profiles" / profile
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 
@@ -184,16 +209,30 @@ def test_the_facts_are_read_live_after_the_opening_on_each_real_rom(pattern, cod
     assert observation.game_family == "frlg" and observation.available
     flags = {flag.name: flag.value for flag in observation.flags}
     variables = {variable.name: variable.value for variable in observation.variables}
-    assert flags["HIDE_ROUTE_22_RIVAL"] is True  # the game hides him until the story reveals him: proves the flag offsets
-    assert variables["MAP_SCENE_PALLET_TOWN_PLAYERS_HOUSE_2F"] == 1  # the game sets it on arrival in the player's room: proves the variable offsets
+    assert (
+        flags["HIDE_ROUTE_22_RIVAL"] is True
+    )  # the game hides him until the story reveals him: proves the flag offsets
+    assert (
+        variables["MAP_SCENE_PALLET_TOWN_PLAYERS_HOUSE_2F"] == 1
+    )  # the game sets it on arrival in the player's room: proves the variable offsets
     facts = derive_campaign_facts(snapshot, Fact.known(snapshot.inventory), Fact.unknown())
     assert facts.new_game_setup_complete.value is True and facts.wall_clock_set.value is True
-    for name in ("starter_obtained", "intro_rival_battle_complete", "oak_parcel_obtained", "pokedex_received", "viridian_old_man_tutorial_complete", "first_badge_obtained"):
+    for name in (
+        "starter_obtained",
+        "intro_rival_battle_complete",
+        "oak_parcel_obtained",
+        "pokedex_received",
+        "viridian_old_man_tutorial_complete",
+        "first_badge_obtained",
+    ):
         assert facts[name].status is FactStatus.KNOWN and facts[name].value is False, name
 
 
 @pytest.mark.emulator
-@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+@pytest.mark.parametrize(
+    "pattern,code,revision,profile",
+    [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")],
+)
 @pytest.mark.parametrize("gender,name", [("female", "Elias"), ("male", "Kai")])
 def test_the_new_game_executor_plays_the_whole_opening_on_each_real_rom(pattern, code, revision, profile, gender, name):
     """The executor alone, from the title screen: it must choose the gender, type the player's name, take a preset for the rival and end in the player's room."""
@@ -204,7 +243,9 @@ def test_the_new_game_executor_plays_the_whole_opening_on_each_real_rom(pattern,
     directory = ROOT / "profiles" / profile
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 
@@ -244,15 +285,22 @@ def test_the_new_game_executor_plays_the_whole_opening_on_each_real_rom(pattern,
 
 
 @pytest.mark.emulator
-@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
-def test_text_speed_and_the_battle_scene_are_written_from_the_overworld_on_each_real_rom(pattern, code, revision, profile, monkeypatch):
+@pytest.mark.parametrize(
+    "pattern,code,revision,profile",
+    [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")],
+)
+def test_text_speed_and_the_battle_scene_are_written_from_the_overworld_on_each_real_rom(
+    pattern, code, revision, profile, monkeypatch
+):
     rom = next(iter(sorted((ROOT / "roms").glob(pattern))), None)
     if rom is None:
         pytest.skip(f"no ROM matching {pattern} in roms/")
     directory = ROOT / "profiles" / profile
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 
@@ -288,14 +336,19 @@ def test_text_speed_and_the_battle_scene_are_written_from_the_overworld_on_each_
     assert apply_text_speed_preference(force=True) is True and apply_battle_scene_preference(force=True) is True
     options = get_save_block(2, offset=0x14, size=2)
     assert options[0] & 0x07 == 2 and options[1] & 0x04  # fast, scene off
-    assert apply_text_speed_preference(force=True) is False and apply_battle_scene_preference(force=True) is False  # nothing to do the second time
+    assert (
+        apply_text_speed_preference(force=True) is False and apply_battle_scene_preference(force=True) is False
+    )  # nothing to do the second time
     snapshot = get_nuzlocke_snapshot()
     assert snapshot.campaign_observation.text_speed == 2
     assert derive_campaign_facts(snapshot, Fact.known(snapshot.inventory), Fact.unknown()).text_speed_fast.value is True
 
 
 @pytest.mark.emulator
-@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+@pytest.mark.parametrize(
+    "pattern,code,revision,profile",
+    [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")],
+)
 @pytest.mark.parametrize("starter", ["Bulbasaur", "Charmander", "Squirtle"])
 def test_the_starter_executor_takes_each_starter_on_each_real_rom(pattern, code, revision, profile, starter):
     """From the title screen: the opening, out of the house, Oak's trigger, the lab, the chosen ball, the confirmation and a typed nickname, ending with the rival's pick."""
@@ -306,7 +359,9 @@ def test_the_starter_executor_takes_each_starter_on_each_real_rom(pattern, code,
     directory = ROOT / "profiles" / profile
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 

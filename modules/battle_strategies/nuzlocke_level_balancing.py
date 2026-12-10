@@ -39,7 +39,6 @@ from modules.pokemon import StatusCondition, get_move_by_name
 from modules.pokemon_party import get_party
 from modules.player import get_player_avatar
 
-
 # Utility penalties for capture decisions.  The encounter penalty is large
 # enough that a small catch-rate improvement cannot justify a meaningful KO
 # tail; party loss remains the dominant failure mode by design.
@@ -115,7 +114,6 @@ def _log_field_lead_decision(field_context, *, index, current_lead, selected, re
     )
 
 
-
 def _experience_management_is_safe() -> bool:
     """Whether experience may shape the current fight (``nuzlocke.exp_management_safety``); logs once when it may not."""
 
@@ -153,7 +151,6 @@ class _NuzlockeBattleDispatch:
         return DefaultBattleStrategy.decide_turn(self, battle_state)
 
 
-
 def _next_milestone_ceiling() -> int | None:
     """Level the next unfinished mandatory trainer asks of the party, if known.
 
@@ -175,8 +172,6 @@ def _next_milestone_ceiling() -> int | None:
 def _preparation_target_suffix() -> str:
     target = getattr(context, "campaign_preparation_target", None)
     return f"; target {target}" if target else ""
-
-
 
 
 @dataclass(frozen=True)
@@ -202,11 +197,7 @@ class _SwitchRisk:
 
     @property
     def normal_survives(self) -> bool:
-        return (
-            self.target_hp is not None
-            and self.normal_incoming is not None
-            and self.normal_incoming < self.target_hp
-        )
+        return self.target_hp is not None and self.normal_incoming is not None and self.normal_incoming < self.target_hp
 
     @property
     def strict_safe(self) -> bool:
@@ -221,8 +212,7 @@ class _SwitchRisk:
     @property
     def probabilistically_safe(self) -> bool:
         return (
-            self.survival_probability is not None
-            and self.survival_probability >= _MIN_ACCEPTABLE_SURVIVAL_PROBABILITY
+            self.survival_probability is not None and self.survival_probability >= _MIN_ACCEPTABLE_SURVIVAL_PROBABILITY
         )
 
 
@@ -302,7 +292,9 @@ def _balance_reference_level(party) -> int | None:
     levels = [
         int(pokemon.level)
         for pokemon in party
-        if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0 and getattr(pokemon, "level", None)
+        if not getattr(pokemon, "is_egg", False)
+        and getattr(pokemon, "current_hp", 0) > 0
+        and getattr(pokemon, "level", None)
     ]
     if len(levels) < 2:
         return None
@@ -442,9 +434,7 @@ def _field_coverage_profile(pokemon, threats: tuple[tuple[object, int], ...]) ->
         damaging_moves = tuple(
             learned_move
             for learned_move in pokemon.moves
-            if learned_move is not None
-            and learned_move.pp > 0
-            and learned_move.move.base_power > 0
+            if learned_move is not None and learned_move.pp > 0 and learned_move.move.base_power > 0
         )
         if not damaging_moves:
             return None
@@ -523,7 +513,6 @@ def _trace_switch_candidate(index: int, pokemon, profile: _SwitchRisk | None, re
     )
 
 
-
 def _active_level_cap() -> int | None:
     """Return the currently active cap when campaign facts can prove one."""
 
@@ -591,22 +580,14 @@ def _held_item_effect(pokemon) -> str | None:
 
 def _exp_share_indices() -> tuple[int, ...]:
     try:
-        return tuple(
-            index
-            for index, pokemon in enumerate(get_party())
-            if _held_item_effect(pokemon) == "exp_share"
-        )
+        return tuple(index for index, pokemon in enumerate(get_party()) if _held_item_effect(pokemon) == "exp_share")
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
         return ()
 
 
 def _lucky_egg_indices() -> tuple[int, ...]:
     try:
-        return tuple(
-            index
-            for index, pokemon in enumerate(get_party())
-            if _held_item_effect(pokemon) == "lucky_egg"
-        )
+        return tuple(index for index, pokemon in enumerate(get_party()) if _held_item_effect(pokemon) == "lucky_egg")
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
         return ()
 
@@ -651,14 +632,14 @@ def _training_target_blocks(party_index) -> bool:
 
         pokemon = get_party()[party_index]
         target = targets.get(PokemonIdentity.from_pokemon(pokemon))
-        return target is not None and not may_participate(int(pokemon.level), int(target), exp_room_at_target(pokemon, target))
+        return target is not None and not may_participate(
+            int(pokemon.level), int(target), exp_room_at_target(pokemon, target)
+        )
     except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return False
 
 
-def _participants_remain_cap_legal(
-    battle_state: BattleState, participant_indices: set[int], *, opponent=None
-) -> bool:
+def _participants_remain_cap_legal(battle_state: BattleState, participant_indices: set[int], *, opponent=None) -> bool:
     """Check projected split EXP for every recipient of the win."""
 
     cap = _active_level_cap()
@@ -840,7 +821,12 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ):
                 continue
             worth = self._swap_worth_for(
-                battle_state, beneficiary=index, exposed=index, opponent=opponent, response_moves=response_moves, util=util
+                battle_state,
+                beneficiary=index,
+                exposed=index,
+                opponent=opponent,
+                response_moves=response_moves,
+                util=util,
             )
             if worth is None or not worth.worth:
                 continue
@@ -980,9 +966,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             if active_index != party_index and callable(getattr(self, "_remember_voluntary_switch", None)):
                 self._remember_voluntary_switch(party_index, battle_state, "validated support/safety switch")
 
-    def _response_turns_for_switch_validation(
-        self, battle_state: BattleState, party_index: int
-    ) -> int | None:
+    def _response_turns_for_switch_validation(self, battle_state: BattleState, party_index: int) -> int | None:
         """Return the response horizon used by the pending support switch."""
 
         if party_index != getattr(self, "_battle_support_index", None):
@@ -1019,11 +1003,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
     @staticmethod
     def _experience_party_label(index: int, pokemon) -> str:
-        species = getattr(getattr(pokemon, "species", None), "name", None) or getattr(
-            getattr(pokemon, "species", None), "__str__", lambda: "slot"
-        )()
+        species = (
+            getattr(getattr(pokemon, "species", None), "name", None)
+            or getattr(getattr(pokemon, "species", None), "__str__", lambda: "slot")()
+        )
         nickname = getattr(pokemon, "nickname", None)
-        return f"{species}({nickname})" if nickname and str(nickname).casefold() != str(species).casefold() else f"{species}[{index}]"
+        return (
+            f"{species}({nickname})"
+            if nickname and str(nickname).casefold() != str(species).casefold()
+            else f"{species}[{index}]"
+        )
 
     def _experience_projection_detail(
         self,
@@ -1070,9 +1059,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 if index == active_index:
                     continue
                 hypothetical = participants | {index}
-                alternatives.append(
-                    f"slot {index}: {self._experience_projection_detail(battle_state, hypothetical)}"
-                )
+                alternatives.append(f"slot {index}: {self._experience_projection_detail(battle_state, hypothetical)}")
             diagnostic_print(
                 lambda: (
                     "NUZLOCKE_EXP_PROJECTION: "
@@ -1167,9 +1154,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 active,
                 battle_state,
             )
-            return (
-                response_damage is not None and response_damage >= active.current_hp
-            ) or (
+            return (response_damage is not None and response_damage >= active.current_hp) or (
                 critical_response_damage is not None and critical_response_damage >= active.current_hp
             )
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError, ZeroDivisionError):
@@ -1216,7 +1201,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         enough_hp = getattr(self, "_pokemon_has_enough_hp", lambda member: member.current_hp > 0)
         return is_tag_only(pokemon, context.config.battle.banned_moves) and bool(enough_hp(pokemon))
 
-    @slow_call('field_lead_candidate')
+    @slow_call("field_lead_candidate")
     def _field_lead_candidate(self, field_context: CampaignFieldLeadContext | None = None) -> int | None:
         """Choose a training lead for a local or campaign-provided envelope.
 
@@ -1235,7 +1220,11 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         preparation_ceiling = getattr(context, "campaign_preparation_ceiling", None)
         if preparation_ceiling is None:
             preparation_ceiling = _next_milestone_ceiling()
-        if isinstance(preparation_ceiling, int) and not isinstance(preparation_ceiling, bool) and preparation_ceiling > 0:
+        if (
+            isinstance(preparation_ceiling, int)
+            and not isinstance(preparation_ceiling, bool)
+            and preparation_ceiling > 0
+        ):
             # While preparing for a known trainer, members below that trainer's
             # level are the ones to train, whatever the route's wild levels.
             level_ceiling = preparation_ceiling
@@ -1405,8 +1394,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             from modules.nuzlocke.wild_threat import land_encounters_for_map, worst_wild_threat
 
             encounters = tuple(
-                SimpleNamespace(species=threat.species, max_level=threat.max_level)
-                for threat in field_context.threats
+                SimpleNamespace(species=threat.species, max_level=threat.max_level) for threat in field_context.threats
             )
             table = None
             if target_map is not None:
@@ -1466,16 +1454,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
         context.campaign_trainee_first_rotation = None
         objective_id = getattr(field_context, "objective_id", None)
-        if not isinstance(objective_id, str) or objective_id != getattr(context, "campaign_mandatory_battle_objective", None):
+        if not isinstance(objective_id, str) or objective_id != getattr(
+            context, "campaign_mandatory_battle_objective", None
+        ):
             return None
         if getattr(context, "campaign_preparation_ceiling", None) is not None:
             return None
         try:
             party = get_party()
             eligible = [
-                index
-                for index in _eligible_indices(only_non_fainted=True)
-                if self.pokemon_can_battle(party[index])
+                index for index in _eligible_indices(only_non_fainted=True) if self.pokemon_can_battle(party[index])
             ]
             if not eligible:
                 return None
@@ -1492,7 +1480,11 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 return trainee_lead if trainee_lead is not None else best.party_index
             return max(
                 eligible,
-                key=lambda index: (int(getattr(party[index], "level", 0)), int(getattr(party[index], "total_hp", 0)), -index),
+                key=lambda index: (
+                    int(getattr(party[index], "level", 0)),
+                    int(getattr(party[index], "total_hp", 0)),
+                    -index,
+                ),
             )
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
             return None
@@ -1751,7 +1743,12 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         choice = choose_delivery(
             DeliveryFacts(
                 swap=self._swap_worth_for(
-                    battle_state, beneficiary=trainee, exposed=partner, opponent=opponent, response_moves=moves, util=util
+                    battle_state,
+                    beneficiary=trainee,
+                    exposed=partner,
+                    opponent=opponent,
+                    response_moves=moves,
+                    util=util,
                 ),
                 trainee_needs_experience=True,
                 solo_known=solo is not None,
@@ -1800,8 +1797,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             reason = "best odds against the mandatory trainer battle this objective owns"
         elif capture_lead is not None:
             reason = "sturdiest eligible member for a first-encounter capture"
-        elif field_candidate is not None and field_context.encounter_level_ceiling is not None and (
-            candidate_level is not None and candidate_level < field_context.encounter_level_ceiling
+        elif (
+            field_candidate is not None
+            and field_context.encounter_level_ceiling is not None
+            and (candidate_level is not None and candidate_level < field_context.encounter_level_ceiling)
         ):
             reason = "lowest-level eligible member below route encounter-level ceiling"
         elif field_candidate is not None:
@@ -1826,8 +1825,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 f"objective={field_context.objective_id!r}; source={field_context.source!r}"
             )
             context.message = (
-                f"LEVELING: campaign field lead slot {selected} ({reason})"
-                f"{_preparation_target_suffix()}"
+                f"LEVELING: campaign field lead slot {selected} ({reason})" f"{_preparation_target_suffix()}"
             )
         return CampaignFieldLeadDecision(
             selected_index=selected,
@@ -1854,10 +1852,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             return False
         if self._ordinary_switch_guard_blocks(battle_state, party_index):
             diagnostic_print(
-                lambda: (
-                    "NUZLOCKE_SWITCH_GUARD: "
-                    f"party_index={party_index!r} result='reject_immediate_reversal'"
-                ),
+                lambda: ("NUZLOCKE_SWITCH_GUARD: " f"party_index={party_index!r} result='reject_immediate_reversal'"),
                 trace=True,
                 prefix="NUZLOCKE_SWITCH_GUARD:",
             )
@@ -2135,7 +2130,10 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
             self._advance_to_opponent(next_opponent)
             self._publish_expectiminimax_experience_facts(
-                battle_state, opponent=next_opponent, balance=self._balances_experience, cap_applies=self._experience_cap_applies
+                battle_state,
+                opponent=next_opponent,
+                balance=self._balances_experience,
+                cap_applies=self._experience_cap_applies,
             )
             # ``PlanPending`` propagates: the prompt's caller waits a frame and asks again (the search runs on the worker thread).
             decision = self._plan_without_blocking(battle_state, incoming_opponent=next_opponent, free_switch=True)
@@ -2318,10 +2316,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             and getattr(learned_move, "pp", 1) > 0
         )
         response_facts_known = bool(response_moves)
-        next_poison_threat = any(
-            _move_name_may_inflict_poison(name)
-            for name in response_moves
-        )
+        next_poison_threat = any(_move_name_may_inflict_poison(name) for name in response_moves)
 
         eligible_indices = _eligible_indices(only_non_fainted=True)
         level_cap = _active_level_cap()
@@ -2333,8 +2328,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             current = get_party()[current_index]
             try:
                 force_switch_from_current = (
-                    current.current_hp / current.total_hp <= 0.25
-                    or BattleStrategyUtil.is_poisoned(current)
+                    current.current_hp / current.total_hp <= 0.25 or BattleStrategyUtil.is_poisoned(current)
                 )
             except (AttributeError, TypeError, ValueError, ZeroDivisionError):
                 force_switch_from_current = False
@@ -2407,7 +2401,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     continue
                 guaranteed_ko = damage.min >= next_opponent.current_hp
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError) as error:
-                _trace_trainer_replacement_policy(f"candidate index={index} reject=evaluation_exception exception={error!r}")
+                _trace_trainer_replacement_policy(
+                    f"candidate index={index} reject=evaluation_exception exception={error!r}"
+                )
                 continue
             candidate_profile = _SwitchRisk(
                 damage.min,
@@ -2468,8 +2464,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 return tag_index
             context.battle_decision_source = "NUZLOCKE TRAINER SWITCH"
             context.battle_decision_detail = (
-                "no replacement candidate survived the one-response safety check "
-                "with a damaging matchup"
+                "no replacement candidate survived the one-response safety check " "with a damaging matchup"
             )
             return None
         selected_evaluation = evaluations[0]
@@ -2524,9 +2519,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             f"result selected_index={selected!r} candidate_count={len(candidates)} "
             f"score={selected_evaluation.score:.2f} candidate_reason={selected_evaluation.reason!r}"
         )
-        context.battle_decision_source = (
-            getattr(context, "battle_decision_source", None) or "NUZLOCKE TRAINER SWITCH"
-        )
+        context.battle_decision_source = getattr(context, "battle_decision_source", None) or "NUZLOCKE TRAINER SWITCH"
         context.battle_decision_detail = (
             f"next opponent={getattr(next_opponent.species, 'name', next_opponent.species)!r}; "
             f"selected lowest safe cap-legal party slot {selected}; "
@@ -2553,11 +2546,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             return None
         try:
             active_indices = _active_party_indices(battle_state)
-            eligible = tuple(
-                index
-                for index in _eligible_indices(only_non_fainted=True)
-                if index not in active_indices
-            )
+            eligible = tuple(index for index in _eligible_indices(only_non_fainted=True) if index not in active_indices)
             util = BattleStrategyUtil(battle_state)
             party = get_party()
             profiles: dict[int, _SwitchRisk] = {}
@@ -2574,7 +2563,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     response_timing=_RESPONSE_TIMING_PRE_TURN_REPLACEMENT,
                 )
                 if profile is None:
-                    _trace_switch_candidate(index, party[index], None, "forced replacement rejected: no response profile")
+                    _trace_switch_candidate(
+                        index, party[index], None, "forced replacement rejected: no response profile"
+                    )
                     continue
                 profiles[index] = profile
                 facts = SwitchCandidateFacts(
@@ -2591,9 +2582,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     strict_safe=profile.strict_safe,
                     probabilistically_safe=profile.probabilistically_safe,
                     response_facts_known=bool(response_moves and profile.normal_incoming is not None),
-                    training_priority=relative_training_score(
-                        _battle_training_priority(index), priorities
-                    ),
+                    training_priority=relative_training_score(_battle_training_priority(index), priorities),
                     healthy=getattr(getattr(party[index], "status_condition", None), "value", None)
                     in (None, StatusCondition.Healthy.value),
                     poison_threat=_known_opponent_can_poison(battle_state),
@@ -2678,9 +2667,11 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 and candidate_level is not None
                 and candidate_level < level_ceiling
             )
-            else "local encounter coverage after party reached local wild-level ceiling"
-            if field_candidate is not None
-            else "no usable local encounter envelope; lowest living level"
+            else (
+                "local encounter coverage after party reached local wild-level ceiling"
+                if field_candidate is not None
+                else "no usable local encounter envelope; lowest living level"
+            )
         )
         try:
             current_lead = get_party().first_non_fainted.index
@@ -2698,9 +2689,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         )
         if selected is not None:
             context.battle_decision_source = "NUZLOCKE FIELD LEAD"
-            context.battle_decision_detail = (
-                f"selected party slot {selected} using {lead_policy_reason}"
-            )
+            context.battle_decision_detail = f"selected party slot {selected} using {lead_policy_reason}"
             context.message = (
                 f"LEVELING: field lead selected party slot {selected} ({lead_policy_reason})"
                 f"{_preparation_target_suffix()}"
@@ -2743,7 +2732,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         # The trainer-fight experience steps run before the planner (they once sat below an early return and were unreachable live).
         try:
             campaign_step = (
-                self._campaign_experience_step(battle_state) if self._uses_experience_tags and experience_is_safe else None
+                self._campaign_experience_step(battle_state)
+                if self._uses_experience_tags and experience_is_safe
+                else None
             )
         except PlanPending:
             return self._wait_for_background_plan()
@@ -2827,7 +2818,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                         battle_state, participants, opponent=opponent
                     )
                 except (AttributeError, IndexError, RuntimeError, TypeError, ValueError):
-                    context.battle_cap_illegal_win = False  # unreadable: this fact is dropped, the other published facts stand
+                    context.battle_cap_illegal_win = (
+                        False  # unreadable: this fact is dropped, the other published facts stand
+                    )
             diagnostic_print(
                 lambda: (
                     "NUZLOCKE_EXPECTIMINIMAX_EXP_FACTS: "
@@ -2889,7 +2882,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
         return None
 
-    def _chain_step_is_still_safe(self, battle_state: BattleState, chain_index: int, tag_index: int, finisher: int | None) -> bool:
+    def _chain_step_is_still_safe(
+        self, battle_state: BattleState, chain_index: int, tag_index: int, finisher: int | None
+    ) -> bool:
         """Re-validate the chain step at the moment it would happen; any doubt means skip it."""
 
         try:
@@ -2906,11 +2901,12 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ):
                 return False
             # The line must still be able to END with the same finisher once the chain member has taken its turn.
-            if finisher is None or self._battle_finisher_target(battle_state, excluded={tag_index, chain_index}) != finisher:
+            if (
+                finisher is None
+                or self._battle_finisher_target(battle_state, excluded={tag_index, chain_index}) != finisher
+            ):
                 return False
-            return _participants_remain_cap_legal(
-                battle_state, {tag_index, chain_index, finisher}, opponent=opponent
-            )
+            return _participants_remain_cap_legal(battle_state, {tag_index, chain_index, finisher}, opponent=opponent)
         except (AttributeError, RuntimeError, TypeError, ValueError, IndexError, KeyError):
             return False
 
@@ -2945,7 +2941,12 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             return None
         tag_index, finisher_index = plan
         worth = self._swap_worth_for(
-            battle_state, beneficiary=tag_index, exposed=finisher_index, opponent=opponent, response_moves=response_moves, util=util
+            battle_state,
+            beneficiary=tag_index,
+            exposed=finisher_index,
+            opponent=opponent,
+            response_moves=response_moves,
+            util=util,
         )
         if worth is None or not worth.worth:
             print_always(
@@ -2979,8 +2980,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             f"exp={self._experience_projection_detail(battle_state, {tag_index, finisher_index}, opponent=opponent)}"
         )
         context.message = (
-            f"TRAINER SWITCH: free EXP tag to party slot {tag_index}, "
-            f"then return to slot {finisher_index}"
+            f"TRAINER SWITCH: free EXP tag to party slot {tag_index}, " f"then return to slot {finisher_index}"
         )
         diagnostic_print(
             lambda: (
@@ -3036,7 +3036,8 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 # A mid-fight tag takes the foe's hit, so it is only for members that cannot fight the foe anyway (they would just
                 # be a free target). The free-entry tag takes no hit and leaves on its first action, so EVERY bench member that
                 # has not taken part is a candidate: it is experience distribution, whether or not the member could fight.
-                if index != active_index and (free_entry or index not in capable_indices)
+                if index != active_index
+                and (free_entry or index not in capable_indices)
                 and not self._participated_against_current_opponent(index)
                 and not self._ordinary_switch_guard_blocks(battle_state, index)
             ),
@@ -3102,8 +3103,12 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         if free_entry:
             from modules.nuzlocke.log_once import log_once
 
-            reason = "; ".join(declined) if declined else (
-                "no bench member qualifies (each has already taken part against this foe, is the active member, or is blocked by the switch guard)"
+            reason = (
+                "; ".join(declined)
+                if declined
+                else (
+                    "no bench member qualifies (each has already taken part against this foe, is the active member, or is blocked by the switch guard)"
+                )
             )
             log_once(
                 ("free_tag_none", _battle_pokemon_key(opponent), reason),
@@ -3136,9 +3141,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
         active_index = getattr(battle_state.own_side.active_battler, "party_index", None)
         known_response_moves = (
-            tuple(response_moves)
-            if response_moves is not None
-            else _opponent_move_names_for_safety(battle_state)
+            tuple(response_moves) if response_moves is not None else _opponent_move_names_for_safety(battle_state)
         )
         candidates = []
         level_cap = _active_level_cap()
@@ -3193,7 +3196,9 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                 )
             )
         return (
-            min(candidates, key=lambda item: (item[0], item[1], -int(item[2]), -item[3], -item[4], -item[5], item[6]))[-1]
+            min(candidates, key=lambda item: (item[0], item[1], -int(item[2]), -item[3], -item[4], -item[5], item[6]))[
+                -1
+            ]
             if candidates
             else None
         )
@@ -3301,10 +3306,7 @@ class NuzlockeCaptureStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
         """Record the zero-EXP outcome for a successful capture objective."""
 
         diagnostic_print(
-            lambda: (
-                "NUZLOCKE_EXP_PROJECTION: "
-                f"active={active_index!r} objective='capture' expected_exp_gain=0"
-            ),
+            lambda: ("NUZLOCKE_EXP_PROJECTION: " f"active={active_index!r} objective='capture' expected_exp_gain=0"),
             trace=True,
             prefix="NUZLOCKE_EXP_PROJECTION:",
         )
@@ -3321,9 +3323,7 @@ class NuzlockeCaptureStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
     # participation state, but the evaluator still needs the same safe
     # default (no recorded participation) instead of attempting to resolve a
     # method that only exists on the level-balancing strategy.
-    _participated_against_current_opponent = (
-        NuzlockeLevelBalancingBattleStrategy._participated_against_current_opponent
-    )
+    _participated_against_current_opponent = NuzlockeLevelBalancingBattleStrategy._participated_against_current_opponent
     _survives_visible_response = staticmethod(NuzlockeLevelBalancingBattleStrategy._survives_visible_response)
 
     def _capture_encounter_loss_penalty(self, battle_state: BattleState) -> float:
@@ -3336,9 +3336,7 @@ class NuzlockeCaptureStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
 
         return _CAPTURE_PARTY_FAINT_PENALTY
 
-    def _capture_response_profile(
-        self, battle_state: BattleState
-    ) -> tuple[float, int | None, int | None, str] | None:
+    def _capture_response_profile(self, battle_state: BattleState) -> tuple[float, int | None, int | None, str] | None:
         """Model the one opponent response before the next capture decision."""
 
         active = battle_state.own_side.active_battler
@@ -3389,12 +3387,14 @@ class NuzlockeCaptureStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
                     getattr(getattr(pokemon, "species", None), "name", "")
                     for pokemon in getattr(opponent_side, "active_battlers", ())
                     if getattr(getattr(pokemon, "species", None), "name", None)
-                ) or None,
+                )
+                or None,
                 personalities=tuple(
                     getattr(pokemon, "personality_value", None)
                     for pokemon in getattr(opponent_side, "active_battlers", ())
                     if getattr(getattr(pokemon, "species", None), "name", None)
-                ) or None,
+                )
+                or None,
             )
             self._capture_veto_message = (
                 f"Capture {'authorized' if eligibility.eligible else 'rejected'} at {location}: "
@@ -3504,7 +3504,6 @@ def _opponent_move_names_for_safety(battle_state: BattleState) -> tuple[str, ...
     )
 
 
-
 def _opponent_response_damage(
     util: BattleStrategyUtil,
     opponent,
@@ -3535,8 +3534,6 @@ def _opponent_response_damage(
     return max(normal_values), max(critical_values, default=max(normal_values))
 
 
-
-
 def _known_opponent_can_poison(battle_state: BattleState) -> bool:
     """Return whether the shared safety envelope includes a poison threat."""
 
@@ -3562,7 +3559,6 @@ def _move_name_may_inflict_poison(move_name: str) -> bool:
         return BattleStrategyUtil.move_may_inflict_poison(get_move_by_name(move_name))
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return False
-
 
 
 def _response_risk_for_line(

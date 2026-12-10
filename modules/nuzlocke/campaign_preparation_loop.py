@@ -37,7 +37,6 @@ from modules.nuzlocke.wild_threat import assess_training_health, land_encounters
 from modules.console import print_always
 
 
-
 def _describe_empty_encounters(current_location, effective_encounters) -> str:
     """Name the facts behind an empty effective-encounter list so the failure explains itself.
 
@@ -63,6 +62,7 @@ def _describe_empty_encounters(current_location, effective_encounters) -> str:
         )
     except (AttributeError, IndexError, TypeError, ValueError):
         return "diagnostics unavailable"
+
 
 class TrainingMapUnsafe(BotModeError):
     """A full-HP lead cannot safely train on this map, so healing cannot help."""
@@ -225,7 +225,9 @@ class CampaignPreparationLoopController:
                 identity = PokemonIdentity.from_pokemon(pokemon)
                 if identity is not None:
                     levels[identity] = int(pokemon.level)
-                    names[identity] = str(getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", ""))
+                    names[identity] = str(
+                        getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", "")
+                    )
             step = training_ceiling.relax_weakest_blocked(levels, targets, active_level_cap(), names)
             if step is None:
                 return False
@@ -374,7 +376,7 @@ class CampaignPreparationLoopController:
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 
-    @slow_call('assess_lead_health')
+    @slow_call("assess_lead_health")
     def _assess_lead_health(self) -> None:
         """Heal when whoever is exposed on this map cannot survive its worst wild hit.
 
@@ -400,7 +402,10 @@ class CampaignPreparationLoopController:
                 return
             encounters = land_encounters_for_map(get_player_location()[0])
             partners = training_partners(
-                lead, party, getattr(context, "campaign_training_targets", None), identity_of=PokemonIdentity.from_pokemon
+                lead,
+                party,
+                getattr(context, "campaign_training_targets", None),
+                identity_of=PokemonIdentity.from_pokemon,
             )
             line = assess_training_line(
                 lead, partners, encounters, swap_hazard_fraction=swap_hazard_fraction(lead, encounters)
@@ -437,9 +442,7 @@ class CampaignPreparationLoopController:
         lead_pokemon = get_party().non_eggs[0]
         if not self.battle_strategy().pokemon_can_battle(lead_pokemon):
             lead_knows_damaging_moves = any(
-                learned_move.move.base_power
-                for learned_move in lead_pokemon.moves
-                if learned_move is not None
+                learned_move.move.base_power for learned_move in lead_pokemon.moves if learned_move is not None
             )
             if (
                 lead_pokemon.current_hp <= 0

@@ -163,7 +163,9 @@ def _implementation(kind: str):
 # ``tools/verify_ruby_catalogs.py``: trainer 265, class 25, party [(74, 14), (320, 15)]), so nobody should enter below 14 there; her highest level, the cap, is 15 in both.
 _BOSS_OVERRIDES: dict[str, dict[str, dict[str, int]]] = {
     "ruby": {"roxanne": {"minimum_level": 14}},
-    "sapphire": {"roxanne": {"minimum_level": 14}},  # the Sapphire Rev 0 ROM trainer catalog gives the same party: [(74, 14), (320, 15)]
+    "sapphire": {
+        "roxanne": {"minimum_level": 14}
+    },  # the Sapphire Rev 0 ROM trainer catalog gives the same party: [(74, 14), (320, 15)]
 }
 
 
@@ -173,7 +175,10 @@ def bosses():
     from dataclasses import replace
 
     overrides = _BOSS_OVERRIDES.get(active_profile().profile_id, {})
-    return tuple(replace(boss, **overrides[boss.boss_id]) if boss.boss_id in overrides else boss for boss in _implementation("registry").emerald_bosses())
+    return tuple(
+        replace(boss, **overrides[boss.boss_id]) if boss.boss_id in overrides else boss
+        for boss in _implementation("registry").emerald_bosses()
+    )
 
 
 def active_boss(facts):

@@ -12,9 +12,17 @@ POTION = 13
 
 def roxanne():
     return TrainerCheckpoint(
-        "rom:test:265", (11, 3), "rom_trainer:265", "ROXANNE",
-        (TrainerPokemon("Geodude", 12, ("Tackle",)), TrainerPokemon("Geodude", 12, ("Tackle",)), TrainerPokemon("Nosepass", 15, ("Tackle",), "Oran Berry")),
-        ai_flags=7, items=(POTION, POTION),
+        "rom:test:265",
+        (11, 3),
+        "rom_trainer:265",
+        "ROXANNE",
+        (
+            TrainerPokemon("Geodude", 12, ("Tackle",)),
+            TrainerPokemon("Geodude", 12, ("Tackle",)),
+            TrainerPokemon("Nosepass", 15, ("Tackle",), "Oran Berry"),
+        ),
+        ai_flags=7,
+        items=(POTION, POTION),
     )
 
 
@@ -32,12 +40,20 @@ def heal(amount):
 def test_a_fresh_trainer_has_all_its_items_and_the_whole_party_ahead():
     result = facts(species="Geodude", level=12)
     assert result["opponent_potions"] == 2 and result["opponent_potion_heal"] == 20
-    assert result["opponent_berry_heal"] == 0 and result["opponent_ai_flags"] == 7 and result["opponent_party_remaining"] == 3
+    assert (
+        result["opponent_berry_heal"] == 0
+        and result["opponent_ai_flags"] == 7
+        and result["opponent_party_remaining"] == 3
+    )
 
 
 def test_nosepass_brings_its_oran_berry_and_the_party_shrinks_with_knockouts():
     result = facts((PokemonFainted(0, "opponent", 0, "Geodude"), PokemonFainted(0, "opponent", 1, "Geodude")))
-    assert result["opponent_berry_heal"] == 10 and result["opponent_party_remaining"] == 1 and result["opponent_potions"] == 2
+    assert (
+        result["opponent_berry_heal"] == 10
+        and result["opponent_party_remaining"] == 1
+        and result["opponent_potions"] == 2
+    )
 
 
 def test_heals_already_seen_are_spent_a_big_one_is_a_potion_and_a_small_one_the_berry():

@@ -11,7 +11,15 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Iterator
 
-from modules.goals import ActivateTrigger, EngageTrainer, Goal, NavigationGoal, EARLY_POKEBALL_TRIGGER_ID, FRLG_LAB_RIVAL_TRIGGER_ID, INTRODUCTORY_RIVAL_TRIGGER_ID
+from modules.goals import (
+    ActivateTrigger,
+    EngageTrainer,
+    Goal,
+    NavigationGoal,
+    EARLY_POKEBALL_TRIGGER_ID,
+    FRLG_LAB_RIVAL_TRIGGER_ID,
+    INTRODUCTORY_RIVAL_TRIGGER_ID,
+)
 
 from .campaign_objectives import CampaignObjective, ObjectiveSelection, ObjectiveStatus
 from .game_data import campaign_capability, capability_definition as game_capability_definition
@@ -102,7 +110,10 @@ class CampaignExecutionAdapter:
 
         if objective.objective_id == "complete_intro_rival":
             goal = objective.tactical_target
-            if not isinstance(goal, ActivateTrigger) or goal.trigger_id not in (INTRODUCTORY_RIVAL_TRIGGER_ID, FRLG_LAB_RIVAL_TRIGGER_ID):
+            if not isinstance(goal, ActivateTrigger) or goal.trigger_id not in (
+                INTRODUCTORY_RIVAL_TRIGGER_ID,
+                FRLG_LAB_RIVAL_TRIGGER_ID,
+            ):
                 return CampaignExecutionResult(
                     objective,
                     CampaignExecutionStatus.UNSUPPORTED,
@@ -170,7 +181,10 @@ class CampaignExecutionAdapter:
             pickup = getattr(objective, "pickup", None) or pickup_of(objective.objective_id)
             if pickup is None:
                 return CampaignExecutionResult(
-                    objective, CampaignExecutionStatus.UNSUPPORTED, "collect_item objective names no derived pickup", objective.execution_id
+                    objective,
+                    CampaignExecutionStatus.UNSUPPORTED,
+                    "collect_item objective names no derived pickup",
+                    objective.execution_id,
                 )
             from .item_pickup_runtime import execute_item_pickup
 
@@ -185,7 +199,9 @@ class CampaignExecutionAdapter:
         from .game_data import bosses as game_bosses
 
         # A boss's preparation objective is ``prepare_<boss id>`` (``prepare_roxanne``, ``prepare_brock``): found from the active game's boss table, not from one id.
-        preparing_for = next((boss for boss in game_bosses() if objective.objective_id == f"prepare_{boss.boss_id}"), None)
+        preparing_for = next(
+            (boss for boss in game_bosses() if objective.objective_id == f"prepare_{boss.boss_id}"), None
+        )
         if preparing_for is not None:
             capability_definition = game_capability_definition(objective.objective_id)
             if (

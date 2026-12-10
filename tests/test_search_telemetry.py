@@ -71,8 +71,11 @@ def test_scripted_trainer_readiness_is_reported_once_per_distinct_answer():
     objective = SimpleNamespace(objective_id="complete_petalburg_woods")
     kwargs = dict(
         owner_locals={"route_trainer_id": None, "promoted_risk_trainer_id": None},
-        trainer_checkpoint=None, trainer_readiness=None, trainer_engagement_required=False,
-        route_analysis=None, visible_trainer_facts=(object(),),
+        trainer_checkpoint=None,
+        trainer_readiness=None,
+        trainer_engagement_required=False,
+        route_analysis=None,
+        visible_trainer_facts=(object(),),
     )
     campaign._last_scripted_trainer_readiness_signature = None
     with patch.object(campaign, "print_always", lambda m: printed.append(m())):
@@ -117,7 +120,9 @@ def test_land_tile_cache_writes_are_batched(tmp_path, monkeypatch):
 
     from modules.nuzlocke import encounter_catalog as ec
 
-    monkeypatch.setattr(ec, "context", SimpleNamespace(profile=SimpleNamespace(path=tmp_path), rom=SimpleNamespace(id="ROM2")))
+    monkeypatch.setattr(
+        ec, "context", SimpleNamespace(profile=SimpleNamespace(path=tmp_path), rom=SimpleNamespace(id="ROM2"))
+    )
     monkeypatch.setattr(ec, "_land_tile_disk_cache", None)
     monkeypatch.setattr(ec, "_land_tile_last_write", 0.0)
     monkeypatch.setattr(ec, "_land_tile_flush_registered", True)  # do not register an exit hook from a test

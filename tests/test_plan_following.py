@@ -20,7 +20,14 @@ TERMINAL, HORIZON, INCOMPLETE = (
 
 def value(score=0.0, win=0.0, loss=0.0, wipe=0.0, run_loss=0.0, faint=0.0, failed=False):
     return SimpleNamespace(
-        score=score, win=win, loss=loss, party_wipe=wipe, run_loss=run_loss, active_faint=faint, encounter_loss=0.0, objective_failed=failed
+        score=score,
+        win=win,
+        loss=loss,
+        party_wipe=wipe,
+        run_loss=run_loss,
+        active_faint=faint,
+        encounter_loss=0.0,
+        objective_failed=failed,
     )
 
 
@@ -31,7 +38,9 @@ def candidate(kind, index, name, category, budget=None, **fields):
 def state(hint=("stay", None), hp=22, foe_damage=6, **changes):
     scratch = SearchMove(0, "Scratch", 5, 7, 1.0)
     absorb = SearchMove(0, "Absorb", 3, foe_damage, 1.0, critical_damage_max=foe_damage)
-    base = SearchState(hp, 31, 21, 29, (scratch,), (absorb,), campaign_owned=True, response_facts_complete=True, plan_hint=hint)
+    base = SearchState(
+        hp, 31, 21, 29, (scratch,), (absorb,), campaign_owned=True, response_facts_complete=True, plan_hint=hint
+    )
     from dataclasses import replace
 
     return replace(base, **changes)
@@ -96,12 +105,15 @@ def test_it_does_not_apply_outside_a_campaign_defeat_fight_or_with_an_incomplete
 
 # --- the hint comes from the readiness plan for THIS trainer's current foe ---------------------------------------------------------------
 
+
 def readiness(plan=((0, 4),), checkpoint_id="rom:BPEE0:754", status="ready"):
     return SimpleNamespace(roster_plan=plan, checkpoint_id=checkpoint_id, status=SimpleNamespace(value=status))
 
 
 def party(*foes):
-    return SimpleNamespace(checkpoint_id="rom:BPEE0:754", party=tuple(SimpleNamespace(species=s, level=l) for s, l in foes))
+    return SimpleNamespace(
+        checkpoint_id="rom:BPEE0:754", party=tuple(SimpleNamespace(species=s, level=l) for s, l in foes)
+    )
 
 
 BATTLE = SimpleNamespace(is_trainer_battle=True, is_double_battle=False)
@@ -144,6 +156,7 @@ def test_identical_foes_answered_by_different_members_give_no_single_instruction
 
 # --- the plan's roots are searched first, with a larger share of the budget ----------------------------------------------------------------
 
+
 def _searched_roots(hint):
     """Run a real search and record, per root, the order it was searched in and the node limit it was given."""
 
@@ -156,7 +169,16 @@ def _searched_roots(hint):
     swap = SearchSwitch(2, "Henry", 20, 31, (SearchMove(0, "Tackle", 4, 5, 1.0),), speed=10)
     absorb = SearchMove(0, "Absorb", 3, 6, 1.0, critical_damage_max=6)
     base = SearchState(
-        22, 31, 21, 29, (scratch, bite), (absorb,), player_switches=(swap,), campaign_owned=True, response_facts_complete=True, plan_hint=hint
+        22,
+        31,
+        21,
+        29,
+        (scratch, bite),
+        (absorb,),
+        player_switches=(swap,),
+        campaign_owned=True,
+        response_facts_complete=True,
+        plan_hint=hint,
     )
     seen = []
     search = Expectiminimax(SearchConfig(max_turns=3, max_nodes=3000, max_duration_seconds=None))
@@ -165,7 +187,9 @@ def _searched_roots(hint):
     def record(kind, real):
         def wrapper(state, action, depth):
             if depth == 0:
-                seen.append((kind, getattr(action, "index", getattr(action, "party_index", None)), search._root_node_limit))
+                seen.append(
+                    (kind, getattr(action, "index", getattr(action, "party_index", None)), search._root_node_limit)
+                )
             return real(state, action, depth)
 
         return wrapper
@@ -202,8 +226,16 @@ def test_without_a_plan_every_root_gets_the_same_share_in_the_original_order():
 
 # --- the readiness plan must not carry a member past the level cap in an optional fight (run 214859, Cory at the cap) ----------------------
 
+
 def cap_state(rooms, values=((0, 500.0), (5, 0.0)), reward=150, **changes):
-    return state(hint=("switch", 5), experience_values=values, experience_reward=reward, experience_cap_rooms=rooms, player_party_index=0, **changes)
+    return state(
+        hint=("switch", 5),
+        experience_values=values,
+        experience_reward=reward,
+        experience_cap_rooms=rooms,
+        player_party_index=0,
+        **changes
+    )
 
 
 def test_the_plan_does_not_hand_an_optional_fight_to_a_member_it_would_push_past_the_cap():
@@ -216,6 +248,12 @@ def test_the_plan_does_not_hand_an_optional_fight_to_a_member_it_would_push_past
 def test_the_plan_stands_when_the_planned_member_has_room_or_no_experience_facts_exist():
     attack = candidate("move", 0, "Water Gun", TERMINAL, score=100422.0, win=1.0)
     plan_switch = candidate("switch", 5, "Cory", TERMINAL, score=99261.0, win=1.0)
-    assert SEARCH._prefer_the_readiness_plan(cap_state(((0, 4000.0), (5, 500.0))), [attack, plan_switch], attack) is plan_switch
+    assert (
+        SEARCH._prefer_the_readiness_plan(cap_state(((0, 4000.0), (5, 500.0))), [attack, plan_switch], attack)
+        is plan_switch
+    )
     # A mandatory fight without a ready line publishes no experience values: the boss fight keeps following the plan.
-    assert SEARCH._prefer_the_readiness_plan(cap_state(((5, 20.0),), values=()), [attack, plan_switch], attack) is plan_switch
+    assert (
+        SEARCH._prefer_the_readiness_plan(cap_state(((5, 20.0),), values=()), [attack, plan_switch], attack)
+        is plan_switch
+    )

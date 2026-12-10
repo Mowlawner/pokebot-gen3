@@ -197,6 +197,10 @@ def emerald_healing_source_for_destination(destination) -> HealingSourceRSE | No
 
     normalized_destination = _normalized_location(destination)
     return next(
-        (source for source in HealingSourceRSE if _normalized_location(source.outdoor_location) == normalized_destination),
+        (
+            source
+            for source in HealingSourceRSE
+            if _normalized_location(source.outdoor_location) == normalized_destination
+        ),
         None,
     )

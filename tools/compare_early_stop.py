@@ -31,19 +31,41 @@ def random_context(rng: random.Random) -> PlannerContext:
     for index in range(1, rng.randint(1, 5) + 1):
         hp = rng.randint(10, 30)
         bench.append(
-            PlannerSwitch(index, f"B{index}", hp, hp, rng.randint(2, 12),
-                          moves=(PlannerMove(0, "Tackle", rng.randint(2, 8), rng.randint(5, 10)),), speed=rng.randint(5, 20))
+            PlannerSwitch(
+                index,
+                f"B{index}",
+                hp,
+                hp,
+                rng.randint(2, 12),
+                moves=(PlannerMove(0, "Tackle", rng.randint(2, 8), rng.randint(5, 10)),),
+                speed=rng.randint(5, 20),
+            )
         )
     foe_damage = rng.randint(3, 12)
     active_hp = rng.randint(8, 32)
     trainer = rng.random() < 0.6
     return PlannerContext(
-        active_name="Lead", active_hp=active_hp, active_max_hp=max(active_hp, 20), opponent_name="Foe",
-        opponent_hp=rng.randint(10, 36), opponent_max_hp=40, moves=move_set(), switches=tuple(bench),
-        opponent_moves=(PlannerOpponentMove("Hit", foe_damage, foe_damage + rng.randint(0, 3), accuracy=0.95,
-                                            critical_damage_max=foe_damage * 2),),
-        active_speed=rng.randint(5, 20), opponent_speed=rng.randint(5, 20), is_trainer=trainer, is_wild=not trainer,
-        can_switch=bool(bench), campaign_owned=True, opponent_response_facts_complete=True, battle_objective="defeat",
+        active_name="Lead",
+        active_hp=active_hp,
+        active_max_hp=max(active_hp, 20),
+        opponent_name="Foe",
+        opponent_hp=rng.randint(10, 36),
+        opponent_max_hp=40,
+        moves=move_set(),
+        switches=tuple(bench),
+        opponent_moves=(
+            PlannerOpponentMove(
+                "Hit", foe_damage, foe_damage + rng.randint(0, 3), accuracy=0.95, critical_damage_max=foe_damage * 2
+            ),
+        ),
+        active_speed=rng.randint(5, 20),
+        opponent_speed=rng.randint(5, 20),
+        is_trainer=trainer,
+        is_wild=not trainer,
+        can_switch=bool(bench),
+        campaign_owned=True,
+        opponent_response_facts_complete=True,
+        battle_objective="defeat",
     )
 
 

@@ -67,7 +67,11 @@ def test_a_different_catalog_is_not_served_a_stale_route():
     graph = _graph()
     with patch.object(co, "static_map_transitions", _catalog([])):
         assert co._rom_backed_campaign_route(graph, A, C).maps == (A, B, C)
-    with patch.object(co, "static_map_transitions", lambda map_id: (_transition(C),) if map_id == D else ((_transition(D),) if map_id == A else ())):
+    with patch.object(
+        co,
+        "static_map_transitions",
+        lambda map_id: (_transition(C),) if map_id == D else ((_transition(D),) if map_id == A else ()),
+    ):
         assert co._rom_backed_campaign_route(graph, A, C).maps == (A, D, C)
 
 

@@ -155,7 +155,11 @@ class EmulatorControls:
             if flags is not None:
                 badges = sum(1 for flag in flags if getattr(flag, "value", False))
             return format_status_panel(
-                context.campaign_status, plan=plan, in_battle=in_battle, badges_earned=badges, readiness=getattr(context, "campaign_trainer_readiness", None)
+                context.campaign_status,
+                plan=plan,
+                in_battle=in_battle,
+                badges_earned=badges,
+                readiness=getattr(context, "campaign_trainer_readiness", None),
             )
         except Exception:
             return format_campaign_status(context.campaign_status)

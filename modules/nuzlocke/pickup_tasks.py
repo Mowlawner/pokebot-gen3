@@ -22,7 +22,14 @@ from modules.map_items import Pickup, load_map_items, pickup_available, unresolv
 from modules.world_navigation import RouteNotReady, defer_unready_routes
 from modules.nuzlocke.campaign_state import CampaignState, Fact, FactStatus
 from modules.nuzlocke.item_pickups import (
-    PickupAssessment, PickupPolicy, PickupSituation, PickupVerdict, SupplyPosition, area_is_risky, assess_pickup, capture_gap,
+    PickupAssessment,
+    PickupPolicy,
+    PickupSituation,
+    PickupVerdict,
+    SupplyPosition,
+    area_is_risky,
+    assess_pickup,
+    capture_gap,
 )
 
 _REPORTED: list = [None]
@@ -44,15 +51,23 @@ def pickup_of(objective_id: str | None, pickups=None) -> Pickup | None:
 
 
 def _supply(state: CampaignState) -> SupplyPosition:
-    from modules.nuzlocke.campaign_objectives import _observed_pokeball_count, _observed_recovery_quantities, pokeball_restock_policy, recovery_supply_policy
+    from modules.nuzlocke.campaign_objectives import (
+        _observed_pokeball_count,
+        _observed_recovery_quantities,
+        pokeball_restock_policy,
+        recovery_supply_policy,
+    )
 
     recovery = recovery_supply_policy()
     balls = pokeball_restock_policy()
     quantities = _observed_recovery_quantities(state)
     return SupplyPosition(
-        _observed_pokeball_count(state), balls.upper_target,
-        None if quantities is None else quantities[0], recovery.antidote_target,
-        None if quantities is None else quantities[1], recovery.potion_target,
+        _observed_pokeball_count(state),
+        balls.upper_target,
+        None if quantities is None else quantities[0],
+        recovery.antidote_target,
+        None if quantities is None else quantities[1],
+        recovery.potion_target,
     )
 
 
@@ -183,8 +198,10 @@ def discover_pickup_tasks(
         encounters = wild_table(map_id)
         record = state.encounter_for(map_id)
         first_open = None if not record.is_known else (record.value.status == "none" and record.value.eligible)
-        gap = capture_gap(encounters, party, supply.pokeballs, first_encounter_open=first_open) if party is not None else (
-            "the party could not be read" if encounters and first_open else None
+        gap = (
+            capture_gap(encounters, party, supply.pokeballs, first_encounter_open=first_open)
+            if party is not None
+            else ("the party could not be read" if encounters and first_open else None)
         )
         risky = area_is_risky(party, encounters) if party is not None else None
         for pickup in members:
@@ -242,7 +259,12 @@ def _round_trip_steps(graph, start, map_id, pickup) -> int | None:
         return None
     if "pending" in (out.status, back.status):
         raise RouteNotReady("the round-trip route table is still being built")
-    if out.status not in {"reachable", "unknown"} or back.status not in {"reachable", "unknown"} or out.cost is None or back.cost is None:
+    if (
+        out.status not in {"reachable", "unknown"}
+        or back.status not in {"reachable", "unknown"}
+        or out.cost is None
+        or back.cost is None
+    ):
         return None
     return int(out.cost) + int(back.cost)
 
@@ -276,7 +298,8 @@ def _report_unresolved(unresolved) -> None:
     ranked = sorted(unresolved, key=lambda row: (row[1] == ("no completion flag",), row[0]))
     sample = "; ".join(f"{pickup_id}: {', '.join(reasons) or 'unreadable'}" for pickup_id, reasons in ranked[:4])
     print_always(
-        lambda: f"CAMPAIGN_PICKUPS_UNRESOLVED: {len(unresolved)} free item(s) cannot be judged available" + (f" ({sample}{' ...' if len(ranked) > 4 else ''})" if sample else "")
+        lambda: f"CAMPAIGN_PICKUPS_UNRESOLVED: {len(unresolved)} free item(s) cannot be judged available"
+        + (f" ({sample}{' ...' if len(ranked) > 4 else ''})" if sample else "")
     )
 
 
@@ -291,13 +314,26 @@ def report_pickups(tasks) -> None:
             return
         _REPORTED[0] = signature
         if unrouted[0]:
-            print_always(lambda: f"CAMPAIGN_PICKUPS_UNROUTED: {unrouted[0]} free item(s) are on maps with no known route from here")
+            print_always(
+                lambda: f"CAMPAIGN_PICKUPS_UNROUTED: {unrouted[0]} free item(s) are on maps with no known route from here"
+            )
         for verdict in (PickupVerdict.COLLECT, PickupVerdict.DEFER):
             group = [(oid, reason) for oid, v, reason in rows if v == verdict.value]
             if group:
-                print_always(lambda: f"CAMPAIGN_PICKUPS_{verdict.name}: {len(group)} free item(s): " + "; ".join(f"{oid}: {reason}" for oid, reason in group[:6]) + (" ..." if len(group) > 6 else ""))
+                print_always(
+                    lambda: f"CAMPAIGN_PICKUPS_{verdict.name}: {len(group)} free item(s): "
+                    + "; ".join(f"{oid}: {reason}" for oid, reason in group[:6])
+                    + (" ..." if len(group) > 6 else "")
+                )
     except Exception as error:
         print_always(lambda: f"CAMPAIGN_PICKUPS_FAILED: {type(error).__name__}: {error}")
 
 
-__all__ = ["best_pickup", "collect_item_objective_id", "collect_item_task", "discover_pickup_tasks", "pickup_of", "report_pickups"]
+__all__ = [
+    "best_pickup",
+    "collect_item_objective_id",
+    "collect_item_task",
+    "discover_pickup_tasks",
+    "pickup_of",
+    "report_pickups",
+]

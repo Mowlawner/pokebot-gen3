@@ -128,6 +128,8 @@ def test_the_source_evaluation_poll_pauses_while_pending_and_resumes_on_the_answ
         except StopIteration as stop:
             outcome = stop.value
     assert outcome == "done"
-    assert game_clock.active_game_seconds() == pytest.approx(0.0, abs=1e-6)  # the 200 game seconds of waiting were excluded
+    assert game_clock.active_game_seconds() == pytest.approx(
+        0.0, abs=1e-6
+    )  # the 200 game seconds of waiting were excluded
     clock.frame += 60 * 7
     assert game_clock.active_game_seconds() == pytest.approx(7.0)  # running again after the answer

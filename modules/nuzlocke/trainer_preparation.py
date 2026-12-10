@@ -16,7 +16,6 @@ from modules.nuzlocke.level_cap import experience_remaining_in_cap
 from modules.trainer_readiness import assess_live_trainer_checkpoint
 from modules.pokemon import get_species_by_name
 
-
 # An optional trainer is a choice, so the party goes in healthy: below this HP ratio the readiness check says PREPARE and the bot heals at a
 # Center first, instead of spending Potions mid-fight (owner, 2026-11-22: prefer Center healing). A mandatory trainer keeps the old 0.5.
 OPTIONAL_SOURCE_HP_RATIO = 0.9
@@ -70,7 +69,9 @@ class TrainerSourceEvaluation:
     useful_exp: int
     selected: bool = False
     rejection_reason: str | None = None
-    heal_first: bool = False  # the line is proven for the healed party, but the party is not at the HP the fight demands yet
+    heal_first: bool = (
+        False  # the line is proven for the healed party, but the party is not at the HP the fight demands yet
+    )
 
     @property
     def win_probability(self) -> float:
@@ -143,7 +144,8 @@ def _can_attack(pokemon) -> bool:
         known = [item.move for item in moves if item is not None and getattr(item, "move", None) is not None]
         # Bide (base power 1) and Nature Power (resolved from the terrain in battle) are attacks the planner models.
         return any(
-            int(getattr(move, "base_power", 0) or 0) > 0 or str(getattr(move, "effect", "") or "").upper() == "NATURE_POWER"
+            int(getattr(move, "base_power", 0) or 0) > 0
+            or str(getattr(move, "effect", "") or "").upper() == "NATURE_POWER"
             for move in known
         )
     except (AttributeError, TypeError, ValueError):
@@ -197,7 +199,9 @@ def build_exp_budget(
             continue
         try:
             if target_level is not None and pokemon.level < target_level:
-                required += max(0, pokemon.species.level_up_type.get_experience_needed_for_level(target_level) - pokemon.total_exp)
+                required += max(
+                    0, pokemon.species.level_up_type.get_experience_needed_for_level(target_level) - pokemon.total_exp
+                )
             if level_cap is not None:
                 available = experience_remaining_in_cap(pokemon, level_cap)
                 if available is None:
@@ -246,10 +250,38 @@ def get_source_pool():
 # Moonlight, Morning Sun, Rest) and pure status moves (Stun Spore, Sleep Powder, Toxic...) are modelled and are not in this list.
 PREDICTION_BREAKING_EFFECTS = frozenset(
     {
-        "WISH", "INGRAIN", "LEECH_SEED",
-        "PROTECT", "SUBSTITUTE", "ENCORE", "DISABLE", "TORMENT", "TAUNT", "ATTRACT", "MEAN_LOOK", "SPITE", "GRUDGE",
-        "PERISH_SONG", "DESTINY_BOND", "ROAR", "BATON_PASS", "LIGHT_SCREEN", "REFLECT", "SAFEGUARD", "MIST", "HAZE", "PAIN_SPLIT",
-        "BELLY_DRUM", "CURSE", "SWAGGER", "FLATTER", "TRICK", "SLEEP_TALK", "COUNTER", "MIRROR_COAT", "ENDEAVOR",
+        "WISH",
+        "INGRAIN",
+        "LEECH_SEED",
+        "PROTECT",
+        "SUBSTITUTE",
+        "ENCORE",
+        "DISABLE",
+        "TORMENT",
+        "TAUNT",
+        "ATTRACT",
+        "MEAN_LOOK",
+        "SPITE",
+        "GRUDGE",
+        "PERISH_SONG",
+        "DESTINY_BOND",
+        "ROAR",
+        "BATON_PASS",
+        "LIGHT_SCREEN",
+        "REFLECT",
+        "SAFEGUARD",
+        "MIST",
+        "HAZE",
+        "PAIN_SPLIT",
+        "BELLY_DRUM",
+        "CURSE",
+        "SWAGGER",
+        "FLATTER",
+        "TRICK",
+        "SLEEP_TALK",
+        "COUNTER",
+        "MIRROR_COAT",
+        "ENDEAVOR",
     }
 )
 
@@ -289,13 +321,21 @@ def evaluate_trainer_source(
 
     projected_exp = projected_trainer_experience(source.checkpoint)
     if projected_exp is None:
-        return TrainerSourceEvaluation(source, None, None, None, None, False, 0, rejection_reason="trainer EXP is unknown")
+        return TrainerSourceEvaluation(
+            source, None, None, None, None, False, 0, rejection_reason="trainer EXP is unknown"
+        )
     if not source.mandatory:
         unmodelled = unmodelled_roster_moves(source.checkpoint)
         if unmodelled:
             # A trainer the bot chooses to fight must be one it can predict. A mandatory one is fought either way (and prepared for).
             return TrainerSourceEvaluation(
-                source, None, projected_exp, None, None, False, 0,
+                source,
+                None,
+                projected_exp,
+                None,
+                None,
+                False,
+                0,
                 rejection_reason=f"roster moves that defeat the battle model (heal, shield, lock or reflect): {', '.join(unmodelled)}",
             )
     if readiness is _COMPUTE:
@@ -381,7 +421,13 @@ def select_trainer_source(
         if remaining <= 0:
             results.append(
                 TrainerSourceEvaluation(
-                    source, None, None, None, None, False, 0,
+                    source,
+                    None,
+                    None,
+                    None,
+                    None,
+                    False,
+                    0,
                     rejection_reason="evaluation skipped: preparation time budget exhausted",
                 )
             )

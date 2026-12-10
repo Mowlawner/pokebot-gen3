@@ -50,8 +50,8 @@ def inputs_to_strings(inputs: int) -> list[str]:
     return [key for key in input_map if inputs & input_map[key]]
 
 
-
 _RECENT_A_PRESSES = 8
+
 
 class PerformanceTracker:
     """

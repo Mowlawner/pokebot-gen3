@@ -56,7 +56,9 @@ def test_the_money_phase_may_heal_but_the_mart_purchase_may_not():
 def test_walking_to_the_mart_may_also_heal_and_other_objectives_are_unchanged():
     policy = CampaignReadinessPolicy()
     assert policy.evaluate(_diagnostic("traveling")).decision is ReadinessDecision.RECOVER
-    assert policy.evaluate(_diagnostic(None, objective="complete_petalburg_woods")).decision is ReadinessDecision.RECOVER
+    assert (
+        policy.evaluate(_diagnostic(None, objective="complete_petalburg_woods")).decision is ReadinessDecision.RECOVER
+    )
 
 
 # -- the funding health gate -------------------------------------------------------------------------------------------

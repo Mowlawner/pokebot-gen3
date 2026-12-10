@@ -34,7 +34,10 @@ class Graph:
 
 
 def run(table, reachable_doors, tiles):
-    sources = {"petalburg-outdoor": SimpleNamespace(interior_map=(8, 4)), "rustboro-outdoor": SimpleNamespace(interior_map=(11, 5))}
+    sources = {
+        "petalburg-outdoor": SimpleNamespace(interior_map=(8, 4)),
+        "rustboro-outdoor": SimpleNamespace(interior_map=(11, 5)),
+    }
 
     def plan(world, start, goal):
         if goal.target.destination_map not in reachable_doors:
@@ -52,8 +55,10 @@ def run(table, reachable_doors, tiles):
 
 
 TABLE = {
-    ((9, 8), (8, 4)): 185, ((9, 8), (11, 5)): 119,
-    ((29, 58), (8, 4)): 57, ((29, 58), (11, 5)): 235,
+    ((9, 8), (8, 4)): 185,
+    ((9, 8), (11, 5)): 119,
+    ((29, 58), (8, 4)): 57,
+    ((29, 58), (11, 5)): 235,
 }
 
 
@@ -74,7 +79,10 @@ def test_every_center_searched_and_unreachable_is_a_definite_no_way_out():
 
 
 def test_a_search_that_could_not_run_is_not_a_judgement():
-    sources = {"petalburg-outdoor": SimpleNamespace(interior_map=(8, 4)), "rustboro-outdoor": SimpleNamespace(interior_map=(11, 5))}
+    sources = {
+        "petalburg-outdoor": SimpleNamespace(interior_map=(8, 4)),
+        "rustboro-outdoor": SimpleNamespace(interior_map=(11, 5)),
+    }
 
     def broken(world, start, goal):
         raise RuntimeError("the world is not built yet")
@@ -103,7 +111,10 @@ def test_pockets_with_no_road_to_a_center_are_dropped_when_other_spots_have_one(
 
 def test_when_no_spot_has_a_road_or_nothing_was_judged_the_candidates_stand():
     candidates = [(1, 1), (2, 2)]
-    assert rr.spots_with_a_way_out({(1, 1): rr._BEYOND_ANY_CENTER, (2, 2): rr._BEYOND_ANY_CENTER}, candidates) == candidates
+    assert (
+        rr.spots_with_a_way_out({(1, 1): rr._BEYOND_ANY_CENTER, (2, 2): rr._BEYOND_ANY_CENTER}, candidates)
+        == candidates
+    )
     assert rr.spots_with_a_way_out(None, candidates) == candidates
     assert rr.spots_with_a_way_out(rr._NO_WAY_OUT, candidates) == candidates
 

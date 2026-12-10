@@ -19,7 +19,14 @@ class FakeClock:
 
 
 def make(tmp_path, clock, **kw):
-    return FrameTimeLog(tmp_path / "frames.jsonl", 16.7, describe=lambda: {"bot_mode": "Test", "map": "M"}, clock=clock, sample=False, **kw)
+    return FrameTimeLog(
+        tmp_path / "frames.jsonl",
+        16.7,
+        describe=lambda: {"bot_mode": "Test", "map": "M"},
+        clock=clock,
+        sample=False,
+        **kw
+    )
 
 
 def rows(tmp_path):
@@ -115,6 +122,11 @@ def test_the_budget_check_names_each_limit_that_is_broken():
 
 def test_the_budget_check_reads_a_log_file(tmp_path):
     path = tmp_path / "log.jsonl"
-    path.write_text(json.dumps({"kind": "SLOW_FRAME", "total_ms": 40.0, "app_frame": 1}) + "\n" + json.dumps({"kind": "SUMMARY", "frames": 10, "app_frame": 9}) + "\n")
+    path.write_text(
+        json.dumps({"kind": "SLOW_FRAME", "total_ms": 40.0, "app_frame": 1})
+        + "\n"
+        + json.dumps({"kind": "SUMMARY", "frames": 10, "app_frame": 9})
+        + "\n"
+    )
     slow, summaries = load(path)
     assert len(slow) == 1 and summaries[0]["frames"] == 10

@@ -68,7 +68,10 @@ class CoveragePlan:
         return dict(self.targets).get(name)
 
     def describe(self) -> str:
-        moves = ", ".join(f"{name}->{level}" for name, level in self.targets if name in self.trainees) or "no training needed"
+        moves = (
+            ", ".join(f"{name}->{level}" for name, level in self.targets if name in self.trainees)
+            or "no training needed"
+        )
         covers = "; ".join(f"{species}: {'+'.join(who) or 'nobody'}" for species, who in self.covers)
         flags = []
         if self.exceeds_cap:
@@ -83,9 +86,7 @@ class CoveragePlan:
         )
 
 
-def densify(
-    steps: tuple[tuple[int, frozenset], ...], level: int, *, span: int
-) -> tuple[tuple[int, frozenset], ...]:
+def densify(steps: tuple[tuple[int, frozenset], ...], level: int, *, span: int) -> tuple[tuple[int, frozenset], ...]:
     """Every level from ``level`` through ``level + span`` (and through the member's last coverage step) as a plan option.
 
     ``steps`` lists only the levels where coverage changes, so a plan could only ever choose a member's level from those. That is wrong for a member

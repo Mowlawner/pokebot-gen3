@@ -41,7 +41,9 @@ def test_anything_unobservable_is_unknown_not_open():
 
 
 def runtime(policy, owned, captured=(), area_index=16):
-    snapshot = SimpleNamespace(party_available=True, pc_available=True, party=tuple(owned), pc=SimpleNamespace(pokemon=()))
+    snapshot = SimpleNamespace(
+        party_available=True, pc_available=True, party=tuple(owned), pc=SimpleNamespace(pokemon=())
+    )
     encounters = tuple(SimpleNamespace(status=CAPTURED, pokemon_identity=identity) for identity in captured)
     return SimpleNamespace(
         _rule_config=CampaignRulesConfig(gift_encounter_policy=policy),
@@ -71,9 +73,9 @@ def test_a_recorded_capture_in_the_area_does_not_make_the_area_claimed():
 
 def test_the_policy_is_validated_and_defaults_to_exempt():
     assert CampaignRulesConfig().gift_encounter_policy is GiftEncounterPolicy.EXEMPT
-    assert CampaignRulesConfig.from_names(["one_encounter_per_area"], gift_encounter_policy="met_location").gift_encounter_policy is (
-        GiftEncounterPolicy.MET_LOCATION
-    )
+    assert CampaignRulesConfig.from_names(
+        ["one_encounter_per_area"], gift_encounter_policy="met_location"
+    ).gift_encounter_policy is (GiftEncounterPolicy.MET_LOCATION)
     with pytest.raises(ValueError):
         CampaignRulesConfig.from_names([], gift_encounter_policy="bogus")
 
@@ -89,7 +91,9 @@ def test_the_yaml_schema_accepts_only_the_two_policies():
         NuzlockeRules(gift_encounter_policy="count")
 
 
-@pytest.mark.parametrize("status,expected", [(ClaimStatus.CLAIMED, False), (ClaimStatus.UNKNOWN, None), (ClaimStatus.NONE, True)])
+@pytest.mark.parametrize(
+    "status,expected", [(ClaimStatus.CLAIMED, False), (ClaimStatus.UNKNOWN, None), (ClaimStatus.NONE, True)]
+)
 def test_a_claimed_area_is_not_an_accessible_encounter_objective(status, expected):
     # The objective must not stay open when capture is refused, or the bot would loop on the area forever.
     from modules.map_data import MapRSE

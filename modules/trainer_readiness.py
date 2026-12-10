@@ -33,7 +33,6 @@ from modules.battle_readiness import (
 )
 from modules.pokemon import get_move_by_name, get_species_by_name
 
-
 # Pre-battle readiness is a gate that runs during campaign navigation. It
 # needs to establish safe progress into the known trainer, rather than solve
 # the complete battle at live-action depth. Keeping this projection shallow
@@ -275,8 +274,7 @@ def _roster_battle_plan(
                 if line.opponent_species == trainer_member.species
                 and line.opponent_level == trainer_member.level
                 and _preparation_line_is_sufficient(line.result)
-                and getattr(line.result, "active_faint_probability", 1.0)
-                <= _PRE_BATTLE_MAX_ACTIVE_FAINT_PROBABILITY
+                and getattr(line.result, "active_faint_probability", 1.0) <= _PRE_BATTLE_MAX_ACTIVE_FAINT_PROBABILITY
             )
             if matching:
                 best = max(
@@ -385,11 +383,7 @@ def _search_move(move, attacker, defender, index: int) -> SearchMove:
         critical_hit_chance=1 / 16,
         secondary_chance=max(0.0, min(1.0, float(getattr(move, "secondary_accuracy", 0.0) or 0.0))),
         secondary_effect=getattr(move, "effect", None),
-        damage_stat=(
-            "special_attack"
-            if getattr(getattr(move, "type", None), "kind", None) == "Special"
-            else "attack"
-        ),
+        damage_stat=("special_attack" if getattr(getattr(move, "type", None), "kind", None) == "Special" else "attack"),
     )
 
 
@@ -443,7 +437,9 @@ def live_storage_readiness_members(storage, *, excluded_box_numbers=frozenset())
 
     from modules.nuzlocke.benching import active_level_cap
 
-    cap = active_level_cap()  # a boxed member above the level cap is benched (owner, 2026-11-30): not a candidate until the cap allows it
+    cap = (
+        active_level_cap()
+    )  # a boxed member above the level cap is benched (owner, 2026-11-30): not a candidate until the cap allows it
     result = []
     for box in getattr(storage, "boxes", ()) or ():
         # A boxed Pokémon has no battle HP: it reads back at full health, so a dead Pokémon in the record box looks like a healthy
@@ -491,10 +487,9 @@ def _deeper_is_accepted(deeper: SearchResult) -> bool:
 
 
 def _needs_deepening(result: SearchResult) -> bool:
-    return (
-        getattr(result, "category", None) is SearchResultCategory.HORIZON_PROJECTION
-        and not _horizon_line_is_sufficient(result)
-    )
+    return getattr(
+        result, "category", None
+    ) is SearchResultCategory.HORIZON_PROJECTION and not _horizon_line_is_sufficient(result)
 
 
 def _search_pre_battle_line(
@@ -553,9 +548,7 @@ line_cache_hits = 0
 def _line_key(member: "TrainerReadinessMember", trainer_member, expected_exp) -> tuple | None:
     try:
         stats = (
-            None
-            if member.stats is None
-            else tuple(int(getattr(member.stats, name, 0) or 0) for name in _STAT_NAMES)
+            None if member.stats is None else tuple(int(getattr(member.stats, name, 0) or 0) for name in _STAT_NAMES)
         )
         return (
             member.party_index,
@@ -683,7 +676,9 @@ def _prefetch_lines_parallel(executor, checkpoint, members, expected_exp, deadli
                 state = _line_state(member, trainer_member, defender, expected_exp)
                 if state is None:
                     continue
-                future = executor.submit(_run_search, state, _PRE_BATTLE_SEARCH_TURNS, _PRE_BATTLE_SEARCH_NODES, seconds)
+                future = executor.submit(
+                    _run_search, state, _PRE_BATTLE_SEARCH_TURNS, _PRE_BATTLE_SEARCH_NODES, seconds
+                )
             except Exception:  # a broken pool must not fail the assessment: the sequential loop searches the rest
                 break
             entries.append((key, state, future))
@@ -763,7 +758,11 @@ def assess_trainer_checkpoint(
         line_executor=line_executor,
     )
     pc_members = tuple(pc_candidates or ())
-    if result.status is BattleReadinessStatus.READY or not pc_members or result.roster_action == "withdraw_pc_candidate":
+    if (
+        result.status is BattleReadinessStatus.READY
+        or not pc_members
+        or result.roster_action == "withdraw_pc_candidate"
+    ):
         return result
     members = tuple(party or ())
     if members and not isinstance(members[0], TrainerReadinessMember):
@@ -916,11 +915,7 @@ def _assess_trainer_checkpoint_party(
         per_party,
         required_hp_ratio,
     )
-    roster_ready = (
-        roster_opponent_count > 0
-        and roster_covered == roster_opponent_count
-        and roster_opening is not None
-    )
+    roster_ready = roster_opponent_count > 0 and roster_covered == roster_opponent_count and roster_opening is not None
 
     # When no party member is safe, evaluate explicitly supplied PC candidates
     # as a second roster tier.  The caller decides whether a PC transaction is
@@ -1006,9 +1001,7 @@ def _assess_trainer_checkpoint_party(
                     ),
                     default=1.0,
                 ),
-                pc_per_party[member.party_index][0].result.action_name
-                if pc_per_party[member.party_index]
-                else None,
+                pc_per_party[member.party_index][0].result.action_name if pc_per_party[member.party_index] else None,
             )
             for member in pc_members
         )
@@ -1102,19 +1095,13 @@ def _assess_trainer_checkpoint_party(
         lead_assessments + pc_leads,
         roster_action,
         active_faint_probability=(
-            established_search_probability(best_result, "active_faint_probability")
-            if best_result is not None
-            else None
+            established_search_probability(best_result, "active_faint_probability") if best_result is not None else None
         ),
         party_wipe_probability=(
-            established_search_probability(best_result, "party_wipe_probability")
-            if best_result is not None
-            else None
+            established_search_probability(best_result, "party_wipe_probability") if best_result is not None else None
         ),
         run_loss_probability=(
-            established_search_probability(best_result, "run_loss_probability")
-            if best_result is not None
-            else None
+            established_search_probability(best_result, "run_loss_probability") if best_result is not None else None
         ),
         roster_plan=roster_plan,
         roster_covered_opponents=roster_covered,
@@ -1152,13 +1139,17 @@ def choose_double_battle_partner(assessments, lead_party_index) -> int | None:
 
 
 _LIVE_ASSESSMENT_CACHE_LIMIT = 256
+
+
 def _assessment_is_final(result) -> bool:
     """A pending or superseded assessment is not an answer and must never be cached."""
 
     return str(getattr(result, "reason", "") or "") not in (PENDING_REASON, SUPERSEDED_REASON)
 
 
-_live_assessment_cache = ContractCache("live_trainer_assessment", limit=_LIVE_ASSESSMENT_CACHE_LIMIT, is_final=_assessment_is_final)
+_live_assessment_cache = ContractCache(
+    "live_trainer_assessment", limit=_LIVE_ASSESSMENT_CACHE_LIMIT, is_final=_assessment_is_final
+)
 
 # A search cut short by its time budget is not a settled answer, so it never enters the cache above. It is still a fact:
 # "no ready line within B seconds for exactly this party and trainer". Asking again with the same or a smaller budget
@@ -1526,7 +1517,15 @@ def to_plain_member(member: TrainerReadinessMember) -> TrainerReadinessMember:
         if getattr(learned, "move", None) is not None
     )
     return TrainerReadinessMember(
-        member.party_index, member.name, member.species, member.level, member.current_hp, member.max_hp, member.speed, moves, stats
+        member.party_index,
+        member.name,
+        member.species,
+        member.level,
+        member.current_hp,
+        member.max_hp,
+        member.speed,
+        moves,
+        stats,
     )
 
 
@@ -1614,18 +1613,27 @@ def guaranteed_win(readiness: BattleReadiness, checkpoint) -> tuple[bool, str]:
     members = [member for _opponent, member in plan]
     if sorted(opponents) != list(range(len(roster))) or len(set(members)) != len(members):
         return False, "the roster plan does not give every opposing slot its own party member"
-    by_member = {assessment.party_index: assessment for assessment in readiness.lead_assessments if assessment.source == "party"}
+    by_member = {
+        assessment.party_index: assessment for assessment in readiness.lead_assessments if assessment.source == "party"
+    }
     for opponent_index, party_index in plan:
         foe = roster[opponent_index]
         assessment = by_member.get(party_index)
         lines = [
             line
             for line in (assessment.lines if assessment is not None else ())
-            if line.opponent_species == getattr(foe, "species", None) and line.opponent_level == getattr(foe, "level", None)
+            if line.opponent_species == getattr(foe, "species", None)
+            and line.opponent_level == getattr(foe, "level", None)
         ]
         if not lines or not all(_line_is_guaranteed(line.result) for line in lines):
-            return False, f"the line for {getattr(foe, 'species', '?')} L{getattr(foe, 'level', '?')} is not a completed win on every branch"
-    return True, f"every one of {len(roster)} opposing slots has its own member with a completed, win-on-every-branch line"
+            return (
+                False,
+                f"the line for {getattr(foe, 'species', '?')} L{getattr(foe, 'level', '?')} is not a completed win on every branch",
+            )
+    return (
+        True,
+        f"every one of {len(roster)} opposing slots has its own member with a completed, win-on-every-branch line",
+    )
 
 
 def with_trainee_opening(readiness: BattleReadiness, checkpoint, members, trainee_slots) -> BattleReadiness:
@@ -1830,7 +1838,17 @@ def with_double_battle_check(
     key = (
         getattr(checkpoint, "checkpoint_id", None),
         round(ratio, 3),
-        tuple((m.party_index, m.species, m.level, m.current_hp, m.max_hp, tuple(str(getattr(l.move, "name", "")) for l in m.moves)) for m in members),
+        tuple(
+            (
+                m.party_index,
+                m.species,
+                m.level,
+                m.current_hp,
+                m.max_hp,
+                tuple(str(getattr(l.move, "name", "")) for l in m.moves),
+            )
+            for m in members
+        ),
     )
     try:
         if key in _double_check_cache:

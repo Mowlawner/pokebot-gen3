@@ -61,7 +61,9 @@ class StaticPortReachability:
                 metadata = get_map_metadata(map_id)
                 # A Cut tree is an object the map's own collision does not show; live perception blocks it, so the derivation must too
                 # (Petalburg Woods: with the trees at (19, 10) and (19, 11) invisible no trainer gated the north exit, live runs 37-39).
-                trainer_tiles = static_trainer_blocked_coordinates(map_id, metadata) | static_blocked_object_coordinates(map_id, metadata)
+                trainer_tiles = static_trainer_blocked_coordinates(
+                    map_id, metadata
+                ) | static_blocked_object_coordinates(map_id, metadata)
             except Exception:  # metadata unreadable: leave the map's own collision as it is
                 trainer_tiles = frozenset()
             world = NavigationWorld.from_overworld(
@@ -177,7 +179,9 @@ class StaticPortReachability:
                             regions[member[1]] = representative
         return regions
 
-    def region_representative(self, map_id: MapId, coordinate: Coordinate, capabilities: frozenset = frozenset()) -> Coordinate:
+    def region_representative(
+        self, map_id: MapId, coordinate: Coordinate, capabilities: frozenset = frozenset()
+    ) -> Coordinate:
         """A canonical tile of the walking area ``coordinate`` belongs to (``coordinate`` itself when the map or tile is not known).
 
         Every query here depends on a start tile only through what it can reach, so a cache keyed on this tile instead of the exact one gives
@@ -264,7 +268,11 @@ class StaticPortReachability:
                 found = by_entry.get((coordinate, edge.destination_map))
                 if found:
                     tiles |= found
-                elif not catalogued and (map_id, coordinate) in world.tiles and not world.tiles[(map_id, coordinate)].blocked:
+                elif (
+                    not catalogued
+                    and (map_id, coordinate) in world.tiles
+                    and not world.tiles[(map_id, coordinate)].blocked
+                ):
                     tiles.add(coordinate)
             # An edge none of whose tiles is a way out has no exit here: an empty set (not reachable), where ``None`` would read as "cannot tell" and
             # let the route pass. Route 22's north edge is a connection to Route 23 on paper, but every tile of it is a wall; the only way on is
@@ -274,7 +282,9 @@ class StaticPortReachability:
         self._source_cache[key] = result
         return result
 
-    def exit_distance(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()) -> int | None:
+    def exit_distance(
+        self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()
+    ) -> int | None:
         """Steps from the nearest arrival to ``edge``'s nearest standable source tile; ``None`` when unknown or unreachable."""
 
         if arrivals is None:
@@ -286,7 +296,9 @@ class StaticPortReachability:
         reachable = [distances[tile] for tile in sources if tile in distances]
         return min(reachable) if reachable else None
 
-    def exit_reachable(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()) -> bool | None:
+    def exit_reachable(
+        self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()
+    ) -> bool | None:
         if arrivals is None:
             return None
         sources = self._edge_sources(map_id, edge, capabilities)
@@ -323,12 +335,19 @@ class StaticPortReachability:
                 prewarm_static_map_observation(map_id)
                 tiles = _static_map_observations[map_id].tiles
                 metadata = get_map_metadata(map_id)
-                templates = {getattr(template, "local_id", None): template for template in getattr(metadata, "objects", ())}
+                templates = {
+                    getattr(template, "local_id", None): template for template in getattr(metadata, "objects", ())
+                }
                 # Observed as undefeated so the geometry exists for every trainer; the live flag is applied below.
-                trainers = tuple(replace(trainer, trainer_defeated=False) for trainer in static_trainer_observations(map_id, metadata, ()))
+                trainers = tuple(
+                    replace(trainer, trainer_defeated=False)
+                    for trainer in static_trainer_observations(map_id, metadata, ())
+                )
                 for trainer in trainers:
                     hazards = frozenset(
-                        location[1] for location in trainer_hazard_locations(trainer, tiles, trainers) if location[0] == map_id
+                        location[1]
+                        for location in trainer_hazard_locations(trainer, tiles, trainers)
+                        if location[0] == map_id
                     )
                     geometry[trainer.trainer_id] = (hazards, templates.get(getattr(trainer, "local_id", None)))
             except Exception:  # static data unavailable: no gates can be derived for this map
@@ -344,7 +363,9 @@ class StaticPortReachability:
                 result[trainer_id] = hazards
         return result
 
-    def _reachable_with_hazards_blocked(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities, blocked: frozenset) -> bool | None:
+    def _reachable_with_hazards_blocked(
+        self, map_id: MapId, arrivals, edge: WorldEdge, capabilities, blocked: frozenset
+    ) -> bool | None:
         """Whether ``edge``'s exit can be walked to from ``arrivals`` when the ``blocked`` tiles cannot be entered.
 
         The map's tiles are not copied (run 32: copying them per search made every campaign evaluation stall the frame thread for
@@ -382,7 +403,9 @@ class StaticPortReachability:
                 queue.append(destination)
         return False
 
-    def gate_trainers(self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()) -> tuple[str, ...] | None:
+    def gate_trainers(
+        self, map_id: MapId, arrivals, edge: WorldEdge, capabilities: frozenset = frozenset()
+    ) -> tuple[str, ...] | None:
         """Trainers whose sight line alone cuts the walk from ``arrivals`` to ``edge``'s exit (``()``: none; ``None``: cannot tell).
 
         The walk is possible with trainers as obstacles (their own tiles) and their sight lines crossable. A trainer is a gate when
@@ -402,7 +425,9 @@ class StaticPortReachability:
             cache[key] = self._derive_gate_trainers(map_id, arrivals, edge, capabilities)
         return cache[key]
 
-    def _derive_gate_trainers(self, map_id: MapId, arrivals: tuple, edge: WorldEdge, capabilities: frozenset) -> tuple[str, ...] | None:
+    def _derive_gate_trainers(
+        self, map_id: MapId, arrivals: tuple, edge: WorldEdge, capabilities: frozenset
+    ) -> tuple[str, ...] | None:
         hazards = self._trainer_hazards(map_id)
         if not hazards:
             return ()
@@ -427,7 +452,6 @@ class StaticPortReachability:
         distances = self._distances(map_id, arrivals, capabilities) or {}
         on_walk = tuple(sorted(f"~{trainer_id}" for trainer_id, tiles in hazards.items() if tiles & set(distances)))
         return on_walk
-
 
     def arrival_distance(
         self, map_id: MapId, arrivals, coordinate: Coordinate, capabilities: frozenset = frozenset()

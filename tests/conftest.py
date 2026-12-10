@@ -86,7 +86,8 @@ def _console_panels_are_not_rate_limited_across_tests():
 @pytest.fixture(autouse=True)
 def _unit_tests_see_no_free_items(request, monkeypatch):
     """Free-item discovery reads flags from whatever emulator stub an earlier test left in ``context``; a unit test of task selection must
-    not start seeing a Rare Candy in Petalburg because of test order. Tests of the pickups pass their own list (``pickups=``)."""
+    not start seeing a Rare Candy in Petalburg because of test order. Tests of the pickups pass their own list (``pickups=``).
+    """
 
     if request.node.get_closest_marker("emulator") or request.node.get_closest_marker("e2e"):
         return

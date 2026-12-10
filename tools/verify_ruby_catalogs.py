@@ -41,7 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         if not map_member.exists_on_rs and context.rom.is_rs:
             return set()
         metadata = get_map_metadata(map_member.value)
-        return {t.script_symbol for t in metadata.objects if t.script_symbol} | {e.script_symbol for e in metadata.bg_events if getattr(e, "kind", "") == "Script"}
+        return {t.script_symbol for t in metadata.objects if t.script_symbol} | {
+            e.script_symbol for e in metadata.bg_events if getattr(e, "kind", "") == "Script"
+        }
 
     problems = 0
     print("\nPokémon Centers (interior map, nurse script):")
@@ -51,7 +53,9 @@ def main(argv: list[str] | None = None) -> int:
         names = scripts_on(interior) if exists else set()
         ok = exists and source.script_symbol in names
         problems += not ok
-        print(f"  {'ok ' if ok else '-- '}{source.name:34} {'' if exists else 'map not on this game; '}{'' if ok or not exists else 'nurse script %r not found among ' % source.script_symbol + str(sorted(names))[:90]}")
+        print(
+            f"  {'ok ' if ok else '-- '}{source.name:34} {'' if exists else 'map not on this game; '}{'' if ok or not exists else 'nurse script %r not found among ' % source.script_symbol + str(sorted(names))[:90]}"
+        )
 
     print("\nPoké Marts (town, interior, clerk scripts, warp between):")
     for source in PokeballSourceRSE:
@@ -63,11 +67,16 @@ def main(argv: list[str] | None = None) -> int:
         names = scripts_on(interior)
         clerks_ok = all(clerk in names for clerk in source.clerk_symbols)
         warp_ok = any(
-            warp.destination_location.map_group_and_number == interior.value for warp in get_map_metadata(town.value).warps
+            warp.destination_location.map_group_and_number == interior.value
+            for warp in get_map_metadata(town.value).warps
         )
         ok = clerks_ok and warp_ok
         problems += not ok
-        detail = "" if ok else f"clerks {'ok' if clerks_ok else 'MISSING'}, warp {'ok' if warp_ok else 'MISSING'} (scripts there: {sorted(names)[:4]})"
+        detail = (
+            ""
+            if ok
+            else f"clerks {'ok' if clerks_ok else 'MISSING'}, warp {'ok' if warp_ok else 'MISSING'} (scripts there: {sorted(names)[:4]})"
+        )
         print(f"  {'ok ' if ok else '-- '}{source.name:30} {detail}")
 
     print("\nRoxanne:")
@@ -75,13 +84,17 @@ def main(argv: list[str] | None = None) -> int:
     from modules.trainer_catalog import active_trainer_catalog
 
     boss = EMERALD_BOSSES[0]
-    print(f"  boss table: {boss.display_name}, level cap {boss.level_cap}, preparation level {boss.preparation_level}, minimum level {boss.minimum_level}")
+    print(
+        f"  boss table: {boss.display_name}, level cap {boss.level_cap}, preparation level {boss.preparation_level}, minimum level {boss.minimum_level}"
+    )
     gym_leader_class = {"AXV": 25, "AXP": 25, "BPE": 32}.get(context.rom.game_code)
     for trainer in active_trainer_catalog():
         if trainer is not None and trainer.name.upper() == "ROXANNE":
             party = [(entry.species_index, entry.level) for entry in trainer.party]
             highest = max(level for _species, level in party)
-            print(f"  ROM catalog: trainer {trainer.trainer_id} class {trainer.trainer_class} (gym leader class {gym_leader_class}), party {party}, highest level {highest}")
+            print(
+                f"  ROM catalog: trainer {trainer.trainer_id} class {trainer.trainer_class} (gym leader class {gym_leader_class}), party {party}, highest level {highest}"
+            )
             if highest != boss.level_cap:
                 problems += 1
                 print(f"  -- the highest level in her party is {highest}, the boss table says {boss.level_cap}")

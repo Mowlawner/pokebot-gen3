@@ -318,9 +318,7 @@ def _open_pokemon_storage_menu(menu_index: int) -> Generator:
 
     # Select the correct section
     while get_task(storage_task_name).data_value(1) != menu_index:
-        context.emulator.press_button(
-            "Down" if get_task(storage_task_name).data_value(1) < menu_index else "Up"
-        )
+        context.emulator.press_button("Down" if get_task(storage_task_name).data_value(1) < menu_index else "Up")
         yield
     if context.rom.is_rs:
         while get_game_state_symbol() != "SUB_8096B38":
@@ -948,11 +946,15 @@ def interact_with_pc(actions: list[PCAction]) -> Generator:
         if len(actions_for_toss_items_menu) > 0:
             yield from _do_toss_items_actions(actions_for_toss_items_menu)
 
-        actions_for_deposit_items_menu = [action for action in actions if action.section is PCStorageSection.DepositItem]
+        actions_for_deposit_items_menu = [
+            action for action in actions if action.section is PCStorageSection.DepositItem
+        ]
         if len(actions_for_deposit_items_menu) > 0:
             yield from _do_deposit_items_actions(actions_for_deposit_items_menu)
 
-        actions_for_withdraw_items_menu = [action for action in actions if action.section is PCStorageSection.WithdrawItem]
+        actions_for_withdraw_items_menu = [
+            action for action in actions if action.section is PCStorageSection.WithdrawItem
+        ]
         if len(actions_for_withdraw_items_menu) > 0:
             yield from _do_withdraw_items_actions(actions_for_withdraw_items_menu)
     except Exception:

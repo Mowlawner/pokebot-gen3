@@ -236,7 +236,9 @@ class BattleListener(BotListener):
         )
 
     _UNOWNED_BATTLE_REPORT_FRAMES = 600
-    _STALE_PARTY_MENU_CLEANUP_MAX_FRAMES = 600  # the whole cleanup (B, the Start menu's fade, a second B) takes well under this
+    _STALE_PARTY_MENU_CLEANUP_MAX_FRAMES = (
+        600  # the whole cleanup (B, the Start menu's fade, a second B) takes well under this
+    )
 
     def _report_unowned_battle(self, frame: FrameInfo) -> None:
         """Say so when the ROM has been in a battle for a long time and no battle controller is on the stack (whatever this listener believes it reported).
@@ -300,9 +302,7 @@ class BattleListener(BotListener):
                 # the ROM is already waiting for the next party member, so
                 # resume with the normal battle controller directly.
                 restored_strategy_factory = getattr(bot_mode, "battle_strategy_for_restored_battle", None)
-                restored_strategy = (
-                    restored_strategy_factory() if callable(restored_strategy_factory) else None
-                )
+                restored_strategy = restored_strategy_factory() if callable(restored_strategy_factory) else None
                 if restored_strategy is None:
                     if context.bot_mode == "Campaign Progression":
                         restored_strategy = NuzlockeLevelBalancingBattleStrategy()
@@ -339,9 +339,7 @@ class BattleListener(BotListener):
             # to BattleAction.Fight and would silently construct the legacy
             # DefaultBattleStrategy.
             if action is None and explicit_policy_required:
-                raise BotModeError(
-                    "Campaign Progression returned no explicit battle strategy or action."
-                )
+                raise BotModeError("Campaign Progression returned no explicit battle strategy or action.")
             if action is BattleAction.Fight and explicit_policy_required:
                 raise BotModeError(
                     "Campaign Progression returned the legacy Fight action instead of an explicit battle strategy."
@@ -385,9 +383,7 @@ class BattleListener(BotListener):
                 if context.bot_mode == "Campaign Progression":
                     campaign_factory = getattr(bot_mode, "battle_strategy_for_restored_battle", None)
                     campaign_strategy = (
-                        campaign_factory()
-                        if callable(campaign_factory)
-                        else NuzlockeLevelBalancingBattleStrategy()
+                        campaign_factory() if callable(campaign_factory) else NuzlockeLevelBalancingBattleStrategy()
                     )
                     diagnostic_print(
                         lambda: (
@@ -500,7 +496,10 @@ class BattleListener(BotListener):
             # battle, and time. A live FireRed run latched at stage 1 after the campaign's own lead rotation (stage 1 waits for Emerald's ``Task_ShowStartMenu``,
             # which FireRed's Start menu never shows) and the next wild battle sat in its intro text for 14 minutes with nobody pressing anything.
             self._stale_party_menu_cleanup_frames += 1
-            if frame.game_state in self.battle_states or self._stale_party_menu_cleanup_frames > self._STALE_PARTY_MENU_CLEANUP_MAX_FRAMES:
+            if (
+                frame.game_state in self.battle_states
+                or self._stale_party_menu_cleanup_frames > self._STALE_PARTY_MENU_CLEANUP_MAX_FRAMES
+            ):
                 diagnostic_print(
                     lambda: (
                         "BATTLE_STALE_PARTY_MENU_RELEASED: "
@@ -731,8 +730,7 @@ class BattleListener(BotListener):
                 and pokemon.ability.name == "Pickup"
                 and (held_item := pokemon.held_item) is not None
                 and any(
-                    held_item.name.casefold().replace("’", "'")
-                    == pickup_name.casefold().replace("’", "'")
+                    held_item.name.casefold().replace("’", "'") == pickup_name.casefold().replace("’", "'")
                     for pickup_name in pickup_item_names
                 )
             ):
@@ -1337,7 +1335,10 @@ class HeldItemListener(BotListener):
         return indices
 
     def handle_frame(self, bot_mode: BotMode, frame: FrameInfo):
-        if not getattr(bot_mode, "held_item_maintenance_enabled", False) or frame.frame_count % self._CHECK_INTERVAL_FRAMES != 0:
+        if (
+            not getattr(bot_mode, "held_item_maintenance_enabled", False)
+            or frame.frame_count % self._CHECK_INTERVAL_FRAMES != 0
+        ):
             return
         if frame.game_state != GameState.OVERWORLD:
             return
@@ -1350,13 +1351,15 @@ class HeldItemListener(BotListener):
         blocker = (
             "script_running"
             if frame.script_stack
-            else "collecting"
-            if self.collect.__qualname__ in frame.controller_stack
-            else "restock"
-            if _restock_transaction_is_active()
-            else "avatar_moving"
-            if not player_avatar_is_standing_still()
-            else None
+            else (
+                "collecting"
+                if self.collect.__qualname__ in frame.controller_stack
+                else (
+                    "restock"
+                    if _restock_transaction_is_active()
+                    else "avatar_moving" if not player_avatar_is_standing_still() else None
+                )
+            )
         )
         if blocker is not None:
             self._idle_checks = 0
@@ -1392,7 +1395,8 @@ class HeldItemListener(BotListener):
             for key in taking:
                 self._attempts.pop(key, None)
             print_always(
-                lambda: "CAMPAIGN_HELD_ITEMS_TAKEN: " + ", ".join(str(getattr(item, "name", item)) for item in retrieved)
+                lambda: "CAMPAIGN_HELD_ITEMS_TAKEN: "
+                + ", ".join(str(getattr(item, "name", item)) for item in retrieved)
             )
         yield from plugin_picked_up_items(retrieved)
 

@@ -6,11 +6,27 @@ from modules import battle_plan_log
 from modules.nuzlocke.campaign_status import PANEL_WIDTH, CampaignStatus, format_status_panel, next_badge_text
 
 
-def summary(label="Shelly: Sand-attack x6, then Leech Life", faints=0.1, sacrifice=None, foe="Nosepass", intent="Shelly (Nincada) uses Sand-attack 6 times (lowers the foe's accuracy), then fights on with Leech Life"):
+def summary(
+    label="Shelly: Sand-attack x6, then Leech Life",
+    faints=0.1,
+    sacrifice=None,
+    foe="Nosepass",
+    intent="Shelly (Nincada) uses Sand-attack 6 times (lowers the foe's accuracy), then fights on with Leech Life",
+):
     return SimpleNamespace(
-        label=label, intent=intent, expected_faints=faints, turns=78.0, potions=3.3, clean_chance=0.9, sacrifice=sacrifice,
-        faint_chances=(("Shelly (Nincada)", 0.07),), stay_in_label="Andres (Wingull): Water Gun", stay_in_faints=1.5,
-        assumptions="foe follows its ROM trainer AI", next_label="use Sand-attack", foe=foe,
+        label=label,
+        intent=intent,
+        expected_faints=faints,
+        turns=78.0,
+        potions=3.3,
+        clean_chance=0.9,
+        sacrifice=sacrifice,
+        faint_chances=(("Shelly (Nincada)", 0.07),),
+        stay_in_label="Andres (Wingull): Water Gun",
+        stay_in_faints=1.5,
+        assumptions="foe follows its ROM trainer AI",
+        next_label="use Sand-attack",
+        foe=foe,
     )
 
 
@@ -28,8 +44,12 @@ def test_overworld_panel_has_the_next_badge_the_step_and_a_reason_and_every_line
 
 
 def test_a_reason_comes_from_readiness_when_the_party_is_not_ready():
-    readiness = SimpleNamespace(status=SimpleNamespace(value="not_ready"), reason="Nosepass out-lasts the party at level 8")
-    text = format_status_panel(CampaignStatus("Prepare the living party for Roxanne", None, "Navigate"), readiness=readiness)
+    readiness = SimpleNamespace(
+        status=SimpleNamespace(value="not_ready"), reason="Nosepass out-lasts the party at level 8"
+    )
+    text = format_status_panel(
+        CampaignStatus("Prepare the living party for Roxanne", None, "Navigate"), readiness=readiness
+    )
     assert "not ready to win yet: Nosepass" in text.replace("\n", " ")
     assert all(len(line) <= PANEL_WIDTH for line in lines(text))
 
@@ -48,7 +68,9 @@ def test_battle_panel_shows_the_idea_the_cost_the_risk_and_the_move_now():
     assert any(line.startswith("Biggest risk: Shelly (Nincada) 7%") for line in lines(text))
     assert lines(text)[-1] == "Now: use Sand-attack"
     assert all(len(line) <= PANEL_WIDTH for line in lines(text))
-    expecting = format_status_panel(CampaignStatus("x", None, "y"), plan=summary(faints=0.9, sacrifice="Shelly (Nincada)"), in_battle=True)
+    expecting = format_status_panel(
+        CampaignStatus("x", None, "y"), plan=summary(faints=0.9, sacrifice="Shelly (Nincada)"), in_battle=True
+    )
     assert "Expects to lose: Shelly (Nincada)" in expecting
 
 
@@ -64,7 +86,9 @@ def test_the_log_records_the_first_plan_as_intent_and_a_later_one_only_when_it_c
     first = battle_plan_log.take_pending()
     assert [entry["kind"] for entry in first] == ["battle_plan"] and first[0]["frame"] == 100
     assert first[0]["expected_faints"] == 0.1 and first[0]["staying_in_would_cost"]["expected_faints"] == 1.5
-    battle_plan_log.publish(summary(label="Andres: Water Gun", intent="Andres (Wingull) attacks with Water Gun"), frame=300)
+    battle_plan_log.publish(
+        summary(label="Andres: Water Gun", intent="Andres (Wingull) attacks with Water Gun"), frame=300
+    )
     revised = battle_plan_log.take_pending()
     assert [entry["kind"] for entry in revised] == ["battle_plan_revised"] and revised[0]["was"].startswith("Shelly")
     record = battle_plan_log.finish()
@@ -75,14 +99,19 @@ def test_the_log_records_the_first_plan_as_intent_and_a_later_one_only_when_it_c
 
 def test_each_opposing_pokemon_gets_its_own_plan_and_a_new_foe_is_not_a_revision():
     battle_plan_log.clear()
-    battle_plan_log.publish(summary(label="Andres: Water Gun", foe="Geodude", faints=0.0, intent="Andres (Wingull) attacks with Water Gun"), frame=10)
+    battle_plan_log.publish(
+        summary(label="Andres: Water Gun", foe="Geodude", faints=0.0, intent="Andres (Wingull) attacks with Water Gun"),
+        frame=10,
+    )
     battle_plan_log.publish(summary(label="John: Absorb", foe="Nosepass", faints=0.4), frame=20)
     battle_plan_log.publish(summary(label="John: Growl x2, then Absorb", foe="Nosepass", faints=0.3), frame=30)
     kinds = [(entry["kind"], entry["foe"]) for entry in battle_plan_log.take_pending()]
     assert kinds == [("battle_plan", "Geodude"), ("battle_plan", "Nosepass"), ("battle_plan_revised", "Nosepass")]
     record = battle_plan_log.finish()
     assert [item["foe"] for item in record["foes"]] == ["Geodude", "Nosepass"]
-    assert record["revisions"] == 1 and record["expected_faints"] == 0.4  # 0.0 for the Geodude plus 0.4 for the Nosepass opening plan
+    assert (
+        record["revisions"] == 1 and record["expected_faints"] == 0.4
+    )  # 0.0 for the Geodude plus 0.4 for the Nosepass opening plan
 
 
 def test_a_stale_plan_is_not_shown_against_a_later_fight():
@@ -106,7 +135,9 @@ def test_the_chronicle_writes_the_plan_entries_and_attaches_the_plan_to_the_batt
 
     store = Store()
     recorder = ChronicleRecorder(store)
-    snapshot = SimpleNamespace(frame=500, player=SimpleNamespace(map_group=11, map_number=3, map_name="RUSTBORO_CITY_GYM", coordinates=(1, 2)))
+    snapshot = SimpleNamespace(
+        frame=500, player=SimpleNamespace(map_group=11, map_number=3, map_name="RUSTBORO_CITY_GYM", coordinates=(1, 2))
+    )
     battle_plan_log.clear()
     battle_plan_log.publish(summary(), frame=480)
     recorder._record_battle_plans(snapshot)

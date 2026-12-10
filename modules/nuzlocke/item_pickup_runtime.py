@@ -18,7 +18,9 @@ _STEPS = {Direction.North: (0, -1), Direction.East: (1, 0), Direction.South: (0,
 _MAX_FRAMES = 2400
 
 
-def stand_options(tiles, target: tuple[int, int], *, underfoot: bool, start: tuple[int, int] | None = None, map_id=None):
+def stand_options(
+    tiles, target: tuple[int, int], *, underfoot: bool, start: tuple[int, int] | None = None, map_id=None
+):
     """``[(stand tile, direction to face), ...]``, nearest to ``start`` first.
 
     Underfoot: the item's own tile. Otherwise each walkable neighbour, facing the item. ``tiles`` maps a tile to an object with ``blocked``: the
@@ -85,7 +87,9 @@ def execute_item_pickup(pickup: Pickup, *, reader=None) -> Iterator[object]:
         diagnostic_print(lambda: f"PICKUP_TRAVEL: {pickup.pickup_id} to {pickup.map_name}", trace=True)
         yield from execute_existing_tactical_goal(
             NavigationGoal(
-                SemanticTarget.map(map_id), constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID), encounter_mode=EncounterMode.MOSTLY_AVOID
+                SemanticTarget.map(map_id),
+                constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+                encounter_mode=EncounterMode.MOSTLY_AVOID,
             )
         )
         observation = observe_agent()
@@ -94,7 +98,13 @@ def execute_item_pickup(pickup: Pickup, *, reader=None) -> Iterator[object]:
             observation = observe_agent()
     world = NavigationWorld.from_overworld(observation.overworld)
     target_walkable = pickup.kind == "hidden"
-    options = stand_options(world.tiles, target, underfoot=pickup.underfoot, start=tuple(observation.overworld.player_coordinates), map_id=canonical_map_id(observation.overworld.map_id))
+    options = stand_options(
+        world.tiles,
+        target,
+        underfoot=pickup.underfoot,
+        start=tuple(observation.overworld.player_coordinates),
+        map_id=canonical_map_id(observation.overworld.map_id),
+    )
     if not options:
         raise RuntimeError(f"PICKUP_NO_STANDING_TILE: {pickup.pickup_id} at {target}")
     reached = None
@@ -149,7 +159,9 @@ def execute_item_pickup(pickup: Pickup, *, reader=None) -> Iterator[object]:
         if at != stand:
             if away and settled >= 3:
                 # Stepped off the tile to turn toward a walkable item tile: step back, which leaves the avatar facing it.
-                executor.execute(AgentAction(AgentActionType.MOVE, direction=face, reason="step back to face the item"), observation)
+                executor.execute(
+                    AgentAction(AgentActionType.MOVE, direction=face, reason="step back to face the item"), observation
+                )
                 away = False
                 settled = 0
             elif settled > 30:
@@ -167,12 +179,16 @@ def execute_item_pickup(pickup: Pickup, *, reader=None) -> Iterator[object]:
             continue
         presses = facing_inputs(overworld.facing, face, target_walkable)
         if presses:
-            executor.execute(AgentAction(AgentActionType.MOVE, direction=presses[0], reason="face the item"), observation)
+            executor.execute(
+                AgentAction(AgentActionType.MOVE, direction=presses[0], reason="face the item"), observation
+            )
             away = len(presses) == 2
             settled = 0
             yield
             continue
-        executor.execute(AgentAction(AgentActionType.INTERACT, option=pickup.pickup_id, reason="take the free item"), observation)
+        executor.execute(
+            AgentAction(AgentActionType.INTERACT, option=pickup.pickup_id, reason="take the free item"), observation
+        )
         pressed_a = True
         attempts += 1
         settled = 0

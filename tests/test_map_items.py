@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 
 from modules.map_items import (
-    derive_map_items, load_map_items, map_items_from_json, map_items_to_json, pickup_available, artifact_path,
+    derive_map_items,
+    load_map_items,
+    map_items_from_json,
+    map_items_to_json,
+    pickup_available,
+    artifact_path,
 )
 from modules.scene_battles import EMERALD, FIRERED, SceneReader
 from modules.local_settings import pret_source_tree
@@ -119,7 +124,10 @@ def test_firered_has_the_route_one_potion_and_viridian_forest_items():
 
 @pytest.mark.parametrize(
     "game,variable,default",
-    [(FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))), (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald")))],
+    [
+        (FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))),
+        (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald"))),
+    ],
 )
 def test_the_artifact_is_what_its_source_derives(game, variable, default):
     root = Path(os.environ.get(variable, default))
@@ -129,6 +137,7 @@ def test_the_artifact_is_what_its_source_derives(game, variable, default):
 
 
 # -- scratch-value provenance (audit 2026-12-09: 48 of 59 FireRed gifts were dropped because ``VAR_RESULT`` was unreadable) --------------------
+
 
 class _Roomy(SceneReader):
     def __init__(self, room):
@@ -190,7 +199,11 @@ def test_an_artifact_written_before_provenance_existed_still_loads_and_stays_unk
 
 
 def test_the_shipped_route_1_potion_is_a_resolvable_bag_space_gift():
-    potion = next(p for p in load_map_items(FIRERED) if p.map_const == "MAP_ROUTE1" and p.item == "ITEM_POTION" and p.kind == "gift")
+    potion = next(
+        p
+        for p in load_map_items(FIRERED)
+        if p.map_const == "MAP_ROUTE1" and p.item == "ITEM_POTION" and p.kind == "gift"
+    )
     assert ("VAR_RESULT", "!=", "FALSE") in potion.conditions
     assert "bag_space:ITEM_POTION:1" in potion.condition_sources
     assert pickup_available(potion, _Roomy(True)) is True

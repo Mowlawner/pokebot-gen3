@@ -94,7 +94,9 @@ class GateLiveObservationTests(unittest.TestCase):
         self.assertEqual(len(recorder.diagnostics), 2)
 
     def test_unknown_guard_and_unissued_navigation_do_not_classify(self):
-        recorder = GateLiveObservationRecorder("session-1", guard_reader=lambda _symbol: (_ for _ in ()).throw(ValueError("unavailable")))
+        recorder = GateLiveObservationRecorder(
+            "session-1", guard_reader=lambda _symbol: (_ for _ in ()).throw(ValueError("unavailable"))
+        )
         recorder.arm("candidate-1", _edge(), guard=_guard())
         navigation = _navigation()
 

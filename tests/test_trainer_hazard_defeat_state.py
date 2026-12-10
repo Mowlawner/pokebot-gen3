@@ -25,7 +25,14 @@ def reachability(flags):
     instance = object.__new__(map_connectivity.StaticPortReachability)
     trainers = (FakeTrainer("trainer:(0, 19):1", 1), FakeTrainer("trainer:(0, 19):2", 2))
     templates = tuple(
-        type("Template", (), {"local_id": trainer.local_id, "is_trainer_defeated": property(lambda self, lid=trainer.local_id: flags[lid])})()
+        type(
+            "Template",
+            (),
+            {
+                "local_id": trainer.local_id,
+                "is_trainer_defeated": property(lambda self, lid=trainer.local_id: flags[lid]),
+            },
+        )()
         for trainer in trainers
     )
 
@@ -82,7 +89,14 @@ def test_an_unreadable_flag_keeps_the_trainer_a_hazard():
         template_flags = instance.__dict__["_hazard_cache"][MAP]
         broken = {}
         for trainer_id, (tiles, template) in template_flags.items():
-            template_type = type("Broken", (), {"local_id": template.local_id, "is_trainer_defeated": property(lambda self: (_ for _ in ()).throw(RuntimeError("x")))})
+            template_type = type(
+                "Broken",
+                (),
+                {
+                    "local_id": template.local_id,
+                    "is_trainer_defeated": property(lambda self: (_ for _ in ()).throw(RuntimeError("x"))),
+                },
+            )
             broken[trainer_id] = (tiles, template_type())
         instance.__dict__["_hazard_cache"][MAP] = broken
         assert sorted(instance._trainer_hazards(MAP)) == ["trainer:(0, 19):1", "trainer:(0, 19):2"]
@@ -95,7 +109,9 @@ def test_cached_gates_are_not_reused_across_a_change_in_who_is_defeated():
     flags = {1: False, 2: False}
     instance, patches = reachability(flags)
     calls = []
-    instance._derive_gate_trainers = lambda map_id, arrivals, edge, capabilities: calls.append(tuple(sorted(instance._trainer_hazards(map_id)))) or tuple(calls[-1])
+    instance._derive_gate_trainers = lambda map_id, arrivals, edge, capabilities: calls.append(
+        tuple(sorted(instance._trainer_hazards(map_id)))
+    ) or tuple(calls[-1])
     for context in patches:
         context.start()
     try:

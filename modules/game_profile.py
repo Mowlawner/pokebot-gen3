@@ -47,11 +47,15 @@ class GameProfile:
     # ``TRAINER_CLASS_*`` ids the rival's battles use. Emerald has a class of its own; in Ruby and Sapphire May, Brendan and Wally share ``POKEMON_TRAINER_3``
     # (no other trainer uses it, read from pret/pokeruby's trainers_en.h), so the class id identifies them.
     rival_class_ids: tuple[int, ...] = ()
-    battle_scene_option: tuple[int, int] | None = None  # (byte offset in save block 2, bit mask) of ``optionsBattleSceneOff``
+    battle_scene_option: tuple[int, int] | None = (
+        None  # (byte offset in save block 2, bit mask) of ``optionsBattleSceneOff``
+    )
     # (byte offset in save block 2, mask, value for FAST) of ``optionsTextSpeed``, for a game whose text speed the bot writes from the overworld (``battle_scene_option``).
     # ``None`` where the campaign sets it through the options menu instead (Emerald, Ruby and Sapphire).
     text_speed_option: tuple[int, int, int] | None = None
-    battle_style_option: tuple[int, int] | None = None  # (byte offset, bit mask) of ``optionsBattleStyle`` (1 is Set), where it was checked
+    battle_style_option: tuple[int, int] | None = (
+        None  # (byte offset, bit mask) of ``optionsBattleStyle`` (1 is Set), where it was checked
+    )
     notes: str = ""
 
     def party_entry_size(self, party_flags: int) -> int:
@@ -59,7 +63,9 @@ class GameProfile:
 
         size = self.trainer_party_entry_sizes[party_flags & 3]
         if size is None:
-            raise UnverifiedLayoutError(f"{self.display_name}: the party entry size for flags {party_flags & 3} is not verified")
+            raise UnverifiedLayoutError(
+                f"{self.display_name}: the party entry size for flags {party_flags & 3} is not verified"
+            )
         return size
 
 
@@ -179,7 +185,11 @@ def experimental_profile_ids() -> frozenset[str]:
     it is never read from a config file, and nothing sets it by default.
     """
 
-    return frozenset(item.strip().lower() for item in os.environ.get("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "").split(",") if item.strip())
+    return frozenset(
+        item.strip().lower()
+        for item in os.environ.get("POKEBOT_EXPERIMENTAL_GAME_PROFILES", "").split(",")
+        if item.strip()
+    )
 
 
 def campaign_profile_for(rom) -> GameProfile | None:

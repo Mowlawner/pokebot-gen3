@@ -51,7 +51,10 @@ def test_the_derivation_requires_agreeing_values_and_two_scenes(tmp_path):
     def tree(root, var, scenes):
         folder = root / "data" / "maps" / "Town"
         folder.mkdir(parents=True)
-        events = [{"type": "trigger", "x": x, "y": 0, "var": var, "var_value": value, "script": f"Town_Script{x}"} for x, value in scenes]
+        events = [
+            {"type": "trigger", "x": x, "y": 0, "var": var, "var_value": value, "script": f"Town_Script{x}"}
+            for x, value in scenes
+        ]
         (folder / "map.json").write_text(json.dumps({"name": "Town", "coord_events": events}))
 
     emerald, ruby = tmp_path / "e", tmp_path / "r"

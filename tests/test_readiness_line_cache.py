@@ -104,7 +104,9 @@ def test_the_search_is_not_cacheable_only_when_the_assessments_remaining_time_sh
             self.config = config
 
         def evaluate(self, state):
-            return SimpleNamespace(category=SearchResultCategory.HORIZON_PROJECTION, complete=True, budget_exhaustion=None)
+            return SimpleNamespace(
+                category=SearchResultCategory.HORIZON_PROJECTION, complete=True, budget_exhaustion=None
+            )
 
     monkeypatch.setattr(tr, "Expectiminimax", FakeSearch)
     monkeypatch.setattr(tr, "_horizon_line_is_sufficient", lambda result: False)
@@ -117,7 +119,9 @@ def test_the_search_is_not_cacheable_only_when_the_assessments_remaining_time_sh
 
     class TimedOut(FakeSearch):
         def evaluate(self, state):
-            return SimpleNamespace(category=SearchResultCategory.HORIZON_PROJECTION, complete=False, budget_exhaustion="time")
+            return SimpleNamespace(
+                category=SearchResultCategory.HORIZON_PROJECTION, complete=False, budget_exhaustion="time"
+            )
 
     monkeypatch.setattr(tr, "Expectiminimax", TimedOut)
     tr._search_pre_battle_line(object(), 0.5, [1], timed)  # the short search itself was cut by wall time
@@ -206,7 +210,9 @@ def test_the_deep_allowance_is_granted_in_line_order_and_each_distinct_line_is_s
     short = [job for job in executor.jobs if job[0] == tr._PRE_BATTLE_SEARCH_TURNS]
     deep = [job for job in executor.jobs if job[0] == tr._PRE_BATTLE_DEEP_TURNS]
     assert len(short) == 3  # three members, four identical foes: three distinct lines
-    assert len(deep) == tr._PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT  # and only the first lines in order get a deep search
+    assert (
+        len(deep) == tr._PRE_BATTLE_DEEP_SEARCHES_PER_ASSESSMENT
+    )  # and only the first lines in order get a deep search
 
 
 def test_a_broken_pool_falls_back_to_the_sequential_search(fake_search):

@@ -18,13 +18,26 @@ def foe_move(damage=(2, 3), accuracy=1.0, effect=None, secondary=0.0):
 
 def member(index, hp=30, damage=(2, 3), value_moves=((8, 10),), accuracy=1.0):
     moves = tuple(PlannerMove(i, f"M{i}", low, high, accuracy=accuracy) for i, (low, high) in enumerate(value_moves))
-    return PlannerSwitch(index, f"Bench{index}", hp, hp, damage[1], moves=moves, incoming_moves=(("Foe Hit", damage[0], damage[1], damage[1] * 2),))
+    return PlannerSwitch(
+        index,
+        f"Bench{index}",
+        hp,
+        hp,
+        damage[1],
+        moves=moves,
+        incoming_moves=(("Foe Hit", damage[0], damage[1], damage[1] * 2),),
+    )
 
 
 def context(**changes):
     values = dict(
         experience_reward=100,
-        experience_values=((0, 50.0), (1, 5.0), (2, 50.0), (3, 50.0)),  # slot 1 (the finisher) can use little of its share
+        experience_values=(
+            (0, 50.0),
+            (1, 5.0),
+            (2, 50.0),
+            (3, 50.0),
+        ),  # slot 1 (the finisher) can use little of its share
         experience_participants=(0,),
         active_party_index=0,
         active_hp=30,
@@ -55,7 +68,15 @@ def test_a_finisher_that_cannot_use_its_share_and_a_cheap_long_fight_grow_the_ch
 
 
 def test_a_hard_hitting_foe_keeps_the_chain_at_two():
-    heavy = context(opponent_hp=20, opponent_moves=(foe_move(damage=(20, 28)),), switches=(member(1, damage=(20, 28), value_moves=((9, 11),)), member(2, damage=(20, 28)), member(3, damage=(20, 28))))
+    heavy = context(
+        opponent_hp=20,
+        opponent_moves=(foe_move(damage=(20, 28)),),
+        switches=(
+            member(1, damage=(20, 28), value_moves=((9, 11),)),
+            member(2, damage=(20, 28)),
+            member(3, damage=(20, 28)),
+        ),
+    )
     assert _campaign_participant_limit(heavy) == 2
 
 

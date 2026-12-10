@@ -86,7 +86,9 @@ def rom_script_symbol(map_name: str, kind: str, x: int, y: int) -> tuple[int, st
     elif kind == "coord":
         candidates = [(e.local_coordinates, e.script_pointer) for e in metadata.coord_events]
     else:
-        candidates = [(e.local_coordinates, e.script_pointer) for e in metadata.bg_events if getattr(e, "kind", "") == "Script"]
+        candidates = [
+            (e.local_coordinates, e.script_pointer) for e in metadata.bg_events if getattr(e, "kind", "") == "Script"
+        ]
     from modules.game import get_symbol_name as symbol_name
 
     for coordinates, pointer in candidates:
@@ -132,7 +134,9 @@ def symbols_by_address_suffix() -> dict[str, list[str]]:
     return result
 
 
-def match_by_label_name(unresolved: set[str], emerald_labels: set[str], ruby_labels: dict[str, str | None]) -> dict[str, dict]:
+def match_by_label_name(
+    unresolved: set[str], emerald_labels: set[str], ruby_labels: dict[str, str | None]
+) -> dict[str, dict]:
     """Aliases for Emerald labels the event matching could not place: a label of the SAME NAME in pokeruby, found in the symbol table by the address its source comments.
 
     This covers the scripts other scripts call (``..._EventScript_GiveStarterEvent``, ``..._EventScript_GoSeeRival``). Only an exact name match with one symbol at that
@@ -147,7 +151,17 @@ def match_by_label_name(unresolved: set[str], emerald_labels: set[str], ruby_lab
             continue
         names = by_suffix.get(suffix, [])
         if len(names) == 1:
-            found[label] = {"symbols": names, "evidence": [{"matched_by": "label", "ruby_source_label": label, "source_address": "0x8" + suffix, "ruby_symbol": names[0]}]}
+            found[label] = {
+                "symbols": names,
+                "evidence": [
+                    {
+                        "matched_by": "label",
+                        "ruby_source_label": label,
+                        "source_address": "0x8" + suffix,
+                        "ruby_symbol": names[0],
+                    }
+                ],
+            }
     return found
 
 
@@ -160,16 +174,24 @@ def derive(emerald_tree: Path, ruby_tree: Path, labels: set[str] | None = None) 
     unresolved: dict[str, str] = {}
     for label, uses in emerald_uses(emerald, labels).items():
         if not uses:
-            unresolved[label] = "no event in pokeemerald's map JSON uses it (a map script or an event created by script)"
+            unresolved[label] = (
+                "no event in pokeemerald's map JSON uses it (a map script or an event created by script)"
+            )
             continue
         evidence = []
         for map_name, kind, x, y, graphics in uses:
             match_by = "tile"
-            ruby_hits = [(rx, ry, script) for k, rx, ry, script, g in ruby.get(map_name, []) if (k, rx, ry) == (kind, x, y)]
+            ruby_hits = [
+                (rx, ry, script) for k, rx, ry, script, g in ruby.get(map_name, []) if (k, rx, ry) == (kind, x, y)
+            ]
             if not ruby_hits and kind == "object" and graphics:
                 # A different tile, but the same character: the one object with this graphics id on both maps (never when either map has several).
                 same_emerald = [row for row in emerald.get(map_name, []) if row[0] == "object" and row[4] == graphics]
-                same_ruby = [(rx, ry, script) for k, rx, ry, script, g in ruby.get(map_name, []) if k == "object" and g == graphics]
+                same_ruby = [
+                    (rx, ry, script)
+                    for k, rx, ry, script, g in ruby.get(map_name, [])
+                    if k == "object" and g == graphics
+                ]
                 if len(same_emerald) == 1 and len(same_ruby) == 1:
                     ruby_hits, match_by = same_ruby, "graphics"
             if not ruby_hits:
@@ -180,14 +202,27 @@ def derive(emerald_tree: Path, ruby_tree: Path, labels: set[str] | None = None) 
                 continue
             pointer, symbol = found
             evidence.append(
-                {"map": map_name, "kind": kind, "emerald_tile": [x, y], "ruby_tile": [rx, ry], "matched_by": match_by, "ruby_source_label": ruby_label, "rom_pointer": hex(pointer), "ruby_symbol": symbol}
+                {
+                    "map": map_name,
+                    "kind": kind,
+                    "emerald_tile": [x, y],
+                    "ruby_tile": [rx, ry],
+                    "matched_by": match_by,
+                    "ruby_source_label": ruby_label,
+                    "rom_pointer": hex(pointer),
+                    "ruby_symbol": symbol,
+                }
             )
         if not evidence:
-            unresolved[label] = f"{len(uses)} Emerald event(s), none with a same-kind event on the same tile of the same-named Ruby map"
+            unresolved[label] = (
+                f"{len(uses)} Emerald event(s), none with a same-kind event on the same tile of the same-named Ruby map"
+            )
             continue
         aliases[label] = {"symbols": sorted({row["ruby_symbol"] for row in evidence}), "evidence": evidence}
     still = set(unresolved) | (set(labels_with_addresses(emerald_tree)) - set(aliases) - set(unresolved))
-    aliases.update(match_by_label_name(still, set(labels_with_addresses(emerald_tree)), labels_with_addresses(ruby_tree)))
+    aliases.update(
+        match_by_label_name(still, set(labels_with_addresses(emerald_tree)), labels_with_addresses(ruby_tree))
+    )
     for label in list(unresolved):
         if label in aliases:
             del unresolved[label]
@@ -215,7 +250,10 @@ def main(argv: list[str] | None = None) -> int:
     quoted = {name for name in quoted_symbols() if kind_of(name) == "event_script"}
     result = derive(Path(args.emerald_tree), Path(args.ruby_tree))
     labels = set(result["aliases"]) | set(result["unresolved"])
-    result["quoted"] = {name: ("resolved" if name in result["aliases"] else result["unresolved"].get(name, "not an event label")) for name in sorted(quoted)}
+    result["quoted"] = {
+        name: ("resolved" if name in result["aliases"] else result["unresolved"].get(name, "not an event label"))
+        for name in sorted(quoted)
+    }
     if not args.write:
         pass
     result.update(
@@ -226,7 +264,9 @@ def main(argv: list[str] | None = None) -> int:
             "emerald_source_revision": revision(Path(args.emerald_tree)),
         }
     )
-    print(f"{len(result['aliases'])} of {len(labels)} Emerald event script labels have a Ruby counterpart, {len(result['unresolved'])} do not")
+    print(
+        f"{len(result['aliases'])} of {len(labels)} Emerald event script labels have a Ruby counterpart, {len(result['unresolved'])} do not"
+    )
     resolved_quoted = [name for name, status in result["quoted"].items() if status == "resolved"]
     print(f"the {len(quoted)} labels the code quotes: {len(resolved_quoted)} resolved")
     for name, status in result["quoted"].items():

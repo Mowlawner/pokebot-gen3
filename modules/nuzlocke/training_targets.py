@@ -40,7 +40,9 @@ def blocked_party_indices(party, targets: Mapping, *, identity_of: Callable) -> 
     return tuple(blocked)
 
 
-def training_partners(trainee, party, targets: Mapping | None, *, identity_of: Callable, living_only: bool = True) -> list:
+def training_partners(
+    trainee, party, targets: Mapping | None, *, identity_of: Callable, living_only: bool = True
+) -> list:
     """The members that may help ``trainee`` train: living, not the trainee itself, and not blocked at their own target.
 
     A member at its target must not take part at all (it would be leveled past it), so it cannot be a partner. Every place that

@@ -245,7 +245,8 @@ class BotContext:
 
     def _report_manual_mode(self, previous_mode: str) -> None:
         """Say why the bot stopped (always on): the reason lives in ``message`` and was never logged, so a run that went Manual overnight left
-        nothing but a frame rate of 60 (live run 41: ``new_move: stop`` met a move-learning prompt in an evolution scene)."""
+        nothing but a frame rate of 60 (live run 41: ``new_move: stop`` met a move-learning prompt in an evolution scene).
+        """
 
         try:
             import traceback

@@ -168,7 +168,9 @@ class FrameTimeLog:
             stack = []
             while frame is not None and len(stack) < STACK_DEPTH:
                 code = frame.f_code
-                stack.append(f"{frame.f_globals.get('__name__', '?')}.{getattr(code, 'co_qualname', code.co_name)}:{frame.f_lineno}")
+                stack.append(
+                    f"{frame.f_globals.get('__name__', '?')}.{getattr(code, 'co_qualname', code.co_name)}:{frame.f_lineno}"
+                )
                 frame = frame.f_back
             self._samples.append((self._clock(), tuple(stack)))
 

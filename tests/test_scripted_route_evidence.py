@@ -115,7 +115,12 @@ def test_the_existing_bystander_promotion_selects_the_proven_trainer():
     evidence = ScriptedRouteEvidence(WOODS, "goal", (LYLE,), (LYLE,))
     analysis = RouteAnalysis(goal(), None, None, (), trainer_route_risks(evidence, WOODS))
     assert _trainer_risk_selected_for_engagement(analysis, CampaignReadinessPolicy()) == LYLE
-    assert _trainer_risk_selected_for_engagement(analysis, CampaignReadinessPolicy(), exclude_trainer_ids=frozenset({LYLE})) is None
+    assert (
+        _trainer_risk_selected_for_engagement(
+            analysis, CampaignReadinessPolicy(), exclude_trainer_ids=frozenset({LYLE})
+        )
+        is None
+    )
 
 
 # --- publishing and clearing, as the background navigation worker does it -------------------------------------

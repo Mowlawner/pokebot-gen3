@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from modules.locked_doors import artifact_path, derive_locked_tiles, load_locked_tiles, locked_tile_coordinates, locked_tiles_to_json
+from modules.locked_doors import (
+    artifact_path,
+    derive_locked_tiles,
+    load_locked_tiles,
+    locked_tile_coordinates,
+    locked_tiles_to_json,
+)
 from modules.scene_battles import EMERALD, FIRERED, SceneReader
 from modules.local_settings import pret_source_tree
 
@@ -45,7 +51,9 @@ def test_a_guarded_coordinate_event_that_only_talks_and_pushes_back_is_a_locked_
     (tmp_path / "data" / "maps" / "Testville" / "map.json").write_text(MAP_JSON)
     (tmp_path / "data" / "scripts" / "t.inc").write_text(SCRIPTS)
     tiles = derive_locked_tiles(tmp_path, FIRERED)
-    assert [(t.x, t.y, t.variable, t.operator, t.value) for t in tiles] == [(3, 4, "VAR_TEST_DOOR", "==", "0")]  # the scene sets a flag; the unguarded one is no door
+    assert [(t.x, t.y, t.variable, t.operator, t.value) for t in tiles] == [
+        (3, 4, "VAR_TEST_DOOR", "==", "0")
+    ]  # the scene sets a flag; the unguarded one is no door
 
 
 @pytest.mark.parametrize("game", [FIRERED, EMERALD])
@@ -72,7 +80,10 @@ def test_the_viridian_gym_door_is_closed_until_its_scene_variable_changes():
 
 @pytest.mark.parametrize(
     "game,variable,default",
-    [(FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))), (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald")))],
+    [
+        (FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))),
+        (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald"))),
+    ],
 )
 def test_the_artifact_is_what_its_source_derives(game, variable, default):
     root = Path(os.environ.get(variable, default))

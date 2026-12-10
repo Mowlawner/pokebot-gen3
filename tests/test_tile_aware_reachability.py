@@ -53,8 +53,13 @@ GATE_ON_SHORT = CampaignAccessRequirement("short:badge", SHORT, required_badges=
 
 def assess(graph, **kwargs):
     return assess_campaign_reachability(
-        state(**kwargs.pop("state_kwargs", {})), GOAL, graph=graph, checkpoints=(), access_requirements=(GATE_ON_LONG, GATE_ON_SHORT),
-        defeated_trainer_ids=frozenset(), **kwargs,
+        state(**kwargs.pop("state_kwargs", {})),
+        GOAL,
+        graph=graph,
+        checkpoints=(),
+        access_requirements=(GATE_ON_LONG, GATE_ON_SHORT),
+        defeated_trainer_ids=frozenset(),
+        **kwargs,
     )
 
 

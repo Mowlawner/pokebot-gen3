@@ -43,7 +43,11 @@ def table_scope(encounters) -> str:
     """A stable key for one area's wild table (species with their level range): one capture encounter."""
 
     rows = sorted(
-        (str(getattr(getattr(entry, "species", None), "name", "?")), int(getattr(entry, "min_level", 0) or 0), int(getattr(entry, "max_level", 0) or 0))
+        (
+            str(getattr(getattr(entry, "species", None), "name", "?")),
+            int(getattr(entry, "min_level", 0) or 0),
+            int(getattr(entry, "max_level", 0) or 0),
+        )
         for entry in encounters or ()
     )
     return hashlib.sha1(json.dumps(rows).encode()).hexdigest()[:12]

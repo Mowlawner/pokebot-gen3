@@ -8,16 +8,21 @@ def build_tree(root):
     maps = root / "data" / "maps" / "TestWoods"
     maps.mkdir(parents=True)
     (root / "data" / "scripts").mkdir(parents=True)
-    (maps / "map.json").write_text(json.dumps({
-        "id": "MAP_TEST_WOODS", "name": "TestWoods",
-        "coord_events": [{"type": "trigger", "x": 1, "y": 2, "script": "TestWoods_EventScript_Scene"}],
-        "bg_events": [],
-        "object_events": [
-            {"trainer_type": "TRAINER_TYPE_NORMAL", "script": "TestWoods_EventScript_Sightline"},
-            {"trainer_type": "TRAINER_TYPE_NONE", "script": "TestWoods_EventScript_Leader"},
-            {"trainer_type": "TRAINER_TYPE_NONE", "script": "TestWoods_EventScript_Villager"},
-        ],
-    }))
+    (maps / "map.json").write_text(
+        json.dumps(
+            {
+                "id": "MAP_TEST_WOODS",
+                "name": "TestWoods",
+                "coord_events": [{"type": "trigger", "x": 1, "y": 2, "script": "TestWoods_EventScript_Scene"}],
+                "bg_events": [],
+                "object_events": [
+                    {"trainer_type": "TRAINER_TYPE_NORMAL", "script": "TestWoods_EventScript_Sightline"},
+                    {"trainer_type": "TRAINER_TYPE_NONE", "script": "TestWoods_EventScript_Leader"},
+                    {"trainer_type": "TRAINER_TYPE_NONE", "script": "TestWoods_EventScript_Villager"},
+                ],
+            }
+        )
+    )
     (maps / "scripts.inc").write_text(
         "TestWoods_EventScript_Scene::\n"
         "\tlockall\n"
@@ -45,7 +50,11 @@ def build_tree(root):
 
 def test_scripted_battles_are_found_through_calls_and_continuations(tmp_path):
     build_tree(tmp_path)
-    known = [SimpleNamespace(script_symbol="TestWoods_EventScript_Scene", alternate_script_symbols=(), checkpoint_id="test:grunt")]
+    known = [
+        SimpleNamespace(
+            script_symbol="TestWoods_EventScript_Scene", alternate_script_symbols=(), checkpoint_id="test:grunt"
+        )
+    ]
     battles = scan(tmp_path, known)
     by_script = {item.entry_script: item for item in battles}
     assert set(by_script) == {"TestWoods_EventScript_Scene", "TestWoods_EventScript_Leader"}
@@ -68,10 +77,17 @@ def test_the_done_switch_is_what_the_script_tests_before_the_fight_and_sets_afte
     maps = tmp_path / "data" / "maps" / "TestGym"
     maps.mkdir(parents=True)
     (tmp_path / "data" / "scripts").mkdir(parents=True)
-    (maps / "map.json").write_text(json.dumps({
-        "id": "MAP_TEST_GYM", "name": "TestGym", "coord_events": [], "bg_events": [],
-        "object_events": [{"trainer_type": "TRAINER_TYPE_NONE", "script": "TestGym_EventScript_Leader"}],
-    }))
+    (maps / "map.json").write_text(
+        json.dumps(
+            {
+                "id": "MAP_TEST_GYM",
+                "name": "TestGym",
+                "coord_events": [],
+                "bg_events": [],
+                "object_events": [{"trainer_type": "TRAINER_TYPE_NONE", "script": "TestGym_EventScript_Leader"}],
+            }
+        )
+    )
     (maps / "scripts.inc").write_text(
         "TestGym_EventScript_Leader::\n"
         "\tgoto_if_set FLAG_DEFEATED_TEST_GYM, TestGym_EventScript_Done\n"

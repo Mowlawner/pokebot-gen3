@@ -17,7 +17,6 @@ from pathlib import Path
 from .gate_impact import EdgeKey
 from .gate_runtime_evidence import GateEdgeObservation
 
-
 LIVE_OBSERVATION_SCHEMA_VERSION = 2
 _VALID_OUTCOMES = frozenset({"blocked", "open"})
 _VALID_GUARD_STATES = frozenset({"satisfied", "unsatisfied", "unknown", "unavailable"})
@@ -297,9 +296,7 @@ class GateLiveObservationRecorder:
         actual_source_kind = source_kind or ("movement" if action_name == "MOVE" else "transition")
         bindings = self._bindings_for(edge, actual_source_kind)
         if not bindings and actual_source_kind == "transition" and self._bindings:
-            self._diagnostics.add(
-                f"ignored transition action for {_edge_sort_key(edge)}: no matching armed edge"
-            )
+            self._diagnostics.add(f"ignored transition action for {_edge_sort_key(edge)}: no matching armed edge")
         recorded = 0
         object_positions = _dynamic_object_positions(dynamic_objects)
         for binding in bindings:
@@ -353,11 +350,7 @@ class GateLiveObservationRecorder:
         if not bindings:
             return 0
         object_positions = _dynamic_object_positions(dynamic_objects)
-        pending_keys = tuple(
-            key
-            for key in self._pending
-            if key[1] == edge and key[2] == actual_source_kind
-        )
+        pending_keys = tuple(key for key in self._pending if key[1] == edge and key[2] == actual_source_kind)
         for key in pending_keys:
             self._pending.pop(key, None)
         recorded = 0
@@ -402,17 +395,11 @@ class GateLiveObservationRecorder:
             return 0
         action_name = getattr(getattr(navigation, "action_type", None), "name", "")
         actual_source_kind = source_kind or ("movement" if action_name == "MOVE" else "transition")
-        keys = tuple(
-            key
-            for key in self._pending
-            if key[1] == edge and key[2] == actual_source_kind
-        )
+        keys = tuple(key for key in self._pending if key[1] == edge and key[2] == actual_source_kind)
         if not keys:
             if not self._bindings_for(edge, actual_source_kind):
                 return 0
-            self._diagnostics.add(
-                f"ignored {actual_source_kind} outcome for {_edge_sort_key(edge)}: no issued action"
-            )
+            self._diagnostics.add(f"ignored {actual_source_kind} outcome for {_edge_sort_key(edge)}: no issued action")
             return 0
         if outcome not in _VALID_OUTCOMES:
             self._diagnostics.add(f"ignored navigation outcome {outcome!r}: expected 'blocked' or 'open'")
@@ -455,9 +442,7 @@ class GateLiveObservationRecorder:
         for key in keys:
             self._pending.pop(key, None)
         if keys:
-            self._diagnostics.add(
-                f"discarded {actual_source_kind} attempt for {_edge_sort_key(edge)}: {reason}"
-            )
+            self._diagnostics.add(f"discarded {actual_source_kind} attempt for {_edge_sort_key(edge)}: {reason}")
         return len(keys)
 
     def record_attempt(
@@ -496,9 +481,7 @@ class GateLiveObservationRecorder:
             self._diagnostics.add(f"rejected {candidate_id!r}: guard state is {guard_state!r}")
             return 0
         if guard_state == "satisfied" and outcome != "open":
-            self._diagnostics.add(
-                f"rejected {candidate_id!r}: a satisfied guard cannot produce blocked edge evidence"
-            )
+            self._diagnostics.add(f"rejected {candidate_id!r}: a satisfied guard cannot produce blocked edge evidence")
             return 0
         if confidence != "high":
             self._diagnostics.add(f"rejected {candidate_id!r}: explicit live evidence must be high confidence")
@@ -615,8 +598,7 @@ class GateLiveObservationRecorder:
                     list(self.fixture.player_coordinates) if self.fixture.player_coordinates is not None else None
                 ),
                 "object_positions": {
-                    str(local_id): list(coordinates)
-                    for local_id, coordinates in self.fixture.object_positions
+                    str(local_id): list(coordinates) for local_id, coordinates in self.fixture.object_positions
                 },
             }
         return payload
@@ -702,9 +684,7 @@ def load_gate_live_observer(path: str | Path) -> GateLiveObservationRecorder:
         )
         guard_payload = item.get("guard")
         if not isinstance(guard_payload, dict):
-            raise ValueError(
-                f"gate live binding {item.get('candidate_id', '<unknown>')!r} requires a ROM-backed guard"
-            )
+            raise ValueError(f"gate live binding {item.get('candidate_id', '<unknown>')!r} requires a ROM-backed guard")
         guard = GateGuardPredicate(
             symbol=str(guard_payload["symbol"]),
             operator=str(guard_payload["operator"]),

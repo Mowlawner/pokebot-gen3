@@ -194,7 +194,12 @@ def live_roster_facts(party: Iterable, active_index: int | None) -> RosterFacts:
         from modules.nuzlocke.identity import PokemonIdentity
 
         return roster_facts(
-            party, active_index, None, is_dead=nuzlocke_dead, benched_identities=frozen, identity_of=PokemonIdentity.from_pokemon
+            party,
+            active_index,
+            None,
+            is_dead=nuzlocke_dead,
+            benched_identities=frozen,
+            identity_of=PokemonIdentity.from_pokemon,
         )
     return roster_facts(party, active_index, active_level_cap(), is_dead=nuzlocke_dead)
 

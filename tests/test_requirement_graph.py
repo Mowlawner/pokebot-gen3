@@ -1,17 +1,32 @@
 import json
 
-from modules.nuzlocke.requirement_graph import cut_maps, detour_maps, explain, load, producers_of, script_effects, shortest_path
+from modules.nuzlocke.requirement_graph import (
+    cut_maps,
+    detour_maps,
+    explain,
+    load,
+    producers_of,
+    script_effects,
+    shortest_path,
+)
 
 
 def write_map(root, name, map_id, *, connections=(), warps=(), coords=(), objects=(), scripts=""):
     folder = root / "data" / "maps" / name
     folder.mkdir(parents=True)
-    (folder / "map.json").write_text(json.dumps({
-        "id": map_id, "name": name,
-        "connections": [{"map": target, "direction": "up"} for target in connections] or None,
-        "warp_events": [{"dest_map": target, "dest_warp_id": str(index)} for target, index in warps],
-        "coord_events": coords, "bg_events": [], "object_events": objects,
-    }))
+    (folder / "map.json").write_text(
+        json.dumps(
+            {
+                "id": map_id,
+                "name": name,
+                "connections": [{"map": target, "direction": "up"} for target in connections] or None,
+                "warp_events": [{"dest_map": target, "dest_warp_id": str(index)} for target, index in warps],
+                "coord_events": coords,
+                "bg_events": [],
+                "object_events": objects,
+            }
+        )
+    )
     (folder / "scripts.inc").write_text(scripts)
 
 
@@ -19,22 +34,55 @@ def build(root):
     (root / "data" / "scripts").mkdir(parents=True)
     write_map(root, "Start", "MAP_START", connections=["MAP_ROUTE"], scripts="")
     write_map(
-        root, "Route", "MAP_ROUTE", connections=["MAP_START", "MAP_TOWN"], warps=[("MAP_PASS", 0), ("MAP_PASS", 1)],
-        coords=[{"type": "trigger", "x": 1, "y": 1, "var": "VAR_ROUTE_STATE", "var_value": "0", "script": "Route_EventScript_Blocked"}],
+        root,
+        "Route",
+        "MAP_ROUTE",
+        connections=["MAP_START", "MAP_TOWN"],
+        warps=[("MAP_PASS", 0), ("MAP_PASS", 1)],
+        coords=[
+            {
+                "type": "trigger",
+                "x": 1,
+                "y": 1,
+                "var": "VAR_ROUTE_STATE",
+                "var_value": "0",
+                "script": "Route_EventScript_Blocked",
+            }
+        ],
         scripts=(
             "Route_EventScript_Blocked::\n\tlockall\n\tapplymovement LOCALID_PLAYER, Route_Movement_Back\n\twaitmovement 0\n\treleaseall\n\tend\n"
         ),
     )
     write_map(
-        root, "Pass", "MAP_PASS", warps=[("MAP_ROUTE", 0), ("MAP_ROUTE", 1)],
-        coords=[{"type": "trigger", "x": 2, "y": 2, "var": "VAR_PASS_STATE", "var_value": "0", "script": "Pass_EventScript_Scene"}],
+        root,
+        "Pass",
+        "MAP_PASS",
+        warps=[("MAP_ROUTE", 0), ("MAP_ROUTE", 1)],
+        coords=[
+            {
+                "type": "trigger",
+                "x": 2,
+                "y": 2,
+                "var": "VAR_PASS_STATE",
+                "var_value": "0",
+                "script": "Pass_EventScript_Scene",
+            }
+        ],
         scripts="Pass_EventScript_Scene::\n\ttrainerbattle_no_intro TRAINER_GRUNT, Pass_Text\n\tsetvar VAR_PASS_STATE, 1\n\tend\n",
     )
     write_map(
-        root, "Town", "MAP_TOWN", connections=["MAP_ROUTE"], warps=[("MAP_LAB", 0), ("MAP_GYM", 0)], scripts="",
+        root,
+        "Town",
+        "MAP_TOWN",
+        connections=["MAP_ROUTE"],
+        warps=[("MAP_LAB", 0), ("MAP_GYM", 0)],
+        scripts="",
     )
     write_map(
-        root, "Lab", "MAP_LAB", warps=[("MAP_TOWN", 0)],
+        root,
+        "Lab",
+        "MAP_LAB",
+        warps=[("MAP_TOWN", 0)],
         objects=[{"trainer_type": "TRAINER_TYPE_NONE", "script": "Lab_EventScript_Aide"}],
         scripts=(
             "Lab_EventScript_Aide::\n\tgoto_if_eq VAR_LAB_STATE, 4, Lab_EventScript_Give\n\tend\n\n"
@@ -42,12 +90,18 @@ def build(root):
         ),
     )
     write_map(
-        root, "Gym", "MAP_GYM", warps=[("MAP_TOWN", 1)],
+        root,
+        "Gym",
+        "MAP_GYM",
+        warps=[("MAP_TOWN", 1)],
         objects=[{"trainer_type": "TRAINER_TYPE_NONE", "script": "Gym_EventScript_Leader"}],
         scripts="Gym_EventScript_Leader::\n\ttrainerbattle_single TRAINER_LEADER, A, B, Gym_EventScript_Won\n\tend\n\nGym_EventScript_Won::\n\tsetflag FLAG_DEFEATED_GYM\n\tend\n",
     )
     write_map(
-        root, "Rival", "MAP_RIVAL_ROUTE", connections=["MAP_START"],
+        root,
+        "Rival",
+        "MAP_RIVAL_ROUTE",
+        connections=["MAP_START"],
         objects=[{"trainer_type": "TRAINER_TYPE_NONE", "script": "Rival_EventScript_Fight"}],
         scripts="Rival_EventScript_Fight::\n\ttrainerbattle_no_intro TRAINER_RIVAL, Rival_Text\n\tsetvar VAR_LAB_STATE, 4\n\tend\n",
     )

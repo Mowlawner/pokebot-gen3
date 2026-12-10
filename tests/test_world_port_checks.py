@@ -97,7 +97,9 @@ def test_a_background_table_leaves_the_per_destination_search_in_charge_until_it
         return original(key)
 
     world._build_port_table = slow_build
-    first = world.route(HUB, TOWN, check_ports=True)  # the table is still building: answered by the per-destination search
+    first = world.route(
+        HUB, TOWN, check_ports=True
+    )  # the table is still building: answered by the per-destination search
     assert first.maps[-1] == TOWN
     gate.set()
     world._table_executor.shutdown(wait=True)
@@ -107,7 +109,11 @@ def test_a_background_table_leaves_the_per_destination_search_in_charge_until_it
 
 def test_starting_in_the_dead_end_half_walks_back_out_first():
     route = graph(FakeReachability()).route(ROAD, TOWN, check_ports=True, from_coordinate=NORTH_ARRIVAL)
-    assert route.edges == (ROAD_TO_HUB_NORTH, HUB_SOUTH, ROAD_TO_TOWN)  # back out the way it came, then in by the south exit
+    assert route.edges == (
+        ROAD_TO_HUB_NORTH,
+        HUB_SOUTH,
+        ROAD_TO_TOWN,
+    )  # back out the way it came, then in by the south exit
 
 
 def test_starting_in_the_good_half_goes_straight_on():
@@ -175,7 +181,9 @@ class DistanceReachability(FakeReachability):
 def test_the_exact_cost_is_steps_plus_each_transitions_constant():
     g = graph(DistanceReachability())
     route = g.route(HUB, TOWN, check_ports=True)
-    assert g.route_cost(route, (1, 1), (4, 4)) == (3 + 10) + (3 + 10) + 2  # two edges (south exit, road onward) and the last leg
+    assert (
+        g.route_cost(route, (1, 1), (4, 4)) == (3 + 10) + (3 + 10) + 2
+    )  # two edges (south exit, road onward) and the last leg
     assert g.route_cost(route, None, None) is None  # no start tile: unknown, never guessed
 
 
@@ -196,7 +204,9 @@ def test_walking_cost_reachable_gated_unreachable_and_unknown():
     assert graph(never).walking_cost(here, town).status == "unreachable"
 
     unknown = graph(DistanceReachability(distance=None)).walking_cost(here, town)
-    assert unknown.status == "unknown" and unknown.route is not None  # a route exists in the graph; its legs cannot be priced
+    assert (
+        unknown.status == "unknown" and unknown.route is not None
+    )  # a route exists in the graph; its legs cannot be priced
 
 
 def test_a_graph_without_a_provider_reports_unknown_not_reachable():
@@ -400,7 +410,9 @@ def test_a_connection_exit_counts_only_where_the_transition_catalog_has_one():
     pallet, route21 = (3, 0), (3, 39)
     walkable = SimpleNamespace(blocked=False)
     tiles = {(pallet, (x, 19)): walkable for x in range(2, 7)}
-    connection = WorldEdge(pallet, route21, "connection", tuple((x, 19) for x in range(0, 12)), tuple((x, 0) for x in range(0, 12)))
+    connection = WorldEdge(
+        pallet, route21, "connection", tuple((x, 19) for x in range(0, 12)), tuple((x, 0) for x in range(0, 12))
+    )
 
     reachability = StaticPortReachability()
     world = SimpleNamespace(tiles=tiles)
@@ -426,7 +438,9 @@ def test_a_connection_edge_whose_every_tile_is_a_wall_is_not_an_exit_rather_than
     route22, route23 = (3, 41), (3, 42)
     wall = SimpleNamespace(blocked=True)
     tiles = {(route22, (x, 0)): wall for x in range(0, 4)}
-    edge = WorldEdge(route22, route23, "connection", tuple((x, 0) for x in range(0, 4)), tuple((x, 9) for x in range(0, 4)))
+    edge = WorldEdge(
+        route22, route23, "connection", tuple((x, 0) for x in range(0, 4)), tuple((x, 9) for x in range(0, 4))
+    )
     reachability = StaticPortReachability()
     reachability._worlds[(route22, False)] = (SimpleNamespace(tiles=tiles), {})
     assert reachability._edge_sources(route22, edge, frozenset()) == frozenset()
@@ -454,13 +468,17 @@ def test_every_walk_over_a_map_shares_one_neighbour_computation_per_tile():
         def neighbors(self, location):
             calls.append(location)
             x = location[1][0]
-            return [("Right", (map_id, (x + 1, 0)), False)] * (x + 1 < width) + [("Left", (map_id, (x - 1, 0)), False)] * (x > 0)
+            return [("Right", (map_id, (x + 1, 0)), False)] * (x + 1 < width) + [
+                ("Left", (map_id, (x - 1, 0)), False)
+            ] * (x > 0)
 
     reachability = StaticPortReachability()
     reachability._worlds[(map_id, False)] = (World(), {})
     first = reachability._distances(map_id, ((0, 0),), frozenset())
     after_first = len(calls)
-    second = reachability._distances(map_id, ((5, 0),), frozenset())  # a different arrival set: a new walk, but no new neighbour work
+    second = reachability._distances(
+        map_id, ((5, 0),), frozenset()
+    )  # a different arrival set: a new walk, but no new neighbour work
     third = reachability._distances(map_id, ((0, 0), (5, 0)), frozenset())
     assert first == {(x, 0): x for x in range(width)}
     assert second == {(x, 0): width - 1 - x for x in range(width)}
@@ -484,7 +502,9 @@ def test_a_deferring_caller_gets_route_not_ready_instead_of_a_frame_thread_searc
             world.route(HUB, TOWN, check_ports=True)
         assert world.walking_cost((HUB, (1, 1)), (TOWN, (2, 2))).status == "pending"
     assert fake.asked == []  # nothing was searched on this thread
-    assert world.route(HUB, TOWN, check_ports=True).maps[-1] == TOWN  # outside the block the per-destination search still answers
+    assert (
+        world.route(HUB, TOWN, check_ports=True).maps[-1] == TOWN
+    )  # outside the block the per-destination search still answers
     gate.set()
     world._table_executor.shutdown(wait=True)
     with defer_unready_routes():

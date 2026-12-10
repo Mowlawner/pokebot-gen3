@@ -201,12 +201,22 @@ def to_readiness_member(projected: ProjectedMember, party_index: int):
     from modules.trainer_readiness import TrainerReadinessMember
 
     try:
-        moves = tuple(SimpleNamespace(move=get_move_by_name(name), pp=get_move_by_name(name).pp) for name in projected.moves)
+        moves = tuple(
+            SimpleNamespace(move=get_move_by_name(name), pp=get_move_by_name(name).pp) for name in projected.moves
+        )
     except (KeyError, ValueError):
         return None
     if not moves:
         return None
     stats = SimpleNamespace(**projected.stats)
     return TrainerReadinessMember(
-        party_index, projected.name, projected.species, projected.level, projected.stats["hp"], projected.stats["hp"], projected.stats["speed"], moves, stats
+        party_index,
+        projected.name,
+        projected.species,
+        projected.level,
+        projected.stats["hp"],
+        projected.stats["hp"],
+        projected.stats["speed"],
+        moves,
+        stats,
     )

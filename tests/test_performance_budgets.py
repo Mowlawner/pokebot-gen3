@@ -35,8 +35,12 @@ def test_copying_a_search_state_stays_cheap():
     from modules.battle_expectiminimax import SearchMove, SearchState, replace as fast_replace
 
     state = SearchState(
-        player_hp=20, player_max_hp=20, opponent_hp=10, opponent_max_hp=10,
-        player_moves=(SearchMove(0, "Tackle", 10, 10),), opponent_moves=(SearchMove(0, "Tackle", 5, 5),),
+        player_hp=20,
+        player_max_hp=20,
+        opponent_hp=10,
+        opponent_max_hp=10,
+        player_moves=(SearchMove(0, "Tackle", 10, 10),),
+        opponent_moves=(SearchMove(0, "Tackle", 5, 5),),
     )
 
     def many():

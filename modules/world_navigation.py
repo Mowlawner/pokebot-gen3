@@ -110,7 +110,11 @@ class PortReachability(Protocol):
     """
 
     def exit_reachable(
-        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge", capabilities: frozenset = frozenset()
+        self,
+        map_id: MapId,
+        arrivals: tuple[Coordinate, ...] | None,
+        edge: "WorldEdge",
+        capabilities: frozenset = frozenset(),
     ) -> bool | None:
         """Whether ``edge``'s exit can be reached on foot from any of ``arrivals`` (``None`` arrivals: anywhere)."""
 
@@ -124,7 +128,11 @@ class PortReachability(Protocol):
         """Whether ``coordinate`` (or a standable tile beside it) can be reached on foot from any of ``arrivals``."""
 
     def exit_distance(
-        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge", capabilities: frozenset = frozenset()
+        self,
+        map_id: MapId,
+        arrivals: tuple[Coordinate, ...] | None,
+        edge: "WorldEdge",
+        capabilities: frozenset = frozenset(),
     ) -> int | None:
         """Walking steps from the nearest arrival to ``edge``'s exit; ``None`` when unknown or unreachable."""
 
@@ -151,7 +159,6 @@ class WalkingCost:
     cost: int | None = None
     requires: frozenset = frozenset()
     route: "WorldRoute | None" = None
-
 
 
 def route_with_edge_filter(graph: "WorldMapGraph", source_map: MapId, target_map: MapId, edge_allowed) -> WorldRoute:
@@ -246,9 +253,13 @@ class WorldMapGraph:
     def __init__(self, edges: tuple[WorldEdge, ...] = (), reachability: PortReachability | None = None):
         self.edges = edges
         self.reachability = reachability
-        self.unresolved_warps: tuple[tuple[MapId, int, str], ...] = ()  # (source map, warp index, reason) of warps with no describable destination
+        self.unresolved_warps: tuple[
+            tuple[MapId, int, str], ...
+        ] = ()  # (source map, warp index, reason) of warps with no describable destination
         self._route_failures: dict = {}  # route arguments -> the message of the WorldNavigationError they raise
-        self._port_tables: dict = {}  # (source, arrival tile, capabilities, reachability) -> the port-checked search from that source
+        self._port_tables: dict = (
+            {}
+        )  # (source, arrival tile, capabilities, reachability) -> the port-checked search from that source
         # ``True`` (the live graph): a table is built on a worker thread and the per-destination search answers until it is ready, so the frame
         # thread never waits for the walkability of the whole world. ``False`` (the default, and every test): the table is built in the call.
         self.background_tables = False
@@ -440,16 +451,20 @@ class WorldMapGraph:
                     pass
         # ``lru_cache`` does not remember an exception, and most candidate areas have NO walkable route: every refresh redid those searches in
         # full (up to 32 rejection rounds each). A failure is as pure a function of the arguments as a route, so it is remembered too.
-        failure_key = (source_map, target_map, prefer_interior, check_ports, from_coordinate, to_coordinate, capabilities, id(self.reachability))
+        failure_key = (
+            source_map,
+            target_map,
+            prefer_interior,
+            check_ports,
+            from_coordinate,
+            to_coordinate,
+            capabilities,
+            id(self.reachability),
+        )
         failure = self._route_failures.get(failure_key)
         if failure is not None:
             raise WorldNavigationError(failure)
-        if (
-            check_ports
-            and not prefer_interior
-            and self.reachability is not None
-            and source_map != target_map
-        ):
+        if check_ports and not prefer_interior and self.reachability is not None and source_map != target_map:
             # One search from the source answers every destination (``_port_table``); the per-destination search below stays for the cases it
             # does not cover (a destination tile, an interior preference, the same map) and for the moments before a background table is ready.
             table = self._port_table(source_map, from_coordinate, capabilities)
@@ -483,7 +498,9 @@ class WorldMapGraph:
 
     _PORT_TABLE_LIMIT = 256
 
-    def _port_table(self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> "_PortTable | None":
+    def _port_table(
+        self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset
+    ) -> "_PortTable | None":
         """The port-checked search from ``source_map``, built once and answering every destination (``None``: still being built).
 
         The per-destination search found a route, asked the port check about the edges on it, forbade a rejected pair and searched again; a
@@ -650,7 +667,10 @@ class WorldMapGraph:
                 for edge_out in self.outgoing(map_id):
                     if edge_out.destination_map == edge_in.source_map:
                         continue
-                    for trainer_id in gate_trainers(map_id, tuple(edge_in.destination_coordinates), edge_out, frozenset(capabilities)) or ():
+                    for trainer_id in (
+                        gate_trainers(map_id, tuple(edge_in.destination_coordinates), edge_out, frozenset(capabilities))
+                        or ()
+                    ):
                         found.add(trainer_id.lstrip("~"))
         cache[key] = tuple(sorted(found))
         return cache[key]
@@ -763,7 +783,10 @@ class WorldMapGraph:
             # part), which has to be walked around through other maps.
             if from_coordinate is None or to_coordinate is None:
                 return WorldRoute((source_map,), ())
-            if self.reachability.arrival_reaches(source_map, (from_coordinate,), to_coordinate, capabilities) is not False:
+            if (
+                self.reachability.arrival_reaches(source_map, (from_coordinate,), to_coordinate, capabilities)
+                is not False
+            ):
                 return WorldRoute((source_map,), ())
         forbidden_pairs: set[tuple[WorldEdge | None, WorldEdge]] = set()
         forbidden_ends: set[WorldEdge] = set()
@@ -832,9 +855,7 @@ class WorldMapGraph:
                     edges.append(walker[1])
                     walker = previous_state
                 edges.reverse()
-                return WorldRoute(
-                    (source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance
-                )
+                return WorldRoute((source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance)
             for edge in self.outgoing(current):
                 if (incoming, edge) in forbidden_pairs:
                     continue
@@ -884,7 +905,9 @@ class _PortTable:
         self.states = 0
 
     @classmethod
-    def build(cls, graph: "WorldMapGraph", source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> "_PortTable":
+    def build(
+        cls, graph: "WorldMapGraph", source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset
+    ) -> "_PortTable":
         table = cls(source_map)
         reachability = graph.reachability
         start = (source_map, None)
@@ -902,8 +925,10 @@ class _PortTable:
             current, incoming = state
             if incoming is not None and current not in table.best:
                 table.best[current] = (distance, state)
-            arrivals = (from_coordinate,) if incoming is None and from_coordinate is not None else (
-                None if incoming is None else incoming.destination_coordinates
+            arrivals = (
+                (from_coordinate,)
+                if incoming is None and from_coordinate is not None
+                else (None if incoming is None else incoming.destination_coordinates)
             )
             for edge in graph.outgoing(current):
                 if reachability.exit_reachable(current, arrivals, edge, capabilities) is False:
@@ -918,7 +943,9 @@ class _PortTable:
                 heapq.heappush(queue, (next_distance, order, next_state))
         return table
 
-    def route_to(self, target_map: MapId, to_coordinate=None, reachability=None, capabilities: frozenset = frozenset()) -> "WorldRoute | None":
+    def route_to(
+        self, target_map: MapId, to_coordinate=None, reachability=None, capabilities: frozenset = frozenset()
+    ) -> "WorldRoute | None":
         """The cheapest port-checked route to ``target_map``; with ``to_coordinate`` the arrival must also walk to that tile.
 
         A map can be entered by more than one edge (Route 104's south half from Petalburg, its north half out of the Woods), and which entry reaches a given tile is the
@@ -936,11 +963,21 @@ class _PortTable:
         else:
             found = None
             candidates = sorted(
-                ((distance, state) for state, distance in self.distances.items() if state[0] == target_map and state[1] is not None),
+                (
+                    (distance, state)
+                    for state, distance in self.distances.items()
+                    if state[0] == target_map and state[1] is not None
+                ),
                 key=lambda item: item[0],
             )
             for distance, state in candidates:
-                if reachability is None or reachability.arrival_reaches(target_map, state[1].destination_coordinates, to_coordinate, capabilities) is not False:
+                if (
+                    reachability is None
+                    or reachability.arrival_reaches(
+                        target_map, state[1].destination_coordinates, to_coordinate, capabilities
+                    )
+                    is not False
+                ):
                     found = (distance, state)
                     break
         if found is None:

@@ -20,9 +20,17 @@ def test_map_names_become_the_shared_enum_spelling():
 
 def test_the_stored_table_is_a_list_of_ruby_symbols_per_emerald_label_with_provenance():
     table = json.loads(DATA.read_text())
-    assert table["schema"] == 1 and table["rom"].startswith("AXV") and table["ruby_source_revision"] and table["emerald_source_revision"]
+    assert (
+        table["schema"] == 1
+        and table["rom"].startswith("AXV")
+        and table["ruby_source_revision"]
+        and table["emerald_source_revision"]
+    )
     assert len(table["aliases"]) > 1000
-    assert all(isinstance(symbols, list) and symbols and all(isinstance(name, str) for name in symbols) for symbols in table["aliases"].values())
+    assert all(
+        isinstance(symbols, list) and symbols and all(isinstance(name, str) for name in symbols)
+        for symbols in table["aliases"].values()
+    )
     # The clock the opening needs, the Birch bag, Roxanne's gym:
     for label in (
         "LittlerootTown_MaysHouse_2F_EventScript_WallClock",
@@ -31,17 +39,30 @@ def test_the_stored_table_is_a_list_of_ruby_symbols_per_emerald_label_with_prove
         "PetalburgCity_Gym_EventScript_Norman",
     ):
         assert label in table["aliases"], label
-    assert table["quoted"]["PlayersHouse_2F_EventScript_SetWallClock"] != "resolved"  # called by script, not an event: honest about it
+    assert (
+        table["quoted"]["PlayersHouse_2F_EventScript_SetWallClock"] != "resolved"
+    )  # called by script, not an event: honest about it
 
 
 @pytest.fixture
 def symbols(monkeypatch, tmp_path):
     (tmp_path / "rs_script_aliases.json").write_text(
-        json.dumps({"aliases": {"Emerald_Label": ["Ruby_One"], "Shared_A": ["Ruby_Shared"], "Shared_B": ["Ruby_Shared"], "Missing": ["Ruby_Not_Loaded"]}})
+        json.dumps(
+            {
+                "aliases": {
+                    "Emerald_Label": ["Ruby_One"],
+                    "Shared_A": ["Ruby_Shared"],
+                    "Shared_B": ["Ruby_Shared"],
+                    "Missing": ["Ruby_Not_Loaded"],
+                }
+            }
+        )
     )
     monkeypatch.setattr(game, "get_data_path", lambda: tmp_path)
     monkeypatch.setattr(game, "_symbols", {"RUBY_ONE": (0x100, 8), "RUBY_SHARED": (0x200, 8)})
-    monkeypatch.setattr(game, "_reverse_symbols", {0x100: ("RUBY_ONE", "Ruby_One", 8), 0x200: ("RUBY_SHARED", "Ruby_Shared", 8)})
+    monkeypatch.setattr(
+        game, "_reverse_symbols", {0x100: ("RUBY_ONE", "Ruby_One", 8), 0x200: ("RUBY_SHARED", "Ruby_Shared", 8)}
+    )
 
 
 def test_a_ruby_script_takes_the_emerald_name_in_both_directions(symbols):
@@ -86,4 +107,6 @@ def test_scripts_other_scripts_call_are_aliased_by_the_same_label_in_both_source
         "PetalburgCity_Gym_EventScript_ReturnFromWallyTutorial",
     ):
         assert label in table["aliases"], label
-    assert table["aliases"]["LittlerootTown_ProfessorBirchsLab_EventScript_GiveStarterEvent"] == ["LittlerootTown_ProfessorBirchsLab_EventScript_152CBE"]
+    assert table["aliases"]["LittlerootTown_ProfessorBirchsLab_EventScript_GiveStarterEvent"] == [
+        "LittlerootTown_ProfessorBirchsLab_EventScript_152CBE"
+    ]

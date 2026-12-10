@@ -51,7 +51,9 @@ class TestTrainerWalkingCosts:
         trainers = [("trainer:(0, 19):25", {(MAP, (21, 25)), (MAP, (22, 25)), (MAP, (23, 25)), ((0, 3), (1, 1))})]
         result = self.run(graph, trainers)
         assert result["trainer:(0, 19):25"].status == "reachable" and result["trainer:(0, 19):25"].cost == 98
-        assert all(source == START and target[0] == MAP for source, target, _ in graph.asked)  # the other map's tile was never asked
+        assert all(
+            source == START and target[0] == MAP for source, target, _ in graph.asked
+        )  # the other map's tile was never asked
         assert all(caps == frozenset({"surf"}) for _, _, caps in graph.asked)  # the held field moves are passed through
 
     def test_a_graph_without_a_tile_provider_cannot_judge(self):
@@ -69,7 +71,11 @@ class TestTrainerWalkingCosts:
 
 
 class TestWalkableTrainers:
-    trainers = [("near-but-cut-off", {(MAP, (21, 25))}), ("far-but-walkable", {(MAP, (18, 67))}), ("no-verdict", {((0, 3), (1, 1))})]
+    trainers = [
+        ("near-but-cut-off", {(MAP, (21, 25))}),
+        ("far-but-walkable", {(MAP, (18, 67))}),
+        ("no-verdict", {((0, 3), (1, 1))}),
+    ]
 
     def filtered(self, costs):
         runtime._unwalkable_preparation_trainers_reported.clear()
@@ -108,8 +114,12 @@ def test_preparation_selects_the_walkable_trainer_not_the_nearest_one():
 
     from modules.overworld import ObjectObservation
 
-    near = ObjectObservation(local_id=3, location=(MAP, (30, 55)), trainer_type="Normal", trainer_range=3, trainer_defeated=False)
-    far = ObjectObservation(local_id=4, location=(MAP, (18, 67)), trainer_type="Normal", trainer_range=3, trainer_defeated=False)
+    near = ObjectObservation(
+        local_id=3, location=(MAP, (30, 55)), trainer_type="Normal", trainer_range=3, trainer_defeated=False
+    )
+    far = ObjectObservation(
+        local_id=4, location=(MAP, (18, 67)), trainer_type="Normal", trainer_range=3, trainer_defeated=False
+    )
     overworld = SimpleNamespace(map_id=MAP, player_coordinates=(29, 57), objects=(near, far))
     costs = {near.trainer_id: WalkingCost("unreachable"), far.trainer_id: WalkingCost("reachable", 43)}
 
@@ -156,7 +166,9 @@ class TestReturnToTrainingSpot:
             patch.object(runtime, "get_player_location", lambda: (current_map, (1, 1))),
             patch.object(runtime, "AgentControlLoop", RecordingLoop),
             patch.object(runtime, "observe_agent", lambda goal=None: None),
-            patch.object(runtime, "_travel_to_training_map", lambda target, spot=None: trips.append(target) or iter(())),
+            patch.object(
+                runtime, "_travel_to_training_map", lambda target, spot=None: trips.append(target) or iter(())
+            ),
         ):
             for _ in runtime._return_to_training_spot(self.WOODS, (4, 17)):
                 pass

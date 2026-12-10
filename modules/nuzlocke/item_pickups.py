@@ -111,7 +111,10 @@ def _item_table() -> dict[str, ItemFacts]:
     table: dict[str, ItemFacts] = {}
     for item in items:
         facts = ItemFacts(
-            item["name"], int(item["price"]), str(item["pocket"]), item.get("battle_use"),
+            item["name"],
+            int(item["price"]),
+            str(item["pocket"]),
+            item.get("battle_use"),
             int(item["parameter"]) if item.get("battle_use") == "healing" or item.get("field_use") == "healing" else 0,
         )
         if _compact(item["name"]):
@@ -133,6 +136,7 @@ def item_facts(constant: str) -> ItemFacts | None:
 
 
 # -- value ----------------------------------------------------------------------------------------------------------------------------
+
 
 def _shortfall(have: int | None, target: int) -> int:
     return 0 if have is None else max(0, target - have)
@@ -158,17 +162,26 @@ def pickup_value(item: str, quantity: int, supply: SupplyPosition) -> PickupValu
     useful = min(quantity, needed)
     use = useful * facts.price + (quantity - useful) * sell
     if useful:
-        return PickupValue(sell * quantity, use, f"{quantity} {facts.name}: {useful} fill the short {kind} (buy price {facts.price}), the rest sell for {sell}")
+        return PickupValue(
+            sell * quantity,
+            use,
+            f"{quantity} {facts.name}: {useful} fill the short {kind} (buy price {facts.price}), the rest sell for {sell}",
+        )
     return PickupValue(sell * quantity, use, f"{quantity} {facts.name}: sells for {sell} each (no reserve needs it)")
 
 
 def _cures_only_poison(facts: ItemFacts) -> bool:
     from modules.nuzlocke.resource_policy import RecoveryKind, classify_recovery_item
 
-    return facts.battle_use == "healing" and facts.hp_restore == 0 and classify_recovery_item(facts.name, 0) is RecoveryKind.POISON
+    return (
+        facts.battle_use == "healing"
+        and facts.hp_restore == 0
+        and classify_recovery_item(facts.name, 0) is RecoveryKind.POISON
+    )
 
 
 # -- the decision ---------------------------------------------------------------------------------------------------------------------
+
 
 @dataclass(frozen=True, slots=True)
 class PickupSituation:
@@ -185,9 +198,20 @@ class PickupSituation:
     reachable_without_battle: bool = True
 
 
-def assess_pickup(pickup: Pickup, situation: PickupSituation, supply: SupplyPosition, policy: PickupPolicy = PickupPolicy()) -> PickupAssessment:
+def assess_pickup(
+    pickup: Pickup, situation: PickupSituation, supply: SupplyPosition, policy: PickupPolicy = PickupPolicy()
+) -> PickupAssessment:
     def result(verdict, reason, value=0):
-        return PickupAssessment(pickup.pickup_id, pickup.item, pickup.quantity, verdict, reason, value, situation.detour_steps, situation.risky)
+        return PickupAssessment(
+            pickup.pickup_id,
+            pickup.item,
+            pickup.quantity,
+            verdict,
+            reason,
+            value,
+            situation.detour_steps,
+            situation.risky,
+        )
 
     if situation.available is False:
         return result(PickupVerdict.SKIP, "already taken, hidden, or ruled out by the game's flags")
@@ -211,7 +235,11 @@ def assess_pickup(pickup: Pickup, situation: PickupSituation, supply: SupplyPosi
     weight = policy.risky_detour_multiplier if situation.risky else 1.0
     cost = round(situation.detour_steps * policy.yen_per_step * weight)
     if worth.yen >= cost:
-        return result(PickupVerdict.COLLECT, f"a {situation.detour_steps}-step round trip costs ~{cost}, worth {worth.yen}; {worth.reason}", worth.yen)
+        return result(
+            PickupVerdict.COLLECT,
+            f"a {situation.detour_steps}-step round trip costs ~{cost}, worth {worth.yen}; {worth.reason}",
+            worth.yen,
+        )
     danger = " (wild fights there are risky for this party)" if situation.risky else ""
     return result(
         PickupVerdict.DEFER,
@@ -263,6 +291,16 @@ def area_is_risky(party, encounters, *, exposure_fn: Callable | None = None) -> 
 
 
 __all__ = [
-    "ItemFacts", "PickupAssessment", "PickupPolicy", "PickupSituation", "PickupValue", "PickupVerdict", "SupplyPosition",
-    "area_is_risky", "assess_pickup", "capture_gap", "item_facts", "pickup_value",
+    "ItemFacts",
+    "PickupAssessment",
+    "PickupPolicy",
+    "PickupSituation",
+    "PickupValue",
+    "PickupVerdict",
+    "SupplyPosition",
+    "area_is_risky",
+    "assess_pickup",
+    "capture_gap",
+    "item_facts",
+    "pickup_value",
 ]

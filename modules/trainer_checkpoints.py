@@ -16,7 +16,6 @@ from dataclasses import dataclass, replace
 from modules.console import diagnostic_print
 from modules.map_data import MapRSE
 
-
 _last_source_resolution_probe: tuple | None = None
 _source_checkpoint_cache: dict[tuple, "TrainerCheckpoint | None"] = {}
 
@@ -286,7 +285,11 @@ def _story_checkpoints() -> tuple[TrainerCheckpoint, ...]:
                 script_symbol=event.script,
                 alternate_script_symbols=tuple(script for script in scene.scripts if script != event.script),
                 candidate_id=scene.scene_id,
-                provenance=(("game", scene.game), ("source_revision", scene.source_revision), ("scanner", scene.scanner_version)),
+                provenance=(
+                    ("game", scene.game),
+                    ("source_revision", scene.source_revision),
+                    ("scanner", scene.scanner_version),
+                ),
                 confidence="derived_from_source",
                 verification_status="derived",
             )
@@ -295,7 +298,9 @@ def _story_checkpoints() -> tuple[TrainerCheckpoint, ...]:
 
 
 def _story_checkpoint(checkpoint_id: str) -> "TrainerCheckpoint | None":
-    return next((checkpoint for checkpoint in _HOENN_STORY_CHECKPOINTS if checkpoint.checkpoint_id == checkpoint_id), None)
+    return next(
+        (checkpoint for checkpoint in _HOENN_STORY_CHECKPOINTS if checkpoint.checkpoint_id == checkpoint_id), None
+    )
 
 
 # Script-driven story battles only. Trainers that stand in the way (Calvin, Gina and Mia, ...) are not listed: they are derived from the
@@ -348,7 +353,7 @@ def completion_fact_name(completion) -> str | None:
     predicate_id = getattr(completion, "predicate_id", None)
     prefix = "campaign_fact:"
     if isinstance(predicate_id, str) and predicate_id.startswith(prefix):
-        return predicate_id[len(prefix):] or None
+        return predicate_id[len(prefix) :] or None
     return None
 
 
@@ -543,7 +548,10 @@ def _trainer_checkpoint_for_live_battle() -> TrainerCheckpoint | None:
         return None
 
 
-from modules.trainer_identity import parse_trainer_affordance, trainer_ids_match  # noqa: E402  (shared spelling-tolerant parser)
+from modules.trainer_identity import (
+    parse_trainer_affordance,
+    trainer_ids_match,
+)  # noqa: E402  (shared spelling-tolerant parser)
 
 
 def _static_checkpoint_for_affordance(trainer_affordance_id: str | None) -> TrainerCheckpoint | None:
@@ -614,10 +622,16 @@ def _derived_scene_checkpoint(exact: "TrainerCheckpoint | None") -> "TrainerChec
         from modules.scene_battles import LiveSceneReader, load_scene_battles, resolve_variants
         from modules.trainer_catalog import active_trainer_catalog
 
-        scene = next((candidate for candidate in load_scene_battles() if candidate.scene_id == exact.candidate_id), None)
+        scene = next(
+            (candidate for candidate in load_scene_battles() if candidate.scene_id == exact.candidate_id), None
+        )
         if scene is None:
             return None
-        trainer_ids = {variant.trainer_id for variant in resolve_variants(scene, LiveSceneReader()) if variant.trainer_id is not None}
+        trainer_ids = {
+            variant.trainer_id
+            for variant in resolve_variants(scene, LiveSceneReader())
+            if variant.trainer_id is not None
+        }
         if len(trainer_ids) != 1:
             return None
         trainer_id = next(iter(trainer_ids))
@@ -660,10 +674,17 @@ def _scripted_scene_checkpoint(trainer_affordance_id: str, script_symbol: str | 
         from modules.trainer_catalog import active_trainer_catalog
 
         scenes = load_scene_battles(active_game())
-        scene = next((c for c in scenes if trainer_affordance_id in c.scripts or (script_symbol and script_symbol in c.scripts)), None)
+        scene = next(
+            (c for c in scenes if trainer_affordance_id in c.scripts or (script_symbol and script_symbol in c.scripts)),
+            None,
+        )
         if scene is None or scene.map_id is None:
             return None
-        trainer_ids = {variant.trainer_id for variant in resolve_variants(scene, LiveSceneReader()) if variant.trainer_id is not None}
+        trainer_ids = {
+            variant.trainer_id
+            for variant in resolve_variants(scene, LiveSceneReader())
+            if variant.trainer_id is not None
+        }
         if len(trainer_ids) != 1:
             return None
         trainer_id = next(iter(trainer_ids))
@@ -671,7 +692,9 @@ def _scripted_scene_checkpoint(trainer_affordance_id: str, script_symbol: str | 
         record = catalog[trainer_id] if 0 <= trainer_id < len(catalog) else None
         if record is None:
             return None
-        checkpoint = _checkpoint_from_catalog_record(record, map_id=scene.map_id, trainer_affordance_id=trainer_affordance_id)
+        checkpoint = _checkpoint_from_catalog_record(
+            record, map_id=scene.map_id, trainer_affordance_id=trainer_affordance_id
+        )
         if checkpoint is None:
             return None
         return replace(
@@ -679,7 +702,11 @@ def _scripted_scene_checkpoint(trainer_affordance_id: str, script_symbol: str | 
             script_symbol=scene.events[0].script,
             alternate_script_symbols=tuple(script for script in scene.scripts if script != scene.events[0].script),
             candidate_id=scene.scene_id,
-            provenance=(("game", scene.game), ("source_revision", scene.source_revision), ("scanner", scene.scanner_version)),
+            provenance=(
+                ("game", scene.game),
+                ("source_revision", scene.source_revision),
+                ("scanner", scene.scanner_version),
+            ),
             confidence="derived_from_source",
             verification_status="derived",
         )
@@ -795,8 +822,7 @@ def trainer_checkpoint_for_source(
                 continue
             checkpoint = _checkpoint_from_catalog_record(
                 record,
-                map_id=_map_id_from_affordance(trainer_affordance_id)
-                or getattr(exact, "map_id", None),
+                map_id=_map_id_from_affordance(trainer_affordance_id) or getattr(exact, "map_id", None),
                 trainer_affordance_id=trainer_affordance_id,
             )
             if checkpoint is not None:
@@ -961,10 +987,7 @@ def trainer_checkpoints_for_map(map_id) -> tuple[TrainerCheckpoint, ...]:
         guard_values = read_binding_guard_values()
 
         for binding in active_trigger_bindings():
-            if (
-                binding.map_id != normalized
-                or binding.hazard_kind != "trainer"
-            ):
+            if binding.map_id != normalized or binding.hazard_kind != "trainer":
                 continue
             resolution = resolve_trigger_binding(
                 binding,
@@ -984,12 +1007,7 @@ def trainer_checkpoints_for_map(map_id) -> tuple[TrainerCheckpoint, ...]:
                 facts.append(checkpoint)
     except (AttributeError, KeyError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
         pass
-    return tuple(
-        {
-            trainer_checkpoint_identity(fact): fact
-            for fact in facts
-        }.values()
-    )
+    return tuple({trainer_checkpoint_identity(fact): fact for fact in facts}.values())
 
 
 def known_moves_for_battle(battle_state=None, opponent=None) -> tuple[str, ...]:

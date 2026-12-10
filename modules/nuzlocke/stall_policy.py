@@ -21,7 +21,9 @@ def stall_signature(sample) -> tuple | None:
     return (location, str(getattr(state, "name", state)), objective)
 
 
-def next_stall_action(previous_signature, streak: int, signature, max_soft_resets: int = MAX_SOFT_RESETS) -> tuple[str, int]:
+def next_stall_action(
+    previous_signature, streak: int, signature, max_soft_resets: int = MAX_SOFT_RESETS
+) -> tuple[str, int]:
     """``("soft_reset" | "no_valid_action", new streak)`` for a stall with ``signature`` that follows ``streak`` soft resets of ``previous_signature``."""
 
     if signature is None or signature != previous_signature:

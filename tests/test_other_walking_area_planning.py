@@ -71,7 +71,11 @@ def build_world(maps, triggers=()):
         for xy in coordinates
     }
     return NavigationWorld(
-        tiles=tiles, transitions=TRANSITIONS, facing=Direction.East, static_metadata_frozen=True, triggers=tuple(triggers)
+        tiles=tiles,
+        transitions=TRANSITIONS,
+        facing=Direction.East,
+        static_metadata_frozen=True,
+        triggers=tuple(triggers),
     )
 
 
@@ -128,7 +132,9 @@ def test_a_trainer_goal_resolves_its_tiles_from_the_published_triggers():
         affordance_id="trainer:(900, 0):7",
         kind="trainer",
     )
-    goal = NavigationGoal(EngageTrainer("trainer:(900, 0):7"), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE))
+    goal = NavigationGoal(
+        EngageTrainer("trainer:(900, 0):7"), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE)
+    )
     assert _goal_target_coordinates(world([trigger]), goal, ROAD) == ((5, 0), (6, 0))
     other = NavigationGoal(EngageTrainer("trainer:(900, 0):8"))
     assert _goal_target_coordinates(world([trigger]), other, ROAD) == ()
@@ -165,7 +171,10 @@ def test_a_tile_on_another_map_is_reached_through_the_door_that_leads_to_its_wal
     full = two_door_world(transitions)
     monkeypatch.setattr("modules.navigation._global_navigation_world", lambda *args, **kwargs: full)
     plan, route = plan_with_world_navigation(
-        two_door_world(transitions), (START_MAP, (1, 0)), NavigationGoal(ReachLocation((ROAD, (6, 0)))), two_door_graph()
+        two_door_world(transitions),
+        (START_MAP, (1, 0)),
+        NavigationGoal(ReachLocation((ROAD, (6, 0)))),
+        two_door_graph(),
     )
     assert plan.destination == (ROAD, (6, 0))
     arrivals = [action.destination for action in plan.actions if action.destination[0] == ROAD]
@@ -193,9 +202,13 @@ def test_a_trainer_on_another_map_is_reached_through_the_door_that_leads_to_its_
         kind="trainer",
     )
     tiles = two_door_world(transitions).tiles
-    full = NavigationWorld(tiles=tiles, transitions=transitions, facing=Direction.East, static_metadata_frozen=True, triggers=(trigger,))
+    full = NavigationWorld(
+        tiles=tiles, transitions=transitions, facing=Direction.East, static_metadata_frozen=True, triggers=(trigger,)
+    )
     monkeypatch.setattr("modules.navigation._global_navigation_world", lambda *args, **kwargs: full)
-    goal = NavigationGoal(EngageTrainer("trainer:(900, 0):7"), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE))
+    goal = NavigationGoal(
+        EngageTrainer("trainer:(900, 0):7"), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE)
+    )
     plan, route = plan_with_world_navigation(two_door_world(transitions), (START_MAP, (0, 0)), goal, two_door_graph())
     arrivals = [action.destination for action in plan.actions if action.destination[0] == ROAD]
     assert arrivals[0] == (ROAD, (4, 0))  # the east door, not the nearer west one

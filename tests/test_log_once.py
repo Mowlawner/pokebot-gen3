@@ -7,7 +7,9 @@ from modules.nuzlocke import log_once as module
 @pytest.fixture()
 def printed(monkeypatch):
     lines = []
-    monkeypatch.setattr(console, "print_always", lambda message: lines.append(message() if callable(message) else message))
+    monkeypatch.setattr(
+        console, "print_always", lambda message: lines.append(message() if callable(message) else message)
+    )
     module.reset()
     return lines
 

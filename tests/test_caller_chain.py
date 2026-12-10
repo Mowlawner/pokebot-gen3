@@ -25,7 +25,11 @@ def ask():
 
 def test_the_chain_is_outermost_first_and_starts_above_the_asking_function():
     chain = outer().split(" <- ")
-    assert [name.split(":")[0] for name in chain] == ["test_the_chain_is_outermost_first_and_starts_above_the_asking_function", "outer", "middle"]
+    assert [name.split(":")[0] for name in chain] == [
+        "test_the_chain_is_outermost_first_and_starts_above_the_asking_function",
+        "outer",
+        "middle",
+    ]
 
 
 def test_it_never_stats_source_files():

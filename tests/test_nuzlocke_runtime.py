@@ -309,10 +309,7 @@ class TestNuzlockeRuntime(unittest.TestCase):
         eligibility = runtime.capture_eligibility_for((1, 2), is_wild=True, is_trainer=False)
         self.assertFalse(eligibility.eligible)
         self.assertEqual(eligibility.reason, "failed to catch first eligible encounter")
-        rendered = [
-            call.args[0]() if callable(call.args[0]) else call.args[0]
-            for call in diagnostic.call_args_list
-        ]
+        rendered = [call.args[0]() if callable(call.args[0]) else call.args[0] for call in diagnostic.call_args_list]
         self.assertTrue(any("NUZLOCKE_ENCOUNTER_TRANSITION" in message for message in rendered))
         self.assertTrue(any("lost_without_capture" in message for message in rendered))
 

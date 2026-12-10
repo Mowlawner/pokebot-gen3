@@ -10,13 +10,26 @@ import pytest
 from modules.config.schemas_v1 import NuzlockeRules
 from modules.nuzlocke import capture_coverage
 from modules.nuzlocke.capture_coverage import MIN_CARRIED_CAPTURE, assess_capture_coverage, configured_min_capture
-from modules.capture_odds_policy import ENCOUNTER, MAX_ODDS, MIN_ODDS, RUN, OddsStore, draw, resolve, table_scope, validate_setting
+from modules.capture_odds_policy import (
+    ENCOUNTER,
+    MAX_ODDS,
+    MIN_ODDS,
+    RUN,
+    OddsStore,
+    draw,
+    resolve,
+    table_scope,
+    validate_setting,
+)
 from modules.nuzlocke.rule_config import CampaignRulesConfig
 from modules.pokemon import get_species_by_name
 
 
 def table(*rows):
-    return [SimpleNamespace(species=get_species_by_name(name), min_level=low, max_level=high, encounter_rate=10) for name, low, high in rows]
+    return [
+        SimpleNamespace(species=get_species_by_name(name), min_level=low, max_level=high, encounter_rate=10)
+        for name, low, high in rows
+    ]
 
 
 WOODS = table(("Wurmple", 5, 6), ("Shroomish", 5, 6), ("Taillow", 5, 6))
@@ -50,7 +63,9 @@ def test_run_draws_once_and_keeps_it_across_areas_and_restarts(tmp_path):
     path = tmp_path / "capture_odds.json"
     drawn = []
     first = resolve(RUN, WOODS, OddsStore(path), random.Random(1), lambda scope, value: drawn.append((scope, value)))
-    assert resolve(RUN, ROUTE_102, OddsStore(path), random.Random(2)) == first  # another area, a restarted bot, a different rng: the same draw
+    assert (
+        resolve(RUN, ROUTE_102, OddsStore(path), random.Random(2)) == first
+    )  # another area, a restarted bot, a different rng: the same draw
     assert [scope for scope, _ in drawn] == ["run"]
     assert json.loads(path.read_text())["run"] == first
 
@@ -60,7 +75,9 @@ def test_encounter_draws_once_per_area_table_and_keeps_it(tmp_path):
     rng = random.Random(3)
     store = OddsStore(path)
     woods = resolve(ENCOUNTER, WOODS, store, rng)
-    assert resolve(ENCOUNTER, WOODS, store, rng) == woods  # readiness is evaluated many times per objective: no change of mind
+    assert (
+        resolve(ENCOUNTER, WOODS, store, rng) == woods
+    )  # readiness is evaluated many times per objective: no change of mind
     route = resolve(ENCOUNTER, ROUTE_102, store, rng)  # a second area has its own, independent draw
     assert resolve(ENCOUNTER, ROUTE_102, store, rng) == route
     assert OddsStore(path).encounter_value(table_scope(WOODS)) == woods  # and after a restart
@@ -100,7 +117,9 @@ def isolated_store(monkeypatch):
 
 
 def runtime(setting):
-    return SimpleNamespace(nuzlocke_runtime=SimpleNamespace(_rule_config=CampaignRulesConfig.from_names([], capture_min_odds=setting)))
+    return SimpleNamespace(
+        nuzlocke_runtime=SimpleNamespace(_rule_config=CampaignRulesConfig.from_names([], capture_min_odds=setting))
+    )
 
 
 def test_readiness_reads_the_setting_and_keeps_the_bar_it_judged_with(isolated_store):
@@ -128,7 +147,9 @@ def test_a_higher_bar_never_covers_more_than_a_lower_one(isolated_store):
 
 def test_the_draw_is_announced(isolated_store):
     announced = []
-    with patch("modules.context.context", runtime(RUN)), patch("modules.console.print_always", lambda message: announced.append(message())):
+    with patch("modules.context.context", runtime(RUN)), patch(
+        "modules.console.print_always", lambda message: announced.append(message())
+    ):
         value = configured_min_capture(WOODS, rng=random.Random(5))
         assert configured_min_capture(WOODS, rng=random.Random(6)) == value
     assert len(announced) == 1 and announced[0].startswith("CAPTURE_ODDS_DRAWN: scope='run'")

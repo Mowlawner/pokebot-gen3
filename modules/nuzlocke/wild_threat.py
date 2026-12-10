@@ -127,7 +127,7 @@ def land_encounters_for_map(map_id) -> tuple:
     from modules.map import get_wild_encounters_for_map
 
     try:
-        group, number = (getattr(map_id, "value", map_id))
+        group, number = getattr(map_id, "value", map_id)
         table = get_wild_encounters_for_map(group, number)
     except (AttributeError, KeyError, TypeError, ValueError):
         return ()

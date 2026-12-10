@@ -15,9 +15,17 @@ MAP = (9, 9)
 
 def template(local_id, xy, *, movement="FACE_DOWN", defeated=False, flag_id=0, trainer_type="Normal"):
     return SimpleNamespace(
-        kind="normal", local_id=local_id, trainer_type=trainer_type, flag_id=flag_id, is_trainer_defeated=defeated,
-        movement_type=movement, local_coordinates=xy, script_symbol=f"Script_{local_id}", movement_range=(0, 0),
-        trainer_range=2, elevation=3,
+        kind="normal",
+        local_id=local_id,
+        trainer_type=trainer_type,
+        flag_id=flag_id,
+        is_trainer_defeated=defeated,
+        movement_type=movement,
+        local_coordinates=xy,
+        script_symbol=f"Script_{local_id}",
+        movement_range=(0, 0),
+        trainer_range=2,
+        elevation=3,
     )
 
 
@@ -37,13 +45,17 @@ def test_a_defeated_trainer_still_occupies_its_tile():
 
 
 def test_a_trainer_that_wanders_is_only_a_starting_point_and_does_not_block():
-    walking = metadata(template(1, (3, 3), movement="WANDER_AROUND"), template(2, (4, 4), movement="WALK_SEQUENCE_UP_RIGHT_LEFT_DOWN"))
+    walking = metadata(
+        template(1, (3, 3), movement="WANDER_AROUND"), template(2, (4, 4), movement="WALK_SEQUENCE_UP_RIGHT_LEFT_DOWN")
+    )
     assert static_trainer_blocked_coordinates(MAP, walking) == frozenset()
 
 
 def test_a_trainer_whose_runtime_object_exists_is_left_to_the_runtime_object():
     runtime = ObjectObservation(local_id=1, location=(MAP, (27, 15)), script="Script_1")
-    assert static_trainer_blocked_coordinates(MAP, metadata(template(1, (27, 15)), template(2, (28, 15))), (runtime,)) == {(28, 15)}
+    assert static_trainer_blocked_coordinates(
+        MAP, metadata(template(1, (27, 15)), template(2, (28, 15))), (runtime,)
+    ) == {(28, 15)}
 
 
 def test_an_object_that_is_not_a_trainer_is_not_a_trainer_obstacle():
@@ -58,7 +70,11 @@ def test_the_lazy_future_map_world_blocks_trainer_tiles(monkeypatch):
 
     free = {(MAP, (x, 0)): NavigableTile((MAP, (x, 0)), False, frozenset()) for x in range(4)}
     monkeypatch.setattr(navigation, "prewarm_static_map_observation", lambda map_id: ())
-    monkeypatch.setattr(navigation, "prewarm_navigation_tiles", lambda map_id, tiles: navigation._static_navigation_tiles.__setitem__(map_id, (tiles, free)))
+    monkeypatch.setattr(
+        navigation,
+        "prewarm_navigation_tiles",
+        lambda map_id, tiles: navigation._static_navigation_tiles.__setitem__(map_id, (tiles, free)),
+    )
     monkeypatch.setattr("modules.map.get_map_metadata", lambda map_id: metadata(template(1, (2, 0))))
     world = _LazyStaticTileMapping({}, {MAP}, static_maps=set())
     assert world.get((MAP, (2, 0))).blocked is True
@@ -92,9 +108,17 @@ def route_104_north():
     prewarm_static_map_observation(ROUTE_104)
     static = _static_map_observations[ROUTE_104]
     observation = OverworldObservation(
-        map_id=ROUTE_104, player_coordinates=START, facing=Direction.South, controllable=True, tiles=static.tiles,
-        warps=static.warps, objects=(), triggers=static.triggers, transitions=static.transitions,
-        player_elevation=3, player_current_elevation=3,
+        map_id=ROUTE_104,
+        player_coordinates=START,
+        facing=Direction.South,
+        controllable=True,
+        tiles=static.tiles,
+        warps=static.warps,
+        objects=(),
+        triggers=static.triggers,
+        transitions=static.transitions,
+        player_elevation=3,
+        player_current_elevation=3,
     )
     observation = _with_trainer_triggers(observation)
     # Run 31's hazards: only Gina, Mia and Billy were undefeated (Haley, Winston and Ivan had been fought), but every trainer
@@ -119,7 +143,9 @@ def _plan(observation, center, mode):
         constraints=GoalConstraints(trainer_mode=mode),
         encounter_mode=EncounterMode.AVOID,
     )
-    return plan_with_world_navigation(NavigationWorld.from_overworld(observation), (ROUTE_104, START), goal, caller="test")
+    return plan_with_world_navigation(
+        NavigationWorld.from_overworld(observation), (ROUTE_104, START), goal, caller="test"
+    )
 
 
 def _steps(plan):
@@ -184,5 +210,5 @@ def test_a_failed_navigation_search_names_its_goal_in_the_normal_log():
     from modules import agent_control
 
     source = inspect.getsource(agent_control)
-    record = source[source.index('"NAVIGATION_SEARCH_FAILURE: "'):][:700]
+    record = source[source.index('"NAVIGATION_SEARCH_FAILURE: "') :][:700]
     assert "goal=" in record and "error=" in record and "blocked_tiles=" in record

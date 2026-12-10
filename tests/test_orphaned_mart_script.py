@@ -16,9 +16,11 @@ def _interaction(active=True, phase=InteractionPhase.SCRIPT_NATIVE_WAIT):
 def _run(frames, *, owner=None, interaction=None, map_id=MART, interior=True):
     emulator = MagicMock()
     ctx = SimpleNamespace(campaign_restock_owner=owner, campaign_restock_phase=None, emulator=emulator)
-    with patch.object(cc, "context", ctx), patch.object(cc, "_is_restock_interior_map", return_value=interior), patch.object(
-        cc, "observe_interaction", return_value=interaction or _interaction()
-    ), patch.object(cc, "print_always") as printed:
+    with patch.object(cc, "context", ctx), patch.object(
+        cc, "_is_restock_interior_map", return_value=interior
+    ), patch.object(cc, "observe_interaction", return_value=interaction or _interaction()), patch.object(
+        cc, "print_always"
+    ) as printed:
         pressed = cc._release_orphaned_mart_script(map_id, frames)
     return pressed, emulator, printed
 
@@ -31,7 +33,9 @@ def test_presses_b_after_the_wait_and_logs_once():
 
 
 def test_keeps_pressing_on_the_interval_without_relogging():
-    pressed, _emulator, printed = _run(cc._ORPHANED_MART_SCRIPT_AFTER_FRAMES + cc._ORPHANED_MART_SCRIPT_PRESS_EVERY_FRAMES)
+    pressed, _emulator, printed = _run(
+        cc._ORPHANED_MART_SCRIPT_AFTER_FRAMES + cc._ORPHANED_MART_SCRIPT_PRESS_EVERY_FRAMES
+    )
     assert pressed
     printed.assert_not_called()
 
@@ -55,12 +59,14 @@ def test_never_presses_outside_a_mart_or_without_a_script():
 
 def test_stall_context_names_the_interaction_and_restock_state():
     ctx = SimpleNamespace(
-        campaign_restock_owner=None, campaign_restock_phase="traveling", campaign_restock_deferral=None,
+        campaign_restock_owner=None,
+        campaign_restock_phase="traveling",
+        campaign_restock_deferral=None,
         campaign_readiness_diagnostic=None,
     )
-    with patch.object(cc, "context", ctx), patch.object(cc, "observe_interaction", return_value=_interaction()), patch.object(
-        cc, "_live_game_state", return_value="OVERWORLD"
-    ):
+    with patch.object(cc, "context", ctx), patch.object(
+        cc, "observe_interaction", return_value=_interaction()
+    ), patch.object(cc, "_live_game_state", return_value="OVERWORLD"):
         text = cc._stall_context(SimpleNamespace(_tactical_loop=None))
     assert "restock_phase='traveling'" in text
     assert "interaction_phase='SCRIPT_NATIVE_WAIT'" in text

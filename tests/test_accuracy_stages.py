@@ -9,10 +9,16 @@ from modules.battle_expectiminimax import SearchMove, SearchState, _move_outcome
 
 def state(*, foe_accuracy=0, own_evasion=0):
     return SearchState(
-        40, 40, 37, 37, (SearchMove(0, "Tackle", 3, 5, 0.95),), (SearchMove(0, "Tackle", 9, 11, 0.95),),
+        40,
+        40,
+        37,
+        37,
+        (SearchMove(0, "Tackle", 3, 5, 0.95),),
+        (SearchMove(0, "Tackle", 9, 11, 0.95),),
         player_stat_stages=(("evasion", own_evasion),) if own_evasion else (),
         opponent_stat_stages=(("accuracy", foe_accuracy),) if foe_accuracy else (),
-        campaign_owned=True, response_facts_complete=True,
+        campaign_owned=True,
+        response_facts_complete=True,
     )
 
 
@@ -29,7 +35,9 @@ def test_minus_six_accuracy_scales_the_game_way_with_integer_percent():
     assert landing(outcomes) == pytest.approx(0.31)  # 95 * 33 // 100
     assert sum(outcome.probability for outcome in outcomes) == pytest.approx(1.0)
     rock_tomb = SearchMove(2, "Rock Tomb", 8, 10, 0.8, secondary_effect="SPEED_DOWN_HIT")
-    assert landing(_move_outcomes_for_state(state(foe_accuracy=-6), rock_tomb, attacker_is_player=False)) == pytest.approx(0.26)
+    assert landing(
+        _move_outcomes_for_state(state(foe_accuracy=-6), rock_tomb, attacker_is_player=False)
+    ) == pytest.approx(0.26)
 
 
 def test_each_stage_follows_the_rom_table_and_evasion_counts_against_accuracy():
@@ -37,12 +45,16 @@ def test_each_stage_follows_the_rom_table_and_evasion_counts_against_accuracy():
     for stage, chance in expected.items():
         got = landing(_move_outcomes_for_state(state(foe_accuracy=stage), foe_tackle(), attacker_is_player=False))
         assert got == pytest.approx(chance, abs=0.011), stage
-    assert landing(_move_outcomes_for_state(state(own_evasion=2), foe_tackle(), attacker_is_player=False)) == pytest.approx(0.57, abs=0.011)
+    assert landing(
+        _move_outcomes_for_state(state(own_evasion=2), foe_tackle(), attacker_is_player=False)
+    ) == pytest.approx(0.57, abs=0.011)
 
 
 def test_a_never_miss_move_and_a_self_aimed_move_ignore_the_stages():
     swift = SearchMove(1, "Swift", 5, 6, 1.0, secondary_effect="ALWAYS_HIT")
-    assert landing(_move_outcomes_for_state(state(foe_accuracy=-6), swift, attacker_is_player=False)) == pytest.approx(1.0)
+    assert landing(_move_outcomes_for_state(state(foe_accuracy=-6), swift, attacker_is_player=False)) == pytest.approx(
+        1.0
+    )
     harden = SearchMove(3, "Harden", 0, 0, 1.0, secondary_effect="DEFENSE_UP")
     outcomes = _move_outcomes_for_state(state(foe_accuracy=-6), harden, attacker_is_player=False)
     assert all(outcome.hit for outcome in outcomes)

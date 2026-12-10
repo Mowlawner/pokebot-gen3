@@ -46,7 +46,12 @@ def record(world, move=None, final=True, learned=frozenset()):
 
 def npc(local_id, coordinate, movement="WANDER_AROUND", script="Boy2"):
     return ObjectObservation(
-        local_id, (MAP, coordinate), script=script, movement_type=movement, movement_action="WALK_EAST", trainer_type=None
+        local_id,
+        (MAP, coordinate),
+        script=script,
+        movement_type=movement,
+        movement_action="WALK_EAST",
+        trainer_type=None,
     )
 
 

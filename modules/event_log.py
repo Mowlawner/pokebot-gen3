@@ -22,7 +22,9 @@ _PAIR = re.compile(r"(\w+)=('[^']*'|\"[^\"]*\"|\([^)]*\)|\[[^\]]*\]|[^\s,;|]+)")
 _MAX_TEXT = 4000
 
 _lock = threading.Lock()
-_listeners: list = []  # callables ``(kind, fields, text)`` told about every ``KIND:`` record, whether or not a log file is open
+_listeners: list = (
+    []
+)  # callables ``(kind, fields, text)`` told about every ``KIND:`` record, whether or not a log file is open
 _handle = None
 _path: Path | None = None
 _started = monotonic()
@@ -85,7 +87,7 @@ def record_text(text: str, frame: int | None = None) -> bool:
         return False
     if _listeners:
         flat_text = " ".join(text.split())
-        fields = parse_fields(flat_text[match.end():])
+        fields = parse_fields(flat_text[match.end() :])
         for listener in tuple(_listeners):
             try:
                 listener(match.group(1), fields, flat_text[:_MAX_TEXT])
@@ -105,7 +107,7 @@ def record_text(text: str, frame: int | None = None) -> bool:
                 "mono": round(monotonic() - _started, 3),
                 "frame": frame,
                 "kind": match.group(1),
-                "fields": parse_fields(flat[match.end():]),
+                "fields": parse_fields(flat[match.end() :]),
                 "text": flat[:_MAX_TEXT],
             },
             sort_keys=True,

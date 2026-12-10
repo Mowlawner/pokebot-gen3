@@ -48,7 +48,11 @@ def test_the_loop_releases_the_targets_once_with_a_logged_reason():
             controller._fruitless.begin(5)
             controller._release_stalled_plan()
         assert context.campaign_training_targets == {} and context.campaign_training_plan is None
-        assert len(messages) == 1 and "CAMPAIGN_TRAINING_TARGETS_RELEASED" in messages[0] and "without any experience" in messages[0]
+        assert (
+            len(messages) == 1
+            and "CAMPAIGN_TRAINING_TARGETS_RELEASED" in messages[0]
+            and "without any experience" in messages[0]
+        )
     finally:
         context.campaign_training_targets, context.campaign_training_plan = saved
 

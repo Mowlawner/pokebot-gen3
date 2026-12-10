@@ -40,7 +40,9 @@ def test_a_map_with_no_line_for_the_trainee_is_refused_so_the_switch_loop_picks_
 def test_a_slow_map_is_refused_only_when_a_better_one_is_nearby():
     with pytest.raises(TrainingMapUnsafe, match="cannot finish"):
         run_gate([option(PLANNED, finish_limited=True)], [option((0, 17))])
-    run_gate([option(PLANNED, finish_limited=True)], [option((0, 17), finish_limited=True)])  # nowhere does better: stay
+    run_gate(
+        [option(PLANNED, finish_limited=True)], [option((0, 17), finish_limited=True)]
+    )  # nowhere does better: stay
     run_gate([option(PLANNED, finish_limited=True)], [])
 
 
@@ -61,7 +63,11 @@ def test_the_approach_map_never_re_picks_a_map_already_rejected(monkeypatch):
     monkeypatch.setattr(rr, "_map_id_value", lambda value: value)
     monkeypatch.setattr(rr, "get_player_location", lambda: ((0, 19), (1, 1)))
     monkeypatch.setattr(rr, "get_world_map_graph", lambda: SimpleNamespace(map_costs=lambda current: {}))
-    monkeypatch.setattr(rr, "_rom_backed_encounter_route", lambda graph, current, planned, from_coordinate=None: SimpleNamespace(maps=((0, 19), (0, 17), (0, 18))))
+    monkeypatch.setattr(
+        rr,
+        "_rom_backed_encounter_route",
+        lambda graph, current, planned, from_coordinate=None: SimpleNamespace(maps=((0, 19), (0, 17), (0, 18))),
+    )
     monkeypatch.setattr(rr, "_training_trainee_and_partners", lambda living: (living[0], []))
     monkeypatch.setattr(rr, "_area_encounter_open", lambda map_id: False)
     monkeypatch.setattr(rr, "_campaign_can_reach_now", lambda map_id: True)

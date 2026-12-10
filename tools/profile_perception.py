@@ -63,4 +63,6 @@ if __name__ == "__main__":
     for _ in range(frames):
         one_frame(tiles, objects, (width, height))
     per_frame_ms = (time.perf_counter() - started) / frames * 1000
-    print(f"{len(tiles)} tiles, {trainers} trainers: {per_frame_ms:.1f} ms per perception frame ({1000 / 16.7:.0f} ms = 1 frame at 60 fps)")
+    print(
+        f"{len(tiles)} tiles, {trainers} trainers: {per_frame_ms:.1f} ms per perception frame ({1000 / 16.7:.0f} ms = 1 frame at 60 fps)"
+    )

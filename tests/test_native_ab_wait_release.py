@@ -9,7 +9,12 @@ from modules.nuzlocke import emerald_capabilities as ec
 
 
 def interaction(*, phase=InteractionPhase.SCRIPT_NATIVE_WAIT, native="WaitForAorBPress", state=GameState.OVERWORLD):
-    return SimpleNamespace(interaction_phase=phase, native_function=native, game_state=state, script_function="EventScript_ShowTrainerIntroMsg")
+    return SimpleNamespace(
+        interaction_phase=phase,
+        native_function=native,
+        game_state=state,
+        script_function="EventScript_ShowTrainerIntroMsg",
+    )
 
 
 def run_release(frames, seen):
@@ -40,7 +45,9 @@ def test_keeps_pressing_on_the_interval_without_relogging():
 
 
 def test_does_nothing_before_the_wait_or_off_the_interval():
-    assert not run_release(ec._NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES - ec._NATIVE_AB_WAIT_PRESS_EVERY_FRAMES, interaction())[0]
+    assert not run_release(
+        ec._NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES - ec._NATIVE_AB_WAIT_PRESS_EVERY_FRAMES, interaction()
+    )[0]
     assert not run_release(ec._NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES + 1, interaction())[0]
 
 

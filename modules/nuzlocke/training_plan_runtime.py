@@ -157,9 +157,7 @@ def plan_capture_training(
             if not table:
                 continue
             solo = viable(name, levels[name], map_id, table)
-            partners = tuple(
-                other for other in levels if other != name and viable(other, levels[other], map_id, table)
-            )
+            partners = tuple(other for other in levels if other != name and viable(other, levels[other], map_id, table))
             if solo or partners:
                 chain = tuple(
                     other
@@ -184,7 +182,8 @@ def plan_capture_training(
     start_exp = {
         name: float(member.total_exp)
         for name, member in by_name.items()
-        if isinstance(getattr(member, "total_exp", None), (int, float)) and not isinstance(getattr(member, "total_exp", None), bool)
+        if isinstance(getattr(member, "total_exp", None), (int, float))
+        and not isinstance(getattr(member, "total_exp", None), bool)
     }
     start_exp = start_exp if len(start_exp) == len(by_name) else None
 
@@ -192,7 +191,13 @@ def plan_capture_training(
         return simulate(start, dict(plan.targets), routes_at, exp_to_reach, start_exp=start_exp).reached
 
     plan = plan_coverage(
-        options, weights, required=required, trainer_top_level=trainer_level, level_cap=level_cap, trainable=trainable, exp_cost=exp_to_reach
+        options,
+        weights,
+        required=required,
+        trainer_top_level=trainer_level,
+        level_cap=level_cap,
+        trainable=trainable,
+        exp_cost=exp_to_reach,
     )
     if plan is None:
         return None
@@ -215,8 +220,12 @@ def plan_capture_training(
                 plan = replace(
                     plan,
                     targets=reserve.targets,
-                    trainees=tuple(name for name, _ in reserve.targets if new_targets[name] > start.get(name, new_targets[name])),
-                    levels_gained=sum(max(0, new_targets[name] - level) for name, level in start.items() if name in new_targets),
+                    trainees=tuple(
+                        name for name, _ in reserve.targets if new_targets[name] > start.get(name, new_targets[name])
+                    ),
+                    levels_gained=sum(
+                        max(0, new_targets[name] - level) for name, level in start.items() if name in new_targets
+                    ),
                 )
         except Exception:  # the floor is an aid: the coverage plan stands without it
             reserve = None
@@ -225,7 +234,11 @@ def plan_capture_training(
         start,
         targets,
         lambda name: routes_at(name, start),
-        room=(lambda name: exp_to_reach(name, targets[name] + 1) - 1 - start_exp[name]) if start_exp is not None else None,
+        room=(
+            (lambda name: exp_to_reach(name, targets[name] + 1) - 1 - start_exp[name])
+            if start_exp is not None
+            else None
+        ),
     )
     result = simulate(start, targets, routes_at, exp_to_reach, start_exp=start_exp)
     return TrainingPlanOutcome(

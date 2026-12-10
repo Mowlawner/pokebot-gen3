@@ -13,7 +13,6 @@ from modules.nuzlocke import campaign_controller as controller_module
 from modules.nuzlocke import campaign_objectives as objectives
 from modules.nuzlocke import resource_runtime as runtime
 
-
 # -- the TypeError ----------------------------------------------------------------------------------------------------
 
 
@@ -47,7 +46,9 @@ def run_encounter_with_goal_error(error):
 
 def test_a_failed_trainer_source_search_is_reported_as_no_reachable_tile_not_a_type_error():
     with pytest.raises(runtime.BotModeError, match="no reachable encounter tile"):
-        run_encounter_with_goal_error(RuntimeError("no available trainer has a proven safe, cap-compatible preparation line"))
+        run_encounter_with_goal_error(
+            RuntimeError("no available trainer has a proven safe, cap-compatible preparation line")
+        )
 
 
 def test_a_string_error_and_a_missing_error_take_the_same_path():
@@ -68,7 +69,9 @@ def test_a_mandatory_trainer_gate_message_is_still_recognised_whatever_its_type(
 
 class FakeController:
     def __init__(self, task_kind, signature=("badges", ("a",))):
-        self.last_selection = SimpleNamespace(objective=SimpleNamespace(objective_id="obtain_encounter:0:30", task_kind=task_kind))
+        self.last_selection = SimpleNamespace(
+            objective=SimpleNamespace(objective_id="obtain_encounter:0:30", task_kind=task_kind)
+        )
         self._progress_signature = signature
         self._tactical_loop = object()
         self._refresh_required = False
@@ -137,12 +140,17 @@ def test_the_progress_signature_changes_when_a_story_objective_completes():
         )
 
     state = SimpleNamespace(badges=SimpleNamespace(value=()))
-    with patch.object(objectives, "initial_emerald_campaign", return_value=(objective("a", True), objective("b", False))):
+    with patch.object(
+        objectives, "initial_emerald_campaign", return_value=(objective("a", True), objective("b", False))
+    ):
         first = objectives.campaign_progress_signature(state)
-    with patch.object(objectives, "initial_emerald_campaign", return_value=(objective("a", True), objective("b", True))):
+    with patch.object(
+        objectives, "initial_emerald_campaign", return_value=(objective("a", True), objective("b", True))
+    ):
         second = objectives.campaign_progress_signature(state)
-    with patch.object(objectives, "initial_emerald_campaign", return_value=(objective("a", True), objective("e", True, "optional"))):
+    with patch.object(
+        objectives, "initial_emerald_campaign", return_value=(objective("a", True), objective("e", True, "optional"))
+    ):
         optional_only = objectives.campaign_progress_signature(state)
     assert first != second
     assert optional_only == first  # an optional objective completing (or not) is not campaign progress
-

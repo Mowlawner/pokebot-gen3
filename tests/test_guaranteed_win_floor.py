@@ -21,8 +21,13 @@ def clean():
 
 def result(win=1.0, category="terminal_complete", complete=True, wipe=0.0, run_loss=0.0, catastrophic=0.0):
     return SimpleNamespace(
-        category=SimpleNamespace(value=category), complete=complete, win_probability=win, catastrophic_probability=catastrophic,
-        party_wipe_probability=wipe, run_loss_probability=run_loss, active_faint_probability=0.0,
+        category=SimpleNamespace(value=category),
+        complete=complete,
+        win_probability=win,
+        catastrophic_probability=catastrophic,
+        party_wipe_probability=wipe,
+        run_loss_probability=run_loss,
+        active_faint_probability=0.0,
     )
 
 
@@ -49,8 +54,23 @@ def ready(plan=((0, 0), (1, 1), (2, 2)), leads=None, **changes):
         lead(2, line(2, "Nosepass", 15)),
     )
     base = BattleReadiness(
-        "rom:roxanne", BattleReadinessStatus.READY, 1.0, 0.0, "Tackle", 0.5, None, "roster plan", None, 0, "m0", "party", leads,
-        "use_party_roster_plan", roster_plan=plan, roster_covered_opponents=3, roster_opponent_count=3,
+        "rom:roxanne",
+        BattleReadinessStatus.READY,
+        1.0,
+        0.0,
+        "Tackle",
+        0.5,
+        None,
+        "roster plan",
+        None,
+        0,
+        "m0",
+        "party",
+        leads,
+        "use_party_roster_plan",
+        roster_plan=plan,
+        roster_covered_opponents=3,
+        roster_opponent_count=3,
     )
     return replace(base, **changes)
 
@@ -61,17 +81,29 @@ class TestGuaranteedWin:
         assert ok, why
 
     def test_one_line_short_of_certain_is_not(self):
-        leads = (lead(0, line(0, "Geodude", 12)), lead(1, line(1, "Geodude", 12, win=0.9999)), lead(2, line(2, "Nosepass", 15)))
+        leads = (
+            lead(0, line(0, "Geodude", 12)),
+            lead(1, line(1, "Geodude", 12, win=0.9999)),
+            lead(2, line(2, "Nosepass", 15)),
+        )
         ok, why = guaranteed_win(ready(leads=leads), CHECKPOINT)
         assert not ok and "Geodude" in why
 
     def test_an_unfinished_search_is_not(self):
-        leads = (lead(0, line(0, "Geodude", 12)), lead(1, line(1, "Geodude", 12)), lead(2, line(2, "Nosepass", 15, category="horizon_projection", complete=False)))
+        leads = (
+            lead(0, line(0, "Geodude", 12)),
+            lead(1, line(1, "Geodude", 12)),
+            lead(2, line(2, "Nosepass", 15, category="horizon_projection", complete=False)),
+        )
         assert not guaranteed_win(ready(leads=leads), CHECKPOINT)[0]
 
     def test_any_run_loss_or_wipe_is_not(self):
         for field in ("wipe", "run_loss", "catastrophic"):
-            leads = (lead(0, line(0, "Geodude", 12)), lead(1, line(1, "Geodude", 12)), lead(2, line(2, "Nosepass", 15, **{field: 0.001})))
+            leads = (
+                lead(0, line(0, "Geodude", 12)),
+                lead(1, line(1, "Geodude", 12)),
+                lead(2, line(2, "Nosepass", 15, **{field: 0.001})),
+            )
             assert not guaranteed_win(ready(leads=leads), CHECKPOINT)[0], field
 
     def test_a_member_spent_on_two_slots_is_not(self):
@@ -99,7 +131,9 @@ class TestGuaranteedWin:
 
 
 def member(name, level, hp=20):
-    return SimpleNamespace(identity=name, nickname=name, level=level, current_hp=hp, total_hp=20, is_egg=False, egg=False)
+    return SimpleNamespace(
+        identity=name, nickname=name, level=level, current_hp=hp, total_hp=20, is_egg=False, egg=False
+    )
 
 
 FLOOR = 12
@@ -116,7 +150,9 @@ class TestTheFloor:
         assert reason([member("Mudkip", 14), member("Wurmple", 10)], ready_ok=True, guaranteed_ok=False) is None
 
     def test_a_guaranteed_win_waives_it(self):
-        assert reason([member("Mudkip", 14), member("Wurmple", 10)], ready_ok=True, guaranteed_ok=True) == "guaranteed_win"
+        assert (
+            reason([member("Mudkip", 14), member("Wurmple", 10)], ready_ok=True, guaranteed_ok=True) == "guaranteed_win"
+        )
 
     def test_at_the_floor_ready_is_enough(self):
         assert reason([member("Mudkip", 14), member("Wurmple", 12)], ready_ok=True, guaranteed_ok=False) == "ready_line"
@@ -129,7 +165,11 @@ class TestTheFloor:
         party = [member("Mudkip", 14), member("Wurmple", 10)]
         with patch.object(runtime, "get_party", return_value=party):
             assert runtime._accept_preparation_if_ready(
-                "prepare_roxanne", target_level=15, minimum_level=FLOOR, ready_check=lambda: True, guaranteed_check=lambda: True
+                "prepare_roxanne",
+                target_level=15,
+                minimum_level=FLOOR,
+                ready_check=lambda: True,
+                guaranteed_check=lambda: True,
             )
         assert acceptance.accepted_reason("prepare_roxanne") == "guaranteed_win"
 
@@ -137,7 +177,11 @@ class TestTheFloor:
         party = [member("Mudkip", 14), member("Wurmple", 10)]
         with patch.object(runtime, "get_party", return_value=party):
             assert not runtime._accept_preparation_if_ready(
-                "prepare_roxanne", target_level=15, minimum_level=FLOOR, ready_check=lambda: True, guaranteed_check=lambda: False
+                "prepare_roxanne",
+                target_level=15,
+                minimum_level=FLOOR,
+                ready_check=lambda: True,
+                guaranteed_check=lambda: False,
             )
         assert acceptance.accepted_reason("prepare_roxanne") is None
 
@@ -152,7 +196,9 @@ class TestThreading:
             yield
 
         guarantee = lambda: True  # noqa: E731
-        with patch.object(runtime, "_execute_campaign_preparation", fake), patch.object(runtime, "get_party", return_value=[]):
+        with patch.object(runtime, "_execute_campaign_preparation", fake), patch.object(
+            runtime, "get_party", return_value=[]
+        ):
             for generator in (
                 runtime.execute_campaign_preparation((0, 31), target_level=15, guaranteed_check=guarantee),
                 runtime.execute_campaign_preparation((0, 31), target_level=15),

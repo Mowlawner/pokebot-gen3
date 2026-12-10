@@ -24,9 +24,16 @@ def member(species, level, hp, total=None, **extra):
     battler = _trainer_battler(species, level)
     total = battler.stats.hp if total is None else total
     return SimpleNamespace(
-        species=battler.species, level=level, stats=battler.stats, ability=None,
-        current_hp=hp, total_hp=total, is_egg=False, total_exp=level * 100,
-        moves=(), **extra,
+        species=battler.species,
+        level=level,
+        stats=battler.stats,
+        ability=None,
+        current_hp=hp,
+        total_hp=total,
+        is_egg=False,
+        total_exp=level * 100,
+        moves=(),
+        **extra,
     )
 
 
@@ -76,7 +83,10 @@ def lead_for(context_value, party):
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     with (
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._eligible_indices",
+            return_value=tuple(range(len(party))),
+        ),
         patch.object(strategy, "pokemon_can_battle", return_value=True),
         patch.object(strategy, "_field_lead_candidate", return_value=0),
         patch("modules.battle_strategies.nuzlocke_level_balancing._log_field_lead_decision"),
@@ -150,8 +160,14 @@ def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UN
 
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     field_context = CampaignFieldLeadContext(
-        objective_id=objective, current_map=(24, 11), objective_map=(24, 11), route_maps=((24, 11),),
-        threats=(), encounter_level_ceiling=None, route_cost=5, source="objective_route_corridor",
+        objective_id=objective,
+        current_map=(24, 11),
+        objective_map=(24, 11),
+        route_maps=((24, 11),),
+        threats=(),
+        encounter_level_ceiling=None,
+        route_cost=5,
+        source="objective_route_corridor",
     )
     fake_context = SimpleNamespace(
         campaign_mandatory_battle_objective=objective if mandatory is _UNSET else mandatory,
@@ -160,7 +176,10 @@ def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UN
     )
     with (
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._eligible_indices",
+            return_value=tuple(range(len(party))),
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
         patch.object(strategy, "pokemon_can_battle", return_value=True),
     ):
@@ -169,7 +188,8 @@ def mandatory_lead(party, *, objective="complete_petalburg_woods", mandatory=_UN
 
 def assessment(party_index, *, safe=False, complete=True, win=0.5, faint=0.2):
     return SimpleNamespace(
-        party_index=party_index, rank=(safe, complete, win, -faint, -party_index),
+        party_index=party_index,
+        rank=(safe, complete, win, -faint, -party_index),
     )
 
 
@@ -216,7 +236,10 @@ def test_equal_levels_without_assessments_prefer_the_larger_hp_pool():
 
 def safe_assessment(party_index, first_foe, *, level=5, faint=0.0, safe=True, complete=True):
     return SimpleNamespace(
-        party_index=party_index, safe=safe, complete=complete, maximum_faint_probability=faint,
+        party_index=party_index,
+        safe=safe,
+        complete=complete,
+        maximum_faint_probability=faint,
         rank=(safe, complete, 0.99, -faint, -party_index),
         lines=(SimpleNamespace(opponent_species=first_foe, opponent_level=level),),
     )
@@ -230,22 +253,39 @@ def trainee_first_marker(party, assessments, assigned="lowest", **kwargs):
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     objective = "complete_petalburg_woods"
     field_context = CampaignFieldLeadContext(
-        objective_id=objective, current_map=(24, 11), objective_map=(24, 11), route_maps=((24, 11),),
-        threats=(), encounter_level_ceiling=None, route_cost=5, source="objective_route_corridor",
+        objective_id=objective,
+        current_map=(24, 11),
+        objective_map=(24, 11),
+        route_maps=((24, 11),),
+        threats=(),
+        encounter_level_ceiling=None,
+        route_cost=5,
+        source="objective_route_corridor",
     )
     fake_context = SimpleNamespace(
-        campaign_mandatory_battle_objective=objective, campaign_preparation_ceiling=None,
+        campaign_mandatory_battle_objective=objective,
+        campaign_preparation_ceiling=None,
         campaign_trainer_readiness=SimpleNamespace(lead_assessments=assessments),
         campaign_trainee_first_rotation=None,
         # The standing training assignment decides who opens ("lowest" = the lowest-level member, None = nobody is assigned).
         campaign_training_assignment=(
-            None if assigned is None else SimpleNamespace(identity=min(party, key=lambda m: m.level).species.name if assigned == "lowest" else assigned)
+            None
+            if assigned is None
+            else SimpleNamespace(
+                identity=min(party, key=lambda m: m.level).species.name if assigned == "lowest" else assigned
+            )
         ),
     )
     with (
-        patch("modules.battle_strategies.nuzlocke_level_balancing.PokemonIdentity.from_pokemon", side_effect=lambda pokemon: pokemon.species.name),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing.PokemonIdentity.from_pokemon",
+            side_effect=lambda pokemon: pokemon.species.name,
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing.get_party", return_value=tuple(party)),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._eligible_indices", return_value=tuple(range(len(party)))),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._eligible_indices",
+            return_value=tuple(range(len(party))),
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing.context", fake_context),
         patch.object(strategy, "pokemon_can_battle", return_value=True),
     ):
@@ -326,12 +366,17 @@ def test_the_solo_line_comes_from_a_move_root_only():
 
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     result = SimpleNamespace(
-        complete=True, category=SearchResultCategory.TERMINAL_COMPLETE, win_probability=0.99,
-        active_faint_probability=0.0, party_wipe_probability=0.0,
+        complete=True,
+        category=SearchResultCategory.TERMINAL_COMPLETE,
+        win_probability=0.99,
+        active_faint_probability=0.0,
+        party_wipe_probability=0.0,
     )
     state = SimpleNamespace(
         own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, current_hp=10)),
-        opponent=SimpleNamespace(active_battler=SimpleNamespace(current_hp=20, species=SimpleNamespace(name="Zigzagoon"))),
+        opponent=SimpleNamespace(
+            active_battler=SimpleNamespace(current_hp=20, species=SimpleNamespace(name="Zigzagoon"))
+        ),
         current_turn=1,
     )
     move_decision = SimpleNamespace(action=PlannerAction.UseMove, stochastic_result=result)
@@ -339,7 +384,11 @@ def test_the_solo_line_comes_from_a_move_root_only():
         assert strategy._solo_line_facts(state) == (True, 0.99, 0.0, 0.0)
     # the decision is kept for the fall-through, so the planner is not searched a second time
     assert strategy._prefetched_plan[1] is move_decision
-    with patch.object(strategy, "_plan_without_blocking", return_value=SimpleNamespace(action=PlannerAction.SwitchPokemon, stochastic_result=result)):
+    with patch.object(
+        strategy,
+        "_plan_without_blocking",
+        return_value=SimpleNamespace(action=PlannerAction.SwitchPokemon, stochastic_result=result),
+    ):
         assert strategy._solo_line_facts(state) is None
 
 
@@ -349,7 +398,9 @@ def test_a_prefetched_plan_is_used_once_and_never_searched_again():
     strategy = NuzlockeLevelBalancingBattleStrategy.__new__(NuzlockeLevelBalancingBattleStrategy)
     state = SimpleNamespace(
         own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, current_hp=10)),
-        opponent=SimpleNamespace(active_battler=SimpleNamespace(current_hp=20, species=SimpleNamespace(name="Zigzagoon"))),
+        opponent=SimpleNamespace(
+            active_battler=SimpleNamespace(current_hp=20, species=SimpleNamespace(name="Zigzagoon"))
+        ),
         current_turn=1,
     )
     kept = object()
@@ -372,7 +423,9 @@ def route_104_context():
 
     table_rows = full_table(ROUTE_104_ROWS)
     threats = tuple(
-        FieldEncounterThreat((0, 19), entry.species, entry.encounter_rate, entry.min_level, entry.max_level, EncounterMethod.LAND)
+        FieldEncounterThreat(
+            (0, 19), entry.species, entry.encounter_rate, entry.min_level, entry.max_level, EncounterMethod.LAND
+        )
         for entry in table_rows
     )
     return (
@@ -392,18 +445,34 @@ def route_104_context():
 
 def test_a_hurt_wingull_does_not_lead_the_route_104_hunt_over_a_full_hp_treecko():
     """Run 143050: Taillow's Peck (super effective on Treecko) was the table's worst hit, so the margin rule put the 10/19 Wingull in front of the
-    23/23 Treecko, which carries every other species on the route. The lead is now the member that carries the most of the table at its HP."""
+    23/23 Treecko, which carries every other species on the route. The lead is now the member that carries the most of the table at its HP.
+    """
 
     context_value, table_rows = route_104_context()
-    party = [member("Wurmple", 3, 9, 15), member("Treecko", 7, 23, 23), member("Zigzagoon", 4, 11, 17), member("Wingull", 5, 10, 19)]
+    party = [
+        member("Wurmple", 3, 9, 15),
+        member("Treecko", 7, 23, 23),
+        member("Zigzagoon", 4, 11, 17),
+        member("Wingull", 5, 10, 19),
+    ]
     with patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=table_rows):
         assert lead_for(context_value, party) == 1
 
 
 def test_the_lead_choice_uses_the_hp_a_member_has_now_not_its_full_hp():
     context_value, table_rows = route_104_context()
-    full = [member("Wurmple", 3, 15, 15), member("Treecko", 7, 23, 23), member("Zigzagoon", 4, 17, 17), member("Wingull", 5, 19, 19)]
-    hurt_treecko = [member("Wurmple", 3, 15, 15), member("Treecko", 7, 4, 23), member("Zigzagoon", 4, 17, 17), member("Wingull", 5, 19, 19)]
+    full = [
+        member("Wurmple", 3, 15, 15),
+        member("Treecko", 7, 23, 23),
+        member("Zigzagoon", 4, 17, 17),
+        member("Wingull", 5, 19, 19),
+    ]
+    hurt_treecko = [
+        member("Wurmple", 3, 15, 15),
+        member("Treecko", 7, 4, 23),
+        member("Zigzagoon", 4, 17, 17),
+        member("Wingull", 5, 19, 19),
+    ]
     with patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=table_rows):
         assert lead_for(context_value, full) in (1, 2, 3)
         assert lead_for(context_value, hurt_treecko) != 1

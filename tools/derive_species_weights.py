@@ -27,7 +27,12 @@ def main(argv: list[str]) -> int:
     revision = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--short=9", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
-    json.dump({"source": f"pret/pokeemerald@{revision}", "unit": "hectogram", "weights": weights}, sys.stdout, indent=1, sort_keys=True)
+    json.dump(
+        {"source": f"pret/pokeemerald@{revision}", "unit": "hectogram", "weights": weights},
+        sys.stdout,
+        indent=1,
+        sort_keys=True,
+    )
     sys.stdout.write("\n")
     return 0
 

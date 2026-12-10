@@ -96,8 +96,22 @@ def _condition(kind: str, parts: list[str], negate: bool):
 
 # Commands that overwrite ``VAR_RESULT`` with something this scanner does not model.
 _RESULT_WRITERS = frozenset(
-    {"specialvar", "getpartysize", "checkitem", "checkmoney", "checkpartymove", "random", "multichoice", "multichoicedefault", "yesnobox",
-     "getplayerxy", "checkcoins", "checkpokemon", "countpokemon", "getitemquantity"}
+    {
+        "specialvar",
+        "getpartysize",
+        "checkitem",
+        "checkmoney",
+        "checkpartymove",
+        "random",
+        "multichoice",
+        "multichoicedefault",
+        "yesnobox",
+        "getplayerxy",
+        "checkcoins",
+        "checkpokemon",
+        "countpokemon",
+        "getitemquantity",
+    }
 )
 
 
@@ -132,7 +146,9 @@ def _walk_items(label, scripts, *, depth=0, seen=frozenset(), conditions=(), sou
         elif command in _RESULT_WRITERS:
             state["scratch"] = "unknown"
         elif command in ("goto", "call") and parts:
-            yield from _walk_items(parts[0], scripts, depth=depth + 1, seen=seen, conditions=conditions, sources=sources, state=state)
+            yield from _walk_items(
+                parts[0], scripts, depth=depth + 1, seen=seen, conditions=conditions, sources=sources, state=state
+            )
             if command == "goto":
                 return
         elif command in ("end", "return"):
@@ -143,8 +159,13 @@ def _walk_items(label, scripts, *, depth=0, seen=frozenset(), conditions=(), sou
                 kind = match.group(2)
                 source = _source_of(parts, state)
                 yield from _walk_items(
-                    parts[-1], scripts, depth=depth + 1, seen=seen, conditions=conditions + (_condition(kind, parts, False),),
-                    sources=sources + (source,), state=dict(state),
+                    parts[-1],
+                    scripts,
+                    depth=depth + 1,
+                    seen=seen,
+                    conditions=conditions + (_condition(kind, parts, False),),
+                    sources=sources + (source,),
+                    state=dict(state),
                 )
                 conditions = conditions + (_condition(kind, parts, True),)
                 sources = sources + (source,)
@@ -201,7 +222,9 @@ def derive_map_items(source_root, game: str | None = None) -> tuple[Pickup, ...]
             hide_flag = None if hide in ("0", "0x0", "FLAG_NONE") else hide
             sets = _sets(script, scripts)
             seen_items: set = set()
-            for item, quantity, conditions, battle, command, sources in _walk_items(script, scripts, state={"battle": False}):
+            for item, quantity, conditions, battle, command, sources in _walk_items(
+                script, scripts, state={"battle": False}
+            ):
                 if (item, conditions) in seen_items:
                     continue
                 seen_items.add((item, conditions))
@@ -209,8 +232,19 @@ def derive_map_items(source_root, game: str | None = None) -> tuple[Pickup, ...]
                 flag = hide_flag if kind == "ground" else _completion_flag(conditions, sets, None)
                 found.append(
                     Pickup(
-                        *base, kind, item, quantity, int(event["x"]), int(event["y"]), script, flag, index + 1, tuple(conditions), battle,
-                        hidden_by=hide_flag if kind == "gift" else None, condition_sources=tuple(sources),
+                        *base,
+                        kind,
+                        item,
+                        quantity,
+                        int(event["x"]),
+                        int(event["y"]),
+                        script,
+                        flag,
+                        index + 1,
+                        tuple(conditions),
+                        battle,
+                        hidden_by=hide_flag if kind == "gift" else None,
+                        condition_sources=tuple(sources),
                     )
                 )
         for event in data.get("bg_events") or ():
@@ -218,14 +252,22 @@ def derive_map_items(source_root, game: str | None = None) -> tuple[Pickup, ...]
                 flag = event.get("flag")
                 found.append(
                     Pickup(
-                        *base, "hidden", event["item"], int(event.get("quantity", 1)), int(event["x"]), int(event["y"]),
-                        None, None if flag in (None, "0", "FLAG_NONE") else flag, underfoot=bool(event.get("underfoot")),
+                        *base,
+                        "hidden",
+                        event["item"],
+                        int(event.get("quantity", 1)),
+                        int(event["x"]),
+                        int(event["y"]),
+                        None,
+                        None if flag in (None, "0", "FLAG_NONE") else flag,
+                        underfoot=bool(event.get("underfoot")),
                     )
                 )
     return tuple(sorted(found, key=lambda p: (p.map_const, p.kind, p.x, p.y, p.item, p.conditions)))
 
 
 # -- live state ----------------------------------------------------------------------------------------------------------------------
+
 
 def pickup_available(pickup: Pickup, reader: SceneReader) -> bool | None:
     """Whether the item can still be collected now. ``None`` is unknown (no completion flag, unreadable save); it is never "available"."""
@@ -306,6 +348,7 @@ def unresolved_conditions(pickup: Pickup, reader: SceneReader) -> tuple[str, ...
 
 # -- artifact ------------------------------------------------------------------------------------------------------------------------
 
+
 def map_items_to_json(items: tuple[Pickup, ...]) -> str:
     return json.dumps([asdict(item) for item in items], indent=1, sort_keys=True) + "\n"
 
@@ -336,6 +379,12 @@ def load_map_items(game: str | None = None) -> tuple[Pickup, ...]:
 
 
 __all__ = [
-    "Pickup", "SCANNER_VERSION", "artifact_path", "derive_map_items", "load_map_items", "map_items_from_json", "map_items_to_json",
+    "Pickup",
+    "SCANNER_VERSION",
+    "artifact_path",
+    "derive_map_items",
+    "load_map_items",
+    "map_items_from_json",
+    "map_items_to_json",
     "pickup_available",
 ]

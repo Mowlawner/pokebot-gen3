@@ -253,7 +253,8 @@ class TestTransitionExecution(unittest.TestCase):
         loop._pending_transition_watchdog_limit = 2
         resumed = ActionDecision(AgentAction(AgentActionType.WAIT_REOBSERVE))
         with patch("modules.agent_control.context.emulator", emulator), patch(
-            "modules.agent_control.select_action", side_effect=(selected, resumed, resumed, resumed, resumed, resumed, resumed)
+            "modules.agent_control.select_action",
+            side_effect=(selected, resumed, resumed, resumed, resumed, resumed, resumed),
         ), patch("modules.agent_control.record_runtime_transition_observation") as record:
             loop.step()
             for _ in range(5):

@@ -54,7 +54,9 @@ def start() -> None:
         if _executor is not None or _disabled_reason is not None:
             return
         try:
-            _executor = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"), initializer=_exit_with_parent)
+            _executor = ProcessPoolExecutor(
+                max_workers=1, mp_context=multiprocessing.get_context("spawn"), initializer=_exit_with_parent
+            )
             _warm = _executor.submit(_warm_up)
         except Exception as error:  # a platform that cannot spawn keeps the thread path
             _disabled_reason = f"{type(error).__name__}: {error}"
@@ -109,7 +111,9 @@ def _note_unpicklable(error: Exception) -> None:
     _reported.add(text)
     from modules.console import print_always
 
-    print_always(lambda: f"BATTLE_SEARCH_POOL: context cannot be sent to the worker process ({text}); using the thread path")
+    print_always(
+        lambda: f"BATTLE_SEARCH_POOL: context cannot be sent to the worker process ({text}); using the thread path"
+    )
 
 
 def shutdown() -> None:

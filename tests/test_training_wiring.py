@@ -118,7 +118,10 @@ def test_the_planner_context_lists_blocked_slots_only_during_a_planned_preparati
 def test_the_planned_trainee_reader_uses_the_live_party_map_and_targets():
     from modules.nuzlocke import resource_runtime as rr
 
-    party = [SimpleNamespace(level=9, current_hp=20, is_egg=False), SimpleNamespace(level=3, current_hp=15, is_egg=False)]
+    party = [
+        SimpleNamespace(level=9, current_hp=20, is_egg=False),
+        SimpleNamespace(level=3, current_hp=15, is_egg=False),
+    ]
     ids = {id(party[0]): "A", id(party[1]): "B"}
     context.campaign_training_targets = {"A": 9, "B": 8}
     try:
@@ -127,7 +130,10 @@ def test_the_planned_trainee_reader_uses_the_live_party_map_and_targets():
             patch.object(rr, "get_player_location", lambda: ((0, 17), (1, 1))),
             patch("modules.nuzlocke.wild_threat.land_encounters_for_map", lambda map_id: ["table"]),
             patch.object(rr.PokemonIdentity, "from_pokemon", staticmethod(lambda p: ids[id(p)])),
-            patch("modules.nuzlocke.training_independence.assess_trainee", lambda p, enc: SimpleNamespace(viable_when_healed=True)),
+            patch(
+                "modules.nuzlocke.training_independence.assess_trainee",
+                lambda p, enc: SimpleNamespace(viable_when_healed=True),
+            ),
         ):
             assert rr._planned_trainee_index() == 1
         context.campaign_training_targets = {}
@@ -153,7 +159,8 @@ def test_a_trainer_preparation_blocks_the_member_at_the_ceiling_and_leads_with_a
         with patch("modules.pokemon_party.get_party", lambda: party), patch.object(
             PokemonIdentity, "from_pokemon", staticmethod(lambda pokemon: pokemon.name)
         ), patch("modules.nuzlocke.campaign_controller.print_always", lambda message: None), patch(
-            "modules.nuzlocke.campaign_controller._party_level_band", lambda: 20  # a band wide enough not to bind: this test is about the ceiling
+            "modules.nuzlocke.campaign_controller._party_level_band",
+            lambda: 20,  # a band wide enough not to bind: this test is about the ceiling
         ):
             CampaignController._publish_trainer_preparation_targets(None, "complete_petalburg_woods", 9)
         targets = context.campaign_training_targets
@@ -161,7 +168,9 @@ def test_a_trainer_preparation_blocks_the_member_at_the_ceiling_and_leads_with_a
         assert blocked_party_indices(party, targets, identity_of=lambda pokemon: pokemon.name) == (1,)  # only Torchic
         viable = lambda pokemon, encounters: SimpleNamespace(viable_when_healed=pokemon.name != "Wurmple")  # noqa: E731
         lead = desired_trainee_index(party, targets, [], identity_of=lambda pokemon: pokemon.name, health=viable)
-        assert lead == 2  # Zigzagoon (deficit 5) beats Shroomish (deficit 3); Wurmple is not viable alone; Torchic is never chosen
+        assert (
+            lead == 2
+        )  # Zigzagoon (deficit 5) beats Shroomish (deficit 3); Wurmple is not viable alone; Torchic is never chosen
     finally:
         context.campaign_training_targets, context.campaign_training_plan = saved
 
@@ -199,6 +208,9 @@ def test_the_level_band_holds_every_target_to_the_weakest_member_plus_the_band()
             "modules.nuzlocke.campaign_controller._party_level_band", lambda: 4
         ):
             CampaignController._publish_trainer_preparation_targets(None, "complete_petalburg_woods", 9)
-        assert context.campaign_training_targets == {"Torchic": 7, "Wurmple": 7}  # Torchic (12) is past it: blocked, Wurmple trains
+        assert context.campaign_training_targets == {
+            "Torchic": 7,
+            "Wurmple": 7,
+        }  # Torchic (12) is past it: blocked, Wurmple trains
     finally:
         context.campaign_training_targets, context.campaign_training_plan = saved

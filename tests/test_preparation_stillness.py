@@ -7,7 +7,11 @@ from modules.memory import GameState
 from modules.nuzlocke import resource_runtime as rr
 
 TRAINER = "trainer:(0, 19):25"
-GOAL = NavigationGoal(EngageTrainer(TRAINER), constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE), encounter_mode=EncounterMode.IGNORE)
+GOAL = NavigationGoal(
+    EngageTrainer(TRAINER),
+    constraints=GoalConstraints(trainer_mode=TrainerMode.ENGAGE),
+    encounter_mode=EncounterMode.IGNORE,
+)
 
 
 class Script:
@@ -136,9 +140,13 @@ def test_poison_during_the_walk_to_a_trainer_stops_it_and_runs_the_response_once
         responses.append(1)
         yield None
 
-    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard(), poison_response=response))
+    abandoned, steps = drive(
+        rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard(), poison_response=response)
+    )
     assert abandoned is True and responses == [1] and script.closed
-    assert steps == 2 * rr._POISON_WATCH_EVERY_FRAMES  # 59 frames walked, stopped at the second poll (frame 60), plus the response's one step
+    assert (
+        steps == 2 * rr._POISON_WATCH_EVERY_FRAMES
+    )  # 59 frames walked, stopped at the second poll (frame 60), plus the response's one step
 
 
 def test_a_healthy_party_is_never_interrupted_and_no_response_is_needed(monkeypatch):
@@ -149,7 +157,9 @@ def test_a_healthy_party_is_never_interrupted_and_no_response_is_needed(monkeypa
         raise AssertionError("no poison, no response")
         yield
 
-    abandoned, steps = drive(rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard(), poison_response=response))
+    abandoned, steps = drive(
+        rr._run_engagement_goal(GOAL, lambda **_: None, rr._TrainerProgressGuard(), poison_response=response)
+    )
     assert abandoned is False and steps == 300 and script.closed
 
 

@@ -106,7 +106,9 @@ class ObservedBlockStore:
                 keep.append(block)
                 continue
             before = dict(block.facts)
-            changed = tuple(sorted(name for name in set(before) | set(current) if before.get(name) != current.get(name)))
+            changed = tuple(
+                sorted(name for name in set(before) | set(current) if before.get(name) != current.get(name))
+            )
             lifted.append(LiftedBlock(block, changed))
         self.blocks = keep
         self.lifted.extend(lifted)
@@ -153,7 +155,9 @@ class BlockExplanation:
     source: str | None
 
 
-def explain_block(block: ObservedBlock, state: Any = None, requirements: Iterable[Any] | None = None) -> BlockExplanation | None:
+def explain_block(
+    block: ObservedBlock, state: Any = None, requirements: Iterable[Any] | None = None
+) -> BlockExplanation | None:
     """Match a learned block to a reviewed access requirement for the map it leads into.
 
     The requirement carries the source-derived guard (a flag the game checks), the script that sets it

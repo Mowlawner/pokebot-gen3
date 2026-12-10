@@ -166,7 +166,10 @@ def test_campaign_advances_move_learning_message_before_generic_script_transitio
         with (
             patch("modules.battle_handler.battle_is_active", side_effect=(True, False)),
             patch("modules.battle_handler.observe_current_battle"),
-            patch("modules.battle_handler.get_main_battle_callback", return_value="RunBattleScriptCommands_PopCallbacksStack"),
+            patch(
+                "modules.battle_handler.get_main_battle_callback",
+                return_value="RunBattleScriptCommands_PopCallbacksStack",
+            ),
             patch(
                 "modules.battle_handler.get_current_battle_script_instruction",
                 return_value=learned_move_script,

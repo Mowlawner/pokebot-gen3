@@ -137,7 +137,12 @@ def _clamp_to_level_band(party, targets: dict) -> dict:
     levels = {}
     for pokemon in party:
         identity = PokemonIdentity.from_pokemon(pokemon)
-        if identity is not None and identity in targets and getattr(pokemon, "current_hp", 0) > 0 and not is_benched(pokemon):
+        if (
+            identity is not None
+            and identity in targets
+            and getattr(pokemon, "current_hp", 0) > 0
+            and not is_benched(pokemon)
+        ):
             levels[identity] = int(pokemon.level)
     if not levels:
         return targets
@@ -239,9 +244,10 @@ def _objective_is_optional_work(objective_id) -> bool:
     """Preparation, training and encounter hunts can be released or redirected; required story work cannot."""
 
     return isinstance(objective_id, str) and (
-        objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter") or objective_id.startswith("collect_item:")
+        objective_id.startswith("prepare_")
+        or objective_id.startswith("obtain_encounter")
+        or objective_id.startswith("collect_item:")
     )
-
 
 
 def _block_failing_optional_objective(controller, error: BaseException, count: int) -> bool:
@@ -408,7 +414,11 @@ def _campaign_fact_tables() -> tuple[tuple[str, ...], frozenset, dict]:
         from .game_data import active_profile
 
         if active_profile().family == "frlg":
-            return _FRLG_MONOTONIC_CAMPAIGN_FACTS, _FRLG_CAMPAIGN_FACTS_REQUIRING_CONFIRMATION, _FRLG_CAMPAIGN_FACT_PREREQUISITES
+            return (
+                _FRLG_MONOTONIC_CAMPAIGN_FACTS,
+                _FRLG_CAMPAIGN_FACTS_REQUIRING_CONFIRMATION,
+                _FRLG_CAMPAIGN_FACT_PREREQUISITES,
+            )
     except Exception:
         pass
     return _MONOTONIC_CAMPAIGN_FACTS, _CAMPAIGN_FACTS_REQUIRING_CONFIRMATION, _CAMPAIGN_FACT_PREREQUISITES
@@ -509,10 +519,7 @@ def _campaign_battle_transition_active() -> tuple[bool, str | None]:
         return True, f"game_state:{getattr(game_state, 'name', game_state)}"
 
     try:
-        active_tasks = {
-            getattr(task, "symbol", task)
-            for task in (get_tasks() or ())
-        }
+        active_tasks = {getattr(task, "symbol", task) for task in (get_tasks() or ())}
     except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
         active_tasks = set()
     transition_tasks = active_tasks.intersection(_BATTLE_TRANSITION_TASKS)
@@ -529,8 +536,7 @@ def _is_restock_interior_map(map_id: Any) -> bool:
 
         normalized_map_id = getattr(map_id, "value", map_id)
         return any(
-            source.source_type == "pokemart"
-            and source.interior_map.value == normalized_map_id
+            source.source_type == "pokemart" and source.interior_map.value == normalized_map_id
             for source in pokeball_sources()
         )
     except (AttributeError, ImportError, TypeError, ValueError):
@@ -619,7 +625,10 @@ def _release_orphaned_mart_script(map_id: Any, frames_blocked: int) -> bool:
         press("B")
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return False
-    if frames_blocked % (_ORPHANED_MART_SCRIPT_AFTER_FRAMES * 5) == 0 and frames_blocked != _ORPHANED_MART_SCRIPT_AFTER_FRAMES:
+    if (
+        frames_blocked % (_ORPHANED_MART_SCRIPT_AFTER_FRAMES * 5) == 0
+        and frames_blocked != _ORPHANED_MART_SCRIPT_AFTER_FRAMES
+    ):
         # Still held after several presses: say so (run 59 logged nothing for 12 minutes, so it was unknown whether B was ever pressed).
         print_always(
             lambda: (
@@ -876,8 +885,7 @@ def _is_trainer_goal(goal: Goal | None) -> bool:
     """Return whether a tactical goal deliberately owns a trainer checkpoint."""
 
     return isinstance(goal, EngageTrainer) or (
-        isinstance(goal, NavigationGoal)
-        and isinstance(getattr(goal, "target", None), EngageTrainer)
+        isinstance(goal, NavigationGoal) and isinstance(getattr(goal, "target", None), EngageTrainer)
     )
 
 
@@ -982,9 +990,8 @@ def _readiness_requires_hard_recovery(readiness, policy: CampaignReadinessPolicy
             getattr(readiness, "objective_id", None), getattr(readiness, "current_map", None)
         ):
             return True
-        if (
-            getattr(readiness, "needs_status_recovery", False)
-            and lowest_hp_ratio < policy.status_hp_ratio_for(getattr(readiness, "objective_id", None))
+        if getattr(readiness, "needs_status_recovery", False) and lowest_hp_ratio < policy.status_hp_ratio_for(
+            getattr(readiness, "objective_id", None)
         ):
             return True
     return False
@@ -1166,7 +1173,13 @@ class _ProgressWatchdog:
     """Report when a signature has not changed for a long stretch of real time."""
 
     def __init__(
-        self, *, first_report_after: float, repeat_every: float, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic
+        self,
+        *,
+        first_report_after: float,
+        repeat_every: float,
+        clock=monotonic,
+        min_wall_seconds: float = 0.0,
+        wall_clock=monotonic,
     ) -> None:
         self._first = first_report_after
         self._repeat = repeat_every
@@ -1217,7 +1230,9 @@ class _ConfinementWatchdog:
     not mistaken for it. Experience or the objective changing restarts the window.
     """
 
-    def __init__(self, *, window: float, max_tiles: int, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic) -> None:
+    def __init__(
+        self, *, window: float, max_tiles: int, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic
+    ) -> None:
         self._window = window
         self._max_tiles = max_tiles
         self._clock = clock
@@ -1278,7 +1293,16 @@ class _RevisitWatchdog:
     ``max_tiles``. The window and the minimum wall time are those of ``_ConfinementWatchdog``.
     """
 
-    def __init__(self, *, window: float, max_tiles: int = _REVISIT_MAX_TILES, min_ratio: float = _REVISIT_MIN_RATIO, clock=monotonic, min_wall_seconds: float = 0.0, wall_clock=monotonic) -> None:
+    def __init__(
+        self,
+        *,
+        window: float,
+        max_tiles: int = _REVISIT_MAX_TILES,
+        min_ratio: float = _REVISIT_MIN_RATIO,
+        clock=monotonic,
+        min_wall_seconds: float = 0.0,
+        wall_clock=monotonic,
+    ) -> None:
         self._window = window
         self._max_tiles = max_tiles
         self._min_ratio = min_ratio
@@ -1718,9 +1742,7 @@ class CampaignController:
             if trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id)
         )
         hazards = frozenset(
-            location
-            for trigger in matching
-            for location in getattr(trigger, "hazard_locations", ()) or ()
+            location for trigger in matching for location in getattr(trigger, "hazard_locations", ()) or ()
         )
         if engagement_plan.mode is TrainerEngagementMode.INTERACTION:
             locations = tuple(getattr(engagement_plan, "interaction_locations", ()) or ())
@@ -1750,7 +1772,10 @@ class CampaignController:
                 tile = world.tiles.get(candidate)
                 if tile is None or tile.blocked:
                     continue
-                if any(destination == target and not is_warp for _direction, destination, is_warp in world.neighbors(candidate)):
+                if any(
+                    destination == target and not is_warp
+                    for _direction, destination, is_warp in world.neighbors(candidate)
+                ):
                     candidates.append(candidate)
         candidates = tuple(sorted(set(candidates), key=repr))
         if not candidates:
@@ -2160,8 +2185,7 @@ class CampaignController:
         if isinstance(handoff, tuple) and len(handoff) == 2:
             handoff_objective_id, candidate = handoff
             trainer_goal_handoff = isinstance(goal, EngageTrainer) or (
-                isinstance(goal, NavigationGoal)
-                and isinstance(getattr(goal, "target", None), EngageTrainer)
+                isinstance(goal, NavigationGoal) and isinstance(getattr(goal, "target", None), EngageTrainer)
             )
             if handoff_objective_id == self.current_objective_id and not trainer_goal_handoff:
                 navigation_plan = candidate
@@ -2470,7 +2494,9 @@ class CampaignController:
                 train_maps=maps.items(),
             )
             if outcome is None:
-                print_always(lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} no plan reaches the required coverage")
+                print_always(
+                    lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} no plan reaches the required coverage"
+                )
                 return
             by_name = {
                 str(getattr(p, "nickname", None) or getattr(getattr(p, "species", None), "name", "")): p for p in party
@@ -2482,9 +2508,13 @@ class CampaignController:
                     targets[identity] = level
             context.campaign_training_plan = outcome
             context.campaign_training_targets = targets
-            print_always(lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} boss={boss_name!r} {outcome.describe()}")
+            print_always(
+                lambda: f"CAMPAIGN_TRAINING_PLAN: objective={objective_id!r} boss={boss_name!r} {outcome.describe()}"
+            )
         except Exception as error:  # planning is an aid; the preparation must run without it
-            print_always(lambda: f"CAMPAIGN_TRAINING_PLAN_FAILED: objective={objective_id!r} {type(error).__name__}: {error}")
+            print_always(
+                lambda: f"CAMPAIGN_TRAINING_PLAN_FAILED: objective={objective_id!r} {type(error).__name__}: {error}"
+            )
 
     def _prefetch_next_trainer_readiness(self) -> None:
         """Request the next mandatory trainer's assessment in the background before its objective is mounted.
@@ -2549,7 +2579,10 @@ class CampaignController:
                     + repr(
                         [
                             (
-                                str(getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", "")),
+                                str(
+                                    getattr(pokemon, "nickname", None)
+                                    or getattr(getattr(pokemon, "species", None), "name", "")
+                                ),
                                 int(getattr(pokemon, "level", 0)),
                                 (
                                     "blocked"
@@ -2950,11 +2983,7 @@ class CampaignController:
         checkpoint = getattr(readiness, "trainer_checkpoint", None)
         party = tuple(getattr(checkpoint, "party", ()) or ()) if checkpoint is not None else ()
         training_map = getattr(checkpoint, "map_id", None) if checkpoint is not None else None
-        levels = tuple(
-            int(getattr(member, "level"))
-            for member in party
-            if getattr(member, "level", None) is not None
-        )
+        levels = tuple(int(getattr(member, "level")) for member in party if getattr(member, "level", None) is not None)
         if training_map is None or not levels:
             return None
         if level_cap is _PREPARATION_LEVEL_CAP_UNSET:
@@ -3101,10 +3130,7 @@ class CampaignController:
 
         session_id = getattr(state, "session_id", None)
         if session_id is not None:
-            if (
-                self._confirmed_campaign_session_id is not None
-                and session_id != self._confirmed_campaign_session_id
-            ):
+            if self._confirmed_campaign_session_id is not None and session_id != self._confirmed_campaign_session_id:
                 diagnostic_print(
                     lambda: (
                         "CAMPAIGN_FACT_HIGH_WATER_RESET: "
@@ -3140,11 +3166,7 @@ class CampaignController:
             if name in self._confirmed_campaign_facts:
                 continue
             observations = self._pending_campaign_fact_confirmations.get(name, 0) + 1
-            required_observations = (
-                _CAMPAIGN_FACT_CONFIRMATION_OBSERVATIONS
-                if name in confirmation_facts
-                else 1
-            )
+            required_observations = _CAMPAIGN_FACT_CONFIRMATION_OBSERVATIONS if name in confirmation_facts else 1
             if observations >= required_observations:
                 newly_confirmed.add(name)
                 self._pending_campaign_fact_confirmations.pop(name, None)
@@ -3364,8 +3386,7 @@ class CampaignController:
                 pass
         diagnostic_print(
             lambda: (
-                "CAMPAIGN_TACTICAL_LOOP_CLOSED: "
-                f"controller_id={id(self)!r} loop_id={loop_id!r} reason={reason!r}"
+                "CAMPAIGN_TACTICAL_LOOP_CLOSED: " f"controller_id={id(self)!r} loop_id={loop_id!r} reason={reason!r}"
             ),
             trace=True,
             prefix="CAMPAIGN_TACTICAL_LOOP_CLOSED",
@@ -3466,7 +3487,10 @@ class CampaignController:
                 self.status = CampaignControllerStatus.READY
                 self.transition_reason = "capability completed; awaiting authoritative campaign projection"
                 return self.state
-            if getattr(context, "campaign_capability_completion_latch", None) == pending_completed_objective.objective_id:
+            if (
+                getattr(context, "campaign_capability_completion_latch", None)
+                == pending_completed_objective.objective_id
+            ):
                 context.campaign_capability_completion_latch = None
             self._completed_capability_objective = None
             diagnostic_print(
@@ -3661,8 +3685,7 @@ class CampaignController:
         if (
             mounted_restock is not None
             and (
-                selected_objective is None
-                or selected_objective.objective_id != mounted_restock.objective.objective_id
+                selected_objective is None or selected_objective.objective_id != mounted_restock.objective.objective_id
             )
             and (selected_objective is None or selected_objective.task_kind != "safety")
         ):
@@ -4027,9 +4050,11 @@ class CampaignController:
                 self._publish_status_for_execution(
                     selection.objective,
                     None,
-                    "Campaign observation unavailable; retrying autonomously"
-                    if selection.status is ObjectiveStatus.UNKNOWN
-                    else "Campaign prerequisite unavailable; retrying autonomously",
+                    (
+                        "Campaign observation unavailable; retrying autonomously"
+                        if selection.status is ObjectiveStatus.UNKNOWN
+                        else "Campaign prerequisite unavailable; retrying autonomously"
+                    ),
                 )
                 diagnostic_print(
                     lambda: (
@@ -4098,17 +4123,11 @@ class CampaignController:
         # therefore must pass through the same recovery readiness gate. This
         # is deliberately derived from execution shape and campaign state,
         # rather than from one objective ID.
-        readiness_capability_boundary = (
-            execution.capability is not None
-            and (
-                getattr(execution.objective, "destination", None) is not None
-                or _post_pokedex_campaign_boundary(observed_state)
-            )
+        readiness_capability_boundary = execution.capability is not None and (
+            getattr(execution.objective, "destination", None) is not None
+            or _post_pokedex_campaign_boundary(observed_state)
         )
-        readiness_applies = (
-            execution.tactical_goal is not None
-            or readiness_capability_boundary
-        )
+        readiness_applies = execution.tactical_goal is not None or readiness_capability_boundary
         if (
             self._readiness_provider is not None
             and self._execution_phase in {"CAMPAIGN", "RECOVERY_WAIT"}
@@ -4285,7 +4304,8 @@ class CampaignController:
                     isinstance(promoted_goal, NavigationGoal)
                     and isinstance(getattr(promoted_goal, "target", None), EngageTrainer)
                 )
-                and evaluated.readiness_decision not in {
+                and evaluated.readiness_decision
+                not in {
                     ReadinessDecision.RECOVER,
                     ReadinessDecision.PREPARE,
                 }
@@ -4344,8 +4364,7 @@ class CampaignController:
                 self.current_objective_id = objective_id
                 self.current_tactical_goal = execution.tactical_goal
                 calculation_pending = any(
-                    _readiness_calculation_pending(value)
-                    for value in (readiness_input, evaluated)
+                    _readiness_calculation_pending(value) for value in (readiness_input, evaluated)
                 )
                 recovery_pending = any(
                     getattr(getattr(value, "recovery", None), "calculation_pending", False)
@@ -4360,9 +4379,7 @@ class CampaignController:
                     self._refresh_required = True
                     self._refresh_required_reason = "encounter_stage_recovery_pending"
                     self.status = CampaignControllerStatus.READY
-                    self.transition_reason = (
-                        "encounter stage blocked; waiting for recovery route analysis"
-                    )
+                    self.transition_reason = "encounter stage blocked; waiting for recovery route analysis"
                     status_message = "Calculating recovery route before encounter-stage retry"
                 else:
                     retry_signature = (
@@ -4406,10 +4423,13 @@ class CampaignController:
                         self.status = CampaignControllerStatus.READY
                         self.transition_reason = "encounter stage probe failure; travelling to the next map"
                         status_message = "Encounter stage probes failed; travelling to the next map"
-                    elif self._encounter_stage_retry_failures >= _OPTIONAL_OBJECTIVE_ABANDON_AFTER and _block_failing_optional_objective(
-                        self,
-                        RuntimeError(f"encounter stage blocked: {getattr(encounter_stage, 'reason', None)}"),
-                        self._encounter_stage_retry_failures,
+                    elif (
+                        self._encounter_stage_retry_failures >= _OPTIONAL_OBJECTIVE_ABANDON_AFTER
+                        and _block_failing_optional_objective(
+                            self,
+                            RuntimeError(f"encounter stage blocked: {getattr(encounter_stage, 'reason', None)}"),
+                            self._encounter_stage_retry_failures,
+                        )
                     ):
                         # An optional encounter hunt whose stage stays blocked must not park the whole campaign (supervised run 170031:
                         # 240 s idle with a hurt party while recovery and preparation were available). The frontier picks other work.
@@ -4460,7 +4480,11 @@ class CampaignController:
                 or _is_trainer_goal(execution.tactical_goal)
                 or getattr(evaluated, "trainer_engagement_required", False)
             )
-            if recovery_route_pending and trainer_battle_owner and evaluated.readiness_decision is not ReadinessDecision.RECOVER:
+            if (
+                recovery_route_pending
+                and trainer_battle_owner
+                and evaluated.readiness_decision is not ReadinessDecision.RECOVER
+            ):
                 # A story trainer is sometimes represented by ActivateTrigger
                 # until route-aware readiness resolves its checkpoint. The
                 # recovery worker can therefore become pending before the
@@ -4547,8 +4571,7 @@ class CampaignController:
                             # opportunistic detour budget. Otherwise the
                             # preparation ceiling can convert a damaged,
                             # single-member party into direct exposure.
-                            or getattr(getattr(trainer_readiness, "status", None), "value", None)
-                            == "prepare"
+                            or getattr(getattr(trainer_readiness, "status", None), "value", None) == "prepare"
                         )
                     )
                 )
@@ -4597,18 +4620,22 @@ class CampaignController:
             readiness_coordinates = evaluated.current_coordinates
             encounter_stage = getattr(context, "campaign_encounter_stage", None)
             encounter_stage_fingerprint = (
-                getattr(encounter_stage, "current_map", None),
-                getattr(encounter_stage, "next_map", None),
-                getattr(encounter_stage, "world_signature", None),
-                getattr(encounter_stage, "readiness", None),
-                bool(getattr(encounter_stage, "blocked", False)),
-                tuple(getattr(encounter_stage, "known_hazard_ids", ()) or ()),
-                tuple(getattr(encounter_stage, "unresolved_hazard_ids", ()) or ()),
-                tuple(
-                    getattr(checkpoint, "checkpoint_id", None)
-                    for checkpoint in tuple(getattr(encounter_stage, "known_hazard_checkpoints", ()) or ())
-                ),
-            ) if encounter_stage is not None else None
+                (
+                    getattr(encounter_stage, "current_map", None),
+                    getattr(encounter_stage, "next_map", None),
+                    getattr(encounter_stage, "world_signature", None),
+                    getattr(encounter_stage, "readiness", None),
+                    bool(getattr(encounter_stage, "blocked", False)),
+                    tuple(getattr(encounter_stage, "known_hazard_ids", ()) or ()),
+                    tuple(getattr(encounter_stage, "unresolved_hazard_ids", ()) or ()),
+                    tuple(
+                        getattr(checkpoint, "checkpoint_id", None)
+                        for checkpoint in tuple(getattr(encounter_stage, "known_hazard_checkpoints", ()) or ())
+                    ),
+                )
+                if encounter_stage is not None
+                else None
+            )
             diagnostic_print(
                 lambda: (
                     "CAMPAIGN_READINESS_RESULT: "
@@ -4635,13 +4662,13 @@ class CampaignController:
                     f"evaluation_id={id(evaluated)} objective={objective_id!r} "
                     f"decision={evaluated.readiness_decision.value if evaluated.readiness_decision else None} "
                     f"reason={evaluated.readiness_reason.value if evaluated.readiness_reason else None} "
-                        f"recover_accepted={evaluated.readiness_decision is ReadinessDecision.RECOVER} "
-                        f"recovery_factory_available={self._recovery_factory is not None} "
-                        f"recovery_calculation_pending={getattr(getattr(evaluated, 'recovery', None), 'calculation_pending', False)!r} "
-                        f"recovery_route_available={getattr(getattr(evaluated, 'recovery', None), 'route', None) is not None!r} "
-                        f"recovery_center={getattr(getattr(evaluated, 'recovery', None), 'center_location', None)!r} "
-                        f"recovery_owner={self._accepted_recovery_objective_id!r} "
-                        f"recovery_not_invoked_reason={None if evaluated.readiness_decision is ReadinessDecision.RECOVER else 'decision_not_recover'} "
+                    f"recover_accepted={evaluated.readiness_decision is ReadinessDecision.RECOVER} "
+                    f"recovery_factory_available={self._recovery_factory is not None} "
+                    f"recovery_calculation_pending={getattr(getattr(evaluated, 'recovery', None), 'calculation_pending', False)!r} "
+                    f"recovery_route_available={getattr(getattr(evaluated, 'recovery', None), 'route', None) is not None!r} "
+                    f"recovery_center={getattr(getattr(evaluated, 'recovery', None), 'center_location', None)!r} "
+                    f"recovery_owner={self._accepted_recovery_objective_id!r} "
+                    f"recovery_not_invoked_reason={None if evaluated.readiness_decision is ReadinessDecision.RECOVER else 'decision_not_recover'} "
                     f"controller_phase_before={self._execution_phase}"
                 ),
                 trace=True,
@@ -4729,10 +4756,7 @@ class CampaignController:
                 recovery_availability=evaluated.recovery_availability.value,
                 recovery_status=self._recovery_status,
             )
-            pending_evidence = any(
-                _readiness_calculation_pending(value)
-                for value in (readiness_input, evaluated)
-            )
+            pending_evidence = any(_readiness_calculation_pending(value) for value in (readiness_input, evaluated))
             timed_out_evidence = any(
                 getattr(value, "route_analysis_timed_out", False)
                 or getattr(getattr(value, "recovery", None), "calculation_timed_out", False)
@@ -4742,13 +4766,9 @@ class CampaignController:
                 _readiness_requires_hard_recovery(value, self._readiness_policy)
                 for value in (readiness_input, evaluated)
             )
-            hard_evidence = hard_evidence or (
-                trainer_battle_owner and pending_evidence
-            )
+            hard_evidence = hard_evidence or (trainer_battle_owner and pending_evidence)
             advisory_evidence = (
-                (pending_evidence or timed_out_evidence)
-                and not hard_evidence
-                and not trainer_battle_owner
+                (pending_evidence or timed_out_evidence) and not hard_evidence and not trainer_battle_owner
             )
             if advisory_evidence and evaluated.readiness_decision is not ReadinessDecision.UNKNOWN:
                 self._advisory_route_polling = True
@@ -4791,8 +4811,7 @@ class CampaignController:
                     for value in (readiness_input, evaluated)
                 )
                 route_pending = any(
-                    getattr(value, "route_analysis_pending", False)
-                    for value in (readiness_input, evaluated)
+                    getattr(value, "route_analysis_pending", False) for value in (readiness_input, evaluated)
                 )
                 calculation_timed_out = any(
                     getattr(value, "route_analysis_timed_out", False)
@@ -4817,15 +4836,9 @@ class CampaignController:
                     and _readiness_calculation_pending(value)
                     for value in (readiness_input, evaluated)
                 )
-                hard_recovery_pending = hard_recovery_pending or (
-                    wild_battle_recovery_active
-                    and pending_evidence
-                )
+                hard_recovery_pending = hard_recovery_pending or (wild_battle_recovery_active and pending_evidence)
                 hard_trainer_pending = trainer_battle_owner and (recovery_pending or route_pending)
-                calculation_pending = (
-                    hard_recovery_pending
-                    or hard_trainer_pending
-                )
+                calculation_pending = hard_recovery_pending or hard_trainer_pending
                 advisory_pending = (
                     (recovery_pending or route_pending or calculation_timed_out)
                     and not calculation_pending
@@ -4990,7 +5003,9 @@ class CampaignController:
                     self._recovery_status = "CALCULATING" if calculation_pending else "RETRYABLE_UNAVAILABLE"
                     self._advisory_route_polling = False
                     self._refresh_required = True
-                    self._refresh_required_reason = "recovery_calculation_pending" if calculation_pending else "recovery_readiness_unresolved"
+                    self._refresh_required_reason = (
+                        "recovery_calculation_pending" if calculation_pending else "recovery_readiness_unresolved"
+                    )
                     self.transition_reason = (
                         "readiness deferred: recovery route calculation pending"
                         if calculation_pending
@@ -5056,11 +5071,7 @@ class CampaignController:
                 # overworld observation. Stable policy results such as
                 # RECOVERY_UNAVAILABLE are deliberately left cached until an
                 # explicit lifecycle event invalidates them.
-                if (
-                    not scripted_interaction_boundary
-                    and not advisory_pending
-                    and not targetless_capability_boundary
-                ):
+                if not scripted_interaction_boundary and not advisory_pending and not targetless_capability_boundary:
                     scheduler = getattr(self._readiness_provider, "__self__", None)
                     cached_observation = bool(getattr(scheduler, "last_observation_was_cache_hit", False))
                     self._readiness_recheck_pending = (
@@ -5068,12 +5079,9 @@ class CampaignController:
                         and not cached_observation
                         and _readiness_requires_recheck(evaluated)
                     )
-                    self._pending_readiness_objective_id = (
-                        objective_id if self._readiness_recheck_pending else None
-                    )
+                    self._pending_readiness_objective_id = objective_id if self._readiness_recheck_pending else None
                     stale_loop = self._tactical_loop is not None and (
-                        self.current_objective_id != objective_id
-                        or self._tactical_loop_objective_id != objective_id
+                        self.current_objective_id != objective_id or self._tactical_loop_objective_id != objective_id
                     )
                     if stale_loop:
                         # The planner has already selected a new objective,
@@ -5084,9 +5092,7 @@ class CampaignController:
                     capability_handoff_pending = execution.capability is not None or promoted_trainer_handoff
                     self._deferred_handoff_requires_refresh = capability_handoff_pending
                     self._refresh_required = capability_handoff_pending
-                    self._refresh_required_reason = (
-                        "readiness_deferred_handoff" if capability_handoff_pending else None
-                    )
+                    self._refresh_required_reason = "readiness_deferred_handoff" if capability_handoff_pending else None
                     self.current_objective_id = objective_id
                     self.current_tactical_goal = execution.tactical_goal
                     self.status = CampaignControllerStatus.READY
@@ -5152,10 +5158,7 @@ class CampaignController:
                 stale_interaction_handoff = (
                     scripted_interaction_boundary
                     and self._tactical_loop is not None
-                    and (
-                        self.current_objective_id != objective_id
-                        or self._tactical_loop_objective_id != objective_id
-                    )
+                    and (self.current_objective_id != objective_id or self._tactical_loop_objective_id != objective_id)
                 )
                 # A capability can finish one local route exactly as the ROM
                 # enters a battle/script transition.  The next readiness
@@ -5277,9 +5280,8 @@ class CampaignController:
             self._pending_readiness_objective_id = None
             if not trainer_battle_unknown:
                 self._pending_trainer_handoff = None
-            trainer_preparation_owner = (
-                _is_trainer_goal(execution.tactical_goal)
-                or getattr(evaluated, "trainer_engagement_required", False)
+            trainer_preparation_owner = _is_trainer_goal(execution.tactical_goal) or getattr(
+                evaluated, "trainer_engagement_required", False
             )
             if evaluated.readiness_decision is ReadinessDecision.PREPARE and trainer_preparation_owner:
                 ceiling_reached, current_level, ceiling = _trainer_preparation_ceiling_reached(evaluated)
@@ -5469,7 +5471,9 @@ class CampaignController:
                 escalating = checkpoint_key == self._trainer_preparation_checkpoint_key
                 party_signature = _preparation_party_signature()
                 self._trainer_preparation_stalled_rounds, hand_off = _preparation_stall_decision(
-                    escalating, self._trainer_preparation_party_signature, party_signature,
+                    escalating,
+                    self._trainer_preparation_party_signature,
+                    party_signature,
                     self._trainer_preparation_stalled_rounds,
                 )
                 if hand_off:
@@ -5526,9 +5530,7 @@ class CampaignController:
                     training_map,
                     target_level=target_level,
                     ready_check=(
-                        trainer_checkpoint_ready_check(trainer_checkpoint)
-                        if trainer_checkpoint is not None
-                        else None
+                        trainer_checkpoint_ready_check(trainer_checkpoint) if trainer_checkpoint is not None else None
                     ),
                 )
                 self._execution_phase = "PREPARATION"
@@ -5621,17 +5623,23 @@ class CampaignController:
                     observed_destination=getattr(observed_recovery, "center_location", None),
                     stop_present=stop is not None,
                     stop_destination=getattr(stop, "destination", None) if stop is not None else None,
-                    stop_route_actions=(len(getattr(selected_route, "actions", ())) if selected_route is not None else None),
+                    stop_route_actions=(
+                        len(getattr(selected_route, "actions", ())) if selected_route is not None else None
+                    ),
                     stop_route_cost=getattr(selected_metrics, "total_route_cost", None),
                     stop_execution_kind=(getattr(stop, "execution_kind", None) if stop is not None else None),
                     detail=(
                         "using completed recovery route fallback; parent route will be replanned after healing"
                         if fallback_selected
-                        else "using route-analysis recovery candidate"
-                        if stop is not None and getattr(stop, "execution_kind", "center_route") == "center_route"
-                        else "using explicitly selected field recovery item"
-                        if stop is not None
-                        else "no executable RecoveryStop was composed"
+                        else (
+                            "using route-analysis recovery candidate"
+                            if stop is not None and getattr(stop, "execution_kind", "center_route") == "center_route"
+                            else (
+                                "using explicitly selected field recovery item"
+                                if stop is not None
+                                else "no executable RecoveryStop was composed"
+                            )
+                        )
                     ),
                 )
                 self._campaign_plan = plan
@@ -5708,10 +5716,7 @@ class CampaignController:
                 try:
                     route_origin = getattr(stop, "route_origin", None)
                     current_location = (evaluated.current_map, evaluated.current_coordinates)
-                    if (
-                        route_origin is not None
-                        and not _campaign_locations_match(route_origin, current_location)
-                    ):
+                    if route_origin is not None and not _campaign_locations_match(route_origin, current_location):
                         # The worker planned this route from a different tile.
                         # Reusing it would make the first movement action point
                         # at stale local geometry, so invalidate readiness and
@@ -5736,8 +5741,7 @@ class CampaignController:
                             "Recovery route became stale; recalculating from current location",
                         )
                         self.transition_reason = (
-                            "discarded stale recovery route: "
-                            f"origin={route_origin!r} current={current_location!r}"
+                            "discarded stale recovery route: " f"origin={route_origin!r} current={current_location!r}"
                         )
                         diagnostic_print(
                             lambda: (
@@ -5758,9 +5762,7 @@ class CampaignController:
                         destination=getattr(stop, "destination", None),
                         source_id=getattr(getattr(stop, "healing_source", None), "source_id", None),
                         route_actions=(
-                            len(getattr(selected_route, "actions", ()))
-                            if selected_route is not None
-                            else None
+                            len(getattr(selected_route, "actions", ())) if selected_route is not None else None
                         ),
                         route_cost=getattr(selected_metrics, "total_route_cost", None),
                         detail="controller accepted completed recovery route",
@@ -5985,9 +5987,11 @@ class CampaignController:
             self.current_objective_id,
             type(error).__name__,
             normalized,
-            getattr(self._campaign_plan.recovery_stop, "destination", None)
-            if self._campaign_plan is not None and self._campaign_plan.recovery_stop is not None
-            else None,
+            (
+                getattr(self._campaign_plan.recovery_stop, "destination", None)
+                if self._campaign_plan is not None and self._campaign_plan.recovery_stop is not None
+                else None
+            ),
         )
         if signature == self._recovery_failure_signature:
             self._recovery_failure_repeats += 1
@@ -6296,7 +6300,11 @@ class CampaignController:
             return
         from modules.state_capture import capture_stall_state
 
-        kind = "confined_loop" if confined else "revisit_loop" if revisiting else "training_without_experience" if fruitless else "no_progress"
+        kind = (
+            "confined_loop"
+            if confined
+            else "revisit_loop" if revisiting else "training_without_experience" if fruitless else "no_progress"
+        )
         if self._try_soft_reset_for_stall(kind, seconds):
             return
         capture_stall_state(kind)
@@ -6306,11 +6314,15 @@ class CampaignController:
                 + (
                     f"the player kept moving but never left {_CONFINED_MAX_TILES} tiles, gained no experience and kept one objective "
                     if confined
-                    else f"the player kept re-walking the same {len(self._revisit_watchdog._tiles)} tiles ({self._revisit_watchdog._samples} samples; {self._revisit_watchdog.describe()}), gained no experience and kept one objective "
-                    if revisiting
-                    else "the preparation gained no party experience, whatever the avatar did, and kept one objective "
-                    if fruitless
-                    else "nothing the game shows has changed "
+                    else (
+                        f"the player kept re-walking the same {len(self._revisit_watchdog._tiles)} tiles ({self._revisit_watchdog._samples} samples; {self._revisit_watchdog.describe()}), gained no experience and kept one objective "
+                        if revisiting
+                        else (
+                            "the preparation gained no party experience, whatever the avatar did, and kept one objective "
+                            if fruitless
+                            else "nothing the game shows has changed "
+                        )
+                    )
                 )
                 + f"for {seconds:.0f} seconds sample={self._progress_sample!r} phase={self._execution_phase!r} "
                 f"status={self.status.value!r} refresh_required={self._refresh_required!r} "
@@ -6426,7 +6438,11 @@ class CampaignController:
             from modules.nuzlocke.level_band import level_spread
             from modules.pokemon_party import get_party
 
-            levels = {str(getattr(p, "nickname", None) or p.species.name): int(p.level) for p in get_party() if not getattr(p, "is_egg", False)}
+            levels = {
+                str(getattr(p, "nickname", None) or p.species.name): int(p.level)
+                for p in get_party()
+                if not getattr(p, "is_egg", False)
+            }
             trace["level_spread"] = (level_spread(levels), _party_level_band())
             trace["training_targets"] = len(getattr(context, "campaign_training_targets", None) or {})
         except Exception:
@@ -6466,7 +6482,9 @@ class CampaignController:
             return None
         self._no_experience_sample_at = sample
         _location, exp, _state, objective = sample
-        preparing = self._execution_phase == "PREPARATION" or str(self.current_objective_id or "").startswith("prepare_")
+        preparing = self._execution_phase == "PREPARATION" or str(self.current_objective_id or "").startswith(
+            "prepare_"
+        )
         return watchdog.observe(exp, self._sticky_objective(objective), preparing=preparing)
 
     def _observe_revisit(self) -> float | None:
@@ -6948,9 +6966,7 @@ class CampaignController:
                 # refresh() reads the reason it is serving, so it cannot be masked
                 # while it runs. A different reason afterwards means refresh()
                 # itself asked to be refreshed again.
-                refresh_requested_again = (
-                    self._refresh_required and self._refresh_required_reason != refresh_reason
-                )
+                refresh_requested_again = self._refresh_required and self._refresh_required_reason != refresh_reason
                 # A refresh may deliberately leave no tactical loop mounted
                 # while readiness is deferred (for example, while a battle
                 # listener owns the emulator).  That is still a handled
@@ -6977,10 +6993,10 @@ class CampaignController:
                         and self.transition_reason.startswith("readiness deferred:")
                         and self._deferred_handoff_requires_refresh
                     )
-                    selection_retry_pending = (
-                        self.last_selection is not None
-                        and self.last_selection.status in {ObjectiveStatus.UNKNOWN, ObjectiveStatus.BLOCKED}
-                    )
+                    selection_retry_pending = self.last_selection is not None and self.last_selection.status in {
+                        ObjectiveStatus.UNKNOWN,
+                        ObjectiveStatus.BLOCKED,
+                    }
                     completion_projection_pending = self._refresh_required_reason == "completion_projection_pending"
                     navigation_transition_pending = self._navigation_transition_owned()
                     encounter_stage_refresh_pending = self._refresh_required_reason in _REFRESH_REASONS_KEPT_WHEN_READY
@@ -6992,8 +7008,7 @@ class CampaignController:
                     )
                     if (
                         not self._advisory_route_polling
-                        and
-                        not deferred_handoff_without_loop
+                        and not deferred_handoff_without_loop
                         and not selection_retry_pending
                         and not completion_projection_pending
                         and not navigation_transition_pending
@@ -7102,15 +7117,12 @@ class CampaignController:
                 completion = None
                 completed_objective_id = self.current_objective_id
                 completion_latched = (
-                    getattr(context, "campaign_capability_completion_latch", None)
-                    == completed_objective_id
+                    getattr(context, "campaign_capability_completion_latch", None) == completed_objective_id
                 )
                 if self.last_execution.objective is not None:
                     try:
                         completion = self.last_execution.objective.completion.evaluate(self._state_provider())
-                        completed_objective = (
-                            completion.status is FactStatus.KNOWN and completion.value is True
-                        )
+                        completed_objective = completion.status is FactStatus.KNOWN and completion.value is True
                     except (AttributeError, RuntimeError, TypeError, ValueError):
                         # A capability can return while the ROM is still
                         # between battle/script snapshots. Preserve the

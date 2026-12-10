@@ -24,7 +24,9 @@ def run_spin(script_active_frames, frames, blocked=None, stop=lambda: True):
 
     script = Script()
     avatar = SimpleNamespace(
-        tile_transition_state=actions.TileTransitionState.NOT_MOVING, running_state=actions.RunningState.NOT_MOVING, facing_direction="Up"
+        tile_transition_state=actions.TileTransitionState.NOT_MOVING,
+        running_state=actions.RunningState.NOT_MOVING,
+        facing_direction="Up",
     )
     with (
         patch.object(actions, "context", SimpleNamespace(emulator=emulator)),

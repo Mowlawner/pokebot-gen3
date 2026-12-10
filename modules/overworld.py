@@ -50,6 +50,7 @@ _last_transition_state_diagnostic = None
 
 _UNSET = object()  # sentinel: a value not computed yet (None is a real answer)
 
+
 def _current_emulator_frame():
     """Return the live emulator frame used to scope passive observations."""
 
@@ -454,10 +455,7 @@ def _trainer_possible_locations(
 ) -> tuple[Location, ...]:
     """Return conservative centers reachable by a moving trainer template."""
 
-    return tuple(
-        location
-        for location, _direction in _trainer_possible_positions(trainer, tile_by_location, occupied)
-    )
+    return tuple(location for location, _direction in _trainer_possible_positions(trainer, tile_by_location, occupied))
 
 
 def _movement_type_facing_directions(movement_type: str) -> tuple[Direction, ...]:
@@ -558,7 +556,11 @@ def _trainer_hazard_locations_for_centers(
                 directions = template_directions
             else:
                 try:
-                    facing = trainer.facing if isinstance(trainer.facing, Direction) else Direction.from_string(trainer.facing)
+                    facing = (
+                        trainer.facing
+                        if isinstance(trainer.facing, Direction)
+                        else Direction.from_string(trainer.facing)
+                    )
                 except (AttributeError, RuntimeError, TypeError, ValueError):
                     directions = tuple(Direction)
                 else:
@@ -573,11 +575,7 @@ def _trainer_hazard_locations_for_centers(
         x, y = center[1]
         center_directions_for_position = directions
         if directions is None and center_directions is not None:
-            position_direction = (
-                center_directions[center_index]
-                if center_index < len(center_directions)
-                else None
-            )
+            position_direction = center_directions[center_index] if center_index < len(center_directions) else None
             center_directions_for_position = (
                 (position_direction,) if position_direction is not None else tuple(Direction)
             )
@@ -628,11 +626,7 @@ def trainer_hazard_locations(
         centers=centers,
         center_directions=(
             center_directions
-            if (
-                directions is None
-                and trainer.trainer_type == "Normal"
-                and movement_type.startswith("WALK_SEQUENCE_")
-            )
+            if (directions is None and trainer.trainer_type == "Normal" and movement_type.startswith("WALK_SEQUENCE_"))
             else None
         ),
     )
@@ -841,10 +835,10 @@ def static_pokemart_clerk_observations(
                     location=(map_id, template.local_coordinates),
                     script=script,
                     previous_location=(map_id, template.local_coordinates),
-                movement_type=str(getattr(template, "movement_type", "")),
-                movement_range=getattr(template, "movement_range", None),
-                movement_origin=(map_id, template.local_coordinates),
-                visibility_flag_id=flag_id or None,
+                    movement_type=str(getattr(template, "movement_type", "")),
+                    movement_range=getattr(template, "movement_range", None),
+                    movement_origin=(map_id, template.local_coordinates),
+                    visibility_flag_id=flag_id or None,
                     interactable=True,
                     elevation=getattr(template, "elevation", None),
                 )
@@ -1048,7 +1042,9 @@ def prewarm_static_map_observation(map_id: MapId) -> tuple[TileObservation, ...]
             activation_direction = None
             if path_tile is not None and path_tile.warps_to is not None:
                 required_facing = path_tile.warps_to[2]
-                if getattr(path_tile, "tile_type", "").endswith("Arrow Warp") or getattr(path_tile, "tile_type", "").startswith("Stair Warp "):
+                if getattr(path_tile, "tile_type", "").endswith("Arrow Warp") or getattr(
+                    path_tile, "tile_type", ""
+                ).startswith("Stair Warp "):
                     activation = WarpActivation.DIRECTIONAL_STEP
             tile_type = getattr(path_tile, "tile_type", "") if path_tile is not None else ""
             x, y = warp.local_coordinates
@@ -1810,11 +1806,11 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
                 and object_observation.trainer_defeated is not None
             )
             if matching_trainer_states:
-                semantic_trainer_defeated = (
-                    False if any(state is False for state in matching_trainer_states) else True
-                )
+                semantic_trainer_defeated = False if any(state is False for state in matching_trainer_states) else True
         semantic_hazard_locations = (
-            frozenset((map_id, coordinates) for coordinates in (*resolution.interaction_positions, *resolution.hazard_tiles))
+            frozenset(
+                (map_id, coordinates) for coordinates in (*resolution.interaction_positions, *resolution.hazard_tiles)
+            )
             if binding.hazard_kind == "trainer" and semantic_trainer_defeated is not True
             else frozenset()
         )
@@ -1849,7 +1845,10 @@ def _perceive_overworld_uncached() -> OverworldObservation | OverworldObservatio
     dynamic_blocked_coordinates = frozenset(object_locations) | frozenset(
         trainer.location[1]
         for trainer in static_trainers
-        if not any(token in str(getattr(trainer, "movement_type", "") or "").upper() for token in _MOVING_TRAINER_MOVEMENT_TOKENS)
+        if not any(
+            token in str(getattr(trainer, "movement_type", "") or "").upper()
+            for token in _MOVING_TRAINER_MOVEMENT_TOKENS
+        )
     )
 
     running_state = getattr(avatar, "running_state", None)

@@ -55,11 +55,7 @@ def world(ys):
 
 def exposed(plan, nav_world):
     locations = {a.destination for a in plan.actions if a.destination} | {a.source for a in plan.actions if a.source}
-    return {
-        t.affordance_id
-        for t in nav_world.triggers
-        if any(loc in locations for loc in t.hazard_locations)
-    }
+    return {t.affordance_id for t in nav_world.triggers if any(loc in locations for loc in t.hazard_locations)}
 
 
 def plan(nav_world, mode):

@@ -140,9 +140,7 @@ def test_campaign_translates_a_reserve_healing_root_to_a_targeted_item_action():
     )
 
     with patch("modules.battle_strategies.campaign.plan_battle_state", return_value=decision):
-        assert strategy.decide_turn(SimpleNamespace(is_trainer_battle=False)) == TurnAction.use_item_on(
-            potion, 1
-        )
+        assert strategy.decide_turn(SimpleNamespace(is_trainer_battle=False)) == TurnAction.use_item_on(potion, 1)
 
     assert context.battle_decision_source == "CAMPAIGN EXPECTIMINIMAX BEST_AVAILABLE"
 
@@ -250,9 +248,7 @@ def test_campaign_switch_mismatch_forces_fresh_observation_before_replan():
                 "modules.battle_strategies.campaign.observe_current_battle",
                 return_value=observation,
             ) as observe,
-            patch(
-                "modules.battle_strategies.campaign.default_battle_recorder.record"
-            ) as record,
+            patch("modules.battle_strategies.campaign.default_battle_recorder.record") as record,
             patch(
                 "modules.battle_strategies.campaign.plan_battle_state",
                 return_value=decision,

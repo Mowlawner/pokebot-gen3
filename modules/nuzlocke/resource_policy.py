@@ -422,9 +422,7 @@ class ResourceSnapshot:
         """Return living party members that will lose HP while walking."""
 
         return tuple(
-            member
-            for member in self.party
-            if not member.fainted and _canonical_status(member.status) == "poison"
+            member for member in self.party if not member.fainted and _canonical_status(member.status) == "poison"
         )
 
     @property
@@ -464,11 +462,7 @@ class ResourceSnapshot:
 
     @property
     def bag_hp_items(self) -> tuple[HealingResource, ...]:
-        return tuple(
-            item
-            for item in self.bag_healing_items
-            if item.quantity > 0 and item.has_hp_effect
-        )
+        return tuple(item for item in self.bag_healing_items if item.quantity > 0 and item.has_hp_effect)
 
     @property
     def bag_status_items(self) -> tuple[HealingResource, ...]:
@@ -476,11 +470,7 @@ class ResourceSnapshot:
 
     @property
     def pc_hp_items(self) -> tuple[HealingResource, ...]:
-        return tuple(
-            item
-            for item in self.pc_healing_items
-            if item.quantity > 0 and item.has_hp_effect
-        )
+        return tuple(item for item in self.pc_healing_items if item.quantity > 0 and item.has_hp_effect)
 
     @property
     def pc_status_items(self) -> tuple[HealingResource, ...]:
@@ -663,9 +653,7 @@ def best_hp_recovery_item(
     missing_hp = max(0, target.max_hp - target.current_hp)
     required_hp = max(0, ceil(target.max_hp * minimum_hp_ratio) - target.current_hp)
     sufficient = tuple(
-        item
-        for item in candidates
-        if item.hp_restored_for(target.current_hp, target.max_hp) >= required_hp
+        item for item in candidates if item.hp_restored_for(target.current_hp, target.max_hp) >= required_hp
     )
     if sufficient:
         # Reserve tier is the primary choice. Waste is only a tie-breaker
@@ -810,7 +798,9 @@ def poison_bridge(snapshot: "ResourceSnapshot") -> PoisonBridge | None:
     return None
 
 
-def _poison_bridge_is_sufficient(snapshot: ResourceSnapshot, route: RouteRecovery, item: HealingResource | None) -> bool:
+def _poison_bridge_is_sufficient(
+    snapshot: ResourceSnapshot, route: RouteRecovery, item: HealingResource | None
+) -> bool:
     """Estimate whether one HP item buys enough steps to reach the source."""
 
     if item is None or route.distance_to_center is None:
@@ -822,10 +812,9 @@ def _poison_bridge_is_sufficient(snapshot: ResourceSnapshot, route: RouteRecover
     # as a boundary margin because route cost is measured in inputs, not only
     # completed tile transitions.
     damage = max(1, route.distance_to_center // 4) + 1
-    return min(
-        member.current_hp + item.hp_restored_for(member.current_hp, member.max_hp)
-        for member in poisoned
-    ) > damage
+    return (
+        min(member.current_hp + item.hp_restored_for(member.current_hp, member.max_hp) for member in poisoned) > damage
+    )
 
 
 def assess_campaign_resources(
@@ -878,7 +867,12 @@ def assess_campaign_resources(
         return ResourceDecision.WITHDRAW_HEALING_ITEM
     if item is not None and not route.center_on_route and not route.safe_to_reach_center:
         return ResourceDecision.USE_HEALING_ITEM
-    if snapshot.has_poisoned_party and route.center_available and route.safe_to_reach_center and not _poison_bridge_is_sufficient(snapshot, route, item):
+    if (
+        snapshot.has_poisoned_party
+        and route.center_available
+        and route.safe_to_reach_center
+        and not _poison_bridge_is_sufficient(snapshot, route, item)
+    ):
         # Preserve autonomous ownership even when the route may cost a life.
         return ResourceDecision.RECOVER_UNDER_ATTRITION
     if route.center_available and route.safe_to_reach_center and (route.center_on_route or not healthy):

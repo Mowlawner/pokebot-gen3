@@ -52,7 +52,9 @@ def next_uncleared_mandatory_checkpoint(campaign_facts, checkpoints: Iterable, r
 class ReadinessPrefetcher:
     """Requests the next mandatory trainer's assessment at most every ``interval_seconds`` of wall time."""
 
-    def __init__(self, *, interval_seconds: float = DEFAULT_INTERVAL_SECONDS, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self, *, interval_seconds: float = DEFAULT_INTERVAL_SECONDS, clock: Callable[[], float] = time.monotonic
+    ):
         self.interval_seconds = interval_seconds
         self._clock = clock
         self._last = None

@@ -13,7 +13,16 @@ from dataclasses import dataclass, replace
 from uuid import uuid4
 from typing import TYPE_CHECKING
 
-from .events import BattleEnded, BattleStarted, Event, NuzlockeEventObserver, NuzlockeStarted, PokemonFainted, RunFailed, WhiteoutOccurred
+from .events import (
+    BattleEnded,
+    BattleStarted,
+    Event,
+    NuzlockeEventObserver,
+    NuzlockeStarted,
+    PokemonFainted,
+    RunFailed,
+    WhiteoutOccurred,
+)
 from .policy import EventSink, EventStatistics, PersistenceClass, classify_event
 from .snapshots import NuzlockeSnapshot, get_nuzlocke_snapshot
 from .campaign_state import Fact, derive_campaign_facts
@@ -334,7 +343,11 @@ class NuzlockeRuntime:
             area = None
         snapshot = self._latest_snapshot
         owned = None
-        if snapshot is not None and getattr(snapshot, "party_available", False) and getattr(snapshot, "pc_available", False):
+        if (
+            snapshot is not None
+            and getattr(snapshot, "party_available", False)
+            and getattr(snapshot, "pc_available", False)
+        ):
             owned = tuple(getattr(snapshot, "party", ())) + tuple(getattr(getattr(snapshot, "pc", None), "pokemon", ()))
         recorded = tuple(
             encounter.pokemon_identity
@@ -408,8 +421,10 @@ class NuzlockeRuntime:
             trace=True,
         )
         if not is_wild or is_trainer or location is None:
-            reason = "trainer battle is never capture-eligible" if is_trainer else (
-                "battle is not wild" if not is_wild else "encounter location is unavailable"
+            reason = (
+                "trainer battle is never capture-eligible"
+                if is_trainer
+                else ("battle is not wild" if not is_wild else "encounter location is unavailable")
             )
             return result(False, reason)
 
@@ -423,9 +438,13 @@ class NuzlockeRuntime:
             return result(False, "one-encounter-per-area rule is disabled")
         gift_claim = self.gift_claim_for(location)
         if gift_claim.status.value == "claimed":
-            return result(False, f"area is claimed by a gifted Pokémon under the met-location policy: {gift_claim.reason}")
+            return result(
+                False, f"area is claimed by a gifted Pokémon under the met-location policy: {gift_claim.reason}"
+            )
         if gift_claim.status.value == "unknown":
-            return result(False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}")
+            return result(
+                False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}"
+            )
 
         encounters = tuple(item for item in projection.state.encounters if item.location == location)
         encounter = next((item for item in encounters if item.eligible), None)
@@ -434,11 +453,7 @@ class NuzlockeRuntime:
         # something to run from (supervised runs 4 and 5 fled 15 of 16 preparation fights this way). An unknown
         # outcome is not "spent", so the duplicate flag stays on and the bot stays conservative.
         area_encounter_spent = encounter is not None and encounter.status in (CAPTURED, LOST, FAINTED)
-        if (
-            projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE)
-            and species
-            and not area_encounter_spent
-        ):
+        if projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE) and species and not area_encounter_spent:
             conflict = species_clause_conflict_reason(
                 projection.state,
                 species,
@@ -673,7 +688,8 @@ class NuzlockeRuntime:
                         event.opponent_species,
                         location=event.location,
                         max_duplicates=self._rule_config.species_clause_max_duplicates_per_area,
-                    ) is not None
+                    )
+                    is not None
                 ):
                     # A duplicate species is still a real battle, but it is
                     # not the route's eligible encounter under Species Clause.
@@ -699,10 +715,7 @@ class NuzlockeRuntime:
             )
             if isinstance(event, BattleEnded) and event.is_wild and not event.is_trainer and event.location is not None:
                 resolved_encounter = self._rules_projection.state.encounter_for(event.location)
-                if (
-                    previous_encounter is not None
-                    and previous_encounter.status != resolved_encounter.status
-                ):
+                if previous_encounter is not None and previous_encounter.status != resolved_encounter.status:
                     diagnostic_print(
                         lambda event=event, previous_encounter=previous_encounter, resolved_encounter=resolved_encounter: (
                             "NUZLOCKE_ENCOUNTER_TRANSITION: "

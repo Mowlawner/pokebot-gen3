@@ -35,13 +35,27 @@ ARTIFACT = _DATA / GAMES[GAME][0]
 def artifact_path(game: str) -> Path:
     return _DATA / GAMES[game][0]
 
+
 _CONDITIONAL = re.compile(r"^(goto|call)_if_(eq|ne|lt|le|gt|ge)$")
 _OPERATORS = {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}
 # What a refusal script may contain: it talks and ends. Anything that moves the player, starts a battle, or changes the world is not one.
 _REFUSAL_COMMANDS = frozenset(
     {
-        "msgbox", "message", "waitmessage", "waitbuttonpress", "closemessage", "release", "releaseall", "end", "lock", "lockall",
-        "faceplayer", "playse", "delay", "return", "waitse",
+        "msgbox",
+        "message",
+        "waitmessage",
+        "waitbuttonpress",
+        "closemessage",
+        "release",
+        "releaseall",
+        "end",
+        "lock",
+        "lockall",
+        "faceplayer",
+        "playse",
+        "delay",
+        "return",
+        "waitse",
     }
 )
 # A coordinate event can refuse by talking and then walking the player back out ("the doors are locked", then a jump down the ledge). The
@@ -73,7 +87,9 @@ class LockedTile:
     def map_id(self) -> tuple[int, int] | None:
         from modules.map_data import MapFRLG, MapRSE
 
-        member = (MapFRLG if self.game == "pokefirered" else MapRSE).__members__.get(self.map_const.removeprefix("MAP_"))
+        member = (MapFRLG if self.game == "pokefirered" else MapRSE).__members__.get(
+            self.map_const.removeprefix("MAP_")
+        )
         return None if member is None else member.value
 
 
@@ -103,7 +119,12 @@ def _locking_condition(script: str, scripts) -> tuple[str, str, str, str] | None
         if match is None:
             return None
         parts = _arguments(text)
-        if len(parts) < 3 or not parts[0].startswith("VAR_") or parts[0].startswith(_SCRATCH) or parts[0] == "VAR_RESULT":
+        if (
+            len(parts) < 3
+            or not parts[0].startswith("VAR_")
+            or parts[0].startswith(_SCRATCH)
+            or parts[0] == "VAR_RESULT"
+        ):
             return None
         if not _is_refusal(parts[-1], scripts):
             return None
@@ -188,8 +209,18 @@ def derive_locked_tiles(source_root, game: str | None = None) -> tuple[LockedTil
             variable, operator, value, refusal = found
             tiles.append(
                 LockedTile(
-                    game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
-                    int(event["x"]), int(event["y"]), str(script), variable, operator, value, refusal,
+                    game,
+                    revision,
+                    scanner_version,
+                    str(data.get("id", "")),
+                    str(data.get("name", map_json.parent.name)),
+                    int(event["x"]),
+                    int(event["y"]),
+                    str(script),
+                    variable,
+                    operator,
+                    value,
+                    refusal,
                 )
             )
         # A coordinate event guarded by a variable (it fires while the variable holds that value) whose script only talks and walks the player
@@ -197,7 +228,12 @@ def derive_locked_tiles(source_root, game: str | None = None) -> tuple[LockedTil
         for event in data.get("coord_events") or ():
             script = event.get("script")
             variable = event.get("var")
-            if not script or script not in scripts or not str(variable).startswith("VAR_") or str(variable).startswith(_SCRATCH):
+            if (
+                not script
+                or script not in scripts
+                or not str(variable).startswith("VAR_")
+                or str(variable).startswith(_SCRATCH)
+            ):
                 continue
             gate = _flag_gate(script, scripts)
             if gate is None and not _is_refusal(script, scripts, _PUSHBACK_COMMANDS):
@@ -205,8 +241,19 @@ def derive_locked_tiles(source_root, game: str | None = None) -> tuple[LockedTil
             flag, refusal = gate if gate is not None else ("", str(script))
             tiles.append(
                 LockedTile(
-                    game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
-                    int(event["x"]), int(event["y"]), str(script), str(variable), "==", str(event.get("var_value")), refusal, flag,
+                    game,
+                    revision,
+                    scanner_version,
+                    str(data.get("id", "")),
+                    str(data.get("name", map_json.parent.name)),
+                    int(event["x"]),
+                    int(event["y"]),
+                    str(script),
+                    str(variable),
+                    "==",
+                    str(event.get("var_value")),
+                    refusal,
+                    flag,
                 )
             )
     return tuple(sorted(tiles, key=lambda tile: (tile.map_const, tile.y, tile.x, tile.script)))
@@ -251,7 +298,9 @@ def tile_is_locked(tile: LockedTile, reader) -> bool:
     return True
 
 
-def locked_tile_coordinates(map_id, reader=None, tiles: tuple[LockedTile, ...] | None = None) -> frozenset[tuple[int, int]]:
+def locked_tile_coordinates(
+    map_id, reader=None, tiles: tuple[LockedTile, ...] | None = None
+) -> frozenset[tuple[int, int]]:
     """Tiles of ``map_id`` the ROM currently refuses, from the derivation and the live game."""
 
     from modules.scene_battles import LiveSceneReader
@@ -259,12 +308,18 @@ def locked_tile_coordinates(map_id, reader=None, tiles: tuple[LockedTile, ...] |
     reader = LiveSceneReader() if reader is None else reader
     wanted = tuple(map_id) if isinstance(map_id, (tuple, list)) else getattr(map_id, "value", map_id)
     candidates = load_locked_tiles() if tiles is None else tiles
-    return frozenset(
-        (tile.x, tile.y) for tile in candidates if tile.map_id == wanted and tile_is_locked(tile, reader)
-    )
+    return frozenset((tile.x, tile.y) for tile in candidates if tile.map_id == wanted and tile_is_locked(tile, reader))
 
 
 __all__ = [
-    "ARTIFACT", "GAMES", "LockedTile", "artifact_path", "derive_locked_tiles", "load_locked_tiles", "locked_tile_coordinates", "locked_tiles_from_json",
-    "locked_tiles_to_json", "tile_is_locked",
+    "ARTIFACT",
+    "GAMES",
+    "LockedTile",
+    "artifact_path",
+    "derive_locked_tiles",
+    "load_locked_tiles",
+    "locked_tile_coordinates",
+    "locked_tiles_from_json",
+    "locked_tiles_to_json",
+    "tile_is_locked",
 ]

@@ -29,12 +29,17 @@ def test_nothing_is_captured_unless_the_environment_names_the_objective(monkeypa
 def test_the_named_objective_is_captured_once_with_a_suffix(monkeypatch):
     monkeypatch.setenv(state_capture.ENVIRONMENT_VARIABLE, "defeat_roxanne, other")
     emulator = MagicMock()
-    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=5)), patch("modules.console.print_always") as printed:
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=5)), patch(
+        "modules.console.print_always"
+    ) as printed:
         assert state_capture.capture_state_for("defeat_roxanne") is True
         assert state_capture.capture_state_for("defeat_roxanne") is False  # once per objective
         assert state_capture.capture_state_for("other") is True
         assert state_capture.capture_state_for(None) is False
-    assert [call.kwargs["suffix"] for call in emulator.create_save_state.call_args_list] == ["at_defeat_roxanne", "at_other"]
+    assert [call.kwargs["suffix"] for call in emulator.create_save_state.call_args_list] == [
+        "at_defeat_roxanne",
+        "at_other",
+    ]
     assert printed.call_count == 2
 
 
@@ -42,7 +47,9 @@ def test_a_failing_save_is_reported_never_raised_and_not_retried_every_step(monk
     monkeypatch.setenv(state_capture.ENVIRONMENT_VARIABLE, "defeat_roxanne")
     emulator = MagicMock()
     emulator.create_save_state.side_effect = OSError("disk full")
-    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=5)), patch("modules.console.print_always") as printed:
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=5)), patch(
+        "modules.console.print_always"
+    ) as printed:
         assert state_capture.capture_state_for("defeat_roxanne") is False
         assert state_capture.capture_state_for("defeat_roxanne") is False
     assert emulator.create_save_state.call_count == 1
@@ -60,16 +67,25 @@ def test_the_supervisor_passes_the_option_to_the_bot_and_finds_what_it_captured(
     states.mkdir(parents=True)
     (states / "2026-11-24_10-00-00_at_defeat_roxanne.ss1").write_bytes(b"x")
     (states / "2026-11-24_09-00-00.ss1").write_bytes(b"x")  # an ordinary shutdown state is not a capture
-    assert [p.name for p in supervised_run.captured_states("copy", root=tmp_path)] == ["2026-11-24_10-00-00_at_defeat_roxanne.ss1"]
+    assert [p.name for p in supervised_run.captured_states("copy", root=tmp_path)] == [
+        "2026-11-24_10-00-00_at_defeat_roxanne.ss1"
+    ]
 
 
 def test_a_stall_saves_its_state_at_most_twice_and_can_be_turned_off(monkeypatch):
     emulator = MagicMock()
-    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=9)), patch("modules.console.print_always"):
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=9)), patch(
+        "modules.console.print_always"
+    ):
         assert state_capture.capture_stall_state("no_progress") is True
         assert state_capture.capture_stall_state("no progress!") is True
-        assert state_capture.capture_stall_state("no_progress") is False  # a long stall is saved once or twice, not per report
-    assert [call.kwargs["suffix"] for call in emulator.create_save_state.call_args_list] == ["at_stall_no_progress", "at_stall_no_progress_"]
+        assert (
+            state_capture.capture_stall_state("no_progress") is False
+        )  # a long stall is saved once or twice, not per report
+    assert [call.kwargs["suffix"] for call in emulator.create_save_state.call_args_list] == [
+        "at_stall_no_progress",
+        "at_stall_no_progress_",
+    ]
     state_capture.reset()
     monkeypatch.setenv(state_capture.STALL_ENVIRONMENT_VARIABLE, "0")
     assert state_capture.capture_stall_state("x") is False
@@ -113,7 +129,10 @@ def test_battle_capture_is_off_unless_asked_and_bounded(monkeypatch):
     assert state_capture.capture_battle_state("wild") is False
     monkeypatch.setenv(state_capture.BATTLE_ENVIRONMENT_VARIABLE, "2")
     assert [state_capture.capture_battle_state(kind) for kind in ("wild", "trainer", "wild")] == [True, True, False]
-    assert [call.kwargs["suffix"] for call in saved.create_save_state.call_args_list] == ["at_battle_1_wild", "at_battle_2_trainer"]
+    assert [call.kwargs["suffix"] for call in saved.create_save_state.call_args_list] == [
+        "at_battle_1_wild",
+        "at_battle_2_trainer",
+    ]
     state_capture.reset()
 
 
@@ -138,7 +157,9 @@ def test_battle_start_hook_reaches_the_capture(monkeypatch):
 def test_a_captured_stall_reports_which_code_pressed_a_recently():
     emulator = MagicMock()
     emulator.recent_a_presses = [(100, "press_button_fresh", "execute:2028 <- _step:5230")]
-    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=105)), patch("modules.console.print_always") as printed:
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=105)), patch(
+        "modules.console.print_always"
+    ) as printed:
         assert state_capture.capture_stall_state("manual_mode") is True
     lines = [call.args[0]() for call in printed.call_args_list]
     assert any("RECENT_A_PRESS: frame=100" in line and "execute:2028 <- _step:5230" in line for line in lines)

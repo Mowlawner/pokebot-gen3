@@ -322,7 +322,8 @@ def test_a_capability_without_a_scripted_trainer_battle_is_not_wrapped():
 
 def test_the_scene_distance_is_manhattan_to_the_nearest_sight_line_tile_on_the_same_map():
     trigger = SimpleNamespace(
-        affordance_id="devon_goods_researcher", trigger_id="devon_goods_researcher",
+        affordance_id="devon_goods_researcher",
+        trigger_id="devon_goods_researcher",
         hazard_locations=frozenset({((24, 11), (10, 5)), ((24, 11), (10, 6)), ((9, 9), (0, 0))}),
     )
     other = SimpleNamespace(affordance_id="trainer:x", trigger_id="x", hazard_locations=frozenset({((24, 11), (1, 1))}))
@@ -336,8 +337,12 @@ def test_the_scene_distance_is_manhattan_to_the_nearest_sight_line_tile_on_the_s
 
 def _stage(reason="stage_unavailable:avoid_and_ignore_unreachable; candidate_count=2", **overrides):
     values = dict(
-        reason=reason, next_map=(0, 0), current_map=(8, 4),
-        known_hazard_ids=(), unresolved_hazard_ids=(), mandatory_hazard_ids=(),
+        reason=reason,
+        next_map=(0, 0),
+        current_map=(8, 4),
+        known_hazard_ids=(),
+        unresolved_hazard_ids=(),
+        mandatory_hazard_ids=(),
     )
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -550,7 +555,9 @@ class FakeFailureController:
     _sticky_objective = cc.CampaignController._sticky_objective
     _observe_no_experience = cc.CampaignController._observe_no_experience
 
-    def _try_soft_reset_for_stall(self, kind, seconds):  # these tests are about the report; the soft reset has its own tests below
+    def _try_soft_reset_for_stall(
+        self, kind, seconds
+    ):  # these tests are about the report; the soft reset has its own tests below
         return False
 
     def __init__(self):
@@ -750,7 +757,9 @@ def test_the_confinement_report_needs_real_time_too():
 def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state():
     controller = FakeFailureController()
     clock = [0.0]
-    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
     controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
     controller._confinement_sample_at = None
     controller._progress_sample_age = 10_000
@@ -766,7 +775,10 @@ def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state()
     ):
         for step in range(0, 400, 10):
             clock[0] = float(step)
-            position[0] = (11, 29 + (step // 10) % 2)  # the sample changes every time, so the exact-sample watchdog never fires
+            position[0] = (
+                11,
+                29 + (step // 10) % 2,
+            )  # the sample changes every time, so the exact-sample watchdog never fires
             controller._progress_sample_age = 10_000
             controller._observe_no_progress()
     assert captured == ["confined_loop"]
@@ -778,7 +790,9 @@ def test_a_moment_without_an_objective_does_not_hide_a_two_tile_bounce():
 
     controller = FakeFailureController()
     clock = [0.0]
-    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
     controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
     controller._confinement_sample_at = None
     controller._progress_sample_age = 10_000
@@ -811,7 +825,9 @@ def _revisit(clock, **kwargs):
 def test_a_lap_longer_than_the_confinement_area_is_reported():
     clock = [0.0]
     watchdog = _revisit(clock)
-    lap = [("petalburg", (x, 12)) for x in range(15, 7, -1)] + [("petalburg", (15, y)) for y in (11, 10)]  # ten distinct tiles, walked again and again
+    lap = [("petalburg", (x, 12)) for x in range(15, 7, -1)] + [
+        ("petalburg", (15, y)) for y in (11, 10)
+    ]  # ten distinct tiles, walked again and again
     assert len(lap) > 4
     reports = []
     for step in range(0, 1200, 10):
@@ -857,7 +873,9 @@ def test_straight_travel_experience_and_a_new_objective_never_trip_the_revisit_w
 def test_the_controller_captures_and_reports_a_long_loop_as_a_revisit():
     controller = FakeFailureController()
     clock = [0.0]
-    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
     controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
     controller._confinement_sample_at = None
     controller._revisit_watchdog = cc._RevisitWatchdog(window=300.0, clock=lambda: clock[0])
@@ -930,7 +948,9 @@ def test_experience_a_new_objective_or_a_non_preparation_never_trips_it():
     gaining = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
     for step in range(0, 6000, 10):
         clock[0] = float(step)
-        assert gaining.observe(100 + step // 300, "prepare_roxanne", preparing=True) is None  # experience arrives every five minutes
+        assert (
+            gaining.observe(100 + step // 300, "prepare_roxanne", preparing=True) is None
+        )  # experience arrives every five minutes
     idle = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
     for step in range(0, 6000, 10):
         clock[0] = float(step)

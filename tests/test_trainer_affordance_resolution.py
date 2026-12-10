@@ -13,7 +13,12 @@ from modules.trainer_checkpoints import (
 )
 
 JAMES = TrainerCheckpoint(
-    "rom:BPEE0:621", (24, 11), "trainer:(24, 11):10", "JAMES", (TrainerPokemon("Nincada", 6, ("Scratch",)),), mandatory=False
+    "rom:BPEE0:621",
+    (24, 11),
+    "trainer:(24, 11):10",
+    "JAMES",
+    (TrainerPokemon("Nincada", 6, ("Scratch",)),),
+    mandatory=False,
 )
 
 
@@ -39,7 +44,9 @@ def test_the_map_id_helper_accepts_the_named_spelling_too():
 
 @pytest.fixture
 def static_map(monkeypatch):
-    template = SimpleNamespace(local_id=10, kind="normal", trainer_type="TRAINER_TYPE_NORMAL", script_symbol="PetalburgWoods_EventScript_James")
+    template = SimpleNamespace(
+        local_id=10, kind="normal", trainer_type="TRAINER_TYPE_NORMAL", script_symbol="PetalburgWoods_EventScript_James"
+    )
     other = SimpleNamespace(local_id=3, kind="normal", trainer_type=None, script_symbol="Script_NotATrainer")
     monkeypatch.setattr("modules.map.get_map_metadata", lambda map_id: SimpleNamespace(objects=(other, template)))
     calls = []
@@ -76,6 +83,10 @@ def test_ordinary_source_resolution_does_not_use_the_static_fallback(monkeypatch
     """Only route-risk promotion falls back: ordinary resolution keeps its narrower meaning (it changes preparation behavior)."""
 
     reads = []
-    monkeypatch.setattr("modules.map.get_map_metadata", lambda map_id: reads.append(map_id) or SimpleNamespace(objects=()))
-    tc.trainer_checkpoint_for_source("trainer:(24, 11):10")  # whatever it resolves to, it must not consult the static map
+    monkeypatch.setattr(
+        "modules.map.get_map_metadata", lambda map_id: reads.append(map_id) or SimpleNamespace(objects=())
+    )
+    tc.trainer_checkpoint_for_source(
+        "trainer:(24, 11):10"
+    )  # whatever it resolves to, it must not consult the static map
     assert reads == []

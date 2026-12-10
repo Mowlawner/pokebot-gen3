@@ -10,11 +10,8 @@ from typing import Mapping
 
 from .gate_discovery import SourceLocation
 
-
 _TRAINER_BLOCK_RE = re.compile(r"\[\s*(TRAINER_[A-Za-z0-9_]+)\s*\]\s*=\s*\{")
-_PARTY_BLOCK_RE = re.compile(
-    r"static\s+const\s+struct\s+TrainerMon[A-Za-z0-9_]*\s+(sParty_[A-Za-z0-9_]+)\[\]\s*=\s*\{"
-)
+_PARTY_BLOCK_RE = re.compile(r"static\s+const\s+struct\s+TrainerMon[A-Za-z0-9_]*\s+(sParty_[A-Za-z0-9_]+)\[\]\s*=\s*\{")
 _TRAINER_CONSTANT_RE = re.compile(r"^\s*#define\s+(TRAINER_[A-Za-z0-9_]+)\s+([0-9]+)\s*$", re.MULTILINE)
 _FIELD_RE = re.compile(r"\.(?P<field>lvl|species|moves)\s*=\s*(?P<value>[^,}\n]+|\{[^}]*\})")
 
@@ -91,11 +88,7 @@ def _parse_party_blocks(path: Path, root: Path) -> dict[str, tuple[tuple[SourceT
             moves_match = re.search(r"\.moves\s*=\s*\{([^}]*)\}", entry, re.DOTALL)
             moves = ()
             if moves_match:
-                moves = tuple(
-                    move.strip()
-                    for move in moves_match.group(1).split(",")
-                    if move.strip()
-                )
+                moves = tuple(move.strip() for move in moves_match.group(1).split(",") if move.strip())
             pokemon.append(
                 SourceTrainerPokemon(
                     species=species_match.group(1).strip(),

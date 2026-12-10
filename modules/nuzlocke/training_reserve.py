@@ -88,7 +88,9 @@ def raise_to_floor(
     raised: list[tuple[str, int, int]] = []
     skipped: list[tuple[str, str]] = []
     started = clock()
-    below = sorted((name for name in order if current[name] < floor), key=lambda name: (levels.get(name, current[name]), name))
+    below = sorted(
+        (name for name in order if current[name] < floor), key=lambda name: (levels.get(name, current[name]), name)
+    )
     for name in below:
         before = current[name]
         timed_out = False
@@ -108,7 +110,9 @@ def raise_to_floor(
         elif timed_out:
             skipped.append((name, "reserve search ran out of time"))
         else:
-            skipped.append((name, f"no way to carry it above {before} (no route it can finish alone, no partner with headroom)"))
+            skipped.append(
+                (name, f"no way to carry it above {before} (no route it can finish alone, no partner with headroom)")
+            )
     return ReserveOutcome(floor, tuple((name, current[name]) for name in order), tuple(raised), tuple(skipped))
 
 

@@ -33,7 +33,12 @@ class Harness:
 
     def warmer(self, **kwargs):
         return MapWarmer(
-            order=self.order, is_built=self.is_built, build=self.build, clock=self.clock, report=self.reports.append, **kwargs
+            order=self.order,
+            is_built=self.is_built,
+            build=self.build,
+            clock=self.clock,
+            report=self.reports.append,
+            **kwargs
         )
 
 

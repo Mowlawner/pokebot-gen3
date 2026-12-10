@@ -77,7 +77,9 @@ def test_the_loop_relaxes_the_weakest_blocked_member_and_restarts_the_count():
     from modules.nuzlocke.identity import PokemonIdentity
 
     def pokemon(name, level):
-        return SimpleNamespace(nickname=name, species=SimpleNamespace(name=name), level=level, is_egg=False, is_empty=False)
+        return SimpleNamespace(
+            nickname=name, species=SimpleNamespace(name=name), level=level, is_egg=False, is_empty=False
+        )
 
     members = [pokemon("Lanny", 11), pokemon("James", 10), pokemon("Rickey", 4)]
     identities = {m.nickname: object() for m in members}
@@ -93,7 +95,9 @@ def test_the_loop_relaxes_the_weakest_blocked_member_and_restarts_the_count():
     ):
         relaxed = loop_module.CampaignPreparationLoopController._relax_one_member(stub)
     assert relaxed is True
-    assert targets[identities["James"]] == 11 and targets[identities["Lanny"]] == 10  # the weaker blocked member, one level
+    assert (
+        targets[identities["James"]] == 11 and targets[identities["Lanny"]] == 10
+    )  # the weaker blocked member, one level
     assert tc.shared_tracker.fruitless == 0 and stub._lead_stale is False
     printed.assert_called_once()
 

@@ -90,7 +90,11 @@ def maintain(current: TrainingAssignment | None, members: Iterable[TrainingMembe
     if current is not None:
         why = release_reason(current, by_identity.get(current.identity))
         if why is None:
-            deck = [member for member in sorted(roster, key=_rank, reverse=True) if _trainable(member) and member.identity != current.identity]
+            deck = [
+                member
+                for member in sorted(roster, key=_rank, reverse=True)
+                if _trainable(member) and member.identity != current.identity
+            ]
             return AssignmentOutcome(current, deck[0].identity if deck else None, False, "standing assignment holds")
         note = f"released: {why}"
     ranked = [member for member in sorted(roster, key=_rank, reverse=True) if _trainable(member)]

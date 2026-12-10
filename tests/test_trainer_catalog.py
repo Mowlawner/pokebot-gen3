@@ -1,6 +1,10 @@
 import unittest
 
-from modules.trainer_catalog import parse_trainer_catalog, resolve_trainerbattle_id, resolve_trainerbattle_id_from_script
+from modules.trainer_catalog import (
+    parse_trainer_catalog,
+    resolve_trainerbattle_id,
+    resolve_trainerbattle_id_from_script,
+)
 
 
 class TrainerCatalogTests(unittest.TestCase):
@@ -132,14 +136,19 @@ def _entry(size: int, *, iv=0, level=20, species=286, item=None, moves=None) -> 
 
 
 def _strict(table: bytes, blob: bytes, sizes=SIZES):
-    return parse_trainer_catalog(table, party_reader=lambda address, size: blob[:size] if address == 0x08000100 else b"", entry_sizes=sizes)
+    return parse_trainer_catalog(
+        table, party_reader=lambda address, size: blob[:size] if address == 0x08000100 else b"", entry_sizes=sizes
+    )
 
 
 class StrictCatalogTests(unittest.TestCase):
     def test_a_custom_moves_entry_is_sixteen_bytes_with_the_moves_at_six_and_nonzero_ivs_survive(self):
         blob = _entry(16, iv=50, level=24, species=28, moves=(91, 163, 28, 40))
         trainer = _strict(_table_with(1), blob)[0]
-        self.assertEqual((trainer.party[0].species_index, trainer.party[0].level, trainer.party[0].moves), (28, 24, (91, 163, 28, 40)))
+        self.assertEqual(
+            (trainer.party[0].species_index, trainer.party[0].level, trainer.party[0].moves),
+            (28, 24, (91, 163, 28, 40)),
+        )
 
     def test_flag_three_has_the_item_at_six_and_the_moves_at_eight(self):
         blob = _entry(16, species=100, item=50, moves=(33, 45, 0, 0))
@@ -147,12 +156,20 @@ class StrictCatalogTests(unittest.TestCase):
         self.assertEqual((pokemon.held_item_index, pokemon.moves), (50, (33, 45, 0, 0)))
 
     def test_a_two_member_custom_moves_party_reads_the_second_entry_at_sixteen_bytes(self):
-        blob = _entry(16, species=28, level=24, moves=(91, 0, 0, 0)) + _entry(16, species=29, level=26, moves=(1, 2, 3, 4))
+        blob = _entry(16, species=28, level=24, moves=(91, 0, 0, 0)) + _entry(
+            16, species=29, level=26, moves=(1, 2, 3, 4)
+        )
         party = _strict(_table_with(1, count=2), blob)[0].party
         self.assertEqual([(p.species_index, p.level) for p in party], [(28, 24), (29, 26)])
 
     def test_out_of_range_fields_reject_the_trainer_instead_of_guessing(self):
-        for blob in (_entry(8, level=201), _entry(8, level=0), _entry(8, species=0), _entry(8, species=440), _entry(8, iv=256)):
+        for blob in (
+            _entry(8, level=201),
+            _entry(8, level=0),
+            _entry(8, species=0),
+            _entry(8, species=440),
+            _entry(8, iv=256),
+        ):
             self.assertIsNone(_strict(_table_with(0), blob)[0])
         self.assertIsNone(_strict(_table_with(1), _entry(16, moves=(355, 0, 0, 0)))[0])
         self.assertIsNone(_strict(_table_with(2), _entry(8, item=377))[0])
@@ -167,7 +184,9 @@ class StrictCatalogTests(unittest.TestCase):
         table = first + second
         blob = _entry(16, species=28)
         records = parse_trainer_catalog(
-            table, party_reader=lambda address, size: blob[:size] if address == 0x08000100 else _entry(8)[:size], entry_sizes=SIZES
+            table,
+            party_reader=lambda address, size: blob[:size] if address == 0x08000100 else _entry(8)[:size],
+            entry_sizes=SIZES,
         )
         self.assertIsNone(records[0])
         self.assertIsNotNone(records[1])

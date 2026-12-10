@@ -138,7 +138,13 @@ def _root(kind, index, score, **risk):
     from types import SimpleNamespace
 
     value = SimpleNamespace(
-        score=score, objective_failed=False, active_faint=0.0, party_wipe=0.0, run_loss=0.0, loss=0.0, encounter_loss=0.0
+        score=score,
+        objective_failed=False,
+        active_faint=0.0,
+        party_wipe=0.0,
+        run_loss=0.0,
+        loss=0.0,
+        encounter_loss=0.0,
     )
     for name, amount in risk.items():
         setattr(value, name, amount)
@@ -175,7 +181,9 @@ def test_override_picks_the_best_qualifying_damaging_move():
 
 def test_override_requires_survival_a_complete_foe_a_defeat_objective_and_safe_risks():
     switch, tackle = _root("switch", 1, -600.0), _root("move", 0, 50.0)
-    assert _choose(_state(), [switch, tackle], switch, ceiling=27) is switch  # the worst known response can faint the active
+    assert (
+        _choose(_state(), [switch, tackle], switch, ceiling=27) is switch
+    )  # the worst known response can faint the active
     assert _choose(_state(response_facts_complete=False), [switch, tackle], switch) is switch
     assert _choose(_state(battle_objective="capture"), [switch, tackle], switch) is switch
     assert _choose(_state(battle_objective="avoid"), [switch, tackle], switch) is switch

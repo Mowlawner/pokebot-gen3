@@ -25,7 +25,9 @@ def used_names():
 
 def test_every_campaign_context_name_is_registered_or_explicitly_not_session_state():
     unregistered = used_names() - set(LEGACY_FIELDS) - set(NOT_SESSION_STATE)
-    assert not unregistered, f"add to modules/campaign_session.LEGACY_FIELDS (reset per run) or NOT_SESSION_STATE: {sorted(unregistered)}"
+    assert (
+        not unregistered
+    ), f"add to modules/campaign_session.LEGACY_FIELDS (reset per run) or NOT_SESSION_STATE: {sorted(unregistered)}"
 
 
 def test_the_two_lists_do_not_overlap():

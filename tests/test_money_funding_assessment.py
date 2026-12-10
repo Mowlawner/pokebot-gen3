@@ -138,7 +138,9 @@ def test_fresh_and_cached_assessments_are_logged_in_the_normal_log():
     # silent without --debug), so the record must go through it.
     records: list[str] = []
     harness = Harness({"trainer:1": "ready"})
-    with patch.object(caps, "print_always", lambda message: records.append(message() if callable(message) else message)):
+    with patch.object(
+        caps, "print_always", lambda message: records.append(message() if callable(message) else message)
+    ):
         run(harness, [target(1, 1)])
         run(harness, [target(1, 1)])
     assert len(records) == 2

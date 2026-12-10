@@ -29,19 +29,35 @@ def _world(start):
     from modules.map import get_map_metadata
     from modules.map_path import Direction
     from modules.navigation import NavigationWorld
-    from modules.overworld import OverworldObservation, _static_map_observations, prewarm_static_map_observation, static_trainer_blocked_coordinates
+    from modules.overworld import (
+        OverworldObservation,
+        _static_map_observations,
+        prewarm_static_map_observation,
+        static_trainer_blocked_coordinates,
+    )
     from tests.test_woods_exit_selection import _with_trainer_triggers
 
     prewarm_static_map_observation(R104)
     static = _static_map_observations[R104]
     observation = _with_trainer_triggers(
         OverworldObservation(
-            map_id=R104, player_coordinates=start, facing=Direction.South, controllable=True, tiles=static.tiles, warps=static.warps,
-            objects=(), triggers=static.triggers, transitions=static.transitions, player_elevation=3, player_current_elevation=3,
+            map_id=R104,
+            player_coordinates=start,
+            facing=Direction.South,
+            controllable=True,
+            tiles=static.tiles,
+            warps=static.warps,
+            objects=(),
+            triggers=static.triggers,
+            transitions=static.transitions,
+            player_elevation=3,
+            player_current_elevation=3,
         )
     )
     return NavigationWorld.from_overworld(
-        replace(observation, dynamic_blocked_coordinates=static_trainer_blocked_coordinates(R104, get_map_metadata(R104)))
+        replace(
+            observation, dynamic_blocked_coordinates=static_trainer_blocked_coordinates(R104, get_map_metadata(R104))
+        )
     )
 
 
@@ -53,17 +69,20 @@ def _staging(start):
     world = _world(start)
     plan = resolve_trainer_engagement_plan(world, WINSTON)
     constraints = GoalConstraints(trainer_mode=TrainerMode.AVOID, avoid_trainer_ids=frozenset({WINSTON}))
-    return CampaignController._trainer_staging_location(world, WINSTON, plan, start=(R104, start), constraints=constraints)
+    return CampaignController._trainer_staging_location(
+        world, WINSTON, plan, start=(R104, start), constraints=constraints
+    )
 
 
 @pytest.mark.parametrize("start", [(12, 42), (39, 63), (27, 55)])
 def test_a_trainer_in_the_north_half_gets_a_staging_tile_from_the_south_half(booted, start):
     staging = _staging(start)
     assert staging is not None, f"no staging tile from {start}: the exposure loop would defer forever"
-    assert staging[0] == R104 and staging[1][1] < 30, "the staging tile is in the north half, beside Winston's sight line"
+    assert (
+        staging[0] == R104 and staging[1][1] < 30
+    ), "the staging tile is in the north half, beside Winston's sight line"
 
 
 def test_a_trainer_in_the_same_half_still_uses_the_local_choice(booted):
     staging = _staging((30, 22))
     assert staging is not None and staging[0] == R104
-

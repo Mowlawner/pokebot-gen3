@@ -31,7 +31,12 @@ def test_an_emerald_rom_gets_the_emerald_boss_table_and_registry():
 @pytest.mark.parametrize("code", ["ZZZ", "XXX"])
 def test_a_rom_with_no_profile_raises_instead_of_receiving_emerald_data(code):
     with _with_rom(SimpleNamespace(game_code=code)):
-        for call in (game_data.bosses, game_data.healing_sources, game_data.pokeball_sources, game_data.map_access_requirements):
+        for call in (
+            game_data.bosses,
+            game_data.healing_sources,
+            game_data.pokeball_sources,
+            game_data.map_access_requirements,
+        ):
             with pytest.raises(UnsupportedGameError):
                 call()
         with pytest.raises(UnsupportedGameError):
@@ -48,7 +53,10 @@ def test_the_generic_campaign_modules_no_longer_import_the_emerald_catalogs_dire
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent / "modules"
-    pattern = re.compile(r"^\s*from\s+[.\w]*emerald_(?:campaign_registry|healing_catalog|pokeball_catalog|capabilities)\s+import\s+(.+)$", re.MULTILINE)
+    pattern = re.compile(
+        r"^\s*from\s+[.\w]*emerald_(?:campaign_registry|healing_catalog|pokeball_catalog|capabilities)\s+import\s+(.+)$",
+        re.MULTILINE,
+    )
     offenders = []
     for path in sorted(root.rglob("*.py")):
         if path.name.startswith("emerald_") or path.name in {"game_data.py", "__init__.py"}:
@@ -70,16 +78,23 @@ def test_each_games_screen_readers_come_from_its_own_profile():
     assert ruby_readers.menu is ruby.observe_ruby_menu and ruby_readers.gender_task is ruby.ruby_active_gender_task
     assert ruby_readers.confirmation is ruby.observe_ruby_confirmation
     assert game_data.observers(SAPPHIRE).menu is ruby.observe_ruby_menu  # Sapphire's opening screens are Ruby's
-    assert game_data.observers(FIRERED).menu() is None  # FireRed's scene executors read their own screens; the shared reader reports none
+    assert (
+        game_data.observers(FIRERED).menu() is None
+    )  # FireRed's scene executors read their own screens; the shared reader reports none
 
 
 def test_the_stories_first_scenes_differ_where_the_games_scripts_do():
     from modules.game_profile import RUBY
 
     emerald = game_data.story_rules(EMERALD)
-    assert emerald.post_clock_script_suffix == "_EventScript_GoSeeRoom" and emerald.rival_meeting_script_suffix == "_EventScript_RivalsPokeBall"
+    assert (
+        emerald.post_clock_script_suffix == "_EventScript_GoSeeRoom"
+        and emerald.rival_meeting_script_suffix == "_EventScript_RivalsPokeBall"
+    )
     ruby = game_data.story_rules(RUBY)
-    assert ruby.post_clock_script_suffix is None and ruby.rival_meeting_script_suffix == "RivalsHouse_2F_EventScript_Rival"
+    assert (
+        ruby.post_clock_script_suffix is None and ruby.rival_meeting_script_suffix == "RivalsHouse_2F_EventScript_Rival"
+    )
     with pytest.raises(UnsupportedGameError):
         game_data.story_rules(game_data.GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False))
 
@@ -131,6 +146,8 @@ def test_the_emerald_catalog_gate_follows_the_profile_not_the_game_name(monkeypa
     unknown = SimpleNamespace(game_code="ZZZ", is_rse=True, is_rs=True, is_emerald=False)
     monkeypatch.delenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", raising=False)
     with patch.object(campaign_mode, "context", SimpleNamespace(rom=unknown)):
-        assert campaign_mode._emerald_campaign_data_applies() is False  # RSE-shaped but no profile: the profile decides, not the game name
+        assert (
+            campaign_mode._emerald_campaign_data_applies() is False
+        )  # RSE-shaped but no profile: the profile decides, not the game name
     with patch.object(campaign_mode, "context", SimpleNamespace(rom=ruby)):
         assert campaign_mode._emerald_campaign_data_applies() is True  # Ruby has a supported profile of its own

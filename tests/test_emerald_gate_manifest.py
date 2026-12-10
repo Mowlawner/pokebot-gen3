@@ -19,7 +19,6 @@ from modules.nuzlocke.gate_discovery import (
 from modules.nuzlocke.gate_impact import EdgeKey, GateEdgeEffect
 from modules.world_navigation import WorldEdge, WorldMapGraph
 
-
 WALLY_ID = "emerald:script_event:3b0fd3f96b9dcdd8ed31"
 OLDALE_ID = "emerald:script_event:34df85740152dad2b963"
 CALVIN_ID = "emerald:trainer_checkpoint:baa9b80dae45f7382c78"
@@ -36,10 +35,7 @@ def _wally_candidate(*, source_revision: str = EMERALD_SOURCE_REVISION) -> GateC
             28,
             "PetalburgCity_OnFrame",
         ),
-        guard_expression=(
-            "map_script_2 VAR_PETALBURG_CITY_STATE, 2, "
-            "PetalburgCity_EventScript_WallyTutorial"
-        ),
+        guard_expression=("map_script_2 VAR_PETALBURG_CITY_STATE, 2, " "PetalburgCity_EventScript_WallyTutorial"),
         guard_symbol="VAR_PETALBURG_CITY_STATE",
         guard_value="2",
         affected_maps=("MAP_PETALBURG_CITY",),
@@ -86,10 +82,7 @@ def _oldale_candidate(*, source_revision: str = EMERALD_SOURCE_REVISION) -> Gate
             8,
             "OldaleTown_OnTransition",
         ),
-        guard_expression=(
-            "call_if_unset FLAG_ADVENTURE_STARTED, "
-            "OldaleTown_EventScript_BlockWestEntrance"
-        ),
+        guard_expression=("call_if_unset FLAG_ADVENTURE_STARTED, " "OldaleTown_EventScript_BlockWestEntrance"),
         guard_symbol="FLAG_ADVENTURE_STARTED",
         guard_value="OldaleTown_EventScript_BlockWestEntrance",
         affected_maps=("MAP_OLDALE_TOWN",),

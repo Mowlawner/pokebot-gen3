@@ -44,14 +44,10 @@ def state_with(captured=("Poochyena",), duplicates=()):
 class SpeciesClauseCapConfigTests(unittest.TestCase):
     def test_the_default_is_unlimited(self):
         self.assertIsNone(CampaignRulesConfig().species_clause_max_duplicates_per_area)
-        self.assertIsNone(
-            CampaignRulesConfig.from_names(["species_clause"]).species_clause_max_duplicates_per_area
-        )
+        self.assertIsNone(CampaignRulesConfig.from_names(["species_clause"]).species_clause_max_duplicates_per_area)
 
     def test_a_positive_cap_is_accepted_and_passed_through(self):
-        config = CampaignRulesConfig.from_names(
-            ["species_clause"], species_clause_max_duplicates_per_area=3
-        )
+        config = CampaignRulesConfig.from_names(["species_clause"], species_clause_max_duplicates_per_area=3)
 
         self.assertEqual(config.species_clause_max_duplicates_per_area, 3)
 
@@ -66,7 +62,9 @@ class SpeciesClauseCapConfigTests(unittest.TestCase):
         from modules.config.schemas_v1 import NuzlockeRules
 
         self.assertIsNone(NuzlockeRules().species_clause_max_duplicates_per_area)
-        self.assertEqual(NuzlockeRules(species_clause_max_duplicates_per_area=4).species_clause_max_duplicates_per_area, 4)
+        self.assertEqual(
+            NuzlockeRules(species_clause_max_duplicates_per_area=4).species_clause_max_duplicates_per_area, 4
+        )
         with self.assertRaises(ValidationError):
             NuzlockeRules(species_clause_max_duplicates_per_area=0)
 
@@ -87,16 +85,12 @@ class SpeciesClauseCapDecisionTests(unittest.TestCase):
     def test_at_the_cap_the_clause_is_waived_for_that_area(self):
         state = state_with(duplicates=((AREA, 3),))
 
-        self.assertIsNone(
-            species_clause_conflict_reason(state, ("Poochyena",), location=AREA, max_duplicates=3)
-        )
+        self.assertIsNone(species_clause_conflict_reason(state, ("Poochyena",), location=AREA, max_duplicates=3))
 
     def test_the_cap_is_counted_per_area(self):
         state = state_with(duplicates=((AREA, 3),))
 
-        self.assertIsNotNone(
-            species_clause_conflict_reason(state, ("Poochyena",), location=OTHER, max_duplicates=3)
-        )
+        self.assertIsNotNone(species_clause_conflict_reason(state, ("Poochyena",), location=OTHER, max_duplicates=3))
 
     def test_a_new_species_is_never_a_conflict_regardless_of_the_cap(self):
         state = state_with()
@@ -171,9 +165,7 @@ class SpeciesClauseCapRuntimeTests(unittest.TestCase):
             captured_species=("Poochyena",),
             duplicate_encounters=duplicates,
         )
-        return runtime.capture_eligibility_for(
-            AREA, is_wild=True, is_trainer=False, species=("Poochyena",)
-        )
+        return runtime.capture_eligibility_for(AREA, is_wild=True, is_trainer=False, species=("Poochyena",))
 
     def test_with_no_cap_a_duplicate_is_never_a_capture_target(self):
         runtime = self._runtime(None)

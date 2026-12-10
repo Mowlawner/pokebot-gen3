@@ -49,13 +49,24 @@ UP = {1: 1.5, 2: 2.0}
 DOWN = {1: 2.0 / 3.0, 2: 0.5}
 
 SELF_UP = {  # effect -> (stat, stages)
-    "ATTACK_UP": ("attack", 1), "ATTACK_UP_2": ("attack", 2), "DEFENSE_UP": ("defence", 1), "DEFENSE_UP_2": ("defence", 2),
-    "DEFENSE_CURL": ("defence", 1), "SPEED_UP_2": ("speed", 2), "SPECIAL_ATTACK_UP": ("special_attack", 1),
+    "ATTACK_UP": ("attack", 1),
+    "ATTACK_UP_2": ("attack", 2),
+    "DEFENSE_UP": ("defence", 1),
+    "DEFENSE_UP_2": ("defence", 2),
+    "DEFENSE_CURL": ("defence", 1),
+    "SPEED_UP_2": ("speed", 2),
+    "SPECIAL_ATTACK_UP": ("special_attack", 1),
     "SPECIAL_DEFENSE_UP_2": ("special_defence", 2),
 }
 FOE_DOWN = {  # effect -> (stat, stages)
-    "ATTACK_DOWN": ("attack", 1), "ATTACK_DOWN_2": ("attack", 2), "DEFENSE_DOWN": ("defence", 1), "DEFENSE_DOWN_2": ("defence", 2),
-    "SPEED_DOWN": ("speed", 1), "SPEED_DOWN_2": ("speed", 2), "SPECIAL_DEFENSE_DOWN_2": ("special_defence", 2), "ACCURACY_DOWN": ("accuracy", 1),
+    "ATTACK_DOWN": ("attack", 1),
+    "ATTACK_DOWN_2": ("attack", 2),
+    "DEFENSE_DOWN": ("defence", 1),
+    "DEFENSE_DOWN_2": ("defence", 2),
+    "SPEED_DOWN": ("speed", 1),
+    "SPEED_DOWN_2": ("speed", 2),
+    "SPECIAL_DEFENSE_DOWN_2": ("special_defence", 2),
+    "ACCURACY_DOWN": ("accuracy", 1),
 }
 STATUS_INFLICT = {"SLEEP", "PARALYZE", "POISON", "TOXIC", "CONFUSE", "LEECH_SEED"}
 HEAL = {"RESTORE_HP", "SOFTBOILED"}
@@ -63,9 +74,35 @@ DRAIN = {"ABSORB", "DREAM_EATER"}
 POISON_HIT = {"POISON_HIT"}
 # Their effect is not modelled: never the first move to give way.
 UNMODELLED = {
-    "PROTECT", "SUBSTITUTE", "REFLECT", "LIGHT_SCREEN", "MIST", "HAZE", "SPLASH", "TRANSFORM", "MIMIC", "METRONOME", "MIRROR_MOVE", "LOCK_ON",
-    "FORESIGHT", "DISABLE", "HEAL_BELL", "TELEPORT", "ROAR", "MEAN_LOOK", "MINIMIZE", "EVASION_UP", "FOCUS_ENERGY", "BIDE", "COUNTER",
-    "MIRROR_COAT", "ENDEAVOR", "SPITE", "ENCORE", "SNATCH", "CURSE",
+    "PROTECT",
+    "SUBSTITUTE",
+    "REFLECT",
+    "LIGHT_SCREEN",
+    "MIST",
+    "HAZE",
+    "SPLASH",
+    "TRANSFORM",
+    "MIMIC",
+    "METRONOME",
+    "MIRROR_MOVE",
+    "LOCK_ON",
+    "FORESIGHT",
+    "DISABLE",
+    "HEAL_BELL",
+    "TELEPORT",
+    "ROAR",
+    "MEAN_LOOK",
+    "MINIMIZE",
+    "EVASION_UP",
+    "FOCUS_ENERGY",
+    "BIDE",
+    "COUNTER",
+    "MIRROR_COAT",
+    "ENDEAVOR",
+    "SPITE",
+    "ENCORE",
+    "SNATCH",
+    "CURSE",
 }
 CAPTURE_HELPERS = {"SLEEP", "PARALYZE"}
 
@@ -215,7 +252,9 @@ def play_fight(
     my_hit = 0.0 if attack is None else attack[0] / foe.total_hp
     drain = 0.5 if attack is not None and _effect(attack[1]) in DRAIN else 0.0
     poison_chance = (
-        float(getattr(attack[1], "secondary_accuracy", 0.0) or 0.0) if attack is not None and _effect(attack[1]) in POISON_HIT else 0.0
+        float(getattr(attack[1], "secondary_accuracy", 0.0) or 0.0)
+        if attack is not None and _effect(attack[1]) in POISON_HIT
+        else 0.0
     )
     attack_physical = True if attack is None else _is_physical(attack[1])
 
@@ -313,7 +352,9 @@ def play_fight(
     return -max(0.0, f)  # the fight did not end: no win
 
 
-def _plans(moves: Sequence, me: Fighter | None = None, foe: Fighter | None = None, damage_range: Callable | None = None) -> list[tuple]:
+def _plans(
+    moves: Sequence, me: Fighter | None = None, foe: Fighter | None = None, damage_range: Callable | None = None
+) -> list[tuple]:
     """Every plan worth playing: which attack to repeat (each damaging move in turn: drain and poison can beat raw damage) and which status
     move, if any, to spend turns on first."""
 
@@ -344,7 +385,9 @@ def fight_value(moves: Sequence, me: Fighter, opponent: Opponent, damage_range: 
     )
 
 
-def set_value(moves: Sequence, me: Fighter, pool: Sequence[Opponent], damage_range: Callable) -> tuple[float, tuple[tuple[str, float], ...]]:
+def set_value(
+    moves: Sequence, me: Fighter, pool: Sequence[Opponent], damage_range: Callable
+) -> tuple[float, tuple[tuple[str, float], ...]]:
     total = sum(max(0.0, opponent.weight) for opponent in pool) or 1.0
     per = tuple((opponent.label, fight_value(moves, me, opponent, damage_range)) for opponent in pool)
     mean = sum(value * max(0.0, opponent.weight) for (_, value), opponent in zip(per, pool)) / total
@@ -367,7 +410,9 @@ def _is_hm(move) -> bool:
     return str(getattr(item, "name", "")).upper().startswith("HM")
 
 
-def protected_slots(existing: Sequence, new_move, others: Sequence[Sequence], pool: Sequence[Opponent], me: Fighter) -> frozenset[int]:
+def protected_slots(
+    existing: Sequence, new_move, others: Sequence[Sequence], pool: Sequence[Opponent], me: Fighter
+) -> frozenset[int]:
     """Slots that must keep their move: HM, False Swipe, capture-helping status, the only attack, and unique super-effective coverage."""
 
     keep: set[int] = set()
@@ -389,11 +434,16 @@ def protected_slots(existing: Sequence, new_move, others: Sequence[Sequence], po
             if _effectiveness(move, opponent.fighter) <= 1.0:
                 continue
             others_cover = any(
-                other is not None and other is not move and _power(other) > 0 and _effectiveness(other, opponent.fighter) > 1.0
+                other is not None
+                and other is not move
+                and _power(other) > 0
+                and _effectiveness(other, opponent.fighter) > 1.0
                 for group in (existing, *others)
                 for other in group
             )
-            new_covers = new_move is not None and _power(new_move) > 0 and _effectiveness(new_move, opponent.fighter) > 1.0
+            new_covers = (
+                new_move is not None and _power(new_move) > 0 and _effectiveness(new_move, opponent.fighter) > 1.0
+            )
             if not others_cover and not new_covers:
                 keep.add(index)
                 break
@@ -478,7 +528,8 @@ def choose_replacement(
 
     keep = evaluate("keep current set", existing, None)
     options = [
-        evaluate(f"forget {_name(existing[i])} for {name}", existing[:i] + (new_move,) + existing[i + 1 :], i) for i in pool_candidates
+        evaluate(f"forget {_name(existing[i])} for {name}", existing[:i] + (new_move,) + existing[i + 1 :], i)
+        for i in pool_candidates
     ]
     evaluations = (keep, *options)
     if not options:

@@ -368,12 +368,8 @@ class RouteRecoveryRequest:
             (index, transition.entry, transition.destination, transition.kind)
             for index, transition in self.healing_warps
         )
-        static_maps = tuple(
-            map_id for map_id, _tiles in self.static_tile_catalog
-        )
-        static_transition_maps = tuple(
-            map_id for map_id, _transitions in self.static_transition_catalog
-        )
+        static_maps = tuple(map_id for map_id, _tiles in self.static_tile_catalog)
+        static_transition_maps = tuple(map_id for map_id, _transitions in self.static_transition_catalog)
         return (
             self.location,
             self.candidate_limit,
@@ -687,7 +683,9 @@ def _require_map_the_trainee_can_train(training_map) -> None:
     # An area the fallback ladder refused (no way out of it for a hurt party) is not travelled to or trained in until the refusal lapses.
     refused_until = (getattr(context, "campaign_rejected_training_maps", None) or {}).get(_map_id_value(training_map))
     if refused_until is not None and monotonic() < refused_until:
-        raise TrainingMapUnreachable(f"training in {_map_id_value(training_map)!r} was refused by the fallback ladder (no way out of it)")
+        raise TrainingMapUnreachable(
+            f"training in {_map_id_value(training_map)!r} was refused by the fallback ladder (no way out of it)"
+        )
 
     # Facts that cannot be read leave the old behaviour (train where planned) rather than strand the preparation on a guess.
     try:
@@ -700,7 +698,9 @@ def _require_map_the_trainee_can_train(training_map) -> None:
             return
         planned = _map_id_value(training_map)
         trainee, partners = _training_trainee_and_partners(living)
-        here = rank_training_maps(trainee, [(planned, 0, tuple(land_encounters_for_map(planned) or ()))], partners=partners)
+        here = rank_training_maps(
+            trainee, [(planned, 0, tuple(land_encounters_for_map(planned) or ()))], partners=partners
+        )
         if here and not here[0].finish_limited:
             return
         others = choose_training_map_options(
@@ -713,7 +713,11 @@ def _require_map_the_trainee_can_train(training_map) -> None:
     name = str(getattr(trainee, "nickname", None) or getattr(getattr(trainee, "species", None), "name", "the trainee"))
     raise TrainingMapUnsafe(
         f"{name} (level {int(getattr(trainee, 'level', 0))}) cannot train on {planned!r}: "
-        + ("it survives but cannot finish most fights there" if here else "no safe line on its table, alone or by rotation")
+        + (
+            "it survives but cannot finish most fights there"
+            if here
+            else "no safe line on its table, alone or by rotation"
+        )
     )
 
 
@@ -765,7 +769,9 @@ def _approach_training_map_for(training_map, rejected=frozenset()):
     return option.map_id
 
 
-def _preparation_training_location(training_map, *, trainers_only: bool = False) -> tuple[tuple, tuple[tuple[int, int], ...]]:
+def _preparation_training_location(
+    training_map, *, trainers_only: bool = False
+) -> tuple[tuple, tuple[tuple[int, int], ...]]:
     """Find ROM-authoritative encounter tiles on the selected training map.
 
     ``trainers_only`` (a gym) trains on trainers alone, so a map without encounter tiles is expected and returns no candidates.
@@ -888,10 +894,7 @@ def _encounter_stage_candidate_evidence(
     batch: _EncounterStageBatch,
     overworld=None,
 ) -> tuple[EncounterStageCandidateEvidence, ...]:
-    return tuple(
-        _candidate_evidence_for_probe(batch, probe, overworld)
-        for probe in batch.probes
-    )
+    return tuple(_candidate_evidence_for_probe(batch, probe, overworld) for probe in batch.probes)
 
 
 def _encounter_stage_trainer_evidence(overworld) -> tuple[EncounterStageTrainerEvidence, ...]:
@@ -1002,9 +1005,7 @@ def _candidate_evidence_for_probe(
 ) -> EncounterStageCandidateEvidence:
     metrics = getattr(probe.plan, "metrics", None)
     trainer_ids = (
-        _encounter_stage_trainer_ids(overworld, probe.plan)
-        if overworld is not None and probe.plan is not None
-        else ()
+        _encounter_stage_trainer_ids(overworld, probe.plan) if overworld is not None and probe.plan is not None else ()
     )
     return EncounterStageCandidateEvidence(
         index=probe.index,
@@ -1125,21 +1126,15 @@ def _encounter_stage_route_cut_hazards(
     if safe_candidates is None:
         safe_candidates = getattr(evidence, "safe_candidates", ()) if evidence is not None else ()
     if permissive_candidates is None:
-        permissive_candidates = (
-            getattr(evidence, "permissive_candidates", ()) if evidence is not None else ()
-        )
+        permissive_candidates = getattr(evidence, "permissive_candidates", ()) if evidence is not None else ()
 
     usable_safe = tuple(
-        candidate
-        for candidate in tuple(safe_candidates or ())
-        if getattr(candidate, "status", None) == "found"
+        candidate for candidate in tuple(safe_candidates or ()) if getattr(candidate, "status", None) == "found"
     )
     if usable_safe:
         return (), ()
     usable_permissive = tuple(
-        candidate
-        for candidate in tuple(permissive_candidates or ())
-        if getattr(candidate, "status", None) == "found"
+        candidate for candidate in tuple(permissive_candidates or ()) if getattr(candidate, "status", None) == "found"
     )
     if not usable_permissive:
         return (), ()
@@ -1152,7 +1147,9 @@ def _encounter_stage_route_cut_hazards(
     unresolved = []
     exact_geometry = TrainerKeyedDict(
         {
-            record.trainer_id: trainer_hazard_geometry_is_exact(record.trainer_type, record.movement_type, record.facing)
+            record.trainer_id: trainer_hazard_geometry_is_exact(
+                record.trainer_type, record.movement_type, record.facing
+            )
             for record in (_encounter_stage_trainer_evidence(overworld) if common else ())
         }
     )
@@ -1280,9 +1277,7 @@ def _publish_encounter_stage_evidence(
 ) -> EncounterStageEvidence:
     safe_candidates = _encounter_stage_candidate_evidence(safe_batch, overworld)
     permissive_candidates = (
-        _encounter_stage_candidate_evidence(permissive_batch, overworld)
-        if permissive_batch is not None
-        else ()
+        _encounter_stage_candidate_evidence(permissive_batch, overworld) if permissive_batch is not None else ()
     )
     known_hazards, unresolved_hazards = _encounter_stage_route_cut_hazards(
         overworld,
@@ -1309,7 +1304,9 @@ def _publish_encounter_stage_evidence(
         known_hazard_ids=tuple(known_hazards),
         unresolved_hazard_ids=tuple(unresolved_hazards),
         known_hazard_checkpoints=tuple(known_hazard_checkpoints),
-        selected_trainer_id=known_hazards[0] if known_hazards else (unresolved_hazards[0] if unresolved_hazards else None),
+        selected_trainer_id=(
+            known_hazards[0] if known_hazards else (unresolved_hazards[0] if unresolved_hazards else None)
+        ),
         trainer_evidence=_encounter_stage_trainer_evidence(overworld),
         reason=reason,
         blocked=blocked,
@@ -1384,13 +1381,17 @@ def _shared_encounter_stage_routes(overworld, transitions, next_map, trainer_mod
         local_plan = local_plans.get(approach)
         if local_plan is None:
             results.append(
-                _EncounterStageProbe(index, transition, approach, "not_found", error="shared local search found no approach")
+                _EncounterStageProbe(
+                    index, transition, approach, "not_found", error="shared local search found no approach"
+                )
             )
             continue
         direction = getattr(transition, "required_facing", None)
         if direction is None:
             results.append(
-                _EncounterStageProbe(index, transition, approach, "not_found", error="map connection has no crossing direction")
+                _EncounterStageProbe(
+                    index, transition, approach, "not_found", error="map connection has no crossing direction"
+                )
             )
             continue
         boundary_move = NavigationAction(
@@ -1506,7 +1507,13 @@ def _report_stage_probe_failure(overworld, next_map, safe_batch, permissive_batc
                 f" facing={getattr(transition, 'required_facing', None)!r}"
                 f" error={(probe.error_type or '')}:{probe.error}"
             )
-    signature = (getattr(overworld, "map_id", None), getattr(overworld, "player_coordinates", None), next_map, reason, tuple(rows))
+    signature = (
+        getattr(overworld, "map_id", None),
+        getattr(overworld, "player_coordinates", None),
+        next_map,
+        reason,
+        tuple(rows),
+    )
     if signature == _last_stage_probe_failure_signature:
         return
     _last_stage_probe_failure_signature = signature
@@ -1681,11 +1688,7 @@ def _encounter_stage_lookahead_candidate(
         return None
     first = selected[0]
     return next(
-        (
-            index
-            for index, transition in enumerate(transitions)
-            if transitions_match(first, transition)
-        ),
+        (index for index, transition in enumerate(transitions) if transitions_match(first, transition)),
         None,
     )
 
@@ -1783,8 +1786,7 @@ def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map
             selected_candidate=safe_probe.index,
             readiness=_encounter_stage_battle_ready(),
             reason=(
-                f"safe_route_available:candidate={safe_probe.index}:"
-                f"shared_search={safe_batch.shared_search!r}"
+                f"safe_route_available:candidate={safe_probe.index}:" f"shared_search={safe_batch.shared_search!r}"
             ),
             blocked=False,
         )
@@ -1804,7 +1806,10 @@ def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map
     permissive_probe = _best_encounter_stage_probe(permissive_batch)
     if permissive_probe is None:
         _report_stage_probe_failure(
-            overworld, next_map, safe_batch, permissive_batch,
+            overworld,
+            next_map,
+            safe_batch,
+            permissive_batch,
             "stage_unavailable:avoid_and_ignore_unreachable",
         )
         _publish_encounter_stage_evidence(
@@ -1814,15 +1819,13 @@ def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map
             permissive_batch,
             selected_candidate=None,
             readiness=_encounter_stage_battle_ready(),
-            reason=(
-                "stage_unavailable:avoid_and_ignore_unreachable; "
-                f"candidate_count={len(transitions)}"
-            ),
+            reason=("stage_unavailable:avoid_and_ignore_unreachable; " f"candidate_count={len(transitions)}"),
             blocked=True,
         )
-        return None, TrainerMode.AVOID, (
-            "stage_unavailable:avoid_and_ignore_unreachable; "
-            f"candidate_count={len(transitions)}"
+        return (
+            None,
+            TrainerMode.AVOID,
+            ("stage_unavailable:avoid_and_ignore_unreachable; " f"candidate_count={len(transitions)}"),
         )
 
     readiness = _encounter_stage_battle_ready()
@@ -1842,11 +1845,7 @@ def _encounter_stage_trainer_mode(overworld, transitions, next_map, *, final_map
         reason = (
             f"forced_trainer_exposure:avoid_unavailable_ignore_available:candidate={permissive_probe.index}:"
             f"mandatory={mandatory_hazards!r}"
-            + (
-                ":evidence=route_cut_common_to_all_permissive_exits"
-                if route_cut_known
-                else ""
-            )
+            + (":evidence=route_cut_common_to_all_permissive_exits" if route_cut_known else "")
         )
         _publish_encounter_stage_evidence(
             overworld,
@@ -1935,8 +1934,7 @@ def _mandatory_checkpoint_trigger_ids(overworld, training_map) -> frozenset[str]
     checkpoint_symbols = {
         symbol
         for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-        if getattr(checkpoint, "mandatory", False)
-        and getattr(checkpoint, "map_id", None) == training_map
+        if getattr(checkpoint, "mandatory", False) and getattr(checkpoint, "map_id", None) == training_map
         for symbol in (
             getattr(checkpoint, "script_symbol", None),
             *getattr(checkpoint, "alternate_script_symbols", ()),
@@ -1981,8 +1979,7 @@ def _mandatory_checkpoint_triggers(overworld, training_map) -> tuple:
     checkpoint_symbols = {
         symbol
         for checkpoint in KNOWN_TRAINER_CHECKPOINTS
-        if getattr(checkpoint, "mandatory", False)
-        and getattr(checkpoint, "map_id", None) == training_map
+        if getattr(checkpoint, "mandatory", False) and getattr(checkpoint, "map_id", None) == training_map
         for symbol in (
             getattr(checkpoint, "script_symbol", None),
             *getattr(checkpoint, "alternate_script_symbols", ()),
@@ -2000,9 +1997,7 @@ def _mandatory_checkpoint_triggers(overworld, training_map) -> tuple:
             script_symbol = getattr(event, "script_symbol", None)
             if script_symbol not in checkpoint_symbols:
                 continue
-            trigger_id = (
-                f"coord:{index}:{event.trigger_var_number}:{event.trigger_value}"
-            )
+            trigger_id = f"coord:{index}:{event.trigger_var_number}:{event.trigger_value}"
             if trigger_id in observed_ids:
                 continue
             location = (training_map, event.local_coordinates)
@@ -2087,9 +2082,7 @@ def _mandatory_trainer_hazard_state(overworld, training_map):
             )
         )
         matching_objects = tuple(
-            obj
-            for obj in objects
-            if trainer_ids_match(getattr(obj, "trainer_id", None), trainer_id)
+            obj for obj in objects if trainer_ids_match(getattr(obj, "trainer_id", None), trainer_id)
         )
         if any(getattr(item, "trainer_defeated", None) is True for item in (*matching, *matching_objects)):
             continue
@@ -2452,7 +2445,16 @@ def trainer_gate_status(world, start, trainer_id):
 
     try:
         shortest = locations(search(GoalConstraints(trainer_mode=TrainerMode.IGNORE)))
-    except (NavigationError, PathFindingError, AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+    except (
+        NavigationError,
+        PathFindingError,
+        AttributeError,
+        IndexError,
+        KeyError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ):
         return None
     crossed = frozenset(identity for identity, tiles in others.items() if frozenset(tiles) & shortest)
     if not crossed:
@@ -2511,7 +2513,9 @@ def _explain_tile_failure(navigation_goal):
         if overworld is None or getattr(overworld, "player_coordinates", None) is None:
             return None
         world = NavigationWorld.from_overworld(overworld)
-        return trainer_crossings_to_tile(world, (overworld.map_id, overworld.player_coordinates), location[0], location[1])
+        return trainer_crossings_to_tile(
+            world, (overworld.map_id, overworld.player_coordinates), location[0], location[1]
+        )
     except Exception:  # a diagnostic must never be the reason a preparation stops
         return None
 
@@ -2536,7 +2540,12 @@ def _remember_unreachable_tile(navigation_goal, failures, explain=_explain_tile_
     tile = tuple(location[1])
     failures[tile] = failures.get(tile, 0) + 1
     crossings = explain(navigation_goal) if explain is not None else None
-    if crossings is not None and crossings.needs_crossing and crossings.complete and failures[tile] < _TILE_FAILURES_BEFORE_EXCLUSION:
+    if (
+        crossings is not None
+        and crossings.needs_crossing
+        and crossings.complete
+        and failures[tile] < _TILE_FAILURES_BEFORE_EXCLUSION
+    ):
         failures[tile] = _TILE_FAILURES_BEFORE_EXCLUSION
         print_always(
             lambda: (
@@ -2705,7 +2714,12 @@ def _walkable_trainers(trainers, start):
                 )
             continue
         kept.append((trainer_id, positions))
-    kept.sort(key=lambda item: (costs[item[0]].cost if item[0] in costs and costs[item[0]].cost is not None else 10**9, item[0]))
+    kept.sort(
+        key=lambda item: (
+            costs[item[0]].cost if item[0] in costs and costs[item[0]].cost is not None else 10**9,
+            item[0],
+        )
+    )
     return kept, costs
 
 
@@ -2782,7 +2796,9 @@ def require_a_way_out(center_costs, training_map) -> None:
     """
 
     if center_costs is _NO_WAY_OUT:
-        raise TrainingMapUnsafe(f"no trainer-safe route to a Center from {training_map!r}: a hurt party could not leave it to heal")
+        raise TrainingMapUnsafe(
+            f"no trainer-safe route to a Center from {training_map!r}: a hurt party could not leave it to heal"
+        )
 
 
 def spots_with_a_way_out(center_costs, candidates):
@@ -3020,12 +3036,11 @@ def _preparation_navigation_goal(
         trainer_id, positions = item
         same_map = [position for position in positions if position[0] == start[0]]
         return (
-            min(
-                abs(position[1][0] - start[1][0]) + abs(position[1][1] - start[1][1])
-                for position in same_map
-            )
-            if same_map
-            else float("inf"),
+            (
+                min(abs(position[1][0] - start[1][0]) + abs(position[1][1] - start[1][1]) for position in same_map)
+                if same_map
+                else float("inf")
+            ),
             trainer_id,
         )
 
@@ -3101,7 +3116,8 @@ def _preparation_navigation_goal(
                 trainer_id,
                 checkpoint,
                 distance=distance,
-                route_simplification=(100 if not allow_wild else 0) + _UNLOCK_BONUS * unlocks.get(canonical_trainer_id(trainer_id), 0),
+                route_simplification=(100 if not allow_wild else 0)
+                + _UNLOCK_BONUS * unlocks.get(canonical_trainer_id(trainer_id), 0),
                 gym_trainer=bool(getattr(checkpoint, "gym_trainer", False) or _is_gym_map(training_map)),
                 mandatory=not allow_wild,
             )
@@ -3222,8 +3238,7 @@ def _preparation_navigation_goal(
             continue
         diagnostic_print(
             lambda: (
-                "CAMPAIGN_PREPARATION_TRAINER_SELECTED: "
-                f"map={training_map!r} start={start!r} trainer={trainer_id!r}"
+                "CAMPAIGN_PREPARATION_TRAINER_SELECTED: " f"map={training_map!r} start={start!r} trainer={trainer_id!r}"
             ),
             trace=True,
         )
@@ -3422,7 +3437,8 @@ def _preparation_encounter_resolved(training_map) -> bool:
 
 def _interaction_blocked_buttons() -> frozenset[str]:
     """Buttons that would turn the avatar toward a sign or other interaction tile: in FireRed and LeafGreen that opens its message (run ``e1`` rolled
-    encounters beside the Viridian Forest exit sign by pressing toward it, and every press opened the message). Unreadable map data blocks nothing."""
+    encounters beside the Viridian Forest exit sign by pressing toward it, and every press opened the message). Unreadable map data blocks nothing.
+    """
 
     try:
         from modules.modes.util.higher_level_actions import interaction_blocked_directions
@@ -3547,7 +3563,11 @@ def _encounter_roll_direction(overworld) -> tuple[Direction | None, str]:
     sign_buttons = _interaction_blocked_buttons()
     if local_encounter_directions:
         for direction in Direction:
-            if direction is not facing and direction not in legal_directions and direction.button_name not in sign_buttons:
+            if (
+                direction is not facing
+                and direction not in legal_directions
+                and direction.button_name not in sign_buttons
+            ):
                 return direction, "turn_in_place_on_blocked_edge"
         direction = min(local_encounter_directions, key=lambda candidate: candidate.value)
         return direction, "move_within_encounter_terrain"
@@ -3894,7 +3914,9 @@ def _corridor_arrival_target(graph, planned_map, approach_map, from_location):
             # A connection lands along a whole border row, and not every tile of it is walkable or in the part of the map the journey
             # continues from (Route 2's north edge starts at a corner tile nothing can stand on). Name a tile that can actually be
             # walked to; only when none can be priced keep the first one, which is all a map without tile data can offer.
-            reachable = _nearest_reachable_target(graph, approach_map, tuple(edge.destination_coordinates), from_location)
+            reachable = _nearest_reachable_target(
+                graph, approach_map, tuple(edge.destination_coordinates), from_location
+            )
             if reachable is not None:
                 return reachable
             return approach_map, tuple(sorted(edge.destination_coordinates)[0])
@@ -4431,7 +4453,9 @@ def trainer_checkpoint_ready_check(checkpoint):
         return assessment_is_settled(last["readiness"])
 
     check.settled = settled
-    check.checkpoint = lambda: checkpoint  # the trainer or boss this check judges (the roster-projection diagnostic reads it)
+    check.checkpoint = (
+        lambda: checkpoint
+    )  # the trainer or boss this check judges (the roster-projection diagnostic reads it)
     return check
 
 
@@ -4532,7 +4556,12 @@ def _campaign_can_reach_now(map_id) -> bool:
         )
         if not result.executable_now:
             log_once(
-                ("reach_now", tuple(getattr(map_id, "value", map_id)), getattr(getattr(result, "status", None), "value", None), tuple(getattr(result, "blockers", ()))),
+                (
+                    "reach_now",
+                    tuple(getattr(map_id, "value", map_id)),
+                    getattr(getattr(result, "status", None), "value", None),
+                    tuple(getattr(result, "blockers", ())),
+                ),
                 lambda: (
                     "CAMPAIGN_REACH_NOW: event='not_reachable_now' "
                     f"map={tuple(getattr(map_id, 'value', map_id))!r} status={getattr(getattr(result, 'status', None), 'value', None)!r} "
@@ -4737,7 +4766,9 @@ def _near_cap_ready(living, objective_id, gym_maps) -> bool:
 
     from .level_cap import party_near_level_cap
 
-    return party_near_level_cap(living, _active_preparation_level_cap_for_runtime()) and _gym_cleared(objective_id, gym_maps)
+    return party_near_level_cap(living, _active_preparation_level_cap_for_runtime()) and _gym_cleared(
+        objective_id, gym_maps
+    )
 
 
 def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_check, near_cap=False) -> str | None:
@@ -4776,7 +4807,9 @@ def _report_roster_projection(ready_check) -> None:
         cap = active_level_cap()
         if checkpoint is None or cap is None:
             return
-        party = [pokemon for pokemon in get_party() if not pokemon.is_empty and not pokemon.is_egg and pokemon.current_hp > 0]
+        party = [
+            pokemon for pokemon in get_party() if not pokemon.is_empty and not pokemon.is_egg and pokemon.current_hp > 0
+        ]
         storage = get_pokemon_storage()
         boxed = []
         for box in getattr(storage, "boxes", ()) or ():
@@ -4995,7 +5028,8 @@ def execute_campaign_preparation(
 
             try:
                 near_cap_now = party_near_level_cap(
-                    [p for p in get_party() if not p.is_egg and p.current_hp > 0], _active_preparation_level_cap_for_runtime()
+                    [p for p in get_party() if not p.is_egg and p.current_hp > 0],
+                    _active_preparation_level_cap_for_runtime(),
                 )
             except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
                 near_cap_now = False
@@ -5242,6 +5276,7 @@ def _execute_campaign_preparation(
     from modules.battle_strategies.nuzlocke_level_balancing import (
         NuzlockeLevelBalancingBattleStrategy,
     )
+
     loop = None
     last_preparation_roll_direction: Direction | None = None
 
@@ -5264,7 +5299,10 @@ def _execute_campaign_preparation(
         overworld = getattr(observation, "overworld", None)
         if overworld is None or not observation.interaction.controllable:
             return
-        if getattr(overworld, "movement_state", None) is not None and overworld.movement_state is not MovementState.STANDING:
+        if (
+            getattr(overworld, "movement_state", None) is not None
+            and overworld.movement_state is not MovementState.STANDING
+        ):
             return
         direction, reason = _encounter_roll_direction(overworld)
         if direction is not None:
@@ -5300,11 +5338,12 @@ def _execute_campaign_preparation(
         health_or_status_risk = _party_health_or_status_risk(get_party())
         if not health_or_status_risk:
             if guard is not None:
-                guard.exclude(goal.target.trainer_id, "its checkpoint has no robust battle line yet and the party is healthy: train elsewhere first")
+                guard.exclude(
+                    goal.target.trainer_id,
+                    "its checkpoint has no robust battle line yet and the party is healthy: train elsewhere first",
+                )
                 return True
-            raise BotModeError(
-                "known trainer checkpoint has no robust battle line; further preparation is required"
-            )
+            raise BotModeError("known trainer checkpoint has no robust battle line; further preparation is required")
         recovery = observe_route_recovery()
         if not (
             recovery.center_available
@@ -5312,9 +5351,7 @@ def _execute_campaign_preparation(
             and recovery.center_location is not None
             and recovery.route is not None
         ):
-            raise BotModeError(
-                "known trainer checkpoint is unsafe and no executable recovery route is available"
-            )
+            raise BotModeError("known trainer checkpoint is unsafe and no executable recovery route is available")
         diagnostic_print(
             lambda: (
                 "CAMPAIGN_TRAINER_PREPARATION_RECOVERY: "
@@ -5546,9 +5583,7 @@ def _execute_campaign_preparation(
         break
 
     # A trainer-safe grass goal is a NavigationGoal wrapping the ReachLocation.
-    selected_target = (
-        navigation_goal.target if isinstance(navigation_goal, NavigationGoal) else navigation_goal
-    )
+    selected_target = navigation_goal.target if isinstance(navigation_goal, NavigationGoal) else navigation_goal
     training_location = getattr(selected_target, "location", None)
     if training_location is not None:
         diagnostic_print(
@@ -5709,10 +5744,7 @@ def execute_planned_recovery(
     cleanup_marker = getattr(context, "campaign_recovery_phase", None)
     if cleanup_marker == ("cleanup", destination):
         diagnostic_print(
-            lambda: (
-                "CAMPAIGN_RECOVERY_PHASE: phase='pc_cleanup_resume' "
-                f"destination={destination!r}"
-            ),
+            lambda: ("CAMPAIGN_RECOVERY_PHASE: phase='pc_cleanup_resume' " f"destination={destination!r}"),
             trace=True,
             prefix="CAMPAIGN_RECOVERY_PHASE",
         )
@@ -6111,9 +6143,7 @@ def execute_trainer_roster_preparation(pc_candidate_index: int) -> Iterator[obje
     # in the Petalburg Center).
     at_pc = _observed_pc_trigger(observe_agent(require_overworld=True)) is not None
     if at_pc:
-        print_always(
-            "CAMPAIGN_ROSTER_PREPARATION: already at a PC; skipping the route to a Center"
-        )
+        print_always("CAMPAIGN_ROSTER_PREPARATION: already at a PC; skipping the route to a Center")
     else:
         route = observe_route_recovery()
         if not route.center_available or not route.safe_to_reach_center or route.route is None:
@@ -6127,7 +6157,9 @@ def execute_trainer_roster_preparation(pc_candidate_index: int) -> Iterator[obje
     deposit = None
     if len(party) >= 6:
         living = tuple(
-            pokemon for pokemon in party if getattr(pokemon, "current_hp", 0) > 0 and not getattr(pokemon, "is_egg", False)
+            pokemon
+            for pokemon in party
+            if getattr(pokemon, "current_hp", 0) > 0 and not getattr(pokemon, "is_egg", False)
         )
         deposit = min(
             living,
@@ -6187,10 +6219,7 @@ def execute_trainer_roster_preparation(pc_candidate_index: int) -> Iterator[obje
         "Apply trainer roster plan",
     )
     yield from interact_with_pc(actions)
-    if not any(
-        getattr(pokemon, "data", b"")[:4] == getattr(boxed_pokemon, "data", b"")[:4]
-        for pokemon in get_party()
-    ):
+    if not any(getattr(pokemon, "data", b"")[:4] == getattr(boxed_pokemon, "data", b"")[:4] for pokemon in get_party()):
         raise BotModeError("trainer roster withdrawal was not observed in the party")
     diagnostic_print(
         lambda: (
@@ -6435,7 +6464,7 @@ def _widen_recovery_maps(route_maps: set, rings: int, start_map=None) -> set:
     return widened
 
 
-@slow_call('prepare_route_recovery')
+@slow_call("prepare_route_recovery")
 def prepare_route_recovery(
     *, candidate_limit: int | None = None, critical: bool = False, widen: int = 0
 ) -> RouteRecoveryRequest | RouteRecovery:
@@ -6696,7 +6725,7 @@ def prepare_route_recovery(
     )
 
 
-@slow_call('plan_route_recovery')
+@slow_call("plan_route_recovery")
 def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> RouteRecovery:
     """Validate the prepared healing candidates using only frozen inputs."""
 
@@ -6798,7 +6827,9 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
                 # the Center when a small amount of encounter exposure is the
                 # only available path.
                 emergency_goal = (
-                    replace(navigation_goal, encounter_mode=EncounterMode.MOSTLY_AVOID) if request.critical else navigation_goal
+                    replace(navigation_goal, encounter_mode=EncounterMode.MOSTLY_AVOID)
+                    if request.critical
+                    else navigation_goal
                 )
                 diagnostic_print(
                     lambda: (
@@ -6863,11 +6894,7 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
             # the weighted route cost produced by MOSTLY_AVOID, then uses
             # exposure as a deterministic tie-breaker.
             encounters = getattr(plan.metrics, "encounter_opportunities", 0)
-            candidate_prefix = (
-                (encounters, distance)
-                if request.critical
-                else (distance, encounters)
-            )
+            candidate_prefix = (encounters, distance) if request.critical else (distance, encounters)
             route_candidates.append((candidate_prefix, index, source, destination, navigation_goal, plan))
             candidate_diagnostics.append(
                 RecoveryCandidateDiagnostic(
@@ -6914,7 +6941,9 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
                 return partial
             raise
         except NavigationSearchLimitExceeded as error:
-            route_errors.append((index, getattr(source, "source_id", None), "NavigationSearchLimitExceeded", str(error)))
+            route_errors.append(
+                (index, getattr(source, "source_id", None), "NavigationSearchLimitExceeded", str(error))
+            )
             candidate_diagnostics.append(
                 RecoveryCandidateDiagnostic(
                     rank=index,
@@ -7184,11 +7213,7 @@ def _select_bag_recovery_item(snapshot: ResourceSnapshot) -> HealingResource | N
     """
 
     for member in snapshot.status_party:
-        candidates = [
-            item
-            for item in snapshot.bag_status_items
-            if item.cures(member.status)
-        ]
+        candidates = [item for item in snapshot.bag_status_items if item.cures(member.status)]
         if candidates:
             return min(candidates, key=lambda item: (item.cures_all_statuses, item.reserve_tier, item.name))
     # A one-point deficit above the safety floor is not worth consuming a
@@ -7249,11 +7274,7 @@ def _close_field_recovery_menus(item_name: str) -> Iterator[object]:
         state = get_game_state()
         if phase != last_phase:
             diagnostic_print(
-                lambda: (
-                    "FIELD_RECOVERY_MENUS: "
-                    f"item={item_name!r} phase={phase!r} "
-                    f"game_state={state!r}"
-                ),
+                lambda: ("FIELD_RECOVERY_MENUS: " f"item={item_name!r} phase={phase!r} " f"game_state={state!r}"),
                 trace=True,
             )
             last_phase = phase
@@ -7298,10 +7319,7 @@ def _close_field_recovery_menus(item_name: str) -> Iterator[object]:
 
         if not start_menu_open:
             diagnostic_print(
-                lambda: (
-                    "FIELD_RECOVERY_MENUS: "
-                    f"item={item_name!r} completed=True elapsed_frames={elapsed!r}"
-                ),
+                lambda: ("FIELD_RECOVERY_MENUS: " f"item={item_name!r} completed=True elapsed_frames={elapsed!r}"),
                 trace=True,
             )
             return
@@ -7556,11 +7574,7 @@ def _is_pc_trigger(trigger) -> bool:
     # A Center's PC is an object event; the PC in a room is a background event (a "sign" with a script), which FireRed/LeafGreen observe as ``bg_script``.
     if getattr(trigger, "kind", None) not in ("object_interaction", "bg_script"):
         return False
-    identity = (
-        getattr(trigger, "affordance_id", None)
-        or getattr(trigger, "script_symbol", None)
-        or ""
-    )
+    identity = getattr(trigger, "affordance_id", None) or getattr(trigger, "script_symbol", None) or ""
     return identity == "EventScript_PC" or identity.endswith("_EventScript_PC")
 
 
@@ -7731,7 +7745,10 @@ def _navigate_to_known_center_pc(observation, *, purpose: str) -> Iterator[objec
             getattr(verified.overworld, "map_id", None),
             getattr(verified.overworld, "player_coordinates", None),
         )
-        if _normalized_location(verified_location) != target or getattr(verified.overworld, "facing", None) is not required_facing:
+        if (
+            _normalized_location(verified_location) != target
+            or getattr(verified.overworld, "facing", None) is not required_facing
+        ):
             raise RuntimeError(
                 "verified Center PC fallback did not settle on the required approach and facing: "
                 f"expected location={target!r} facing={required_facing.name!r}, "
@@ -7786,7 +7803,9 @@ def _withdraw_pc_healing_item_at_current_location() -> Iterator[object]:
     observation = observe_agent(require_overworld=True)
     trigger = _observed_pc_trigger(observation)
     context.campaign_recovery_observed_triggers = tuple(
-        getattr(item, "trigger_id", None) or getattr(item, "affordance_id", None) or getattr(item, "script_symbol", None)
+        getattr(item, "trigger_id", None)
+        or getattr(item, "affordance_id", None)
+        or getattr(item, "script_symbol", None)
         for item in getattr(getattr(observation, "overworld", None), "triggers", ())
     )
     if trigger is None or not getattr(trigger, "activation_locations", ()):
@@ -7888,6 +7907,7 @@ def withdraw_bedroom_pc_medicine() -> Iterator[object]:
     """
 
     from modules.console import print_always
+
     try:
         yield from _withdraw_pc_healing_item_at_current_location()
     except Exception as error:  # noqa: BLE001 - the Potion is optional; the scene must not stop on it
@@ -7950,11 +7970,7 @@ def _finalize_fainted_party_cleanup(fainted: tuple[object, ...]) -> None:
         raise RuntimeError("active capture box remains the fainted Pokémon record box")
     mode = getattr(context, "bot_mode_instance", None)
     pending = getattr(mode, "_pending_fainted_identities", None)
-    identities = {
-        identity
-        for pokemon in fainted
-        if (identity := PokemonIdentity.from_pokemon(pokemon)) is not None
-    }
+    identities = {identity for pokemon in fainted if (identity := PokemonIdentity.from_pokemon(pokemon)) is not None}
     if isinstance(pending, set):
         pending.difference_update(identities)
     elif pending:
@@ -8009,7 +8025,9 @@ def _deposit_fainted_party_at_current_location() -> Iterator[object]:
     observation = observe_agent(require_overworld=True)
     trigger = _observed_pc_trigger(observation)
     context.campaign_recovery_observed_triggers = tuple(
-        getattr(item, "trigger_id", None) or getattr(item, "affordance_id", None) or getattr(item, "script_symbol", None)
+        getattr(item, "trigger_id", None)
+        or getattr(item, "affordance_id", None)
+        or getattr(item, "script_symbol", None)
         for item in getattr(getattr(observation, "overworld", None), "triggers", ())
     )
     if trigger is None or not getattr(trigger, "activation_locations", ()):
@@ -8027,7 +8045,9 @@ def _deposit_fainted_party_at_current_location() -> Iterator[object]:
         raise RuntimeError("cannot record fainted Pokémon because the Center PC was not observed")
     activation_locations = tuple(sorted(trigger.activation_locations, key=repr))
     current_location = (observation.overworld.map_id, observation.overworld.player_coordinates)
-    target = next((location for location in activation_locations if location == current_location), activation_locations[0])
+    target = next(
+        (location for location in activation_locations if location == current_location), activation_locations[0]
+    )
     context.campaign_recovery_pc_target = target
     navigation_goal = NavigationGoal(
         ReachLocation(target),
@@ -8110,7 +8130,9 @@ def members_to_unbench(boxed, party_size: int, cap, *, is_dead=lambda pokemon: F
         for pokemon in boxed or ()
         if not getattr(pokemon, "is_egg", False) and not is_over_cap(pokemon, cap) and not is_dead(pokemon)
     ]
-    allowed.sort(key=lambda pokemon: (-int(getattr(pokemon, "level", 0) or 0), int(getattr(pokemon, "total_exp", 0) or 0) * -1))
+    allowed.sort(
+        key=lambda pokemon: (-int(getattr(pokemon, "level", 0) or 0), int(getattr(pokemon, "total_exp", 0) or 0) * -1)
+    )
     return allowed[:room]
 
 
@@ -8209,7 +8231,9 @@ def _reach_center_pc_for_action(*, purpose: str) -> Iterator[object]:
     observation = observe_agent(require_overworld=True)
     trigger = _observed_pc_trigger(observation)
     context.campaign_recovery_observed_triggers = tuple(
-        getattr(item, "trigger_id", None) or getattr(item, "affordance_id", None) or getattr(item, "script_symbol", None)
+        getattr(item, "trigger_id", None)
+        or getattr(item, "affordance_id", None)
+        or getattr(item, "script_symbol", None)
         for item in getattr(getattr(observation, "overworld", None), "triggers", ())
     )
     if trigger is None or not getattr(trigger, "activation_locations", ()):
@@ -8223,7 +8247,9 @@ def _reach_center_pc_for_action(*, purpose: str) -> Iterator[object]:
         observation.overworld.map_id,
         observation.overworld.player_coordinates,
     )
-    target = next((location for location in activation_locations if location == current_location), activation_locations[0])
+    target = next(
+        (location for location in activation_locations if location == current_location), activation_locations[0]
+    )
     context.campaign_recovery_pc_target = target
     navigation_goal = NavigationGoal(
         ReachLocation(target),
@@ -8300,8 +8326,7 @@ def execute_whiteout_continuation() -> Iterator[object]:
     yield from _reach_center_pc_for_action(purpose="resume after whiteout")
     yield from interact_with_pc([PCAction.withdraw_pokemon_from_box(replacement)])
     if not any(
-        candidate_identity is not None
-        and PokemonIdentity.from_pokemon(pokemon) == candidate_identity
+        candidate_identity is not None and PokemonIdentity.from_pokemon(pokemon) == candidate_identity
         for pokemon in get_party()
     ):
         raise RuntimeError("whiteout continuation Pokémon was not observed in the party")
@@ -8325,14 +8350,18 @@ def execute_campaign_recovery(planned_stop=None) -> Iterator[object]:
     """Execute recovery with one visible attempt/success/failure envelope."""
 
     destination = getattr(planned_stop, "destination", None) if planned_stop is not None else None
-    reason = getattr(planned_stop, "reason", "") if planned_stop is not None else "route recovery selected by resource policy"
-    execution_kind = getattr(planned_stop, "execution_kind", "center_route") if planned_stop is not None else "center_route"
+    reason = (
+        getattr(planned_stop, "reason", "")
+        if planned_stop is not None
+        else "route recovery selected by resource policy"
+    )
+    execution_kind = (
+        getattr(planned_stop, "execution_kind", "center_route") if planned_stop is not None else "center_route"
+    )
     method = (
         "planned field recovery item"
         if execution_kind == "field_item"
-        else "planned recovery stop"
-        if planned_stop is not None
-        else "route recovery"
+        else "planned recovery stop" if planned_stop is not None else "route recovery"
     )
     resuming_cleanup = getattr(context, "campaign_recovery_phase", None) == ("cleanup", destination)
     if not resuming_cleanup:
@@ -8365,7 +8394,10 @@ def execute_campaign_recovery(planned_stop=None) -> Iterator[object]:
             "NO_USABLE_POKEMON",
         }:
             snapshot = observe_resource_snapshot()
-            if any(getattr(member, "fainted", False) for member in snapshot.party) or _remembered_fainted_party_members():
+            if (
+                any(getattr(member, "fainted", False) for member in snapshot.party)
+                or _remembered_fainted_party_members()
+            ):
                 raise RuntimeError("mandatory Center recovery postcondition was not observed")
     except Exception as error:
         context.campaign_recovery_retry_count = getattr(context, "campaign_recovery_retry_count", 0) + 1
@@ -8467,7 +8499,11 @@ def _execute_campaign_recovery_impl(planned_stop=None) -> Iterator[object]:
         selected_source = getattr(planned_stop, "healing_source", None) or (
             healing_source_for_destination(selected_destination) if selected_destination is not None else None
         )
-        if selected_destination is not None and selected_source is not None and getattr(planned_stop, "route", None) is not None:
+        if (
+            selected_destination is not None
+            and selected_source is not None
+            and getattr(planned_stop, "route", None) is not None
+        ):
             yield from execute_planned_recovery(
                 selected_destination,
                 selected_source,
@@ -8481,9 +8517,7 @@ def _execute_campaign_recovery_impl(planned_stop=None) -> Iterator[object]:
         # retried by the campaign controller instead.
         if not snapshot.usable_party or snapshot.has_poisoned_party:
             raise RunLostError("no executable healing route remains")
-        raise RuntimeError(
-            "no usable campaign recovery capability: planned Center recovery has no executable route"
-        )
+        raise RuntimeError("no usable campaign recovery capability: planned Center recovery has no executable route")
 
     route = observe_route_recovery()
     diagnostic_print(

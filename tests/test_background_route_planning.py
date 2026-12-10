@@ -216,9 +216,7 @@ def test_background_planner_reports_priority_cancellation_in_rich_console():
             assert started.wait(1)
             assert planner.poll(("recovery", "critical"), lambda: "safe", priority=0)[0] == "pending"
             requested = [
-                call.kwargs
-                for call in cancellation_log.call_args_list
-                if call.kwargs.get("phase") == "requested"
+                call.kwargs for call in cancellation_log.call_args_list if call.kwargs.get("phase") == "requested"
             ]
             assert requested
             assert requested[0]["worker"] == "campaign_route"
@@ -246,9 +244,7 @@ def test_background_planner_reports_timeout_in_rich_console():
                 time.sleep(0.001)
             assert result[0] == "error"
             terminal = [
-                call.kwargs
-                for call in cancellation_log.call_args_list
-                if call.kwargs.get("phase") == "terminal"
+                call.kwargs for call in cancellation_log.call_args_list if call.kwargs.get("phase") == "terminal"
             ]
             assert terminal
             assert "second budget" in terminal[0]["reason"]

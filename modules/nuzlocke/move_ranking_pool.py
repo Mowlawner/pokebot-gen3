@@ -26,7 +26,9 @@ WILD_TOTAL_WEIGHT = 1.0
 
 
 def _moves_of(pokemon) -> tuple:
-    return tuple(getattr(item, "move", None) if item is not None else None for item in (getattr(pokemon, "moves", ()) or ()))
+    return tuple(
+        getattr(item, "move", None) if item is not None else None for item in (getattr(pokemon, "moves", ()) or ())
+    )
 
 
 def fighter_for(pokemon) -> ranking.Fighter:
@@ -49,7 +51,13 @@ def _opponent_fighter(species_name: str, level: int) -> ranking.Fighter:
 
     battler = readiness._trainer_battler(species_name, int(level))
     return ranking.Fighter(
-        species_name, tuple(battler.types), int(level), int(battler.total_hp), battler.stats, battler.species, getattr(battler, "ability", None)
+        species_name,
+        tuple(battler.types),
+        int(level),
+        int(battler.total_hp),
+        battler.stats,
+        battler.species,
+        getattr(battler, "ability", None),
     )
 
 
@@ -80,7 +88,9 @@ def _trainer_opponent(label: str, member, weight: float, heavy: bool):
     species_name = str(getattr(member, "species", ""))
     level = int(getattr(member, "level", 1))
     moves = _moves_by_name(getattr(member, "moves", ()) or ()) or _likely_moves(species_name, level)
-    return ranking.Opponent(f"{label}: {species_name} L{level}", _opponent_fighter(species_name, level), moves, weight, heavy)
+    return ranking.Opponent(
+        f"{label}: {species_name} L{level}", _opponent_fighter(species_name, level), moves, weight, heavy
+    )
 
 
 def boss_party(campaign_facts) -> tuple[str | None, tuple]:
@@ -115,7 +125,11 @@ def wild_pool(encounters: Sequence) -> list:
         weight = WILD_TOTAL_WEIGHT * float(getattr(entry, "encounter_rate", 1) or 1) / total
         pool.append(
             ranking.Opponent(
-                f"wild {species_name} L{level}", _opponent_fighter(species_name, level), _likely_moves(species_name, level), weight, False
+                f"wild {species_name} L{level}",
+                _opponent_fighter(species_name, level),
+                _likely_moves(species_name, level),
+                weight,
+                False,
             )
         )
     return pool
@@ -177,7 +191,9 @@ def teammates(party: Iterable, learner) -> list:
 
 
 def describe(pokemon, new_move, result: ranking.MoveRanking, pool: Sequence) -> str:
-    labels = ", ".join(f"{o.label}(w={o.weight:.2f}{',boss' if o.heavy else ''})" for o in pool[:10]) + (" ..." if len(pool) > 10 else "")
+    labels = ", ".join(f"{o.label}(w={o.weight:.2f}{',boss' if o.heavy else ''})" for o in pool[:10]) + (
+        " ..." if len(pool) > 10 else ""
+    )
     sets = " | ".join(item.summary() for item in result.evaluations) or "no sets compared"
     return (
         f"CAMPAIGN_MOVE_LEARNING: pokemon={getattr(pokemon, 'name', None)!r} new_move={getattr(new_move, 'name', None)!r} "

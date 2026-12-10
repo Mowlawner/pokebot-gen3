@@ -362,7 +362,12 @@ def _starter_choose_task_active() -> bool:
         return False
 
 
-_OPTIONS_MENU_TASKS = ("Task_OptionMenuFadeIn", "Task_OptionMenuProcessInput", "Task_OptionMenuSave", "Task_OptionMenuFadeOut")
+_OPTIONS_MENU_TASKS = (
+    "Task_OptionMenuFadeIn",
+    "Task_OptionMenuProcessInput",
+    "Task_OptionMenuSave",
+    "Task_OptionMenuFadeOut",
+)
 
 
 def _options_menu_task_active() -> bool:

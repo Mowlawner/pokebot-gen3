@@ -148,7 +148,11 @@ class TestPoisonExposedAhead:
             patch("modules.player.get_player_avatar", return_value=SimpleNamespace(map_group_and_number=(9, 9))),
             patch("modules.nuzlocke.field_lead._route_corridor", return_value=(((9, 9),), None)),
             patch("modules.nuzlocke.field_lead.objective_map", return_value=(0, 2)),
-            patch.object(co, "initial_emerald_campaign", return_value=(SimpleNamespace(completion=SimpleNamespace(evaluate=lambda s: co.Fact.known(False))),)),
+            patch.object(
+                co,
+                "initial_emerald_campaign",
+                return_value=(SimpleNamespace(completion=SimpleNamespace(evaluate=lambda s: co.Fact.known(False))),),
+            ),
             patch.object(co, "campaign_encounter_methods", return_value=frozenset()),
             patch.object(co, "get_world_map_graph", return_value=MagicMock()),
         ):
@@ -170,14 +174,20 @@ class TestPoisonBridgeListener:
     def test_only_opted_in_modes_in_a_quiet_overworld_start_a_bridge(self):
         listener, GameState = self.make()
         mode = SimpleNamespace(poison_bridge_enabled=True)
-        poisoned = SimpleNamespace(is_valid=True, current_hp=1, status_condition=__import__("modules.pokemon", fromlist=["StatusCondition"]).StatusCondition.Poison)
+        poisoned = SimpleNamespace(
+            is_valid=True,
+            current_hp=1,
+            status_condition=__import__("modules.pokemon", fromlist=["StatusCondition"]).StatusCondition.Poison,
+        )
         stack = []
         with (
             patch("modules.modes._listeners.get_party", return_value=[poisoned]),
             patch("modules.modes._listeners.player_avatar_is_standing_still", return_value=True),
             patch("modules.modes._listeners.context", SimpleNamespace(controller_stack=stack)),
         ):
-            listener.handle_frame(SimpleNamespace(poison_bridge_enabled=False), self.frame(game_state=GameState.OVERWORLD))
+            listener.handle_frame(
+                SimpleNamespace(poison_bridge_enabled=False), self.frame(game_state=GameState.OVERWORLD)
+            )
             listener.handle_frame(mode, self.frame(game_state=GameState.BATTLE))
             listener.handle_frame(mode, self.frame(game_state=GameState.OVERWORLD, frame_count=21))
             listener.handle_frame(mode, self.frame(game_state=GameState.OVERWORLD, script_stack=["x"]))

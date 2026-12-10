@@ -76,8 +76,15 @@ def publish(summary, *, frame: int | None = None) -> None:
     if _record is None or _record["foe"] != summary.foe:
         _close_record()
         _record = {
-            "foe": summary.foe, "intent": summary.intent, "plan": summary.label, "expected_faints": round(summary.expected_faints, 2),
-            "expected_turns": round(summary.turns), "likely_loss": summary.sacrifice, "final_plan": summary.label, "revisions": 0, "turns_planned": 1,
+            "foe": summary.foe,
+            "intent": summary.intent,
+            "plan": summary.label,
+            "expected_faints": round(summary.expected_faints, 2),
+            "expected_turns": round(summary.turns),
+            "likely_loss": summary.sacrifice,
+            "final_plan": summary.label,
+            "revisions": 0,
+            "turns_planned": 1,
         }
         _pending.append({"kind": "battle_plan", "frame": frame, **_brief(summary)})
         return

@@ -52,7 +52,11 @@ def test_unknown_readiness_is_deferred_never_engaged():
 
 def test_a_deferred_trainer_does_not_hide_a_ready_one():
     policy = CampaignReadinessPolicy(engage_all_trainers=True)
-    chosen = pick(policy, [risk("far", Avoid.AVOIDABLE, 40), risk("near", Avoid.AVOIDABLE, 2)], {"far": verdict("prepare"), "near": verdict("ready")})
+    chosen = pick(
+        policy,
+        [risk("far", Avoid.AVOIDABLE, 40), risk("near", Avoid.AVOIDABLE, 2)],
+        {"far": verdict("prepare"), "near": verdict("ready")},
+    )
     assert chosen == "near"
 
 
@@ -93,7 +97,9 @@ def test_the_config_flag_defaults_to_engage_and_can_restore_avoid(monkeypatch):
 
     assert NuzlockeRules().trainer_policy == "engage"
     assert NuzlockeRules(trainer_policy="avoid").trainer_policy == "avoid"
-    monkeypatch.setattr(campaign.context, "config", SimpleNamespace(nuzlocke_rules=NuzlockeRules(trainer_policy="avoid")), raising=False)
+    monkeypatch.setattr(
+        campaign.context, "config", SimpleNamespace(nuzlocke_rules=NuzlockeRules(trainer_policy="avoid")), raising=False
+    )
     assert campaign._engage_all_trainers() is False
     monkeypatch.setattr(campaign.context, "config", SimpleNamespace(nuzlocke_rules=NuzlockeRules()), raising=False)
     assert campaign._engage_all_trainers() is True

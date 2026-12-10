@@ -22,8 +22,18 @@ from __future__ import annotations
 #   Selfdestruct, Explosion ........... deliberate sacrifice (search: SACRIFICE_PENALTY)
 PLANNER_MODELLED_MOVES = frozenset(
     {
-        "Bide", "Nature Power", "False Swipe", "Flail", "Eruption", "Endeavor",
-        "Counter", "Mirror Coat", "Focus Punch", "Revenge", "Selfdestruct", "Explosion",
+        "Bide",
+        "Nature Power",
+        "False Swipe",
+        "Flail",
+        "Eruption",
+        "Endeavor",
+        "Counter",
+        "Mirror Coat",
+        "Focus Punch",
+        "Revenge",
+        "Selfdestruct",
+        "Explosion",
     }
 )
 NATURE_POWER_EFFECT = "NATURE_POWER"
@@ -36,7 +46,10 @@ def effective_banned_moves(banned) -> frozenset:
 
 
 def is_nature_power(move) -> bool:
-    return str(getattr(move, "effect", "") or "").upper() == NATURE_POWER_EFFECT or str(getattr(move, "name", "")) == "Nature Power"
+    return (
+        str(getattr(move, "effect", "") or "").upper() == NATURE_POWER_EFFECT
+        or str(getattr(move, "name", "")) == "Nature Power"
+    )
 
 
 def resolve_nature_power(move, *, read_symbol=None, move_by_index=None):

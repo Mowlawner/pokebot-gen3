@@ -28,7 +28,9 @@ def legacy_calls(path: Path):
 
 def test_campaign_code_makes_no_legacy_walker_calls():
     offenders = [f"{path.as_posix()}:{line}" for path in campaign_files() for line in legacy_calls(path)]
-    assert not offenders, f"campaign code must walk with the goal-aware navigator (campaign_walk.walk_to_tile / AgentControlLoop): {offenders}"
+    assert (
+        not offenders
+    ), f"campaign code must walk with the goal-aware navigator (campaign_walk.walk_to_tile / AgentControlLoop): {offenders}"
 
 
 def test_the_campaign_preparation_loop_is_not_the_shared_legacy_center_loop():

@@ -178,16 +178,11 @@ def _record_completed_navigation_transition(progress: dict, transition, semantic
         if target_map is not None and current_map == target_map:
             return
         diagnostic_print(
-            lambda: (
-                "CAMPAIGN_NAVIGATION_LOOP: "
-                f"target={target_map!r} cycle={cycle!r} current_map={current_map!r}"
-            ),
+            lambda: ("CAMPAIGN_NAVIGATION_LOOP: " f"target={target_map!r} cycle={cycle!r} current_map={current_map!r}"),
             trace=True,
             prefix="CAMPAIGN_NAVIGATION_LOOP",
         )
-        raise NavigationLoopDetected(
-            f"navigation repeated transition cycle {cycle!r} before reaching {target_map!r}"
-        )
+        raise NavigationLoopDetected(f"navigation repeated transition cycle {cycle!r} before reaching {target_map!r}")
 
 
 class EmeraldOpeningCapability:
@@ -497,8 +492,7 @@ def choose_emerald_observation_action(observation: EmeraldObservation) -> Emeral
                 # before the fact reducer has observed Fast text.
                 return (
                     EmeraldCampaignAction.EXIT_OPTIONS
-                    if observation.game_state is GameState.OPTIONS_MENU
-                    and facts.get("text_speed_fast") is True
+                    if observation.game_state is GameState.OPTIONS_MENU and facts.get("text_speed_fast") is True
                     else EmeraldCampaignAction.ADVANCE_TEXT_SPEED
                 )
 
@@ -937,6 +931,7 @@ def _observed_exit_goal(
     # tie-breaker among equally good downstream routes.
     skipped_candidates: dict[str, int] = {}
     skipped_errors: list[str] = []
+
     def group_target(group):
         representative = group[0]
         return (
@@ -1029,9 +1024,7 @@ def _observed_exit_goal(
             # an otherwise executable plan.
             if not matching and plan.actions and plan.actions[-1].action_type.name == "WARP":
                 matching = tuple(
-                    transition
-                    for transition in group
-                    if plan.actions[-1].destination == transition.destination
+                    transition for transition in group if plan.actions[-1].destination == transition.destination
                 )[:1]
             if not matching:
                 # The group plan reached some exit but its final action cannot be tied to one transition (live run 29:
@@ -1069,7 +1062,9 @@ def _observed_exit_goal(
                         and action_source_matches(transition)
                     )
                     if not by_source:
-                        skipped_candidates["no_matching_transition"] = skipped_candidates.get("no_matching_transition", 0) + 1
+                        skipped_candidates["no_matching_transition"] = (
+                            skipped_candidates.get("no_matching_transition", 0) + 1
+                        )
                         continue
                     warp = by_source[0]
                     print_always(
@@ -1083,9 +1078,11 @@ def _observed_exit_goal(
                 plan, warp = min(
                     individual,
                     key=lambda item: (
-                        getattr(getattr(item[0], "metrics", None), "total_route_cost", None)
-                        if getattr(getattr(item[0], "metrics", None), "total_route_cost", None) is not None
-                        else float("inf"),
+                        (
+                            getattr(getattr(item[0], "metrics", None), "total_route_cost", None)
+                            if getattr(getattr(item[0], "metrics", None), "total_route_cost", None) is not None
+                            else float("inf")
+                        ),
                         repr(item[1].entry),
                     ),
                 )
@@ -1401,7 +1398,11 @@ def _report_exit_group_unmatched(world, group, plan) -> None:
         else "no actions"
     )
     doors = tuple(
-        (getattr(transition, "entry", None), getattr(transition, "destination", None), getattr(transition, "kind", None))
+        (
+            getattr(transition, "entry", None),
+            getattr(transition, "destination", None),
+            getattr(transition, "kind", None),
+        )
         for transition in group
     )
     signature = (getattr(world, "map_id", None), final_text, doors)
@@ -1421,7 +1422,11 @@ def _report_exit_search_exhausted(world, skipped: dict[str, int], errors: list[s
     """Record, once per distinct situation, why every exit candidate on this map was rejected."""
 
     global _last_exit_exhausted_signature
-    signature = (getattr(world, "map_id", None), getattr(world, "player_coordinates", None), tuple(sorted(skipped.items())))
+    signature = (
+        getattr(world, "map_id", None),
+        getattr(world, "player_coordinates", None),
+        tuple(sorted(skipped.items())),
+    )
     if signature == _last_exit_exhausted_signature:
         return
     _last_exit_exhausted_signature = signature
@@ -1480,7 +1485,15 @@ def _observed_exit_failure_signature(world, semantic_target, navigation_policy):
         revisions,
         tuple(sorted(getattr(world, "dynamic_blocked_coordinates", ()) or (), key=repr)),
         tuple(sorted(getattr(world, "static_blocked_coordinates", ()) or (), key=repr)),
-        tuple(sorted((transition_signature(item) for item in (getattr(world, "transitions", ()) or getattr(world, "warps", ()))), key=repr)),
+        tuple(
+            sorted(
+                (
+                    transition_signature(item)
+                    for item in (getattr(world, "transitions", ()) or getattr(world, "warps", ()))
+                ),
+                key=repr,
+            )
+        ),
         tuple(sorted((trigger_signature(item) for item in getattr(world, "triggers", ()) or ()), key=repr)),
         tuple(
             sorted(
@@ -1672,10 +1685,9 @@ def observation_driven_overworld_progression(
                     progress["previous_transition"] = pending_transition
                     progress.pop("pending_transition", None)
                     progress.pop("settling_observations", None)
-            elif (
-                _canonical_map_id(current.map_id) == _canonical_map_id(pending_transition[1])
-                and _canonical_map_id(current.map_id) != _canonical_map_id(pending_transition[0])
-            ):
+            elif _canonical_map_id(current.map_id) == _canonical_map_id(pending_transition[1]) and _canonical_map_id(
+                current.map_id
+            ) != _canonical_map_id(pending_transition[0]):
                 _record_completed_navigation_transition(progress, pending_transition, semantic_target)
                 progress["previous_transition"] = pending_transition
                 progress.pop("pending_transition", None)
@@ -1692,8 +1704,8 @@ def observation_driven_overworld_progression(
             origin = actions[0].source if actions else getattr(continuation_route, "destination", None)
             current_location = (_canonical_map_id(current.map_id), current.player_coordinates)
             normalized_origin = (
-                _canonical_map_id(origin[0]), origin[1]
-            ) if isinstance(origin, tuple) and len(origin) == 2 else None
+                (_canonical_map_id(origin[0]), origin[1]) if isinstance(origin, tuple) and len(origin) == 2 else None
+            )
             if normalized_origin == current_location:
                 continuation_goal = navigation_policy or NavigationGoal(semantic_target)
                 loop = AgentControlLoop(
@@ -2196,9 +2208,7 @@ def _observed_blocking_boundary_gate_goal(
         if getattr(transition, "kind", None) == "map_connection"
         and getattr(transition, "destination", None) is not None
         and transition.destination[0] == semantic_target.target_map
-        and transition_approach_position(transition) in {
-            (world.map_id, coordinate) for coordinate in blocked
-        }
+        and transition_approach_position(transition) in {(world.map_id, coordinate) for coordinate in blocked}
     )
     if not target_transitions:
         return None
@@ -2638,9 +2648,7 @@ def _emerald_observation(
         pokedex_received = (
             True
             if pokedex_received is True or system_pokedex_received is True
-            else False
-            if pokedex_received is False and system_pokedex_received is False
-            else None
+            else False if pokedex_received is False and system_pokedex_received is False else None
         )
         pokeballs_ready = None if birch_lab_state is None else birch_lab_state >= 5
         facts += (
@@ -2830,7 +2838,8 @@ def _semantic_target_for_objective(objective_id: str | None) -> SemanticTarget |
                     (
                         obj.script_symbol
                         for obj in get_map_metadata(target_map).objects
-                        if obj.script_symbol is not None and obj.script_symbol.endswith(rules.rival_meeting_script_suffix)
+                        if obj.script_symbol is not None
+                        and obj.script_symbol.endswith(rules.rival_meeting_script_suffix)
                     ),
                     None,
                 )
@@ -2942,7 +2951,9 @@ def _observed_battle_style_set() -> bool | None:
             task = get_task(task_name)
             if task is not None:
                 return task.data_value(3) == 1
-        return bool(unpack_uint16(get_save_block(2, offset=0x14, size=2)) & 0x0200)  # optionsBattleStyle: bit 9 (0x10 is inside the window frame field)
+        return bool(
+            unpack_uint16(get_save_block(2, offset=0x14, size=2)) & 0x0200
+        )  # optionsBattleStyle: bit 9 (0x10 is inside the window frame field)
     except (AttributeError, RuntimeError, ValueError, TypeError, IndexError, KeyError):
         return None
 
@@ -3057,7 +3068,9 @@ def _recovery_supply_policy() -> RecoverySupplyPolicy:
 def _nearest_pokeball_source(current_map) -> PokeballSourceRSE | None:
     """Select the cheapest static source from the current map."""
 
-    current_map = getattr(current_map, "value", current_map)  # a MapRSE or MapFRLG member, or already a (group, number) pair
+    current_map = getattr(
+        current_map, "value", current_map
+    )  # a MapRSE or MapFRLG member, or already a (group, number) pair
     # The active game's shops, not Emerald's: Hoenn's Fallarbor Mart is map (5, 0), which is Kanto's Viridian City house (a live FireRed run walked into that house
     # for 300 seconds looking for a clerk).
     sources = game_data.pokeball_sources()
@@ -3116,7 +3129,9 @@ def _shop_task_is_active() -> bool:
     """Return whether any Emerald Poké Mart task owns the current frame."""
 
     try:
-        return _shop_transition_script_is_active() or any(task_is_active(task_name) for task_name in native_symbols(_POKEMART_LOGICAL_TASK_NAMES))
+        return _shop_transition_script_is_active() or any(
+            task_is_active(task_name) for task_name in native_symbols(_POKEMART_LOGICAL_TASK_NAMES)
+        )
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return False
 
@@ -3306,11 +3321,7 @@ def _baseline_shopping_plan(
             antidote_count,
             potion_count,
             money,
-            {
-                name: item.price
-                for name, item in (("Antidote", antidote), ("Potion", potion))
-                if item in buyable
-            },
+            {name: item.price for name, item in (("Antidote", antidote), ("Potion", potion)) if item in buyable},
         )
         for name, quantity in quantities.items():
             item = get_item_by_name(name)
@@ -3320,9 +3331,7 @@ def _baseline_shopping_plan(
     if pokeball_required:
         desired = pokeball_policy.quantity_to_buy(bag.quantity_of(ball))
         ball_budget = max(0, money - recovery_policy.cash_floor - recovery_spend)
-        ball_quantity = (
-            desired if ball.price == 0 else min(desired, ball_budget // ball.price)
-        )
+        ball_quantity = desired if ball.price == 0 else min(desired, ball_budget // ball.price)
         if ball_quantity:
             shopping.append((ball, ball_quantity))
 
@@ -3368,10 +3377,7 @@ def _purchase_shopping_plan(
         )
         if required
     )
-    item_details = tuple(
-        f"{quantity}x {getattr(item, 'name', str(item))}"
-        for item, quantity in shopping
-    )
+    item_details = tuple(f"{quantity}x {getattr(item, 'name', str(item))}" for item, quantity in shopping)
     total_cost = sum(getattr(item, "price", 0) * quantity for item, quantity in shopping)
     plan_text = ", ".join(item_details) or "none affordable"
     required_text = ", ".join(required_categories) or "none"
@@ -3395,10 +3401,7 @@ def _purchase_shopping_plan(
             reason = "Cannot restock Poké Balls: insufficient money."
         else:
             reason = "No item restock is required."
-        context.message = (
-            f"{reason}\n"
-            f"Plan: {plan_text}; wallet {wallet_text}; cash floor ${cash_floor:,}"
-        )
+        context.message = f"{reason}\n" f"Plan: {plan_text}; wallet {wallet_text}; cash floor ${cash_floor:,}"
         if recovery_required or pokeball_required:
             print_restock_failure(
                 method="Poké Mart purchase",
@@ -3414,8 +3417,7 @@ def _purchase_shopping_plan(
         return False
 
     context.message = (
-        f"Restocking: {plan_text}\n"
-        f"Total: ${total_cost:,}; wallet: {wallet_text}; cash floor: ${cash_floor:,}"
+        f"Restocking: {plan_text}\n" f"Total: ${total_cost:,}; wallet: {wallet_text}; cash floor: ${cash_floor:,}"
     )
     destination = _restock_location()
     print_restock_attempt(
@@ -3534,9 +3536,7 @@ def _money_trainer_source_symbol(trigger, trainer) -> str | None:
     """Return the ROM script identity associated with a live trainer."""
 
     return (
-        getattr(trigger, "script_symbol", None)
-        or getattr(trigger, "script", None)
-        or getattr(trainer, "script", None)
+        getattr(trigger, "script_symbol", None) or getattr(trigger, "script", None) or getattr(trainer, "script", None)
     )
 
 
@@ -3806,9 +3806,7 @@ def _catalogued_money_trainer_candidates(observation) -> tuple[_MoneyTrainerTarg
     """Find reachable undefeated trainers from the ROM map catalog."""
 
     candidates = tuple(
-        candidate
-        for batch in _catalogued_money_trainer_candidate_batches(observation)
-        for candidate in batch
+        candidate for batch in _catalogued_money_trainer_candidate_batches(observation) for candidate in batch
     )
     return tuple(sorted(candidates, key=lambda item: (item.estimated_route_cost, item.map_id, item.trainer_id)))
 
@@ -3839,6 +3837,7 @@ def _report_money_read_rejected(starting_wallet, raw_wallet) -> None:
             "reason='not a possible wallet or payout (maximum wallet $999,999, a payout above $30,000 is not credible)'"
         )
     )
+
 
 # Readiness depends on the party's composition and on exact HP (win and faint
 # probabilities move with it), so the key records each living member's species,
@@ -4142,8 +4141,7 @@ def _cooperative_money_trainer_candidates(
             discovered.extend(batch)
             diagnostic_print(
                 lambda batch=batch, count=len(discovered): (
-                    "CAMPAIGN_MONEY_TRAINER_SEARCH: "
-                    f"phase='catalog' batch={len(batch)!r} discovered={count!r}"
+                    "CAMPAIGN_MONEY_TRAINER_SEARCH: " f"phase='catalog' batch={len(batch)!r} discovered={count!r}"
                 ),
                 trace=True,
                 prefix="CAMPAIGN_MONEY_TRAINER_SEARCH",
@@ -4327,8 +4325,7 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
         raise RuntimeError("The wallet cannot be read; funding is not attempted")
     current_location = (
         (overworld.map_id, overworld.player_coordinates)
-        if getattr(overworld, "map_id", None) is not None
-        and getattr(overworld, "player_coordinates", None) is not None
+        if getattr(overworld, "map_id", None) is not None and getattr(overworld, "player_coordinates", None) is not None
         else _restock_location()
     )
     yield from _await_healing_before_funding()
@@ -4392,11 +4389,7 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
             )
             break
         trainer = next(
-            (
-                candidate
-                for candidate in candidates
-                if (candidate.map_id, candidate.trainer_id) not in attempted
-            ),
+            (candidate for candidate in candidates if (candidate.map_id, candidate.trainer_id) not in attempted),
             None,
         )
         if trainer is None:
@@ -4448,9 +4441,7 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
         route_completed_without_payout = True
         systemic_failure = False
         attempt_origin_map = getattr(overworld, "map_id", None)
-        attempt = _MoneyAttemptTrace(
-            trainer, attempt_origin_map, getattr(overworld, "player_coordinates", None)
-        )
+        attempt = _MoneyAttemptTrace(trainer, attempt_origin_map, getattr(overworld, "player_coordinates", None))
         for _ in range(_money_attempt_budget_frames(trainer)):
             raw_money = getattr(get_player(), "money", 0)
             gained, rejected = observed_payout(starting_money, raw_money)
@@ -4542,13 +4533,9 @@ def _earn_money_from_safe_trainer_body() -> Iterator[object]:
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             refreshed = ()
         remaining_original = tuple(
-            candidate
-            for candidate in candidates
-            if (candidate.map_id, candidate.trainer_id) not in attempted
+            candidate for candidate in candidates if (candidate.map_id, candidate.trainer_id) not in attempted
         )
-        refreshed_by_identity = {
-            (candidate.map_id, candidate.trainer_id): candidate for candidate in refreshed
-        }
+        refreshed_by_identity = {(candidate.map_id, candidate.trainer_id): candidate for candidate in refreshed}
         candidates = tuple(
             refreshed_by_identity.get((candidate.map_id, candidate.trainer_id), candidate)
             for candidate in remaining_original
@@ -4666,10 +4653,7 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
         nonlocal restock_request_panel_key
         shopping, recovery_required, pokeball_required = plan
         wallet = _restock_wallet()
-        item_details = tuple(
-            f"{quantity}x {getattr(item, 'name', str(item))}"
-            for item, quantity in shopping
-        )
+        item_details = tuple(f"{quantity}x {getattr(item, 'name', str(item))}" for item, quantity in shopping)
         key = (
             objective_id,
             wallet,
@@ -4845,9 +4829,11 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
                         # expose another fundable trainer and retry it.
                         _defer_restock_on_current_map(
                             objective_id,
-                            "no reachable fundable undefeated trainer available"
-                            if "No observed safe undefeated trainer" in str(error)
-                            else "trainer funding route did not complete",
+                            (
+                                "no reachable fundable undefeated trainer available"
+                                if "No observed safe undefeated trainer" in str(error)
+                                else "trainer funding route did not complete"
+                            ),
                         )
                         diagnostic_print(
                             lambda: (
@@ -4881,11 +4867,15 @@ def execute_pokeball_restock(objective_id: str = "restock_pokeballs") -> Iterato
                         # Nothing is coming: a funding attempt that "succeeded" without moving the wallet (run 44 counted a garbage
                         # wallet read as a payout, then waited here until the controller's 180 s stall watchdog stopped the run).
                         # The restock is a preference: give it up on this map and let campaign travel resume.
-                        _defer_restock_on_current_map(objective_id, "no payout arrived while the restock waited for funds")
+                        _defer_restock_on_current_map(
+                            objective_id, "no payout arrived while the restock waited for funds"
+                        )
                         context.campaign_restock_phase = "campaign_resume"
                         context.campaign_restock_owner = None
                         context.message = "Restock deferred: no payout arrived; resuming campaign travel."
-                        context.campaign_status = CampaignStatus(None, None, "Restock deferred; resuming campaign travel")
+                        context.campaign_status = CampaignStatus(
+                            None, None, "Restock deferred; resuming campaign travel"
+                        )
                         return
                     yield
                 continue
@@ -5044,7 +5034,10 @@ def _release_stuck_native_ab_wait(frames_waiting: int) -> bool:
         press("A")
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return False
-    if frames_waiting == _NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES or frames_waiting % (_NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES * 10) == 0:
+    if (
+        frames_waiting == _NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES
+        or frames_waiting % (_NATIVE_AB_WAIT_RELEASE_AFTER_FRAMES * 10) == 0
+    ):
         print_always(
             lambda: (
                 "CAMPAIGN_NATIVE_WAIT_RELEASE: the ROM has waited for A or B "
@@ -5228,8 +5221,7 @@ def observation_driven_emerald_campaign(objective_id: str | None = None) -> Iter
 
             diagnostic_print(
                 lambda: (
-                    "CAMPAIGN_HEALING_SUPPLY: action='check' "
-                    f"objective={objective_id!r} map={observation.map_id!r}"
+                    "CAMPAIGN_HEALING_SUPPLY: action='check' " f"objective={objective_id!r} map={observation.map_id!r}"
                 ),
                 trace=True,
                 prefix="CAMPAIGN_HEALING_SUPPLY",

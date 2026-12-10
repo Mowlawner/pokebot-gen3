@@ -14,7 +14,9 @@ CHRONICLE_FILE = "chronicle.jsonl"
 
 
 # Class names (as the ROM spells them, upper-cased) whose battles are set pieces. Names, not ids: every game numbers its trainer classes differently.
-_BOSS_CLASS_NAMES = frozenset({"GYM LEADER", "LEADER", "ELITE FOUR", "CHAMPION", "AQUA LEADER", "MAGMA LEADER", "RIVAL"})
+_BOSS_CLASS_NAMES = frozenset(
+    {"GYM LEADER", "LEADER", "ELITE FOUR", "CHAMPION", "AQUA LEADER", "MAGMA LEADER", "RIVAL"}
+)
 _CLASS_NAME_SIZE = 13  # ``gTrainerClassNames[][13]`` in every game
 _class_names: dict = {}
 
@@ -110,7 +112,14 @@ def live_battle_probe() -> dict | None:
                 temporary[slot] = [status.name for status in mon.status_temporary]
             except Exception:  # one unreadable battler costs only its temporary statuses
                 continue
-        return {"critical": critical, "attacker": attacker, "target": target, "move": move, "levels": levels, "temporary": temporary}
+        return {
+            "critical": critical,
+            "attacker": attacker,
+            "target": target,
+            "move": move,
+            "levels": levels,
+            "temporary": temporary,
+        }
     except Exception:
         return None
 

@@ -84,8 +84,7 @@ class BattleStrategyUtil:
                 getattr(own_side, "left_battler", None),
                 getattr(own_side, "right_battler", None),
             )
-            if battler is not None
-            and (party_index := getattr(battler, "party_index", None)) is not None
+            if battler is not None and (party_index := getattr(battler, "party_index", None)) is not None
         )
 
     def get_escape_chance(self) -> float:
@@ -224,9 +223,10 @@ class BattleStrategyUtil:
         # Bide's immediate action has no base-power damage. Its stateful
         # stored-damage release is modeled by expectiminimax, where the
         # accumulated HP loss and lock state are available.
-        if str(getattr(move, "name", "") or "").strip().casefold() == "bide" or str(
-            getattr(move, "effect", "") or ""
-        ).strip().upper() == "BIDE":
+        if (
+            str(getattr(move, "name", "") or "").strip().casefold() == "bide"
+            or str(getattr(move, "effect", "") or "").strip().upper() == "BIDE"
+        ):
             return DamageRange(0, 0)
         defender_types = defender.species.types if isinstance(defender, Pokemon) else defender.types
         attacker_types = attacker.species.types if isinstance(attacker, Pokemon) else attacker.types
@@ -298,7 +298,11 @@ class BattleStrategyUtil:
         # todo: Helping Hand
 
         minimum = max(1, _percentage(damage, 85))
-        bounds = None if variable_damage.attacker_power(move, attacker) is not None else variable_damage.power_range(move, defender)
+        bounds = (
+            None
+            if variable_damage.attacker_power(move, attacker) is not None
+            else variable_damage.power_range(move, defender)
+        )
         if bounds is not None:
             minimum = max(1, _percentage(damage * bounds[0] // bounds[1], 85))
         return DamageRange(minimum, damage)

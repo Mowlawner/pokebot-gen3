@@ -12,10 +12,18 @@ MAP = (0, 19)
 
 
 def trigger(identity, *tiles):
-    return SimpleNamespace(affordance_id=identity, hazard_locations=frozenset((MAP, tile) for tile in tiles), hazard_kind="trainer")
+    return SimpleNamespace(
+        affordance_id=identity, hazard_locations=frozenset((MAP, tile) for tile in tiles), hazard_kind="trainer"
+    )
 
 
-WORLD = SimpleNamespace(triggers=(trigger("trainer:(0, 19):1", (5, 5)), trigger("trainer:(0, 19):2", (9, 9)), trigger("trainer:(0, 19):3", (2, 2))))
+WORLD = SimpleNamespace(
+    triggers=(
+        trigger("trainer:(0, 19):1", (5, 5)),
+        trigger("trainer:(0, 19):2", (9, 9)),
+        trigger("trainer:(0, 19):3", (2, 2)),
+    )
+)
 
 
 def planner(shortest_crosses, avoiding="found"):
@@ -24,7 +32,9 @@ def planner(shortest_crosses, avoiding="found"):
     calls = []
 
     def plan(world, start, goal, **kwargs):
-        calls.append((goal.constraints.trainer_mode.name, goal.constraints.avoid_trainer_ids, kwargs.get("max_expansions")))
+        calls.append(
+            (goal.constraints.trainer_mode.name, goal.constraints.avoid_trainer_ids, kwargs.get("max_expansions"))
+        )
         if goal.constraints.trainer_mode.name == "IGNORE":
             tiles = [(MAP, tile) for tile in shortest_crosses] or [(MAP, (0, 0))]
             return SimpleNamespace(actions=tuple(SimpleNamespace(source=t, destination=t) for t in tiles)), None
@@ -54,7 +64,11 @@ def test_a_crossing_route_with_a_crossing_free_alternative_is_not_gated(monkeypa
     assert result == (False, frozenset({"trainer:(0, 19):1"}))
     # the second search avoids every OTHER trainer (never the target) and is limited
     mode, avoided, limit = plan.calls[1]
-    assert mode == "AVOID" and avoided == frozenset({"trainer:(0, 19):1", "trainer:(0, 19):2"}) and limit == rr._GATE_SEARCH_MAX_EXPANSIONS
+    assert (
+        mode == "AVOID"
+        and avoided == frozenset({"trainer:(0, 19):1", "trainer:(0, 19):2"})
+        and limit == rr._GATE_SEARCH_MAX_EXPANSIONS
+    )
 
 
 def test_no_crossing_free_route_means_gated_by_the_trainers_the_shortest_route_crosses(monkeypatch):
@@ -82,14 +96,19 @@ def test_without_other_trainer_hazards_nothing_is_judged():
 
 def test_the_target_trainers_own_other_spelling_is_not_a_crossing(monkeypatch):
     # the same trainer under the named spelling must not count as "another trainer" the route crosses
-    world = SimpleNamespace(triggers=(trigger("trainer:Route 104 (0, 19):3", (2, 2)), trigger("trainer:(0, 19):1", (5, 5))))
+    world = SimpleNamespace(
+        triggers=(trigger("trainer:Route 104 (0, 19):3", (2, 2)), trigger("trainer:(0, 19):1", (5, 5)))
+    )
     monkeypatch.setattr(rr, "plan_with_world_navigation", planner([(2, 2)]))
     assert rr.trainer_gate_status(world, (MAP, (1, 1)), "trainer:(0, 19):3") == (False, frozenset())
 
 
 def test_gates_and_unlock_counts_over_a_candidate_list(monkeypatch):
     def fake_status(world, start, trainer_id):
-        return {"trainer:(0, 19):3": (True, frozenset({"trainer:(0, 19):1"})), "trainer:(0, 19):2": (True, frozenset({"trainer:Route 104 (0, 19):1"}))}.get(trainer_id, (False, frozenset()))
+        return {
+            "trainer:(0, 19):3": (True, frozenset({"trainer:(0, 19):1"})),
+            "trainer:(0, 19):2": (True, frozenset({"trainer:Route 104 (0, 19):1"})),
+        }.get(trainer_id, (False, frozenset()))
 
     monkeypatch.setattr(rr, "trainer_gate_status", fake_status)
     trainers = [("trainer:(0, 19):1", set()), ("trainer:(0, 19):2", set()), ("trainer:(0, 19):3", set())]

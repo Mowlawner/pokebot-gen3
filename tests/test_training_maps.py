@@ -20,8 +20,12 @@ def table(*entries):
 def torchic():
     battler = _trainer_battler("Torchic", 5)
     return SimpleNamespace(
-        species=battler.species, level=5, stats=battler.stats, ability=None,
-        current_hp=3, total_hp=battler.stats.hp,  # badly hurt now: viability uses full HP
+        species=battler.species,
+        level=5,
+        stats=battler.stats,
+        ability=None,
+        current_hp=3,
+        total_hp=battler.stats.hp,  # badly hurt now: viability uses full HP
     )
 
 
@@ -72,7 +76,9 @@ class FakeGraph:
 def test_nearby_maps_respect_the_cost_horizon_and_need_encounters():
     graph = FakeGraph((((0, 1), 0), ((0, 2), 20), ((0, 3), 500), ((0, 4), 30)))
     tables = {(0, 2): SAFE_EASY, (0, 3): SAFE_EASY, (0, 4): ()}
-    found = nearby_encounter_maps((0, 1), graph=graph, encounters_for=lambda m: tables.get(m, ()), walkable_check=lambda m: True)
+    found = nearby_encounter_maps(
+        (0, 1), graph=graph, encounters_for=lambda m: tables.get(m, ()), walkable_check=lambda m: True
+    )
     assert [item[0] for item in found] == [(0, 2)]
 
 
@@ -98,7 +104,10 @@ def test_a_map_the_campaign_cannot_reach_now_is_not_offered():
     # exit was still blocked and Calvin was uncleared, so the bot walked into the gate repeatedly.
     graph = FakeGraph((((0, 1), 0), ((0, 2), 20), ((24, 11), 50)))
     found = nearby_encounter_maps(
-        (0, 1), graph=graph, encounters_for=lambda m: SAFE_EASY, walkable_check=lambda m: True,
+        (0, 1),
+        graph=graph,
+        encounters_for=lambda m: SAFE_EASY,
+        walkable_check=lambda m: True,
         reachable_check=lambda m: m != (24, 11),
     )
     assert [item[0] for item in found] == [(0, 2)]
@@ -136,8 +145,12 @@ def test_the_runtime_reachability_check_follows_the_campaign_reachability_status
 def _strong_partner():
     battler = _trainer_battler("Mudkip", 16)
     return SimpleNamespace(
-        species=battler.species, level=16, stats=battler.stats, ability=None,
-        current_hp=battler.stats.hp, total_hp=battler.stats.hp,
+        species=battler.species,
+        level=16,
+        stats=battler.stats,
+        ability=None,
+        current_hp=battler.stats.hp,
+        total_hp=battler.stats.hp,
     )
 
 
@@ -181,8 +194,12 @@ def test_a_map_on_the_way_wins_when_the_richer_planned_map_is_not_worth_the_walk
 
     tables = {(0, 1): SAFE_EASY, (0, 2): SAFE_RICH, (0, 3): SAFE_RICH}
     option = choose_approach_training_map(
-        torchic(), (0, 3), [(0, 1), (0, 2), (0, 3)], {(0, 1): 0, (0, 2): 6, (0, 3): 150},
-        encounters_for=lambda map_id: tables[map_id], walkable_check=lambda map_id: True,
+        torchic(),
+        (0, 3),
+        [(0, 1), (0, 2), (0, 3)],
+        {(0, 1): 0, (0, 2): 6, (0, 3): 150},
+        encounters_for=lambda map_id: tables[map_id],
+        walkable_check=lambda map_id: True,
     )
     assert option is not None and option.map_id == (0, 2)
 
@@ -191,10 +208,17 @@ def test_the_planned_map_is_kept_when_it_is_the_best_place_to_train():
     from modules.nuzlocke.training_maps import choose_approach_training_map
 
     tables = {(0, 1): SAFE_EASY, (0, 2): SAFE_RICH}
-    assert choose_approach_training_map(
-        torchic(), (0, 2), [(0, 1), (0, 2)], {(0, 1): 0, (0, 2): 5},
-        encounters_for=lambda map_id: tables[map_id], walkable_check=lambda map_id: True,
-    ) is None
+    assert (
+        choose_approach_training_map(
+            torchic(),
+            (0, 2),
+            [(0, 1), (0, 2)],
+            {(0, 1): 0, (0, 2): 5},
+            encounters_for=lambda map_id: tables[map_id],
+            walkable_check=lambda map_id: True,
+        )
+        is None
+    )
 
 
 def test_approach_maps_must_be_walkable_reachable_and_safe_for_the_trainee():
@@ -204,13 +228,24 @@ def test_approach_maps_must_be_walkable_reachable_and_safe_for_the_trainee():
     common = dict(encounters_for=lambda map_id: tables[map_id])
     route = [(0, 1), (0, 2), (0, 3)]
     costs = {(0, 1): 0, (0, 2): 3, (0, 3): 20}
-    assert choose_approach_training_map(
-        torchic(), (0, 3), route, costs, walkable_check=lambda map_id: map_id != (0, 1), **common
-    ) is None  # (0,1) has no standing room, (0,2) is too strong
-    assert choose_approach_training_map(
-        torchic(), (0, 3), route, costs, walkable_check=lambda map_id: True,
-        reachable_check=lambda map_id: map_id != (0, 1), **common
-    ) is None  # (0,1) is not reachable now
+    assert (
+        choose_approach_training_map(
+            torchic(), (0, 3), route, costs, walkable_check=lambda map_id: map_id != (0, 1), **common
+        )
+        is None
+    )  # (0,1) has no standing room, (0,2) is too strong
+    assert (
+        choose_approach_training_map(
+            torchic(),
+            (0, 3),
+            route,
+            costs,
+            walkable_check=lambda map_id: True,
+            reachable_check=lambda map_id: map_id != (0, 1),
+            **common
+        )
+        is None
+    )  # (0,1) is not reachable now
 
 
 def test_whether_a_map_has_encounter_tiles_is_read_once_per_map(monkeypatch):
@@ -223,7 +258,9 @@ def test_whether_a_map_has_encounter_tiles_is_read_once_per_map(monkeypatch):
     reads = []
     monkeypatch.setattr(map_module, "get_map_data", lambda map_id, position: reads.append(map_id) or map_id)
     monkeypatch.setattr(
-        map_module, "get_map_all_tiles", lambda data: [SimpleNamespace(has_encounters=data == (0, 17)), SimpleNamespace(has_encounters=False)]
+        map_module,
+        "get_map_all_tiles",
+        lambda data: [SimpleNamespace(has_encounters=data == (0, 17)), SimpleNamespace(has_encounters=False)],
     )
     try:
         assert training_maps.has_encounter_tiles((0, 17)) is True
@@ -240,7 +277,9 @@ def test_a_map_that_cannot_be_read_is_not_remembered_as_having_no_encounters(mon
     from modules.nuzlocke import training_maps
 
     training_maps.clear_encounter_tiles_cache()
-    monkeypatch.setattr(map_module, "get_map_data", lambda map_id, position: (_ for _ in ()).throw(RuntimeError("not loaded")))
+    monkeypatch.setattr(
+        map_module, "get_map_data", lambda map_id, position: (_ for _ in ()).throw(RuntimeError("not loaded"))
+    )
     try:
         assert training_maps.has_encounter_tiles((0, 17)) is False
         assert (0, 17) not in training_maps._encounter_tiles_cache
@@ -277,7 +316,11 @@ def species_table(species_level):
 def test_maps_near_every_origin_are_offered_with_their_lowest_cost_and_the_bots_own_map_counts(monkeypatch):
     from modules.nuzlocke import training_maps
 
-    tables = {(0, 16): species_table([("Wurmple", 3)]), (0, 17): species_table([("Lotad", 3)]), (0, 19): species_table([("Taillow", 5)])}
+    tables = {
+        (0, 16): species_table([("Wurmple", 3)]),
+        (0, 17): species_table([("Lotad", 3)]),
+        (0, 19): species_table([("Taillow", 5)]),
+    }
     found = training_maps.nearby_encounter_maps_from(
         ((24, 11), (0, 16)),
         include_origin_of=((0, 16),),
@@ -290,7 +333,10 @@ def test_maps_near_every_origin_are_offered_with_their_lowest_cost_and_the_bots_
     assert by_map[(0, 16)] == 0  # the map the bot stands on, which its own origin search would have skipped
     assert by_map[(0, 17)] == 50  # the lower of 100 (from the Woods) and 50 (from Route 101)
     assert by_map[(0, 19)] == 30
-    assert (24, 11) not in by_map  # the objective's own map has no table here, and an origin is only offered when asked for
+    assert (
+        24,
+        11,
+    ) not in by_map  # the objective's own map has no table here, and an origin is only offered when asked for
 
 
 def test_the_objectives_own_map_is_still_not_a_candidate_for_its_own_preparation():
@@ -314,8 +360,13 @@ def test_the_preparation_plan_asks_for_maps_near_the_current_map_only_when_it_is
         seen.append(keywords)
         return ()
 
-    party = [SimpleNamespace(level=5, current_hp=10, is_egg=False, total_exp=1), SimpleNamespace(level=3, current_hp=10, is_egg=False, total_exp=1)]
-    common = dict(options_fn=options, ceiling_fn=lambda facts: 9, reachable_check=lambda m: True, level_cap_fn=lambda: 15)
+    party = [
+        SimpleNamespace(level=5, current_hp=10, is_egg=False, total_exp=1),
+        SimpleNamespace(level=3, current_hp=10, is_egg=False, total_exp=1),
+    ]
+    common = dict(
+        options_fn=options, ceiling_fn=lambda facts: 9, reachable_check=lambda m: True, level_cap_fn=lambda: 15
+    )
     plan_capture_preparation("obtain_encounter:24:11", party, None, **common)
     plan_capture_preparation("obtain_encounter:24:11", party, None, current_map=(0, 16), **common)
     assert "also_from" not in seen[0] and seen[1]["also_from"] == ((0, 16),)
@@ -332,7 +383,13 @@ def test_a_map_the_trainee_survives_but_cannot_finish_is_partner_led_when_a_part
         species = get_species_by_name(name)
         stats = _neutral_stats(species, level)
         return SimpleNamespace(
-            species=species, level=level, stats=stats, nickname=name, total_hp=stats.hp, current_hp=stats.hp, ability=None,
+            species=species,
+            level=level,
+            stats=stats,
+            nickname=name,
+            total_hp=stats.hp,
+            current_hp=stats.hp,
+            ability=None,
             moves=tuple(SimpleNamespace(move=get_move_by_name(m), pp=20) for m in moves),
         )
 
@@ -371,12 +428,22 @@ def test_trainer_exp_supply_counts_level_appropriate_trainers_only():
     from modules.nuzlocke.training_maps import trainer_exp_supply
 
     def trainer(*party, gym=False):
-        return SimpleNamespace(party=tuple(SimpleNamespace(species=name, level=level) for name, level in party), gym_trainer=gym)
+        return SimpleNamespace(
+            party=tuple(SimpleNamespace(species=name, level=level) for name, level in party), gym_trainer=gym
+        )
 
     species = {"Weedle": 52, "Caterpie": 53, "Onix": 108}
-    checkpoints = (trainer(("Weedle", 6), ("Caterpie", 6)), trainer(("Onix", 20)), trainer(("Onix", 5), gym=True), trainer())
+    checkpoints = (
+        trainer(("Weedle", 6), ("Caterpie", 6)),
+        trainer(("Onix", 20)),
+        trainer(("Onix", 5), gym=True),
+        trainer(),
+    )
     supply = trainer_exp_supply(
-        (0, 1), 5, checkpoints_for_map=lambda map_id: checkpoints, species_by_name=lambda name: SimpleNamespace(base_experience_yield=species[name])
+        (0, 1),
+        5,
+        checkpoints_for_map=lambda map_id: checkpoints,
+        species_by_name=lambda name: SimpleNamespace(base_experience_yield=species[name]),
     )
     assert supply == (52 * 6 + 53 * 6) * 1.5 / 7
 

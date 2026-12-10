@@ -50,8 +50,24 @@ GARBLED_INVENTORY_ITEMS = 4
 
 # Temporary (volatile) battle conditions worth a line in a battle report; position and bookkeeping states (in the air, charged up, minimized, ...) are not.
 NOTABLE_TEMPORARY_STATUSES = frozenset(
-    {"Confused", "Flinched", "Infatuated", "LeechSeeded", "Wrapped", "Bide", "Nightmare", "Cursed", "Torment", "PerishSong", "Uproar", "Rage",
-     "Substitute", "DestinyBond", "Yawning", "Recharging"}
+    {
+        "Confused",
+        "Flinched",
+        "Infatuated",
+        "LeechSeeded",
+        "Wrapped",
+        "Bide",
+        "Nightmare",
+        "Cursed",
+        "Torment",
+        "PerishSong",
+        "Uproar",
+        "Rage",
+        "Substitute",
+        "DestinyBond",
+        "Yawning",
+        "Recharging",
+    }
 )
 
 
@@ -136,7 +152,10 @@ def critical_hit_stakes(hit: Hit, battle: BattleFacts, *, final_opponent_knockou
         if hit.fainted:
             tags.append(STAKES_UNLUCKY_DEATH)
         elif battle.is_boss and hit.max_hp > 0:
-            if hit.damage / hit.max_hp >= BOSS_CRIT_DAMAGE_FRACTION or hit.hp_after / hit.max_hp <= BOSS_CRIT_LOW_HP_FRACTION:
+            if (
+                hit.damage / hit.max_hp >= BOSS_CRIT_DAMAGE_FRACTION
+                or hit.hp_after / hit.max_hp <= BOSS_CRIT_LOW_HP_FRACTION
+            ):
                 tags.append(STAKES_BOSS_CRIT_AGAINST_US)
     return tuple(tags)
 
@@ -150,12 +169,15 @@ _JOIN_WATCH_FRAMES = 600
 # nickname and species, so a long window cannot reach anything else).
 _TUTORIAL_LOOKBACK_FRAMES = 6000
 
+
 class ChronicleStore:
     """Append-only JSONL with the event store's save boundary (see the module docstring)."""
 
     def __init__(self, path: Path | str, pending_path: Path | str | None = None) -> None:
         self.path = Path(path)
-        self.pending_path = Path(pending_path) if pending_path is not None else self.path.with_name(self.path.stem + ".pending.jsonl")
+        self.pending_path = (
+            Path(pending_path) if pending_path is not None else self.path.with_name(self.path.stem + ".pending.jsonl")
+        )
         self._pending: list[dict[str, Any]] = []
         self._committed_seq = self._last_committed_seq()
         self._clear_pending_file()
@@ -369,7 +391,9 @@ class ChronicleRecorder:
 
     # -- the frame ------------------------------------------------------------------------------------------------------
 
-    def observe(self, snapshot, events: Iterable = (), rules_state=None, campaign_facts=None, session_id: str | None = None) -> None:
+    def observe(
+        self, snapshot, events: Iterable = (), rules_state=None, campaign_facts=None, session_id: str | None = None
+    ) -> None:
         """Record what changed this frame. Never raises: a failure here must not touch the run."""
 
         try:
@@ -478,13 +502,17 @@ class ChronicleRecorder:
             return False
         if "is_boss" in trainer:
             return bool(trainer["is_boss"])  # the live lookup decided it from this game's own class names
-        return trainer.get("class_id") in BOSS_TRAINER_CLASSES  # a bare record: Emerald's numbering is all there is to go on
+        return (
+            trainer.get("class_id") in BOSS_TRAINER_CLASSES
+        )  # a bare record: Emerald's numbering is all there is to go on
 
     @staticmethod
     def _class_label(trainer: dict | None) -> str | None:
         trainer = trainer or {}
         if "class_name" in trainer:
-            return trainer["class_name"]  # None is an answer: the live lookup could not name the class, and Emerald's table must not label it
+            return trainer[
+                "class_name"
+            ]  # None is an answer: the live lookup could not name the class, and Emerald's table must not label it
         return BOSS_TRAINER_CLASSES.get(trainer.get("class_id"))
 
     @staticmethod
@@ -529,7 +557,9 @@ class ChronicleRecorder:
                     "roster": (trainer or {}).get("roster"),
                     "double_battle": battle.is_double,
                     # A trainer cannot lose more Pokémon than it has: a flickering HP read can repeat a knockout (Tommy's two Geodudes read as four).
-                    "our_knockouts": min(len(opponent_knockouts), roster_size) if roster_size else len(opponent_knockouts),
+                    "our_knockouts": (
+                        min(len(opponent_knockouts), roster_size) if roster_size else len(opponent_knockouts)
+                    ),
                     "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
                     "items_used": list(battle.items_used),
                     "battle_report": report,
@@ -541,7 +571,13 @@ class ChronicleRecorder:
             self._entry(
                 "trainer_battle_ended",
                 snapshot,
-                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss, "battle_report": report, "battle_plan": plan},
+                {
+                    "trainer": (trainer or {}).get("name"),
+                    "outcome": outcome,
+                    "boss": is_boss,
+                    "battle_report": report,
+                    "battle_plan": plan,
+                },
                 frame=event.frame,
             )
         fled_by = "player" if outcome in PLAYER_LEFT_OUTCOMES else "wild" if outcome in WILD_LEFT_OUTCOMES else None
@@ -558,7 +594,9 @@ class ChronicleRecorder:
                     "reason": (flee or {}).get("reason") if fled_by == "player" else None,
                     "detail": (flee or {}).get("rationale") if fled_by == "player" else None,
                     "balls_thrown": sum(
-                        int(entry.get("quantity", 0) or 0) for entry in battle.items_used if str(entry.get("item", "")).endswith("Ball")
+                        int(entry.get("quantity", 0) or 0)
+                        for entry in battle.items_used
+                        if str(entry.get("item", "")).endswith("Ball")
                     ),
                 },
                 frame=event.frame,
@@ -581,7 +619,11 @@ class ChronicleRecorder:
         try:
             from .battle_report import build_battle_report
 
-            nicknames = {member.identity: member.nickname for member in getattr(snapshot, "party", ()) if getattr(member, "identity", None) is not None}
+            nicknames = {
+                member.identity: member.nickname
+                for member in getattr(snapshot, "party", ())
+                if getattr(member, "identity", None) is not None
+            }
             return build_battle_report(battle.hits, battle.status_events, own_nicknames=nicknames, healed=battle.healed)
         except Exception:
             return None
@@ -647,7 +689,9 @@ class ChronicleRecorder:
     @staticmethod
     def _level_of(snapshot, identity, species) -> int | None:
         for member in getattr(snapshot, "party", ()):
-            if (identity is not None and member.identity == identity) or (identity is None and member.species == species):
+            if (identity is not None and member.identity == identity) or (
+                identity is None and member.species == species
+            ):
                 return member.level
         return None
 
@@ -740,7 +784,12 @@ class ChronicleRecorder:
             previous = self._previous_status.get(key, status)
             self._previous_status[key] = status
             if status != previous:
-                event = {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": status if status != "none" else previous}
+                event = {
+                    "frame": frame,
+                    "side": "theirs" if side == "opponent" else "ours",
+                    "species": mon.species,
+                    "status": status if status != "none" else previous,
+                }
                 if previous == "none":
                     battle.status_events.append({**event, "change": "inflicted", "by": cause()})
                 elif status == "none":
@@ -755,11 +804,25 @@ class ChronicleRecorder:
             self._previous_temporary[key] = notable
             for name in sorted(notable - previous):
                 battle.status_events.append(
-                    {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": name, "change": "started", "by": cause()}
+                    {
+                        "frame": frame,
+                        "side": "theirs" if side == "opponent" else "ours",
+                        "species": mon.species,
+                        "status": name,
+                        "change": "started",
+                        "by": cause(),
+                    }
                 )
             for name in sorted(previous - notable):
                 battle.status_events.append(
-                    {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": name, "change": "ended", "by": None}
+                    {
+                        "frame": frame,
+                        "side": "theirs" if side == "opponent" else "ours",
+                        "species": mon.species,
+                        "status": name,
+                        "change": "ended",
+                        "by": None,
+                    }
                 )
 
     # -- party, inventory, badges, facts, encounters -------------------------------------------------------------------
@@ -779,7 +842,9 @@ class ChronicleRecorder:
         if battle is not None and any("tutorial" in name.casefold() for name in battle.battle_type):
             return
         self._recent_captures[event.identity] = event.frame
-        balls = [entry for entry in (battle.items_used if battle else ()) if str(entry.get("item", "")).endswith("Ball")]
+        balls = [
+            entry for entry in (battle.items_used if battle else ()) if str(entry.get("item", "")).endswith("Ball")
+        ]
         self._pending_captures[event.identity] = {
             "species": event.species,
             "area": list(event.location) if getattr(event, "location", None) else None,
@@ -796,14 +861,20 @@ class ChronicleRecorder:
         if not self._pending_captures:
             return
         members = {
-            member.identity: member for member in getattr(snapshot, "party", ()) if not member.egg and member.identity is not None
+            member.identity: member
+            for member in getattr(snapshot, "party", ())
+            if not member.egg and member.identity is not None
         }
         for identity in list(self._pending_captures):
             details = dict(self._pending_captures[identity])
             frame = details.pop("_frame")
             member = members.get(identity)
             if member is not None:
-                destination = {"destination": "party", "nickname": member.nickname, "level": details["level"] or int(member.level)}
+                destination = {
+                    "destination": "party",
+                    "nickname": member.nickname,
+                    "level": details["level"] or int(member.level),
+                }
             elif identity in self._storage_entries:
                 box, slot, _stored = self._storage_entries[identity]
                 destination = {"destination": "box", "box": box, "slot": slot}
@@ -827,7 +898,9 @@ class ChronicleRecorder:
             self._tutorial_started_frame = snapshot.frame
 
     def _tutorial_battle_active(self) -> bool:
-        return self._tutorial_seen or (self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type))
+        return self._tutorial_seen or (
+            self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type)
+        )
 
     def _take_back_the_lent_pokemon(self, current: dict) -> dict:
         """After a tutorial battle: the party the player had is back and the Pokémon the game lent for it is gone. Everything recorded for the lent one
@@ -900,7 +973,9 @@ class ChronicleRecorder:
         if previous is not None and current:
             if self._swapped_out is not None:
                 if set(current) & set(self._swapped_out):
-                    previous = self._swapped_out  # the party is back: compare with what it was, so the return is not a "join"
+                    previous = (
+                        self._swapped_out
+                    )  # the party is back: compare with what it was, so the return is not a "join"
                     self._swapped_out = None
                 else:
                     return  # still the lent party; ``self._party`` stays the player's real one
@@ -944,7 +1019,12 @@ class ChronicleRecorder:
                 self._entry(
                     "evolution",
                     snapshot,
-                    {"nickname": member.nickname, "from_species": before.species, "to_species": member.species, "level": member.level},
+                    {
+                        "nickname": member.nickname,
+                        "from_species": before.species,
+                        "to_species": member.species,
+                        "level": member.level,
+                    },
                 )
             if member.level > before.level:
                 self._entry(
@@ -964,7 +1044,13 @@ class ChronicleRecorder:
                 self._entry(
                     "moves_changed",
                     snapshot,
-                    {"nickname": member.nickname, "species": member.species, "learned": learned, "forgotten": forgotten, **battle_context},
+                    {
+                        "nickname": member.nickname,
+                        "species": member.species,
+                        "learned": learned,
+                        "forgotten": forgotten,
+                        **battle_context,
+                    },
                 )
 
     def _after_battle_context(self, snapshot) -> dict:
@@ -981,7 +1067,13 @@ class ChronicleRecorder:
             }
         summary = self._last_battle_summary
         if summary and 0 <= snapshot.frame - summary["frame"] <= 60 * 30:
-            return {"after_battle": {"trainer": summary["trainer"], "opponent_species": summary["opponent_species"], "outcome": summary["outcome"]}}
+            return {
+                "after_battle": {
+                    "trainer": summary["trainer"],
+                    "opponent_species": summary["opponent_species"],
+                    "outcome": summary["outcome"],
+                }
+            }
         return {}
 
     @staticmethod

@@ -8,14 +8,20 @@ def ev(kind, **fields):
 
 
 def test_a_clean_run_holds_every_invariant():
-    events = [ev("CAMPAIGN_CONTROLLER_SLOW_STEP", elapsed_s=3.0), ev("FRAME_STALL", duration_s=2.6), ev("SLOW_RATE", fps=300, best_recent=600)]
+    events = [
+        ev("CAMPAIGN_CONTROLLER_SLOW_STEP", elapsed_s=3.0),
+        ev("FRAME_STALL", duration_s=2.6),
+        ev("SLOW_RATE", fps=300, best_recent=600),
+    ]
     assert evaluate_invariants(events) == []
 
 
 def test_each_known_failure_shape_breaks_an_invariant():
     assert any("NO_PROGRESS" in text for text in evaluate_invariants([ev("CAMPAIGN_NO_PROGRESS")]))
     assert any("frame stall" in text for text in evaluate_invariants([ev("FRAME_STALL", duration_s=229.5)]))
-    assert any("repeated 16 times" in text for text in evaluate_invariants([ev("CAMPAIGN_TACTICAL_EXCEPTION", repeats=16)]))
+    assert any(
+        "repeated 16 times" in text for text in evaluate_invariants([ev("CAMPAIGN_TACTICAL_EXCEPTION", repeats=16)])
+    )
     collapsing = [ev("SLOW_RATE", fps=10, best_recent=700)] * 5
     assert any("frame rate fell" in text for text in evaluate_invariants(collapsing))
 
@@ -25,7 +31,10 @@ def test_the_run_is_stopped_for_silence_for_a_stall_record_or_the_time_limit():
     assert should_stop([], last_write_age=10.0, **base) is None
     assert "no event for 200s" == should_stop([], last_write_age=200.0, **base)
     assert "CAMPAIGN_NO_PROGRESS" in should_stop([ev("CAMPAIGN_NO_PROGRESS")], last_write_age=1.0, **base)
-    assert should_stop([], last_write_age=1.0, silent_seconds=180.0, elapsed=481.0, limit_seconds=480.0) == "time limit reached"
+    assert (
+        should_stop([], last_write_age=1.0, silent_seconds=180.0, elapsed=481.0, limit_seconds=480.0)
+        == "time limit reached"
+    )
 
 
 def test_the_command_runs_the_campaign_without_saving_and_enables_the_event_log():
@@ -71,7 +80,14 @@ def test_the_run_stops_when_a_named_objective_completes_and_not_for_other_object
     base = dict(last_write_age=1.0, silent_seconds=180.0, elapsed=60.0, limit_seconds=480.0)
     done = ev("CAMPAIGN_OBJECTIVE_COMPLETED", objective="defeat_roxanne")
     assert should_stop([done], stop_after=frozenset({"defeat_roxanne"}), **base) == "objective defeat_roxanne completed"
-    assert should_stop([ev("CAMPAIGN_OBJECTIVE_COMPLETED", objective="prepare_roxanne")], stop_after=frozenset({"defeat_roxanne"}), **base) is None
+    assert (
+        should_stop(
+            [ev("CAMPAIGN_OBJECTIVE_COMPLETED", objective="prepare_roxanne")],
+            stop_after=frozenset({"defeat_roxanne"}),
+            **base
+        )
+        is None
+    )
     assert should_stop([done], **base) is None  # without --stop-after nothing changes
 
 
@@ -82,16 +98,22 @@ def test_the_completion_line_is_announced_once_per_objective_and_the_supervisor_
     from modules.event_log import parse_fields
 
     printed = []
-    with patch.object(console, "print_always", lambda message: printed.append(message() if callable(message) else message)):
+    with patch.object(
+        console, "print_always", lambda message: printed.append(message() if callable(message) else message)
+    ):
         console.reset_completed_objective_announcements()
         console._announce_completed_objectives(("prepare_roxanne",))
         console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))
         console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))
         console._announce_completed_objectives(())  # an idle frontier's "unknown" print lists nothing...
-        console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))  # ...and must not announce everything again
+        console._announce_completed_objectives(
+            ("prepare_roxanne", "defeat_roxanne")
+        )  # ...and must not announce everything again
         console.reset_completed_objective_announcements()  # a failed-run reset starts a new run
         console._announce_completed_objectives(("prepare_roxanne",))
-    printed = [line for line in printed if not line.startswith("CAMPAIGN_LEVEL_SPREAD")]  # the milestone's spread line is its own record
+    printed = [
+        line for line in printed if not line.startswith("CAMPAIGN_LEVEL_SPREAD")
+    ]  # the milestone's spread line is its own record
     assert printed == [
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='prepare_roxanne'",
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='defeat_roxanne'",

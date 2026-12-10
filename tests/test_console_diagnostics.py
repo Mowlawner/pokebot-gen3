@@ -75,7 +75,9 @@ class TestDiagnosticPrint(unittest.TestCase):
 
         # One completion announcement for the newly completed objective, then the frontier panel itself.
         self.assertEqual(sink.print.call_count, 2)
-        self.assertEqual(sink.print.call_args_list[0].args[0], "CAMPAIGN_OBJECTIVE_COMPLETED: objective='receive_pokedex'")
+        self.assertEqual(
+            sink.print.call_args_list[0].args[0], "CAMPAIGN_OBJECTIVE_COMPLETED: objective='receive_pokedex'"
+        )
         rendered = sink.print.call_args.args[0]
         self.assertIn("Campaign Objective Frontier", rendered.title)
 
@@ -204,10 +206,10 @@ class TestDiagnosticPrint(unittest.TestCase):
         snapshot = types.SimpleNamespace(
             frame=12,
             player=types.SimpleNamespace(name="May", map_name="Route 116"),
-                party=(
-                    types.SimpleNamespace(
-                        species="Treecko",
-                        nickname="Sprig",
+            party=(
+                types.SimpleNamespace(
+                    species="Treecko",
+                    nickname="Sprig",
                     level=14,
                     current_hp=22,
                     max_hp=30,

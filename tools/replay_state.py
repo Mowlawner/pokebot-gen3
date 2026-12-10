@@ -51,7 +51,9 @@ def run_recovery(widen_levels: int) -> None:
         except Exception as error:  # the planner reports "no route" by raising; print it
             print(f"widen={widen}: catalog maps={maps}\n  FAILED {type(error).__name__}: {str(error)[:300]}")
             continue
-        print(f"widen={widen}: catalog maps={maps}\n  OK available={result.observation_available} center={getattr(result, 'center_available', None)}")
+        print(
+            f"widen={widen}: catalog maps={maps}\n  OK available={result.observation_available} center={getattr(result, 'center_available', None)}"
+        )
         for diagnostic in result.candidate_diagnostics:
             print(f"  {getattr(diagnostic, 'outcome', None)}: {str(getattr(diagnostic, 'reason', ''))[:160]}")
 

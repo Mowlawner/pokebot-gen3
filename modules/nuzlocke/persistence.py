@@ -532,8 +532,11 @@ class JsonEventStore:
 
         historical_identity = manifest.get("stable_identity")
         current_identity = observation.get("stable_identity")
-        if enforce and historical_identity and current_identity and not _stable_identity_matches(
-            historical_identity, current_identity
+        if (
+            enforce
+            and historical_identity
+            and current_identity
+            and not _stable_identity_matches(historical_identity, current_identity)
         ):
             return False
 

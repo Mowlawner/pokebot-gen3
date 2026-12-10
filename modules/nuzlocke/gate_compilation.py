@@ -22,7 +22,6 @@ from modules.trainer_checkpoints import TrainerCheckpoint, TrainerPokemon
 from .campaign_access import CampaignAccessRequirement
 from .gate_discovery import GateCandidate, GateDiscoveryReport
 
-
 _ACCESS_KINDS = frozenset({"map_access", "object_visibility", "script_event"})
 _VERIFIED_STATUSES = frozenset({"verified", "verified_registry"})
 
@@ -135,9 +134,7 @@ def _provenance(candidate: GateCandidate) -> tuple[tuple[str, str], ...]:
         ("route_confidence", candidate.route_evidence.cut_set_confidence),
         ("blocked_routes", ";".join(candidate.route_evidence.blocked_routes)),
         ("alternate_routes", ";".join(candidate.route_evidence.alternate_routes)),
-        ("route_evidence", ";".join(
-            f"{kind}:{value}" for kind, value in candidate.route_evidence.evidence
-        )),
+        ("route_evidence", ";".join(f"{kind}:{value}" for kind, value in candidate.route_evidence.evidence)),
         ("route_notes", ";".join(candidate.route_evidence.notes)),
     )
 
@@ -147,11 +144,7 @@ def _metadata(candidate: GateCandidate) -> dict[str, str]:
 
 
 def _valid_map_id(map_id: object) -> bool:
-    return (
-        isinstance(map_id, tuple)
-        and len(map_id) == 2
-        and all(isinstance(value, int) for value in map_id)
-    )
+    return isinstance(map_id, tuple) and len(map_id) == 2 and all(isinstance(value, int) for value in map_id)
 
 
 def _route_evidence_diagnostic(candidate: GateCandidate) -> GateCompilationDiagnostic | None:
@@ -230,9 +223,13 @@ def _candidate_for_override(
 ) -> tuple[GateCandidate | None, GateCompilationDiagnostic | None]:
     candidate = candidate_index.get(candidate_id)
     if candidate is None:
-        return None, GateCompilationDiagnostic(candidate_id, "candidate_not_found", "override references no source candidate")
+        return None, GateCompilationDiagnostic(
+            candidate_id, "candidate_not_found", "override references no source candidate"
+        )
     if candidate_id in used:
-        return None, GateCompilationDiagnostic(candidate_id, "duplicate_override", "candidate has more than one promotion override")
+        return None, GateCompilationDiagnostic(
+            candidate_id, "duplicate_override", "candidate has more than one promotion override"
+        )
     used.add(candidate_id)
     return candidate, None
 

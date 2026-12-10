@@ -35,6 +35,11 @@ def test_tracked_files_hold_no_user_specific_absolute_paths():
     import subprocess
 
     root = local_settings.REPO_ROOT
-    listing = subprocess.run(["git", "grep", "-lI", "/Users/", "--", "*.py", "*.yml", "*.yaml", "*.toml", "*.cfg", "*.ini", "*.txt"], cwd=root, capture_output=True, text=True)
+    listing = subprocess.run(
+        ["git", "grep", "-lI", "/Users/", "--", "*.py", "*.yml", "*.yaml", "*.toml", "*.cfg", "*.ini", "*.txt"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
     offenders = [line for line in listing.stdout.splitlines() if line != "tests/test_local_settings.py"]
     assert offenders == []

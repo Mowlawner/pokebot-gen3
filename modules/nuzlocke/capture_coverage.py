@@ -169,8 +169,8 @@ class CaptureCoverage:
 
 
 def _only_ability_is_truant(species) -> bool:
-    abilities = [getattr(a, 'name', a) for a in (getattr(species, 'abilities', ()) or ())]
-    return bool(abilities) and all(name == 'Truant' for name in abilities)
+    abilities = [getattr(a, "name", a) for a in (getattr(species, "abilities", ()) or ())]
+    return bool(abilities) and all(name == "Truant" for name in abilities)
 
 
 # Wild abilities that stop a run (Arena Trap and Magnet Pull have exceptions for Flying/Levitate and Steel; the estimate does not rely on them).
@@ -218,12 +218,22 @@ def best_capture_faint(
     level = max(1, int(wild_level))
     wild_stats = _conservative_wild_stats(wild_species, level)
     wild = SimpleNamespace(
-        species=wild_species, level=level, stats=wild_stats, types=wild_species.types, ability=None,
-        current_hp=wild_stats.hp, total_hp=wild_stats.hp,
+        species=wild_species,
+        level=level,
+        stats=wild_stats,
+        types=wild_species.types,
+        ability=None,
+        current_hp=wild_stats.hp,
+        total_hp=wild_stats.hp,
     )
     ours = SimpleNamespace(
-        species=member.species, level=member.level, stats=member.stats, types=member.species.types,
-        ability=getattr(member, "ability", None), current_hp=member.total_hp, total_hp=member.total_hp,
+        species=member.species,
+        level=member.level,
+        stats=member.stats,
+        types=member.species.types,
+        ability=getattr(member, "ability", None),
+        current_hp=member.total_hp,
+        total_hp=member.total_hp,
     )
     active_hp = int(member.current_hp) if at_current_hp else int(member.total_hp)
     best_hit = None
@@ -233,7 +243,10 @@ def best_capture_faint(
             continue
         if best_hit is None or (critical, high) > (best_hit.critical_damage_max, best_hit.damage_max):
             best_hit = PlannerOpponentMove(
-                move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0),
+                move.name,
+                int(low),
+                int(high),
+                accuracy=float(getattr(move, "accuracy", 1.0) or 1.0),
                 critical_damage_max=int(critical),
             )
     if best_hit is None:
@@ -246,24 +259,40 @@ def best_capture_faint(
             continue
         low, high, _ = _damage_range(move, ours, wild)
         if high > 0:
-            moves.append(PlannerMove(index, move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0)))
+            moves.append(
+                PlannerMove(
+                    index, move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0)
+                )
+            )
     rate = int(getattr(wild_species, "catch_rate", 45))
     context = PlannerContext(
-        active_name=_member_name(member), active_hp=active_hp, active_max_hp=int(member.total_hp),
-        opponent_name=wild_species.name, opponent_hp=wild.total_hp, opponent_max_hp=wild.total_hp,
+        active_name=_member_name(member),
+        active_hp=active_hp,
+        active_max_hp=int(member.total_hp),
+        opponent_name=wild_species.name,
+        opponent_hp=wild.total_hp,
+        opponent_max_hp=wild.total_hp,
         moves=tuple(moves),
         items=(RecoveryItem(SimpleNamespace(name="Poke Ball"), _BALLS, 0, True),),
         opponent_moves=(best_hit,),
-        active_speed=int(getattr(member.stats, "speed", 10)), opponent_speed=int(wild_stats.speed),
-        is_wild=True, capture_target=True, capture_available=True, capture_ball_count=_BALLS,
-        battle_objective="capture", campaign_owned=True, opponent_response_facts_complete=True,
+        active_speed=int(getattr(member.stats, "speed", 10)),
+        opponent_speed=int(wild_stats.speed),
+        is_wild=True,
+        capture_target=True,
+        capture_available=True,
+        capture_ball_count=_BALLS,
+        battle_objective="capture",
+        campaign_owned=True,
+        opponent_response_facts_complete=True,
         capture_probability_for_state=lambda state, item: _catch_probability(state.opponent_hp, wild.total_hp, rate),
         # A species whose only ability is Truant (Slakoth) acts every other turn.
         opponent_truant=_only_ability_is_truant(wild_species),
         # With certain escape the planner judges the capture turn by turn instead of charging every ball to the first action.
         can_run=_escape_is_certain(member, wild_species, int(wild_stats.speed)),
         escape_confidence=(
-            PlannerConfidence.HIGH if _escape_is_certain(member, wild_species, int(wild_stats.speed)) else PlannerConfidence.INSUFFICIENT
+            PlannerConfidence.HIGH
+            if _escape_is_certain(member, wild_species, int(wild_stats.speed))
+            else PlannerConfidence.INSUFFICIENT
         ),
     )
     evaluated = evaluate_capture_plans(context, config)
@@ -294,7 +323,9 @@ class MemberCarry:
         return self.carried_weight / self.total_weight if self.total_weight else 0.0
 
 
-def member_carry(member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, at_current_hp: bool = True) -> MemberCarry | None:
+def member_carry(
+    member, encounters, *, bound: float = DEFAULT_FAINT_BOUND, at_current_hp: bool = True
+) -> MemberCarry | None:
     """Score one member against an area's wild table: which species it carries, by encounter rate, at its current HP (or at full HP).
 
     The per-member form of ``assess_capture_coverage`` (same species weights and levels, same ``best_capture_faint``, same ``is_carried`` bar, drawn
@@ -354,7 +385,8 @@ def assess_capture_coverage(
     """
 
     members = [
-        member for member in (party or ())
+        member
+        for member in (party or ())
         if not getattr(member, "is_egg", False) and int(getattr(member, "current_hp", 0)) > 0
     ]
     if not members or not encounters:
@@ -377,20 +409,22 @@ def assess_capture_coverage(
         best_capture = None
         for member in members:
             try:
-                outcome = best_capture_faint(
-                    member, species_by_name[name], levels[name], at_current_hp=at_current_hp
-                )
+                outcome = best_capture_faint(member, species_by_name[name], levels[name], at_current_hp=at_current_hp)
             except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
                 outcome = None
             if outcome is None:
                 continue
             faint, capture = outcome
-            if best_faint is None or _member_rank(faint, capture, bound, min_capture) < _member_rank(best_faint, best_capture, bound, min_capture):
+            if best_faint is None or _member_rank(faint, capture, bound, min_capture) < _member_rank(
+                best_faint, best_capture, bound, min_capture
+            ):
                 best_member, best_faint, best_capture = _member_name(member), faint, capture
         covered = is_carried(best_faint, best_capture, bound, min_capture)
         if covered:
             covered_weight += weights[name]
-        results.append(SpeciesCoverage(name, levels[name], weights[name], best_member, best_faint, best_capture, covered))
+        results.append(
+            SpeciesCoverage(name, levels[name], weights[name], best_member, best_faint, best_capture, covered)
+        )
     if required_fraction is None:
         required_fraction = configured_required_fraction()
     return CaptureCoverage(tuple(results), covered_weight / total_weight, required_fraction, min_capture)
@@ -406,8 +440,13 @@ def _member_at_level(member, level: int):
 
     stats = StatsValues.calculate(member.species, member.ivs, member.evs, member.nature, level)
     return SimpleNamespace(
-        species=member.species, level=level, stats=stats, nickname=getattr(member, "nickname", None),
-        total_hp=stats.hp, current_hp=stats.hp, ability=getattr(member, "ability", None),
+        species=member.species,
+        level=level,
+        stats=stats,
+        nickname=getattr(member, "nickname", None),
+        total_hp=stats.hp,
+        current_hp=stats.hp,
+        ability=getattr(member, "ability", None),
         moves=getattr(member, "moves", ()),
     )
 
@@ -428,7 +467,8 @@ def covering_levels(party, coverage: CaptureCoverage | None, encounters, *, boun
     species_by_name = {encounter.species.name: encounter.species for encounter in encounters}
     min_capture = getattr(coverage, "min_capture", MIN_CARRIED_CAPTURE)
     members = [
-        member for member in (party or ())
+        member
+        for member in (party or ())
         if not getattr(member, "is_egg", False) and int(getattr(member, "current_hp", 0)) > 0
     ]
     found: dict[str, dict[str, int | None]] = {}

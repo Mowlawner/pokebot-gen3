@@ -129,20 +129,26 @@ def test_capture_intent_overrides_duplicate_and_training_preferences():
 
 
 def test_costly_trainer_can_be_promoted_only_when_ready():
-    assert choose_trainer_mode(
-        TrainerPolicyInput(
-            exposure=TrainerExposureKind.COSTLY_TO_AVOID,
-            experience_needed=True,
-            party_can_survive=True,
+    assert (
+        choose_trainer_mode(
+            TrainerPolicyInput(
+                exposure=TrainerExposureKind.COSTLY_TO_AVOID,
+                experience_needed=True,
+                party_can_survive=True,
+            )
         )
-    ) is TrainerMode.ENGAGE
-    assert choose_trainer_mode(
-        TrainerPolicyInput(
-            exposure=TrainerExposureKind.COSTLY_TO_AVOID,
-            experience_needed=True,
-            party_can_survive=False,
+        is TrainerMode.ENGAGE
+    )
+    assert (
+        choose_trainer_mode(
+            TrainerPolicyInput(
+                exposure=TrainerExposureKind.COSTLY_TO_AVOID,
+                experience_needed=True,
+                party_can_survive=False,
+            )
         )
-    ) is TrainerMode.AVOID
+        is TrainerMode.AVOID
+    )
 
 
 def test_training_scheduler_concentrates_exp_on_one_direct_trainee():

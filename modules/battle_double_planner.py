@@ -262,9 +262,7 @@ class _PlanBuilder:
                     priority=max((int(getattr(move, "priority", 0) or 0) for move in moves), default=0),
                     bide_active=bide_active,
                     bide_stored=stored,
-                    reflects_damage=any(
-                        getattr(move, "effect", None) in REFLECTING_EFFECTS for move in moves
-                    ),
+                    reflects_damage=any(getattr(move, "effect", None) in REFLECTING_EFFECTS for move in moves),
                 )
             )
         self._threat_cache: dict[tuple, tuple[int, int] | None] = {}
@@ -339,7 +337,9 @@ class _PlanBuilder:
             for foe in self.foes:
                 lo, hi = per_foe[foe.label]
                 attacks.append(
-                    DoubleAttack(slot, move_index, name, foe.label, ((foe.label, lo, hi),), accuracy, priority, surely_acts)
+                    DoubleAttack(
+                        slot, move_index, name, foe.label, ((foe.label, lo, hi),), accuracy, priority, surely_acts
+                    )
                 )
         return attacks
 
@@ -407,7 +407,9 @@ class _PlanBuilder:
             min(margins, default=0),
             sum(dealt.values()),
             sum(attack.accuracy for attack in attacks),
-            sum(1 for action in assignment.values() if isinstance(action, DoubleSwitch) and self.risky(action.defender)),
+            sum(
+                1 for action in assignment.values() if isinstance(action, DoubleSwitch) and self.risky(action.defender)
+            ),
         )
 
     def choose(self) -> DoublePlan:

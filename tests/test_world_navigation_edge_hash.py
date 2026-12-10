@@ -2,7 +2,13 @@ from modules.world_navigation import WorldEdge
 
 
 def edge(**changes):
-    values = dict(source_map=(0, 1), destination_map=(0, 2), kind="warp", source_coordinates=((1, 1),), destination_coordinates=((2, 2),))
+    values = dict(
+        source_map=(0, 1),
+        destination_map=(0, 2),
+        kind="warp",
+        source_coordinates=((1, 1),),
+        destination_coordinates=((2, 2),),
+    )
     values.update(changes)
     return WorldEdge(**values)
 

@@ -254,7 +254,9 @@ def test_a_trainer_in_the_north_half_is_planned_from_the_south_half_through_the_
     from modules.navigation import NavigationActionType
 
     start = (ROUTE_104, (11, 39))
-    plan, route = _plan_with_route(_with_trainer_triggers(woods.observation(ROUTE_104, (11, 39))), start, _trainer_goal(25))
+    plan, route = _plan_with_route(
+        _with_trainer_triggers(woods.observation(ROUTE_104, (11, 39))), start, _trainer_goal(25)
+    )
     assert route.maps == (ROUTE_104, WOODS, ROUTE_104)
     warps = [action for action in plan.actions if action.action_type is NavigationActionType.WARP]
     assert [action.source[0] for action in warps] == [ROUTE_104, WOODS]
@@ -264,6 +266,8 @@ def test_a_trainer_in_the_south_half_is_planned_from_the_north_half_through_the_
     """Billy (local id 28) is in the south half; from the north half the same way round."""
 
     start = (ROUTE_104, (10, 29))
-    plan, route = _plan_with_route(_with_trainer_triggers(woods.observation(ROUTE_104, (10, 29))), start, _trainer_goal(28))
+    plan, route = _plan_with_route(
+        _with_trainer_triggers(woods.observation(ROUTE_104, (10, 29))), start, _trainer_goal(28)
+    )
     assert route.maps == (ROUTE_104, WOODS, ROUTE_104)
     assert plan.actions

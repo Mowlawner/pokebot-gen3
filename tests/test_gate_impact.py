@@ -23,7 +23,13 @@ def _graph() -> tuple[WorldMapGraph, WorldEdge, WorldEdge, WorldEdge, WorldEdge]
     middle_target = WorldEdge(middle, target, "warp", ((0, 0),), ((0, 0),), warp_index=0)
     detour = WorldEdge(origin, alternate, "warp", ((0, 0),), ((0, 0),), warp_index=1)
     alternate_target = WorldEdge(alternate, target, "warp", ((0, 0),), ((0, 0),), warp_index=0)
-    return WorldMapGraph((gated, middle_target, detour, alternate_target)), gated, middle_target, detour, alternate_target
+    return (
+        WorldMapGraph((gated, middle_target, detour, alternate_target)),
+        gated,
+        middle_target,
+        detour,
+        alternate_target,
+    )
 
 
 def _candidate() -> GateCandidate:

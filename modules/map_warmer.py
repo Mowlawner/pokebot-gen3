@@ -124,9 +124,7 @@ class MapWarmer:
         if self._announced or self._report is None:
             return
         self._announced = True
-        self._report(
-            f"MAP_WARMER_DONE: built={self.built} failed={len(self.failed)} busy_s={self.busy_seconds:.1f}"
-        )
+        self._report(f"MAP_WARMER_DONE: built={self.built} failed={len(self.failed)} busy_s={self.busy_seconds:.1f}")
 
 
 __all__ = ["MapWarmer", "DEFAULT_DUTY"]

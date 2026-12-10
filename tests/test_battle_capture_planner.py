@@ -89,9 +89,7 @@ class CapturePlanChoiceTests(unittest.TestCase):
 
     def test_a_move_that_would_knock_out_the_target_is_not_used(self):
         # 8-12 damage against 10 HP knocks the target out most of the time.
-        choice = choose_capture_plan(
-            capture_context(opponent_hp=10, moves=(PlannerMove(0, "Slam", 8, 12),))
-        )
+        choice = choose_capture_plan(capture_context(opponent_hp=10, moves=(PlannerMove(0, "Slam", 8, 12),)))
 
         self.assertEqual(choice.plan.weaken_turns, 0)
 
@@ -172,9 +170,7 @@ class CaptureCriticalHitTests(unittest.TestCase):
     def test_our_critical_hit_is_a_knockout_risk_even_when_normal_damage_is_not(self):
         # Tackle 3-4 cannot knock out a 7 HP target, but a critical hit (double
         # the maximum, 8) can: exactly the 1-in-16 critical chance.
-        plans, _ = evaluate_capture_plans(
-            capture_context(opponent_hp=7, moves=(PlannerMove(0, "Tackle", 3, 4),))
-        )
+        plans, _ = evaluate_capture_plans(capture_context(opponent_hp=7, moves=(PlannerMove(0, "Tackle", 3, 4),)))
         one_move = next(plan for plan in plans if plan.weaken_turns == 1)
 
         self.assertAlmostEqual(one_move.target_ko_probability, 1 / 16, places=4)
@@ -185,9 +181,7 @@ class CaptureCriticalHitTests(unittest.TestCase):
                 active_hp=12,
                 active_max_hp=12,
                 opponent_moves=(
-                    PlannerOpponentMove(
-                        "Tackle", 5, 7, accuracy=1.0, critical_damage_max=critical_damage
-                    ),
+                    PlannerOpponentMove("Tackle", 5, 7, accuracy=1.0, critical_damage_max=critical_damage),
                 ),
             )
             plans, _ = evaluate_capture_plans(context)
@@ -237,9 +231,7 @@ class CapturePreconditionTests(unittest.TestCase):
         self.assertDefers(opponent_moves=(), opponent_damage_max=None)
 
     def test_a_bare_damage_ceiling_is_enough_to_model_the_response(self):
-        self.assertIsNotNone(
-            choose_capture_plan(capture_context(opponent_moves=(), opponent_damage_max=4))
-        )
+        self.assertIsNotNone(choose_capture_plan(capture_context(opponent_moves=(), opponent_damage_max=4)))
 
     def test_status_and_unsupported_moves_are_never_used_to_weaken(self):
         context = capture_context(
@@ -379,7 +371,9 @@ class CaptureSwitchTests(unittest.TestCase):
         self.assertFalse(choice.risk_accepted)
         self.assertEqual(choice.relaxed_bench_bound, 0.06)
         self.assertGreater(choice.plan.active_faint_probability, 0.03)
-        self.assertLess(choice.plan.active_faint_probability, min(plan.active_faint_probability for plan in lead_plans) / 4)
+        self.assertLess(
+            choice.plan.active_faint_probability, min(plan.active_faint_probability for plan in lead_plans) / 4
+        )
 
     def test_a_bench_catcher_with_a_likely_knockout_is_never_relaxed_into(self):
         # 36 HP is about 7.5% (past the cap) and 33 HP about 11%: both stay risk-accepted least-risky plans, which the planner turns into a flee.
@@ -472,9 +466,7 @@ class CaptureSwitchTests(unittest.TestCase):
         direct, _ = evaluate_capture_plans(sturdy_lead)
         throw_now = next(plan for plan in direct if plan.weaken_turns == 0)
 
-        self.assertGreaterEqual(
-            throw_after_switch.active_faint_probability, throw_now.active_faint_probability
-        )
+        self.assertGreaterEqual(throw_after_switch.active_faint_probability, throw_now.active_faint_probability)
 
 
 if __name__ == "__main__":
@@ -515,16 +507,12 @@ class CaptureFleeTests(unittest.TestCase):
         self.assertIsNot(decision.action, PlannerAction.RunAway)
 
     def test_a_safe_switch_is_preferred_to_fleeing(self):
-        decision = BattlePlanner().plan(
-            fragile_context(can_run=True, escape_confidence=PlannerConfidence.HIGH)
-        )
+        decision = BattlePlanner().plan(fragile_context(can_run=True, escape_confidence=PlannerConfidence.HIGH))
 
         self.assertIs(decision.action, PlannerAction.SwitchPokemon)
 
     def test_a_healthy_lead_captures_rather_than_flees(self):
-        decision = BattlePlanner().plan(
-            capture_context(can_run=True, escape_confidence=PlannerConfidence.HIGH)
-        )
+        decision = BattlePlanner().plan(capture_context(can_run=True, escape_confidence=PlannerConfidence.HIGH))
 
         self.assertIsNot(decision.action, PlannerAction.RunAway)
 
@@ -634,9 +622,7 @@ class PerMemberIncomingDamageTests(unittest.TestCase):
 
     def test_a_missing_critical_figure_scales_the_leads_critical(self):
         # incoming=14 is double the lead's 7, so the lead's critical of 14 becomes 28.
-        (line,) = describe_switch_candidates(
-            fragile_context(switches=(switch_candidate(hp=100, incoming=14),))
-        )
+        (line,) = describe_switch_candidates(fragile_context(switches=(switch_candidate(hp=100, incoming=14),)))
 
         self.assertIn("worst hit 28", line)
 
@@ -713,8 +699,13 @@ class HealPlanTests(unittest.TestCase):
 
     def test_a_free_switch_is_preferred_to_spending_an_item(self):
         bench = PlannerSwitch(
-            party_index=1, name="Bench", hp=40, max_hp=40, incoming_damage_max=4,
-            incoming_critical_damage_max=8, moves=(PlannerMove(0, "Tackle", 3, 4),),
+            party_index=1,
+            name="Bench",
+            hp=40,
+            max_hp=40,
+            incoming_damage_max=4,
+            incoming_critical_damage_max=8,
+            moves=(PlannerMove(0, "Tackle", 3, 4),),
         )
         context = self.hurt(switches=(bench,), can_switch=True, active_party_index=0)
         choice = choose_capture_plan(context)
@@ -750,12 +741,21 @@ class TrainingFightTests(unittest.TestCase):
     def training_context(self, **changes):
         # Run 25: a Lv3 Poochyena (17 HP) against a Lotad (17 HP) whose Astonish does 1 to 2.
         values = dict(
-            active_name="Edna", active_hp=17, active_max_hp=17,
-            opponent_name="Lotad", opponent_hp=17, opponent_max_hp=17,
+            active_name="Edna",
+            active_hp=17,
+            active_max_hp=17,
+            opponent_name="Lotad",
+            opponent_hp=17,
+            opponent_max_hp=17,
             moves=(PlannerMove(0, "Tackle", 3, 4, accuracy=1.0),),
             opponent_moves=(PlannerOpponentMove("Astonish", 1, 2, accuracy=1.0, critical_damage_max=4),),
-            items=(), is_wild=True, capture_target=False, capture_available=False,
-            battle_objective="training", can_run=True, opponent_response_facts_complete=True,
+            items=(),
+            is_wild=True,
+            capture_target=False,
+            capture_available=False,
+            battle_objective="training",
+            can_run=True,
+            opponent_response_facts_complete=True,
             campaign_owned=True,
         )
         values.update(changes)
@@ -796,7 +796,9 @@ class TrainingFightTests(unittest.TestCase):
 
         from modules.battle_capture_planner import choose_training_fight
 
-        slow_kill = self.training_context(opponent_hp=40, opponent_max_hp=40)  # cannot be shown to finish: too many turns
+        slow_kill = self.training_context(
+            opponent_hp=40, opponent_max_hp=40
+        )  # cannot be shown to finish: too many turns
         self.assertIsNone(choose_training_fight(slow_kill))
         attempt = choose_training_fight(slow_kill, until_unsafe=True)
         self.assertIsNotNone(attempt)
@@ -810,7 +812,9 @@ class TrainingFightTests(unittest.TestCase):
         from modules.battle_capture_planner import choose_training_fight
 
         worn = self.training_context(
-            opponent_hp=40, opponent_max_hp=40, active_hp=4,
+            opponent_hp=40,
+            opponent_max_hp=40,
+            active_hp=4,
             opponent_moves=(PlannerOpponentMove("Tackle", 3, 4, accuracy=1.0, critical_damage_max=8),),
         )
         self.assertIsNone(choose_training_fight(worn, until_unsafe=True))
@@ -836,18 +840,32 @@ class TrainingRotationTests(unittest.TestCase):
 
     def context(self, partner=None, **changes):
         partner = partner or PlannerSwitch(
-            1, "Partner", 30, 30, 3,
+            1,
+            "Partner",
+            30,
+            30,
+            3,
             moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),),
         )
         values = dict(
-            active_name="Ralts", active_hp=17, active_max_hp=17,
-            opponent_name="Zigzagoon", opponent_hp=17, opponent_max_hp=17,
+            active_name="Ralts",
+            active_hp=17,
+            active_max_hp=17,
+            opponent_name="Zigzagoon",
+            opponent_hp=17,
+            opponent_max_hp=17,
             moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),),
             switches=(partner, PlannerSwitch(2, "Backup", 28, 28, 3, moves=(PlannerMove(0, "Scratch", 3, 4),))),
             opponent_moves=(PlannerOpponentMove("Tackle", 2, 3, accuracy=1.0, critical_damage_max=6),),
-            items=(), is_wild=True, capture_target=False, capture_available=False,
-            battle_objective="training", can_run=True, can_switch=True,
-            opponent_response_facts_complete=True, campaign_owned=True,
+            items=(),
+            is_wild=True,
+            capture_target=False,
+            capture_available=False,
+            battle_objective="training",
+            can_run=True,
+            can_switch=True,
+            opponent_response_facts_complete=True,
+            campaign_owned=True,
         )
         values.update(changes)
         return capture_context(**values)
@@ -855,7 +873,9 @@ class TrainingRotationTests(unittest.TestCase):
     def test_no_attack_lead_rotates_to_a_healthy_partner(self):
         from modules.battle_capture_planner import choose_training_rotation
 
-        alone = self.context(switches=(PlannerSwitch(1, "Partner", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)),))
+        alone = self.context(
+            switches=(PlannerSwitch(1, "Partner", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)),)
+        )
         rotation = choose_training_rotation(alone)
         self.assertIsNotNone(rotation)
         self.assertEqual(rotation.party_index, 1)
@@ -876,7 +896,9 @@ class TrainingRotationTests(unittest.TestCase):
         base = dict(partner=partner, switches=(partner, helper))
         self.assertIsNotNone(choose_training_rotation(self.context(**base)))
         self.assertIsNone(choose_training_rotation(self.context(ceiling_blocked_indices=(1,), **base)))
-        self.assertIsNotNone(choose_training_rotation(self.context(ceiling_blocked_indices=(2,), **base)))  # another slot: no effect
+        self.assertIsNotNone(
+            choose_training_rotation(self.context(ceiling_blocked_indices=(2,), **base))
+        )  # another slot: no effect
 
     def test_a_lead_that_can_finish_safely_does_not_rotate(self):
         decision = BattlePlanner().plan(self.context(moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),)))
@@ -885,7 +907,9 @@ class TrainingRotationTests(unittest.TestCase):
     def test_a_swap_out_hazard_blocks_the_rotation(self):
         from modules.battle_capture_planner import choose_training_rotation
 
-        self.assertIsNone(choose_training_rotation(self.context(swap_out_hazard="Pursuit hits a Pokémon switching out")))
+        self.assertIsNone(
+            choose_training_rotation(self.context(swap_out_hazard="Pursuit hits a Pokémon switching out"))
+        )
 
     def test_a_hurt_partner_is_never_used(self):
         from modules.battle_capture_planner import choose_training_rotation
@@ -918,7 +942,9 @@ class TrainingChainTests(unittest.TestCase):
 
     # The finisher is close to its planned target: one share of the reward (30 of 60) uses up all its remaining room (30), the only thing a longer
     # chain saves (``participant_limit``). Bench members are as sturdy as the finisher, so one entry hit is a small part of a whole fight.
-    FINISHER = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=30.0)
+    FINISHER = PlannerSwitch(
+        1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=30.0
+    )
 
     def bench(self, index, level, hp=30, **changes):
         values = dict(moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),), level=level)
@@ -927,15 +953,27 @@ class TrainingChainTests(unittest.TestCase):
 
     def context(self, *switches, **changes):
         values = dict(
-            active_name="Wingull", active_party_index=0, active_hp=13, active_max_hp=13,
-            opponent_name="Wurmple", opponent_hp=17, opponent_max_hp=17,
+            active_name="Wingull",
+            active_party_index=0,
+            active_hp=13,
+            active_max_hp=13,
+            opponent_name="Wurmple",
+            opponent_hp=17,
+            opponent_max_hp=17,
             moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),),
             switches=(self.FINISHER, *switches),
             opponent_moves=(PlannerOpponentMove("Tackle", 2, 3, accuracy=1.0, critical_damage_max=6),),
-            items=(), is_wild=True, capture_target=False, capture_available=False,
-            battle_objective="training", can_run=True, can_switch=True,
-            opponent_response_facts_complete=True, campaign_owned=True,
-            experience_participants=(0,), experience_reward=60,
+            items=(),
+            is_wild=True,
+            capture_target=False,
+            capture_available=False,
+            battle_objective="training",
+            can_run=True,
+            can_switch=True,
+            opponent_response_facts_complete=True,
+            campaign_owned=True,
+            experience_participants=(0,),
+            experience_reward=60,
         )
         values.update(changes)
         return capture_context(**values)
@@ -954,16 +992,28 @@ class TrainingChainTests(unittest.TestCase):
 
         # Bench 3 is already in (switch streak 1, two participants so far): another bench member may still join before the finisher.
         # (A four-member chain only pays against a long fight, so the foe has more HP here: the finisher needs several turns.)
-        tight = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=20.0)
+        tight = PlannerSwitch(
+            1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=20.0
+        )
         one_in = self.context(
-            self.bench(2, level=4), switch_streak=1, experience_participants=(0, 3), active_party_index=3, active_name="Bench3",
-            opponent_hp=40, opponent_max_hp=40, switches=(tight, self.bench(2, level=4)),
+            self.bench(2, level=4),
+            switch_streak=1,
+            experience_participants=(0, 3),
+            active_party_index=3,
+            active_name="Bench3",
+            opponent_hp=40,
+            opponent_max_hp=40,
+            switches=(tight, self.bench(2, level=4)),
         )
         step = choose_training_rotation(one_in)
         self.assertTrue(step.chain and step.party_index == 2)
         # Three participants are in (the cap is four, one place is kept for the finisher): the next step is the finisher.
         packed = self.context(
-            self.bench(2, level=4), switch_streak=2, experience_participants=(0, 3, 4), active_party_index=4, active_name="Bench4"
+            self.bench(2, level=4),
+            switch_streak=2,
+            experience_participants=(0, 3, 4),
+            active_party_index=4,
+            active_name="Bench4",
         )
         finisher = choose_training_rotation(packed)
         self.assertFalse(finisher.chain)
@@ -976,7 +1026,9 @@ class TrainingChainTests(unittest.TestCase):
         # Baseline: the finisher is at its target, the bench is sturdy: the chain forms.
         self.assertTrue(choose_training_rotation(self.context(member)).chain)
         # The finisher still has room: its share is not wasted, so a second participant is all there is to gain (straight to the finisher).
-        roomy = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=500.0)
+        roomy = PlannerSwitch(
+            1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9, exp_room=500.0
+        )
         self.assertFalse(choose_training_rotation(self.context(member, switches=(roomy, member))).chain)
         # Nothing known about the finisher's room or the reward: never enlarge the chain on a guess.
         unknown = PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=9)
@@ -1074,8 +1126,13 @@ class OpponentBideTests(unittest.TestCase):
 
         choice = choose_capture_plan(
             self.bide_context(
-                active_hp=22, active_max_hp=22, opponent_hp=9, opponent_max_hp=18,
-                opponent_bide_turns=1, opponent_bide_damage=9, switches=(),
+                active_hp=22,
+                active_max_hp=22,
+                opponent_hp=9,
+                opponent_max_hp=18,
+                opponent_bide_turns=1,
+                opponent_bide_damage=9,
+                switches=(),
             )
         )
         self.assertIsNotNone(choice)
@@ -1146,15 +1203,17 @@ class AbortAwareCaptureTests(unittest.TestCase):
         self.assertGreater(throw_now.active_faint_probability, 0.03)
 
     def test_without_certain_escape_the_open_loop_model_is_unchanged(self):
-        for changes in (dict(can_run=False), dict(escape_confidence=PlannerConfidence.MEDIUM), dict(escape_confidence=PlannerConfidence.INSUFFICIENT)):
+        for changes in (
+            dict(can_run=False),
+            dict(escape_confidence=PlannerConfidence.MEDIUM),
+            dict(escape_confidence=PlannerConfidence.INSUFFICIENT),
+        ):
             plans, _ = evaluate_capture_plans(self.taillow(**changes))
             throw_now = next(plan for plan in plans if plan.weaken_turns == 0)
             self.assertGreater(throw_now.active_faint_probability, 0.3, changes)
 
     def test_a_sturdy_lead_still_weakens_first_and_keeps_its_zero_risk(self):
-        choice = choose_capture_plan(
-            capture_context(can_run=True, escape_confidence=PlannerConfidence.HIGH)
-        )
+        choice = choose_capture_plan(capture_context(can_run=True, escape_confidence=PlannerConfidence.HIGH))
 
         self.assertFalse(choice.risk_accepted)
         self.assertGreater(choice.plan.weaken_turns, 0)
@@ -1162,9 +1221,7 @@ class AbortAwareCaptureTests(unittest.TestCase):
         self.assertGreater(choice.plan.capture_probability, 0.95)
 
     def test_a_running_bide_keeps_the_open_loop_model(self):
-        plans, _ = evaluate_capture_plans(
-            self.taillow(opponent_bide_turns=2, opponent_bide_damage=10)
-        )
+        plans, _ = evaluate_capture_plans(self.taillow(opponent_bide_turns=2, opponent_bide_damage=10))
         throw_now = next(plan for plan in plans if plan.weaken_turns == 0)
 
         self.assertGreater(throw_now.active_faint_probability, 0.0)

@@ -306,7 +306,11 @@ def assess_campaign_reachability(
         derived_gates = ()
     if derived_gates:
         defeated = _recorded_defeated_trainer_ids() if defeated_trainer_ids is None else frozenset(defeated_trainer_ids)
-        registered = {getattr(checkpoint, "trainer_affordance_id", None) for checkpoint in checkpoints if getattr(checkpoint, "mandatory", False)}
+        registered = {
+            getattr(checkpoint, "trainer_affordance_id", None)
+            for checkpoint in checkpoints
+            if getattr(checkpoint, "mandatory", False)
+        }
         for gate_map, gate_id in derived_gates:
             trainer_id = gate_id.lstrip("~")
             if trainer_id in defeated or trainer_id in registered:

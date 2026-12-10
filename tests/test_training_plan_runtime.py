@@ -8,7 +8,15 @@ from modules.nuzlocke.training_schedule import Assignment
 BASE = frozenset({"Cascoon", "Poochyena", "Silcoon", "Slakoth", "Wurmple"})
 TABLE = [
     SimpleNamespace(species=SimpleNamespace(name=n), encounter_rate=r, min_level=3, max_level=6)
-    for n, r in (("Poochyena", 30), ("Wurmple", 25), ("Shroomish", 15), ("Silcoon", 10), ("Cascoon", 10), ("Taillow", 5), ("Slakoth", 5))
+    for n, r in (
+        ("Poochyena", 30),
+        ("Wurmple", 25),
+        ("Shroomish", 15),
+        ("Silcoon", 10),
+        ("Cascoon", 10),
+        ("Taillow", 5),
+        ("Slakoth", 5),
+    )
 ]
 STEPS = {
     "Mudkip": ((9, BASE), (13, BASE | {"Shroomish", "Taillow"})),
@@ -17,7 +25,9 @@ STEPS = {
 
 
 def mon(name, level, hp=20):
-    species = SimpleNamespace(name=name, types=(), level_up_type=SimpleNamespace(get_experience_needed_for_level=lambda lv: lv**3))
+    species = SimpleNamespace(
+        name=name, types=(), level_up_type=SimpleNamespace(get_experience_needed_for_level=lambda lv: lv**3)
+    )
     return SimpleNamespace(nickname=name, species=species, level=level, current_hp=hp, total_hp=hp, is_egg=False)
 
 

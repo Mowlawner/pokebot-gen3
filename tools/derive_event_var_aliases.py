@@ -75,8 +75,16 @@ def pair_up(emerald: dict, ruby: dict) -> list[dict]:
             for rkind, rx, ry, rvar, rvalue, rscript in hits:
                 pairs.append(
                     {
-                        "map": map_name, "kind": kind, "matched_by": matched_by, "emerald_var": evar, "ruby_var": rvar,
-                        "emerald_value": evalue, "ruby_value": rvalue, "emerald_script": escript, "ruby_script": rscript, "tile": [ex, ey] if kind == "coord" else None,
+                        "map": map_name,
+                        "kind": kind,
+                        "matched_by": matched_by,
+                        "emerald_var": evar,
+                        "ruby_var": rvar,
+                        "emerald_value": evalue,
+                        "ruby_value": rvalue,
+                        "emerald_script": escript,
+                        "ruby_script": rscript,
+                        "tile": [ex, ey] if kind == "coord" else None,
                     }
                 )
     return pairs
@@ -98,7 +106,9 @@ def derive(emerald_tree: Path, ruby_tree: Path, ruby_names: set[str] | None = No
             continue
         rvar = next(iter(targets))
         if any(row["emerald_value"] != row["ruby_value"] for row in rows):
-            conflicts[logical] = f"{rvar} but a condition value differs: {[(r['map'], r['emerald_value'], r['ruby_value']) for r in rows if r['emerald_value'] != r['ruby_value']][:3]}"
+            conflicts[logical] = (
+                f"{rvar} but a condition value differs: {[(r['map'], r['emerald_value'], r['ruby_value']) for r in rows if r['emerald_value'] != r['ruby_value']][:3]}"
+            )
             continue
         native = rvar.removeprefix("VAR_")
         if ruby_names is not None and native not in ruby_names:
@@ -127,10 +137,14 @@ def main(argv: list[str] | None = None) -> int:
     result = derive(Path(args.emerald_tree), Path(args.ruby_tree), ruby_names)
     renamed = {k: v for k, v in result["aliases"].items() if k != v["native"]}
     same = [k for k, v in result["aliases"].items() if k == v["native"]]
-    print(f"{len(result['aliases'])} Emerald variables have scene evidence in both games: {len(same)} keep their name, {len(renamed)} are named differently")
+    print(
+        f"{len(result['aliases'])} Emerald variables have scene evidence in both games: {len(same)} keep their name, {len(renamed)} are named differently"
+    )
     for logical, row in sorted(renamed.items()):
         first = row["evidence"][0]
-        print(f"  {logical} -> {row['native']}  ({len(row['evidence'])} scene(s), e.g. {first['map']} {first['kind']} {first['matched_by']} {first['emerald_script']}={first['emerald_value']})")
+        print(
+            f"  {logical} -> {row['native']}  ({len(row['evidence'])} scene(s), e.g. {first['map']} {first['kind']} {first['matched_by']} {first['emerald_script']}={first['emerald_value']})"
+        )
     for logical, why in sorted(result["weak"].items()):
         print(f"  WEAK {logical}: {why}")
     for logical, why in sorted(result["conflicts"].items()):
@@ -141,7 +155,16 @@ def main(argv: list[str] | None = None) -> int:
             "ruby_source_revision": revision(Path(args.ruby_tree)),
             "emerald_source_revision": revision(Path(args.emerald_tree)),
             "aliases": {k: v["native"] for k, v in sorted(renamed.items())},
-            "evidence": {k: [{f: row[f] for f in ("map", "kind", "matched_by", "emerald_script", "ruby_script", "emerald_value", "tile")} for row in v["evidence"]] for k, v in sorted(renamed.items())},
+            "evidence": {
+                k: [
+                    {
+                        f: row[f]
+                        for f in ("map", "kind", "matched_by", "emerald_script", "ruby_script", "emerald_value", "tile")
+                    }
+                    for row in v["evidence"]
+                ]
+                for k, v in sorted(renamed.items())
+            },
             "conflicts": result["conflicts"],
             "weak": result["weak"],
         }

@@ -95,7 +95,11 @@ def observe_dialogue(
     state = dialogue_state_snapshot() if state is None else state
     lifecycle = field_message_lifecycle_active or state[0]
     birch_task = next(
-        (name for name in ((state[9] if len(state) > 9 else ()) or ()) if name.startswith(NEW_GAME_SPEECH_TASK_PREFIXES)),
+        (
+            name
+            for name in ((state[9] if len(state) > 9 else ()) or ())
+            if name.startswith(NEW_GAME_SPEECH_TASK_PREFIXES)
+        ),
         None,
     )
     predicate = advanceable_predicate or is_emerald_field_dialogue_advanceable

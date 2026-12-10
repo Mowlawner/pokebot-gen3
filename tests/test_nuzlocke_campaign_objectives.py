@@ -334,7 +334,9 @@ class CampaignObjectiveTests(unittest.TestCase):
         tiles = ((10, 10), (11, 10))
         with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=tiles):
             campaign_objectives_module._walkability_cache.clear()
-            blocked = evaluate_encounter_opportunity(state, opportunity, progression, graph=TileGraph("gated", ("surf",)))
+            blocked = evaluate_encounter_opportunity(
+                state, opportunity, progression, graph=TileGraph("gated", ("surf",))
+            )
             campaign_objectives_module._walkability_cache.clear()
             walkable = evaluate_encounter_opportunity(state, opportunity, progression, graph=TileGraph("reachable"))
             campaign_objectives_module._walkability_cache.clear()
@@ -366,7 +368,10 @@ class CampaignObjectiveTests(unittest.TestCase):
         with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=tiles):
             campaign_objectives_module._walkability_cache.clear()
             graph = Graph(["unreachable", "reachable", "reachable"])
-            self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, graph, MapRSE.ROUTE115.value), (True, ()))
+            self.assertEqual(
+                campaign_objectives_module.encounter_tiles_are_walkable(located, graph, MapRSE.ROUTE115.value),
+                (True, ()),
+            )
             self.assertEqual(graph.calls, 2)
             campaign_objectives_module._walkability_cache.clear()
             outcome = campaign_objectives_module.encounter_tiles_are_walkable(
@@ -375,11 +380,20 @@ class CampaignObjectiveTests(unittest.TestCase):
             self.assertEqual(outcome, (False, ("no encounter tile is reachable on foot",)))
         # no tile provider, no position and no tiles each say "cannot tell"
         no_provider = type("G", (), {"reachability": None})()
-        self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, no_provider, MapRSE.ROUTE115.value), (None, ()))
+        self.assertEqual(
+            campaign_objectives_module.encounter_tiles_are_walkable(located, no_provider, MapRSE.ROUTE115.value),
+            (None, ()),
+        )
         unlocated = replace(located, coordinates=Fact.unavailable())
-        self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(unlocated, Graph([]), MapRSE.ROUTE115.value), (None, ()))
+        self.assertEqual(
+            campaign_objectives_module.encounter_tiles_are_walkable(unlocated, Graph([]), MapRSE.ROUTE115.value),
+            (None, ()),
+        )
         with patch.object(campaign_objectives_module, "_encounter_tile_positions", return_value=()):
-            self.assertEqual(campaign_objectives_module.encounter_tiles_are_walkable(located, Graph([]), MapRSE.ROUTE115.value), (None, ()))
+            self.assertEqual(
+                campaign_objectives_module.encounter_tiles_are_walkable(located, Graph([]), MapRSE.ROUTE115.value),
+                (None, ()),
+            )
 
     def test_a_map_with_no_land_encounter_tile_is_closed_only_where_the_rom_reads_encounter_tiles_exactly(self):
         """Kanto's Route 21 South has a land table but only water encounter tiles; Hoenn's detector cannot see cave floors, so zero there stays unknown."""
@@ -550,9 +564,7 @@ class CampaignObjectiveTests(unittest.TestCase):
             "_current_campaign_encounter_candidates",
             side_effect=lambda _state, location: candidates[location],
         ):
-            selection = campaign_objectives_module._select_available_campaign_tasks(
-                (required, route104, woods), state
-            )
+            selection = campaign_objectives_module._select_available_campaign_tasks((required, route104, woods), state)
 
         self.assertEqual(selection.objective.objective_id, route104.objective_id)
         self.assertTrue(any(row["task_id"] == woods.objective_id for row in selection.encounter_portfolio))
@@ -605,9 +617,7 @@ class CampaignObjectiveTests(unittest.TestCase):
             )
             self.assertEqual(selection.objective.objective_id, route_103.objective_id)
 
-            selection = campaign_objectives_module._select_available_campaign_tasks(
-                (required, route_102), state
-            )
+            selection = campaign_objectives_module._select_available_campaign_tasks((required, route_102), state)
             self.assertEqual(selection.objective.objective_id, route_102.objective_id)
 
     def test_large_detour_competes_with_preferred_encounter_in_one_portfolio(self):
@@ -648,9 +658,7 @@ class CampaignObjectiveTests(unittest.TestCase):
         )
         state = self.state(campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True))
         candidates = {
-            preferred.destination: (
-                EncounterCandidate(preferred.destination, EncounterMethod.LAND, ("Zigzagoon",)),
-            ),
+            preferred.destination: (EncounterCandidate(preferred.destination, EncounterMethod.LAND, ("Zigzagoon",)),),
             deferred.destination: (
                 EncounterCandidate(
                     deferred.destination,
@@ -682,21 +690,24 @@ class CampaignObjectiveTests(unittest.TestCase):
             self.objective("complete_petalburg_wally", self.predicate("reached", False)),
             destination=MapRSE.PETALBURG_CITY.value,
         )
-        route_101 = replace(encounter_task(MapRSE.ROUTE101.value), encounter_evaluation=replace(
-            EncounterEvaluation(
-                task_id="route101",
-                location=MapRSE.ROUTE101.value,
-                progression_destination=MapRSE.PETALBURG_CITY.value,
-                classification=EncounterClassification.LARGE_DETOUR,
-                recommendation=EncounterRecommendation.DEFER,
-                direct_progression_cost=10,
-                encounter_cost=20,
-                encounter_to_progression_cost=10,
-                via_encounter_cost=30,
-                detour_cost=20,
-                detour_ratio=2.0,
-            )
-        ))
+        route_101 = replace(
+            encounter_task(MapRSE.ROUTE101.value),
+            encounter_evaluation=replace(
+                EncounterEvaluation(
+                    task_id="route101",
+                    location=MapRSE.ROUTE101.value,
+                    progression_destination=MapRSE.PETALBURG_CITY.value,
+                    classification=EncounterClassification.LARGE_DETOUR,
+                    recommendation=EncounterRecommendation.DEFER,
+                    direct_progression_cost=10,
+                    encounter_cost=20,
+                    encounter_to_progression_cost=10,
+                    via_encounter_cost=30,
+                    detour_cost=20,
+                    detour_ratio=2.0,
+                )
+            ),
+        )
         route_102 = replace(route_101, objective_id="obtain_encounter:0:17", destination=MapRSE.ROUTE102.value)
         state = replace(
             self.state(campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True)),
@@ -743,9 +754,7 @@ class CampaignObjectiveTests(unittest.TestCase):
             "_current_campaign_encounter_candidates",
             return_value=(candidate,),
         ):
-            selection = campaign_objectives_module._select_available_campaign_tasks(
-                (required, detour), state
-            )
+            selection = campaign_objectives_module._select_available_campaign_tasks((required, detour), state)
 
         self.assertEqual(selection.objective.objective_id, detour.objective_id)
         self.assertIn("route102:first_poochyena", selection.reason)
@@ -893,9 +902,7 @@ class CampaignObjectiveTests(unittest.TestCase):
             "_current_campaign_encounter_candidates",
             return_value=(),
         ):
-            selection = campaign_objectives_module._select_available_campaign_tasks(
-                (required, encounter), self.state()
-            )
+            selection = campaign_objectives_module._select_available_campaign_tasks((required, encounter), self.state())
 
         self.assertEqual(selection.objective.objective_id, required.objective_id)
         detail = selection.selection_diagnostics[0]
@@ -1444,16 +1451,14 @@ class CampaignObjectiveTests(unittest.TestCase):
         for balls in (1, 3, 4):
             selection = select_available_campaign_task(self.state(balls=balls, campaign_facts=facts))
             self.assertTrue(
-                selection.objective is None
-                or selection.objective.objective_id != "restock_pokeballs",
+                selection.objective is None or selection.objective.objective_id != "restock_pokeballs",
                 balls,
             )
 
         sufficient_facts = replace(facts, pokeballs_sufficient=Fact.known(True))
         sufficient_selection = select_available_campaign_task(self.state(balls=5, campaign_facts=sufficient_facts))
         self.assertTrue(
-            sufficient_selection.objective is None
-            or sufficient_selection.objective.objective_id != "restock_pokeballs"
+            sufficient_selection.objective is None or sufficient_selection.objective.objective_id != "restock_pokeballs"
         )
 
     def test_a_blocked_encounter_names_its_first_unmet_prerequisite(self):
@@ -1473,15 +1478,20 @@ class CampaignObjectiveTests(unittest.TestCase):
         self.assertEqual(blocked_encounter_reasons(state, (task,), {"obtain_encounter:3:20"}), {})
 
     def test_a_given_up_encounter_says_so_with_the_error_not_a_campaign_rule(self):
-        from modules.nuzlocke.campaign_objectives import blocked_encounter_reasons, campaign_progress_signature, encounter_task
+        from modules.nuzlocke.campaign_objectives import (
+            blocked_encounter_reasons,
+            campaign_progress_signature,
+            encounter_task,
+        )
 
         facts = replace(self.facts(pokedex_received=True, pokeballs_ready=True), pokeballs_sufficient=Fact.known(True))
         state = self.state(balls=5, campaign_facts=facts)
         task = encounter_task((3, 39))
         blocked = {task.objective_id: campaign_progress_signature(state)}
         errors = {task.objective_id: "NavigationError: No legal route from Pallet Town to Route 21 North"}
-        with patch.object(campaign_objectives_module.context, "campaign_blocked_objectives", blocked, create=True), patch.object(
-            campaign_objectives_module.context, "campaign_blocked_reasons", errors, create=True
+        with (
+            patch.object(campaign_objectives_module.context, "campaign_blocked_objectives", blocked, create=True),
+            patch.object(campaign_objectives_module.context, "campaign_blocked_reasons", errors, create=True),
         ):
             reasons = blocked_encounter_reasons(state, (task,), set())
         (reason,) = reasons
@@ -1503,10 +1513,7 @@ class CampaignObjectiveTests(unittest.TestCase):
 
         received = replace(unknown_receipt, pokeballs_received=Fact.known(True))
         selection = select_available_campaign_task(self.state(balls=0, campaign_facts=received))
-        self.assertTrue(
-            selection.objective is None
-            or selection.objective.objective_id != "restock_pokeballs"
-        )
+        self.assertTrue(selection.objective is None or selection.objective.objective_id != "restock_pokeballs")
 
     def test_low_ball_reserve_suppresses_encounters_until_restock_is_selected(self):
         facts = replace(
@@ -1533,13 +1540,15 @@ class CampaignObjectiveTests(unittest.TestCase):
         graph = WorldMapGraph(
             (
                 WorldEdge(MapRSE.OLDALE_TOWN.value, MapRSE.ROUTE102.value, "connection", (), (), estimated_cost=4),
-                WorldEdge(MapRSE.ROUTE102.value, MapRSE.PETALBURG_CITY_GYM.value, "connection", (), (), estimated_cost=6),
-                WorldEdge(MapRSE.OLDALE_TOWN.value, MapRSE.PETALBURG_CITY_GYM.value, "connection", (), (), estimated_cost=10),
+                WorldEdge(
+                    MapRSE.ROUTE102.value, MapRSE.PETALBURG_CITY_GYM.value, "connection", (), (), estimated_cost=6
+                ),
+                WorldEdge(
+                    MapRSE.OLDALE_TOWN.value, MapRSE.PETALBURG_CITY_GYM.value, "connection", (), (), estimated_cost=10
+                ),
             )
         )
-        opportunity = campaign_objectives_module.EncounterOpportunity(
-            MapRSE.ROUTE102.value, True, False, True
-        )
+        opportunity = campaign_objectives_module.EncounterOpportunity(MapRSE.ROUTE102.value, True, False, True)
         with (
             patch.object(campaign_objectives_module, "encounter_opportunities", return_value=(opportunity,)),
             patch.object(campaign_objectives_module, "get_world_map_graph", return_value=graph),
@@ -1683,9 +1692,7 @@ class CampaignObjectiveTests(unittest.TestCase):
         # The theft scene cannot be reached before the badge, whatever else is true.
         state = self.state(campaign_facts=self.facts(**woods_done, visited_rustboro=True, devon_goods_recovered=True))
         self.assertEqual(select_available_campaign_task(state).objective.objective_id, "prepare_roxanne")
-        state = self.state(
-            campaign_facts=self.facts(**woods_done, visited_rustboro=True, first_badge_obtained=True)
-        )
+        state = self.state(campaign_facts=self.facts(**woods_done, visited_rustboro=True, first_badge_obtained=True))
         self.assertEqual(
             select_available_campaign_task(state).objective.objective_id,
             "complete_rustboro_goods_stolen",
@@ -1903,9 +1910,19 @@ class CampaignObjectiveTests(unittest.TestCase):
             **{
                 name: True
                 for name in (
-                    "text_speed_fast", "new_game_setup_complete", "wall_clock_set", "rival_met", "birch_rescued",
-                    "starter_obtained", "intro_rival_battle_complete", "pokedex_received", "pokeballs_available",
-                    "pokeballs_ready", "nuzlocke_started", "pokeballs_received", "petalburg_wally_scene_complete",
+                    "text_speed_fast",
+                    "new_game_setup_complete",
+                    "wall_clock_set",
+                    "rival_met",
+                    "birch_rescued",
+                    "starter_obtained",
+                    "intro_rival_battle_complete",
+                    "pokedex_received",
+                    "pokeballs_available",
+                    "pokeballs_ready",
+                    "nuzlocke_started",
+                    "pokeballs_received",
+                    "petalburg_wally_scene_complete",
                     "petalburg_woods_scene_complete",
                 )
             }
@@ -1978,7 +1995,9 @@ class CampaignObjectiveTests(unittest.TestCase):
         )
         state = self.state(campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True))
 
-        current_checkpoint = assess_campaign_reachability(state, MapRSE.ROUTE102.value, graph=graph, checkpoints=REGISTERED)
+        current_checkpoint = assess_campaign_reachability(
+            state, MapRSE.ROUTE102.value, graph=graph, checkpoints=REGISTERED
+        )
         future_route = assess_campaign_reachability(state, MapRSE.ROUTE111.value, graph=graph, checkpoints=REGISTERED)
 
         self.assertEqual(current_checkpoint.status, CampaignReachabilityStatus.REACHABLE_NOW)
@@ -1997,7 +2016,9 @@ class CampaignObjectiveTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            assess_campaign_reachability(cleared_state, MapRSE.ROUTE111.value, graph=graph, checkpoints=REGISTERED).status,
+            assess_campaign_reachability(
+                cleared_state, MapRSE.ROUTE111.value, graph=graph, checkpoints=REGISTERED
+            ).status,
             CampaignReachabilityStatus.REACHABLE_NOW,
         )
 
@@ -2130,9 +2151,7 @@ class CampaignObjectiveTests(unittest.TestCase):
 
     def test_unknown_badge_does_not_open_future_map(self):
         graph = WorldMapGraph(
-            (
-                WorldEdge(MapRSE.OLDALE_TOWN.value, MapRSE.ROUTE111.value, "connection", (), (), estimated_cost=1),
-            )
+            (WorldEdge(MapRSE.OLDALE_TOWN.value, MapRSE.ROUTE111.value, "connection", (), (), estimated_cost=1),)
         )
         state = replace(
             self.state(campaign_facts=self.facts(pokedex_received=True, pokeballs_ready=True)),
@@ -2147,8 +2166,17 @@ class CampaignObjectiveTests(unittest.TestCase):
     def test_new_mauville_requires_surf_and_basement_key(self):
         graph = WorldMapGraph(
             (
-                WorldEdge(MapRSE.OLDALE_TOWN.value, MapRSE.NEW_MAUVILLE_ENTRANCE.value, "connection", (), (), estimated_cost=1),
-                WorldEdge(MapRSE.NEW_MAUVILLE_ENTRANCE.value, MapRSE.NEW_MAUVILLE_INSIDE.value, "warp", (), (), estimated_cost=1),
+                WorldEdge(
+                    MapRSE.OLDALE_TOWN.value, MapRSE.NEW_MAUVILLE_ENTRANCE.value, "connection", (), (), estimated_cost=1
+                ),
+                WorldEdge(
+                    MapRSE.NEW_MAUVILLE_ENTRANCE.value,
+                    MapRSE.NEW_MAUVILLE_INSIDE.value,
+                    "warp",
+                    (),
+                    (),
+                    estimated_cost=1,
+                ),
             )
         )
         requirements = (

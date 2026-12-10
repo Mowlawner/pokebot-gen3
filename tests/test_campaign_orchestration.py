@@ -139,9 +139,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
         )
         self.assertIsNone(
             _trainer_risk_selected_for_engagement(
-                SimpleNamespace(
-                    trainer_risks=(TrainerRouteRisk("trainer:cheap", TrainerAvoidability.COSTLY),)
-                ),
+                SimpleNamespace(trainer_risks=(TrainerRouteRisk("trainer:cheap", TrainerAvoidability.COSTLY),)),
                 CampaignReadinessPolicy(),
             )
         )
@@ -193,7 +191,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
         )
         route = NavigationPlan(
             actions=(
-            NavigationAction(
+                NavigationAction(
                     NavigationActionType.MOVE,
                     direction=object(),
                     source=(MapRSE.ROUTE102.value, (1, 1)),
@@ -251,7 +249,9 @@ class CampaignOrchestrationTests(unittest.TestCase):
                 patch.object(campaign_module, "_remember_defeated_trainer") as remember,
                 patch.object(campaign_module, "notify_battle_ended"),
                 patch.object(campaign_module, "diagnostic_print"),
-                patch.object(campaign_module, "runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=())),
+                patch.object(
+                    campaign_module, "runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=())
+                ),
                 patch.object(campaign_module, "get_party", return_value=()),
             ):
                 mode.on_battle_ended(BattleOutcome.Won)
@@ -279,10 +279,14 @@ class CampaignOrchestrationTests(unittest.TestCase):
         with (
             patch.object(campaign_module.context, "campaign_trainer_checkpoint", planned),
             patch.object(campaign_module.context, "campaign_trainer_facts", (planned,)),
-            patch.object(campaign_module, "get_battle_state", return_value=SimpleNamespace(
-                is_trainer_battle=True,
-                opponent=SimpleNamespace(active_battler=object()),
-            )),
+            patch.object(
+                campaign_module,
+                "get_battle_state",
+                return_value=SimpleNamespace(
+                    is_trainer_battle=True,
+                    opponent=SimpleNamespace(active_battler=object()),
+                ),
+            ),
             patch.object(campaign_module, "trainer_checkpoint_for_battle", return_value=live),
         ):
             latched = _trainer_checkpoints_for_battle_start()
@@ -333,14 +337,16 @@ class CampaignOrchestrationTests(unittest.TestCase):
             player_elevation=None,
             surfing=False,
             revision_key=lambda: ((), ()),
-            triggers=(SimpleNamespace(
-                trigger_id="static:trainer",
-                affordance_id="trainer:1",
-                hazard_kind="trainer",
-                condition_active=True,
-                hazard_locations=frozenset({((1, 2), (4, 4))}),
-                engagement_locations=frozenset(),
-            ),),
+            triggers=(
+                SimpleNamespace(
+                    trigger_id="static:trainer",
+                    affordance_id="trainer:1",
+                    hazard_kind="trainer",
+                    condition_active=True,
+                    hazard_locations=frozenset({((1, 2), (4, 4))}),
+                    engagement_locations=frozenset(),
+                ),
+            ),
         )
         changed = SimpleNamespace(
             facing=None,
@@ -348,14 +354,16 @@ class CampaignOrchestrationTests(unittest.TestCase):
             player_elevation=None,
             surfing=False,
             revision_key=lambda: ((), ()),
-            triggers=(SimpleNamespace(
-                trigger_id="static:trainer",
-                affordance_id="trainer:1",
-                hazard_kind="trainer",
-                condition_active=True,
-                hazard_locations=frozenset({((1, 2), (4, 5))}),
-                engagement_locations=frozenset(),
-            ),),
+            triggers=(
+                SimpleNamespace(
+                    trigger_id="static:trainer",
+                    affordance_id="trainer:1",
+                    hazard_kind="trainer",
+                    condition_active=True,
+                    hazard_locations=frozenset({((1, 2), (4, 5))}),
+                    engagement_locations=frozenset(),
+                ),
+            ),
         )
 
         target = object()
@@ -372,15 +380,17 @@ class CampaignOrchestrationTests(unittest.TestCase):
             player_elevation=None,
             surfing=False,
             revision_key=lambda: ((), ()),
-            triggers=(SimpleNamespace(
-                trigger_id="static:trainer",
-                affordance_id="trainer:1",
-                hazard_kind="trainer",
-                condition_active=True,
-                trainer_defeated=False,
-                hazard_locations=frozenset({((1, 2), (4, 4))}),
-                engagement_locations=frozenset({((1, 2), (4, 5))}),
-            ),),
+            triggers=(
+                SimpleNamespace(
+                    trigger_id="static:trainer",
+                    affordance_id="trainer:1",
+                    hazard_kind="trainer",
+                    condition_active=True,
+                    trainer_defeated=False,
+                    hazard_locations=frozenset({((1, 2), (4, 4))}),
+                    engagement_locations=frozenset({((1, 2), (4, 5))}),
+                ),
+            ),
         )
         changed = SimpleNamespace(
             facing=None,
@@ -388,15 +398,17 @@ class CampaignOrchestrationTests(unittest.TestCase):
             player_elevation=None,
             surfing=False,
             revision_key=lambda: ((), ()),
-            triggers=(SimpleNamespace(
-                trigger_id="static:trainer",
-                affordance_id="trainer:1",
-                hazard_kind="trainer",
-                condition_active=True,
-                trainer_defeated=False,
-                hazard_locations=frozenset({((1, 2), (4, 4))}),
-                engagement_locations=frozenset({((1, 2), (4, 6))}),
-            ),),
+            triggers=(
+                SimpleNamespace(
+                    trigger_id="static:trainer",
+                    affordance_id="trainer:1",
+                    hazard_kind="trainer",
+                    condition_active=True,
+                    trainer_defeated=False,
+                    hazard_locations=frozenset({((1, 2), (4, 4))}),
+                    engagement_locations=frozenset({((1, 2), (4, 6))}),
+                ),
+            ),
         )
 
         target = object()
@@ -734,7 +746,9 @@ class CampaignOrchestrationTests(unittest.TestCase):
             hazard_locations=frozenset(),
             hazard_kind="trainer",
         )
-        route = NavigationPlan(actions=(), destination=(MapRSE.PETALBURG_CITY.value, (1, 1)), forced_trainer_exposure=True)
+        route = NavigationPlan(
+            actions=(), destination=(MapRSE.PETALBURG_CITY.value, (1, 1)), forced_trainer_exposure=True
+        )
         overworld = SimpleNamespace(
             map_id=MapRSE.ROUTE102.value,
             objects=(),
@@ -1247,7 +1261,9 @@ class CampaignOrchestrationTests(unittest.TestCase):
             party=(),
             party_available=False,
             player_available=False,
-            player=SimpleNamespace(map_group=MapRSE.ROUTE104.value[0], map_number=MapRSE.ROUTE104.value[1], coordinates=(8, 18)),
+            player=SimpleNamespace(
+                map_group=MapRSE.ROUTE104.value[0], map_number=MapRSE.ROUTE104.value[1], coordinates=(8, 18)
+            ),
         )
         resources = ResourceSnapshot(
             (PartyResource(7, 10),),
@@ -1737,7 +1753,9 @@ class CampaignOrchestrationTests(unittest.TestCase):
 
         def step():
             steps.append(1)
-            return SimpleNamespace(status=SimpleNamespace(value="complete"), objective_id=None, reason="campaign goal is complete")
+            return SimpleNamespace(
+                status=SimpleNamespace(value="complete"), objective_id=None, reason="campaign goal is complete"
+            )
 
         mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
         mode.controller = SimpleNamespace(step=step)
@@ -1825,9 +1843,7 @@ class CampaignOrchestrationTests(unittest.TestCase):
         mode._readiness_scheduler = SimpleNamespace(invalidate=lambda *_: None)
 
         selected = object()
-        with patch(
-            "modules.modes.campaign.NuzlockeLevelBalancingBattleStrategy", return_value=selected
-        ) as factory:
+        with patch("modules.modes.campaign.NuzlockeLevelBalancingBattleStrategy", return_value=selected) as factory:
             self.assertIs(mode.on_battle_started(None), selected)
         factory.assert_called_once_with()
 
@@ -1903,7 +1919,9 @@ class AdvisoryRouteAnalysisBackoffTests(unittest.TestCase):
 
     def test_the_first_attempt_keeps_the_original_budget_and_cooldown(self):
         self.assertEqual(campaign_module._advisory_route_budget(0), 8.0)
-        self.assertEqual(campaign_module._advisory_route_cooldown(1), campaign_module._ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS)
+        self.assertEqual(
+            campaign_module._advisory_route_cooldown(1), campaign_module._ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS
+        )
 
     def test_a_request_that_keeps_timing_out_is_given_up_on_instead_of_reported_pending(self):
         mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
@@ -1921,8 +1939,12 @@ class AdvisoryRouteAnalysisBackoffTests(unittest.TestCase):
 
         mode._background_route_planner = Planner()
         world = SimpleNamespace(
-            facing=None, running_shoes=False, player_elevation=None, surfing=False,
-            revision_key=lambda: ((), ()), triggers=(),
+            facing=None,
+            running_shoes=False,
+            player_elevation=None,
+            surfing=False,
+            revision_key=lambda: ((), ()),
+            triggers=(),
         )
         goal = object()
         clock = SimpleNamespace(now=1000.0)
@@ -1954,12 +1976,19 @@ class WildBattleIntentRecordTests(unittest.TestCase):
             patch.object(campaign_module, "context", fake_context),
             patch.object(campaign_module, "print_always", lambda message: printed.append(message())),
         ):
-            campaign_module._report_wild_battle_intent("wild_boundary", SimpleNamespace(value="training"), controller, objective)
+            campaign_module._report_wild_battle_intent(
+                "wild_boundary", SimpleNamespace(value="training"), controller, objective
+            )
         self.assertEqual(len(printed), 1)
         text = printed[0]
         for fragment in (
-            "CAMPAIGN_WILD_BATTLE_INTENT", "intent='training'", "objective='obtain_encounter:24:11'",
-            "preparation_target='Route 102 grass'", "preparation_ceiling=9", "phase='PREPARATION'", "loop_mounted=True",
+            "CAMPAIGN_WILD_BATTLE_INTENT",
+            "intent='training'",
+            "objective='obtain_encounter:24:11'",
+            "preparation_target='Route 102 grass'",
+            "preparation_ceiling=9",
+            "phase='PREPARATION'",
+            "loop_mounted=True",
         ):
             self.assertIn(fragment, text)
 

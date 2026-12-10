@@ -207,14 +207,8 @@ class ProgressionReadinessDiagnostic:
     def needs_status_recovery(self) -> bool:
         """Return whether a living observed member has a curable status."""
 
-        party_needs_recovery = any(
-            _status_is_curable(member.status)
-            for member in self.party
-            if member.usable
-        )
-        resource_needs_recovery = bool(
-            self.resource_snapshot and self.resource_snapshot.needs_status_recovery
-        )
+        party_needs_recovery = any(_status_is_curable(member.status) for member in self.party if member.usable)
+        resource_needs_recovery = bool(self.resource_snapshot and self.resource_snapshot.needs_status_recovery)
         return party_needs_recovery or resource_needs_recovery
 
     def as_dict(self) -> dict[str, Any]:
@@ -337,10 +331,7 @@ class ReadinessObservationScheduler:
         if self._cached is None and self._transient_result is not None and self._tick_count < self._retry_after_tick:
             self._last_observation_was_cache_hit = True
             return self._transient_result
-        can_reuse = (
-            self._cached is not None
-            and self._cached_key == key
-        )
+        can_reuse = self._cached is not None and self._cached_key == key
         cache_miss_reason = None
         if can_reuse and _readiness_observation_is_transient(self._cached):
             if self._transient_context is not None:
@@ -521,14 +512,19 @@ class CampaignReadinessPolicy:
         if not self.engage_all_trainers:
             return False
         avoidability = getattr(getattr(risk, "avoidability", None), "value", None)
-        threshold = self._TRAINER_RISK_ORDER.get(getattr(self.trainer_risk_prepare_at, "value", self.trainer_risk_prepare_at))
+        threshold = self._TRAINER_RISK_ORDER.get(
+            getattr(self.trainer_risk_prepare_at, "value", self.trainer_risk_prepare_at)
+        )
         value = self._TRAINER_RISK_ORDER.get(avoidability)
         return value is not None and (threshold is None or value < threshold)
 
     def trainer_risk_requires_engagement(self, risk) -> bool:
         """Return whether route risk justifies mounting trainer preparation."""
 
-        if self.engage_all_trainers and getattr(getattr(risk, "avoidability", None), "value", None) in self._TRAINER_RISK_ORDER:
+        if (
+            self.engage_all_trainers
+            and getattr(getattr(risk, "avoidability", None), "value", None) in self._TRAINER_RISK_ORDER
+        ):
             return True
         avoidability = getattr(getattr(risk, "avoidability", None), "value", None)
         threshold_name = getattr(self.trainer_risk_prepare_at, "value", self.trainer_risk_prepare_at)
@@ -659,9 +655,8 @@ class CampaignReadinessPolicy:
         if critical:
             return self._recovery_result(readiness, ReadinessReason.CRITICAL_PARTY_HP)
         trainer_readiness = getattr(readiness, "trainer_readiness", None)
-        trainer_targeted = (
-            _is_trainer_engagement_goal(getattr(readiness, "navigation_goal", None))
-            or getattr(readiness, "trainer_engagement_required", False)
+        trainer_targeted = _is_trainer_engagement_goal(getattr(readiness, "navigation_goal", None)) or getattr(
+            readiness, "trainer_engagement_required", False
         )
         # A known trainer supplies a modeled health floor. The generic 25%
         # emergency threshold is intentionally too late for a party member
@@ -771,8 +766,7 @@ class CampaignReadinessPolicy:
         ):
             return ReadinessResult(ReadinessDecision.CONTINUE, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
         unknown_route_hazard = any(
-            getattr(risk, "confidence", "known") == "unknown"
-            and getattr(risk, "exposed_on_normal_route", False)
+            getattr(risk, "confidence", "known") == "unknown" and getattr(risk, "exposed_on_normal_route", False)
             for risk in getattr(readiness, "trainer_risks", ())
         )
         if unknown_route_hazard:
@@ -803,10 +797,7 @@ class CampaignReadinessPolicy:
                 # cannot change a healthy party's matchup. Send healthy,
                 # underprepared parties to the bounded training capability so
                 # the same readiness result cannot repeat forever.
-                if (
-                    not restock_transaction_active
-                    and opportunistic_threshold
-                ):
+                if not restock_transaction_active and opportunistic_threshold:
                     if self._opportunistic_recovery_available(readiness):
                         return self._recovery_result(readiness, ReadinessReason.OPPORTUNISTIC_RECOVERY)
                 return ReadinessResult(ReadinessDecision.PREPARE, ReadinessReason.TRAINER_BATTLE_UNREADY)
@@ -942,8 +933,7 @@ class CampaignReadinessPolicy:
             # route merely because the parent objective has no comparable
             # continuation (a common boundary near a map entrance).
             return bool(
-                getattr(readiness, "targetless", False)
-                and self._completed_nearby_recovery_available(readiness)
+                getattr(readiness, "targetless", False) and self._completed_nearby_recovery_available(readiness)
             )
         selected = (
             min(candidates, key=lambda candidate: (candidate.detour, candidate.total_cost)) if candidates else None
@@ -978,11 +968,7 @@ class CampaignReadinessPolicy:
         recovery = getattr(readiness, "recovery", None)
         available = bool(recovery and recovery.center_available)
         safe = bool(recovery and recovery.safe_to_reach_center)
-        return bool(
-            available
-            and safe
-            and getattr(recovery, "route", None) is not None
-        )
+        return bool(available and safe and getattr(recovery, "route", None) is not None)
 
     @staticmethod
     def _recovery_result(readiness: ProgressionReadinessDiagnostic, reason: ReadinessReason) -> ReadinessResult:

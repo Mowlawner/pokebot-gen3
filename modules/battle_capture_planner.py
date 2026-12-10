@@ -175,11 +175,7 @@ def _is_plain_damaging_move(move: Any) -> bool:
 def _strongest_opponent_move(context: Any):
     """The opponent's highest-damage supported move against the Pokémon in play, or ``None``."""
 
-    moves = [
-        move
-        for move in getattr(context, "opponent_moves", ())
-        if getattr(move, "mechanics_supported", True)
-    ]
+    moves = [move for move in getattr(context, "opponent_moves", ()) if getattr(move, "mechanics_supported", True)]
     if not moves:
         return None
     return max(
@@ -245,7 +241,9 @@ def _opponent_turn_outcomes(context: Any, config: CaptureConfig) -> tuple[Damage
 def _best_own_hit(moves: Any) -> int:
     """Largest damage one of ``moves`` (a plain damaging move) can deal; the most a Bide can store from one of our attacks."""
 
-    return max((int(getattr(move, "damage_max", 0) or 0) for move in moves or () if _is_plain_damaging_move(move)), default=0)
+    return max(
+        (int(getattr(move, "damage_max", 0) or 0) for move in moves or () if _is_plain_damaging_move(move)), default=0
+    )
 
 
 def _bide_opening(
@@ -310,10 +308,7 @@ def _faint_table(
         table.append(max(0.0, min(1.0, 1.0 - sum(alive.values()))))
     if not truant:
         return table
-    return [
-        table[min(len(table) - 1, (n + 1) // 2 if not loafing else n // 2)]
-        for n in range(len(table))
-    ]
+    return [table[min(len(table) - 1, (n + 1) // 2 if not loafing else n // 2)] for n in range(len(table))]
 
 
 def _catch_probability(context: Any, ball: Any, opponent_hp: int) -> float:
@@ -460,7 +455,9 @@ def _evaluate_plan_with_abort(
     outcomes_for_move = (
         ()
         if move is None
-        else move_outcomes(int(move.damage_min), int(move.damage_max), float(move.accuracy), points=config.damage_points)
+        else move_outcomes(
+            int(move.damage_min), int(move.damage_max), float(move.accuracy), points=config.damage_points
+        )
     )
     false_swipe = move is not None and getattr(move, "effect", None) == "FALSE_SWIPE"
 
@@ -548,7 +545,9 @@ def _usable_balls(context: Any) -> list[Any]:
     ]
 
 
-def evaluate_capture_plans(context: Any, config: CaptureConfig = CaptureConfig()) -> tuple[list[CapturePlan], list[Any]] | None:
+def evaluate_capture_plans(
+    context: Any, config: CaptureConfig = CaptureConfig()
+) -> tuple[list[CapturePlan], list[Any]] | None:
     """Evaluate every plan, or ``None`` when the battle cannot be modeled soundly."""
 
     if getattr(context, "battle_objective", None) != "capture":
@@ -862,7 +861,10 @@ def choose_training_fight(
             if faint > config.training_max_active_faint_probability:
                 continue
         fight = TrainingFight(int(move.index), str(move.name), turns, faint)
-        if best is None or (fight.turns_to_ko, fight.active_faint_probability) < (best.turns_to_ko, best.active_faint_probability):
+        if best is None or (fight.turns_to_ko, fight.active_faint_probability) < (
+            best.turns_to_ko,
+            best.active_faint_probability,
+        ):
             best = fight
     return best
 
@@ -938,7 +940,9 @@ def _rotation_may_continue(context: Any) -> bool:
     return streak < TRAINING_MAX_PARTICIPANTS and participants >= streak + 1
 
 
-def _chain_is_worth_extending(context: Any, config: CaptureConfig, finisher: "TrainingRotation", participants: set, admissible) -> bool:
+def _chain_is_worth_extending(
+    context: Any, config: CaptureConfig, finisher: "TrainingRotation", participants: set, admissible
+) -> bool:
     """Whether one more bench member should share this foe's experience before the finisher, by the harm it costs (``participant_limit``).
 
     The planned participant count for this foe (lead, chain and finisher) comes from the foe's damage and status chance, the finisher's and each
@@ -951,14 +955,23 @@ def _chain_is_worth_extending(context: Any, config: CaptureConfig, finisher: "Tr
     damage = _opponent_turn_outcomes(context, config)
     strongest = _strongest_opponent_move(context)
     finisher_member = next(
-        (item for item in getattr(context, "switches", ()) if getattr(item, "party_index", None) == finisher.party_index), None
+        (
+            item
+            for item in getattr(context, "switches", ())
+            if getattr(item, "party_index", None) == finisher.party_index
+        ),
+        None,
     )
     if not damage or strongest is None or finisher_member is None:
         return False
     expected = sum(outcome.probability * outcome.damage for outcome in damage)
     worst = max((outcome.damage for outcome in damage), default=0)
     status_effects = {"POISON_HIT", "PARALYZE_HIT", "SLEEP", "POISON", "PARALYZE", "TOXIC", "CONFUSE", "BURN_HIT"}
-    status = float(getattr(strongest, "secondary_accuracy", 0.0) or 0.0) if getattr(strongest, "effect", None) in status_effects else 0.0
+    status = (
+        float(getattr(strongest, "secondary_accuracy", 0.0) or 0.0)
+        if getattr(strongest, "effect", None) in status_effects
+        else 0.0
+    )
     foe = FoeFacts(expected, worst, status, float(max(1, finisher.turns_to_ko)))
     # How much of the finisher's remaining room one share would use up. A finisher is only eligible while its room covers its share
     # (``_room_covers_share``), so nothing is lost past its target; the cost is the headroom it spends, which the plan wanted for the members
@@ -971,7 +984,9 @@ def _chain_is_worth_extending(context: Any, config: CaptureConfig, finisher: "Tr
         leak = max(0.0, min(1.0, (reward / max(2, len(participants) + 1)) / room))
     plan = plan_participants(
         foe,
-        MemberFacts(str(finisher.name), int(getattr(finisher_member, "hp", 0) or 0), float(finisher.partner_faint_probability)),
+        MemberFacts(
+            str(finisher.name), int(getattr(finisher_member, "hp", 0) or 0), float(finisher.partner_faint_probability)
+        ),
         [
             MemberFacts(str(getattr(item, "name", "")), int(getattr(item, "hp", 0) or 0), float(faint))
             for item, faint in admissible
@@ -985,7 +1000,14 @@ def _chain_is_worth_extending(context: Any, config: CaptureConfig, finisher: "Tr
     from modules.nuzlocke.log_once import log_once
 
     log_once(
-        ("participant_plan", str(getattr(context, "opponent_name", "")), len(participants), plan.participants, extend, round(leak, 1)),
+        (
+            "participant_plan",
+            str(getattr(context, "opponent_name", "")),
+            len(participants),
+            plan.participants,
+            extend,
+            round(leak, 1),
+        ),
         lambda: (
             "CAMPAIGN_PARTICIPANT_PLAN: "
             f"foe={getattr(context, 'opponent_name', None)!r} so_far={len(participants)} planned={plan.participants} "
@@ -996,7 +1018,9 @@ def _chain_is_worth_extending(context: Any, config: CaptureConfig, finisher: "Tr
     return extend
 
 
-def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "TrainingRotation") -> "TrainingRotation | None":
+def _choose_chain_member(
+    context: Any, config: CaptureConfig, finisher: "TrainingRotation"
+) -> "TrainingRotation | None":
     """The next bench member to share this fight's experience before the finisher comes in, or ``None``.
 
     The starter's share of a fight is 1 / participants, so every extra bench member that takes part first dilutes it and levels the bench
@@ -1014,7 +1038,12 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
     admissible: list = []
     for candidate in getattr(context, "switches", ()):
         index = getattr(candidate, "party_index", None)
-        if index in (active_index, finisher.party_index) or index in blocked or index in participants or index in recent:
+        if (
+            index in (active_index, finisher.party_index)
+            or index in blocked
+            or index in participants
+            or index in recent
+        ):
             continue
         if not _room_covers_share(context, candidate):
             continue
@@ -1046,9 +1075,7 @@ def _choose_chain_member(context: Any, config: CaptureConfig, finisher: "Trainin
     if not _chain_is_worth_extending(context, config, finisher, participants, admissible):
         return None
     _key, candidate, faint = best
-    return TrainingRotation(
-        int(candidate.party_index), str(candidate.name), -1, "", 0, float(faint), True, chain=True
-    )
+    return TrainingRotation(int(candidate.party_index), str(candidate.name), -1, "", 0, float(faint), True, chain=True)
 
 
 def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig()) -> TrainingRotation | None:
@@ -1101,7 +1128,8 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
             continue
         backup = any(
             other is not candidate
-            and int(getattr(other, "hp", 0) or 0) >= ROTATION_MIN_PARTNER_HP_FRACTION * int(getattr(other, "max_hp", 0) or 1)
+            and int(getattr(other, "hp", 0) or 0)
+            >= ROTATION_MIN_PARTNER_HP_FRACTION * int(getattr(other, "max_hp", 0) or 1)
             for other in bench
         )
         bound = ROTATION_MAX_PARTNER_FAINT if backup else ROTATION_MAX_PARTNER_FAINT_NO_BACKUP
@@ -1199,7 +1227,10 @@ def choose_capture_plan(context: Any, config: CaptureConfig = CaptureConfig()) -
         return CaptureChoice(chosen, ball, others_of(chosen, everything))
 
     # Fleeing burns the area's only first encounter, so before it the best bench catcher gets a modestly higher bound, never past the cap.
-    relaxed = min(config.max_active_faint_probability + config.bench_catcher_extra_faint_probability, config.bench_catcher_faint_cap)
+    relaxed = min(
+        config.max_active_faint_probability + config.bench_catcher_extra_faint_probability,
+        config.bench_catcher_faint_cap,
+    )
     relaxed_switches = [plan for plan in switch_plans if plan.active_faint_probability <= relaxed]
     if relaxed > config.max_active_faint_probability and relaxed_switches:
         chosen = _best(relaxed_switches, config)

@@ -213,9 +213,7 @@ def test_boss_preparation_uses_a_higher_critical_hp_threshold():
     policy = CampaignReadinessPolicy()
     safe_route = route_analysis(51)
 
-    preparation = policy.evaluate(
-        readiness(9, objective_id="prepare_roxanne", route_analysis_value=safe_route)
-    )
+    preparation = policy.evaluate(readiness(9, objective_id="prepare_roxanne", route_analysis_value=safe_route))
     ordinary = policy.evaluate(readiness(9, route_analysis_value=safe_route))
 
     assert preparation == type(preparation)(ReadinessDecision.RECOVER, ReadinessReason.CRITICAL_PARTY_HP)
@@ -230,7 +228,10 @@ def test_policy_critical_hp_at_or_below_threshold_before_trainer_recovers():
     # An optional heal is advisory: with a trainer imminent, no Center known and no route analysis it must keep going, never
     # sit in an unresolved UNKNOWN (run 16 idled 11,400 controller steps on that). Critical HP above still recovers.
     result = policy.evaluate(readiness(5, trainer=trainer))
-    assert (result.decision, result.reason) == (ReadinessDecision.CONTINUE, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
+    assert (result.decision, result.reason) == (
+        ReadinessDecision.CONTINUE,
+        ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE,
+    )
 
 
 def test_petalburg_woods_uses_a_higher_recovery_threshold():
@@ -628,8 +629,12 @@ def test_a_party_that_cannot_carry_a_first_encounter_capture_recovers_first():
 
 
 def test_without_the_flag_the_same_party_continues():
-    assert CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=False)).decision is ReadinessDecision.CONTINUE
-    assert CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=None)).decision is ReadinessDecision.CONTINUE
+    assert (
+        CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=False)).decision is ReadinessDecision.CONTINUE
+    )
+    assert (
+        CampaignReadinessPolicy().evaluate(capture_diagnostic(15, unsafe=None)).decision is ReadinessDecision.CONTINUE
+    )
 
 
 def test_capture_recovery_waits_instead_of_continuing_when_recovery_is_unknown():
@@ -662,7 +667,10 @@ def test_healing_comes_before_preparation():
 
 def test_a_party_that_is_covered_or_already_prepared_continues():
     for flag in (False, None):
-        assert CampaignReadinessPolicy().evaluate(prepared_diagnostic(unprepared=flag)).decision is ReadinessDecision.CONTINUE
+        assert (
+            CampaignReadinessPolicy().evaluate(prepared_diagnostic(unprepared=flag)).decision
+            is ReadinessDecision.CONTINUE
+        )
 
 
 def _unprepared_trainer_diagnostic(hp=20, recovery=None, recovery_availability=Availability.UNKNOWN, **extra):

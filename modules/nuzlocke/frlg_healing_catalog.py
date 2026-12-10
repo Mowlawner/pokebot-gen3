@@ -129,12 +129,18 @@ def healing_sources() -> tuple[HealingSourceFRLG, ...]:
 
 def healing_sources_for_map(map_id) -> tuple[HealingSourceFRLG, ...]:
     normalized_map = _map_id_value(map_id)
-    return tuple(source for source in HealingSourceFRLG if _normalized_location(source.outdoor_location)[0] == normalized_map)
+    return tuple(
+        source for source in HealingSourceFRLG if _normalized_location(source.outdoor_location)[0] == normalized_map
+    )
 
 
 def healing_source_for_destination(destination) -> HealingSourceFRLG | None:
     normalized_destination = _normalized_location(destination)
     return next(
-        (source for source in HealingSourceFRLG if _normalized_location(source.outdoor_location) == normalized_destination),
+        (
+            source
+            for source in HealingSourceFRLG
+            if _normalized_location(source.outdoor_location) == normalized_destination
+        ),
         None,
     )

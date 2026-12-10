@@ -37,7 +37,13 @@ def roster_key(cap: int, members: tuple, pc_members: tuple) -> tuple:
     """Identity of a projected roster: the cap and what each projected member is (species, level, HP, speed, moves)."""
 
     def one(member):
-        return (member.species, member.level, member.max_hp, member.speed, tuple(getattr(m.move, "name", None) for m in member.moves))
+        return (
+            member.species,
+            member.level,
+            member.max_hp,
+            member.speed,
+            tuple(getattr(m.move, "name", None) for m in member.moves),
+        )
 
     return (int(cap), tuple(one(m) for m in members), tuple(sorted(one(m) for m in pc_members)))
 

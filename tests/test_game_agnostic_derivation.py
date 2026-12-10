@@ -44,7 +44,10 @@ def test_the_default_game_follows_the_booted_rom(monkeypatch):
 
 @pytest.mark.parametrize(
     "game,variable,default",
-    [(FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))), (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald")))],
+    [
+        (FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))),
+        (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald"))),
+    ],
 )
 def test_the_artifact_is_what_its_source_derives(game, variable, default):
     root = Path(os.environ.get(variable, default))

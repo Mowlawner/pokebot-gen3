@@ -29,7 +29,10 @@ def test_the_record_box_is_excluded_from_roster_candidates():
     with patch("modules.trainer_readiness._party_member_from_live", _member_stub):
         everything = live_storage_readiness_members(_storage())
         living_only = live_storage_readiness_members(_storage(), excluded_box_numbers=frozenset({FAINTED_POKEMON_BOX}))
-    assert {member.name for member in everything} == {"Zigzagoon", "Torchic"}  # the bug: the boxed corpse reads back at full HP
+    assert {member.name for member in everything} == {
+        "Zigzagoon",
+        "Torchic",
+    }  # the bug: the boxed corpse reads back at full HP
     assert {member.name for member in living_only} == {"Zigzagoon"}
 
 

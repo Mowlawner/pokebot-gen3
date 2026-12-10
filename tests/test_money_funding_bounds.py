@@ -52,7 +52,11 @@ def run_body(candidates, navigations, *, avatar, state=GameState.OVERWORLD, mone
         patch.object(caps, "_money_trainer_candidates", side_effect=candidate_source),
         patch.object(caps, "_money_trainer_is_ready", return_value=True),
         patch.object(caps, "_await_healing_before_funding", return_value=iter(())),
-        patch.object(caps, "print_always", side_effect=lambda message: reports.append(message() if callable(message) else message)),
+        patch.object(
+            caps,
+            "print_always",
+            side_effect=lambda message: reports.append(message() if callable(message) else message),
+        ),
         patch.object(caps, "observation_driven_overworld_progression", side_effect=navigations) as navigate,
     ):
         frames = 0
@@ -283,7 +287,9 @@ class TestRegisteredGates:
             assert self.gate(status)[0] is False
 
     def test_a_failing_check_gates_nothing(self):
-        with patch("modules.nuzlocke.campaign_reachability.assess_campaign_reachability", side_effect=RuntimeError("x")):
+        with patch(
+            "modules.nuzlocke.campaign_reachability.assess_campaign_reachability", side_effect=RuntimeError("x")
+        ):
             assert caps._money_map_is_gated(object(), (0, 25), object()) is False
 
     def test_the_catalog_skips_gated_maps(self):
@@ -323,7 +329,9 @@ class TestRegisteredGates:
 class TestRestockWithoutARoute:
     def test_only_a_missing_route_releases_the_restock(self):
         with patch.object(caps, "_defer_restock_on_current_map") as defer, patch.object(caps, "print_always"):
-            assert caps._release_restock_for_missing_route("restock_recovery_items", RuntimeError("NavigationError: No legal route from A to B"))
+            assert caps._release_restock_for_missing_route(
+                "restock_recovery_items", RuntimeError("NavigationError: No legal route from A to B")
+            )
             defer.assert_called_once()
             defer.reset_mock()
             assert not caps._release_restock_for_missing_route("restock_recovery_items", RuntimeError("something else"))

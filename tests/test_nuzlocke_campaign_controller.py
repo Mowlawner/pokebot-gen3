@@ -106,11 +106,7 @@ class CampaignControllerTests(unittest.TestCase):
         # Calvin's sightline forms a trainer-avoidance wall.  The left-side
         # staging tiles are valid geometry, but the current position can only
         # reach the right-side candidates without entering the hazard.
-        coordinates = {
-            (x, y)
-            for x in range(34, 40)
-            for y in range(6, 18)
-        }
+        coordinates = {(x, y) for x in range(34, 40) for y in range(6, 18)}
         coordinates.update(
             {
                 (32, 15),
@@ -210,12 +206,15 @@ class CampaignControllerTests(unittest.TestCase):
         """A transient map boundary must not trigger a nested full map read."""
 
         interaction = SimpleNamespace(game_state=GameState.OVERWORLD)
-        with patch(
-            "modules.nuzlocke.campaign_controller.observe_interaction",
-            return_value=interaction,
-        ), patch(
-            "modules.nuzlocke.campaign_controller.observe_agent",
-            side_effect=AssertionError("readiness probe must not scan the overworld"),
+        with (
+            patch(
+                "modules.nuzlocke.campaign_controller.observe_interaction",
+                return_value=interaction,
+            ),
+            patch(
+                "modules.nuzlocke.campaign_controller.observe_agent",
+                side_effect=AssertionError("readiness probe must not scan the overworld"),
+            ),
         ):
             self.assertFalse(_actionable_scripted_interaction_is_active())
 
@@ -223,10 +222,13 @@ class CampaignControllerTests(unittest.TestCase):
         """A shared test emulator cannot grant campaign ownership in Manual."""
 
         interaction = SimpleNamespace(game_state=GameState.OVERWORLD)
-        with patch.object(context, "_current_bot_mode", "Manual"), patch(
-            "modules.nuzlocke.campaign_controller.observe_interaction",
-            return_value=interaction,
-        ) as observe:
+        with (
+            patch.object(context, "_current_bot_mode", "Manual"),
+            patch(
+                "modules.nuzlocke.campaign_controller.observe_interaction",
+                return_value=interaction,
+            ) as observe,
+        ):
             self.assertFalse(_actionable_scripted_interaction_is_active())
         observe.assert_not_called()
 
@@ -238,19 +240,25 @@ class CampaignControllerTests(unittest.TestCase):
             script_active=True,
             interaction_phase=InteractionPhase.SCRIPT_NATIVE_WAIT,
         )
-        with patch.object(context, "_current_bot_mode", "Campaign Progression"), patch(
-            "modules.nuzlocke.campaign_controller.observe_interaction",
-            return_value=interaction,
+        with (
+            patch.object(context, "_current_bot_mode", "Campaign Progression"),
+            patch(
+                "modules.nuzlocke.campaign_controller.observe_interaction",
+                return_value=interaction,
+            ),
         ):
             self.assertTrue(_actionable_scripted_interaction_is_active())
 
     def test_battle_transition_tasks_own_campaign_boundary_before_game_state_changes(self):
-        with patch(
-            "modules.nuzlocke.campaign_controller.get_game_state",
-            return_value=GameState.OVERWORLD,
-        ), patch(
-            "modules.nuzlocke.campaign_controller.get_tasks",
-            return_value=(SimpleNamespace(symbol="Task_BattleTransition_Intro"),),
+        with (
+            patch(
+                "modules.nuzlocke.campaign_controller.get_game_state",
+                return_value=GameState.OVERWORLD,
+            ),
+            patch(
+                "modules.nuzlocke.campaign_controller.get_tasks",
+                return_value=(SimpleNamespace(symbol="Task_BattleTransition_Intro"),),
+            ),
         ):
             self.assertEqual(
                 _campaign_battle_transition_active(),
@@ -271,12 +279,15 @@ class CampaignControllerTests(unittest.TestCase):
         controller._tactical_loop_objective_id = controller.current_objective_id
         controller._refresh_required = True
 
-        with patch(
-            "modules.nuzlocke.campaign_controller.get_game_state",
-            return_value=GameState.BATTLE_STARTING,
-        ), patch(
-            "modules.nuzlocke.campaign_controller.get_tasks",
-            return_value=(),
+        with (
+            patch(
+                "modules.nuzlocke.campaign_controller.get_game_state",
+                return_value=GameState.BATTLE_STARTING,
+            ),
+            patch(
+                "modules.nuzlocke.campaign_controller.get_tasks",
+                return_value=(),
+            ),
         ):
             state = controller.step()
 
@@ -295,10 +306,13 @@ class CampaignControllerTests(unittest.TestCase):
         controller.current_objective_id = objective_id
         fake_loop = SimpleNamespace(run=lambda: iter(()))
 
-        with patch.object(context, "campaign_continuation_route", (objective_id, continuation)), patch(
-            "modules.nuzlocke.campaign_controller.AgentControlLoop",
-            return_value=fake_loop,
-        ) as agent_loop:
+        with (
+            patch.object(context, "campaign_continuation_route", (objective_id, continuation)),
+            patch(
+                "modules.nuzlocke.campaign_controller.AgentControlLoop",
+                return_value=fake_loop,
+            ) as agent_loop,
+        ):
             controller._default_tactical_loop(goal)
 
         agent_loop.assert_called_once()
@@ -316,10 +330,13 @@ class CampaignControllerTests(unittest.TestCase):
         controller.current_objective_id = objective_id
         fake_loop = SimpleNamespace(run=lambda: iter(()))
 
-        with patch.object(context, "campaign_continuation_route", (objective_id, continuation)), patch(
-            "modules.nuzlocke.campaign_controller.AgentControlLoop",
-            return_value=fake_loop,
-        ) as agent_loop:
+        with (
+            patch.object(context, "campaign_continuation_route", (objective_id, continuation)),
+            patch(
+                "modules.nuzlocke.campaign_controller.AgentControlLoop",
+                return_value=fake_loop,
+            ) as agent_loop,
+        ):
             controller._default_tactical_loop(goal)
 
         # Trainer exposure now owns a staging generator. It discards the
@@ -441,7 +458,9 @@ class CampaignControllerTests(unittest.TestCase):
 
         def observe(goal=None):
             return SimpleNamespace(
-                overworld=SimpleNamespace(map_id=position["map"], player_coordinates=position["tile"], controllable=True)
+                overworld=SimpleNamespace(
+                    map_id=position["map"], player_coordinates=position["tile"], controllable=True
+                )
             )
 
         goals = []
@@ -471,7 +490,9 @@ class CampaignControllerTests(unittest.TestCase):
                 patch.object(controller, "_trainer_staging_location", return_value=staging),
                 patch("modules.nuzlocke.campaign_controller.observe_agent", side_effect=observe),
                 patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
-                patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+                patch(
+                    "modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan
+                ),
                 patch("modules.nuzlocke.campaign_controller.ensure_campaign_trainer_lead", new=rotate_lead),
                 patch(
                     "modules.nuzlocke.campaign_controller.AgentControlLoop",
@@ -511,7 +532,9 @@ class CampaignControllerTests(unittest.TestCase):
 
         def observe(goal=None):
             return SimpleNamespace(
-                overworld=SimpleNamespace(map_id=position["map"], player_coordinates=position["tile"], controllable=True)
+                overworld=SimpleNamespace(
+                    map_id=position["map"], player_coordinates=position["tile"], controllable=True
+                )
             )
 
         goals = []
@@ -531,7 +554,9 @@ class CampaignControllerTests(unittest.TestCase):
                 patch.object(controller, "_trainer_staging_location", return_value=staging),
                 patch("modules.nuzlocke.campaign_controller.observe_agent", side_effect=observe),
                 patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
-                patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+                patch(
+                    "modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan
+                ),
                 patch(
                     "modules.nuzlocke.campaign_controller.AgentControlLoop",
                     side_effect=lambda _observe, goal, **_kw: WalkLoop(goal),
@@ -619,7 +644,9 @@ class CampaignControllerTests(unittest.TestCase):
                 patch.object(controller, "request_readiness_recheck", side_effect=rechecks.append),
                 patch("modules.nuzlocke.campaign_controller.observe_agent", return_value=observation),
                 patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
-                patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+                patch(
+                    "modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan
+                ),
                 patch("modules.nuzlocke.campaign_controller.ensure_campaign_trainer_lead", new=rotate_lead),
                 patch("modules.nuzlocke.campaign_controller.AgentControlLoop", return_value=EngagementLoop()),
                 patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
@@ -655,7 +682,10 @@ class CampaignControllerTests(unittest.TestCase):
         printed = []
         with (
             patch("modules.pokemon_party.get_party", return_value=party),
-            patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)),
+            patch(
+                "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+                return_value=SimpleNamespace(campaign_facts=None),
+            ),
             patch("modules.nuzlocke.training_maps.nearby_encounter_maps", return_value=()),
             patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()),
             patch("modules.nuzlocke.encounter_outlook.active_boss_roster", return_value=("Roxanne", ())),
@@ -663,13 +693,17 @@ class CampaignControllerTests(unittest.TestCase):
             patch("modules.nuzlocke.resource_runtime._active_preparation_level_cap_for_runtime", return_value=15),
             patch("modules.nuzlocke.training_plan_runtime.plan_capture_training", return_value=outcome),
             patch("modules.nuzlocke.identity.PokemonIdentity.from_pokemon", side_effect=lambda p: ("id", p.nickname)),
-            patch("modules.nuzlocke.campaign_controller.print_always", lambda m: printed.append(m() if callable(m) else m)),
+            patch(
+                "modules.nuzlocke.campaign_controller.print_always", lambda m: printed.append(m() if callable(m) else m)
+            ),
         ):
             controller._plan_capture_training("obtain_encounter:24:11", (), preparation)
             self.assertEqual(context.campaign_training_targets, {("id", "Mudkip"): 9, ("id", "Wurmple"): 8})
             self.assertIs(context.campaign_training_plan, outcome)
             self.assertTrue(any("CAMPAIGN_TRAINING_PLAN:" in line and "Wurmple->8" in line for line in printed))
-            with patch("modules.nuzlocke.training_plan_runtime.plan_capture_training", side_effect=RuntimeError("boom")):
+            with patch(
+                "modules.nuzlocke.training_plan_runtime.plan_capture_training", side_effect=RuntimeError("boom")
+            ):
                 controller._plan_capture_training("obtain_encounter:24:11", (), preparation)
             self.assertIsNone(context.campaign_training_plan)
             self.assertEqual(context.campaign_training_targets, {})
@@ -697,14 +731,10 @@ class CampaignControllerTests(unittest.TestCase):
         observations = iter(
             (
                 SimpleNamespace(
-                    overworld=SimpleNamespace(
-                        map_id=(0, 17), player_coordinates=start[1], controllable=True
-                    )
+                    overworld=SimpleNamespace(map_id=(0, 17), player_coordinates=start[1], controllable=True)
                 ),
                 SimpleNamespace(
-                    overworld=SimpleNamespace(
-                        map_id=(0, 17), player_coordinates=staging[1], controllable=True
-                    )
+                    overworld=SimpleNamespace(map_id=(0, 17), player_coordinates=staging[1], controllable=True)
                 ),
             )
         )
@@ -750,11 +780,7 @@ class CampaignControllerTests(unittest.TestCase):
                 ),
                 patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
             ):
-                events = list(
-                    controller._trainer_exposure_tactical_loop(
-                        NavigationGoal(EngageTrainer(trainer_id))
-                    )
-                )
+                events = list(controller._trainer_exposure_tactical_loop(NavigationGoal(EngageTrainer(trainer_id))))
         finally:
             context.campaign_trainer_readiness = previous_readiness
 
@@ -844,13 +870,16 @@ class CampaignControllerTests(unittest.TestCase):
             trainer_checkpoint=ROUTE102_FIRST_POOCHYENA,
             trainer_engagement_required=True,
         )
-        with patch(
-            "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
-            return_value=iter(()),
-        ) as prepare, patch.object(
-            CampaignController,
-            "_active_preparation_level_cap",
-            return_value=6,
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
+                return_value=iter(()),
+            ) as prepare,
+            patch.object(
+                CampaignController,
+                "_active_preparation_level_cap",
+                return_value=6,
+            ),
         ):
             controller = CampaignController(
                 lambda: self.current,
@@ -894,6 +923,7 @@ class CampaignControllerTests(unittest.TestCase):
         def capability():
             mounted_capability.append(True)
             yield
+
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "known trainer route")
         execution = CampaignExecutionResult(
             objective,
@@ -927,13 +957,16 @@ class CampaignControllerTests(unittest.TestCase):
             trainer_checkpoint=ROUTE102_FIRST_POOCHYENA,
             trainer_engagement_required=True,
         )
-        with patch(
-            "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
-            return_value=iter(()),
-        ) as prepare, patch.object(
-            CampaignController,
-            "_active_preparation_level_cap",
-            return_value=6,
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
+                return_value=iter(()),
+            ) as prepare,
+            patch.object(
+                CampaignController,
+                "_active_preparation_level_cap",
+                return_value=6,
+            ),
         ):
             controller = CampaignController(
                 lambda: self.current,
@@ -1016,7 +1049,9 @@ class CampaignControllerTests(unittest.TestCase):
             for _ in range(4):
                 clock["now"] += 3.0
                 controller.step()
-            self.assertGreater(len(calls), settled_calls, "a deferred readiness was never retried: the controller idles forever")
+            self.assertGreater(
+                len(calls), settled_calls, "a deferred readiness was never retried: the controller idles forever"
+            )
 
     def test_an_unresolved_mandatory_trainer_roster_is_retried_instead_of_parking_the_controller(self):
         objective = self.fixture.objective("route102_trainer", self.fixture.predicate("complete", False))
@@ -1068,7 +1103,9 @@ class CampaignControllerTests(unittest.TestCase):
             )
             for _ in range(3):
                 controller.step()
-            self.assertEqual(controller.transition_reason, "mandatory trainer roster unresolved; waiting for re-observation")
+            self.assertEqual(
+                controller.transition_reason, "mandatory trainer roster unresolved; waiting for re-observation"
+            )
             self.assertFalse(controller._refresh_required)
             settled_calls = len(calls)
             self.assertGreaterEqual(settled_calls, 1)
@@ -1076,7 +1113,9 @@ class CampaignControllerTests(unittest.TestCase):
             for _ in range(4):
                 clock["now"] += 3.0
                 controller.step()
-            self.assertGreater(len(calls), settled_calls, "a deferred readiness was never retried: the controller idles forever")
+            self.assertGreater(
+                len(calls), settled_calls, "a deferred readiness was never retried: the controller idles forever"
+            )
 
     def test_a_change_of_owner_is_reported_once_in_the_normal_log(self):
         objective = self.fixture.objective("route102_trainer", self.fixture.predicate("complete", False))
@@ -1113,7 +1152,10 @@ class CampaignControllerTests(unittest.TestCase):
             trainer_engagement_required=True,
         )
         printed = []
-        with patch("modules.nuzlocke.campaign_controller.print_always", lambda message: printed.append(message() if callable(message) else message)):
+        with patch(
+            "modules.nuzlocke.campaign_controller.print_always",
+            lambda message: printed.append(message() if callable(message) else message),
+        ):
             controller = CampaignController(
                 lambda: self.current,
                 selector=lambda _: selection,
@@ -1130,9 +1172,7 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(len(handoffs), len(set(handoffs)), "an unchanged state must not be reported again")
 
     def test_scripted_trainer_capability_keeps_ownership_during_preparation(self):
-        objective = next(
-            item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_woods"
-        )
+        objective = next(item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_woods")
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "scripted trainer gate")
         scripted_capability = lambda: iter(())
         execution = CampaignExecutionResult(
@@ -1171,13 +1211,16 @@ class CampaignControllerTests(unittest.TestCase):
             ),
             trainer_engagement_required=True,
         )
-        with patch(
-            "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
-            return_value=iter(()),
-        ) as prepare, patch.object(
-            CampaignController,
-            "_active_preparation_level_cap",
-            return_value=6,
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
+                return_value=iter(()),
+            ) as prepare,
+            patch.object(
+                CampaignController,
+                "_active_preparation_level_cap",
+                return_value=6,
+            ),
         ):
             controller = CampaignController(
                 lambda: self.current,
@@ -1229,13 +1272,16 @@ class CampaignControllerTests(unittest.TestCase):
             trainer_checkpoint=ROUTE102_FIRST_POOCHYENA,
             trainer_engagement_required=True,
         )
-        with patch(
-            "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
-            return_value=iter(()),
-        ) as prepare, patch.object(
-            CampaignController,
-            "_active_preparation_level_cap",
-            return_value=_PREPARATION_LEVEL_CAP_UNAVAILABLE,
+        with (
+            patch(
+                "modules.nuzlocke.resource_runtime.execute_campaign_preparation",
+                return_value=iter(()),
+            ) as prepare,
+            patch.object(
+                CampaignController,
+                "_active_preparation_level_cap",
+                return_value=_PREPARATION_LEVEL_CAP_UNAVAILABLE,
+            ),
         ):
             controller = CampaignController(
                 lambda: self.current,
@@ -1255,9 +1301,7 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertFalse(_retention_order_allows("obtain_encounter:0:17", "restock_pokeballs"))
 
     def test_active_story_boundary_retains_ownership_over_restock(self):
-        story = next(
-            item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_wally"
-        )
+        story = next(item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_wally")
         with patch(
             "modules.nuzlocke.campaign_controller._actionable_scripted_interaction_is_active",
             return_value=True,
@@ -1287,9 +1331,7 @@ class CampaignControllerTests(unittest.TestCase):
                 lambda _: Fact.known(recovery_complete[0]),
             ),
         )
-        pokeballs = self.fixture.objective(
-            "restock_pokeballs", self.fixture.predicate("balls_complete", False)
-        )
+        pokeballs = self.fixture.objective("restock_pokeballs", self.fixture.predicate("balls_complete", False))
         selections = iter(
             (
                 ObjectiveSelection(recovery, ObjectiveStatus.READY, "recovery restock"),
@@ -1359,7 +1401,11 @@ class CampaignControllerTests(unittest.TestCase):
                 yield
 
         def adapter(selection):
-            capability = recovery_capability if selection.objective.objective_id == recovery.objective_id else encounter_capability
+            capability = (
+                recovery_capability
+                if selection.objective.objective_id == recovery.objective_id
+                else encounter_capability
+            )
             return CampaignExecutionResult(
                 selection.objective,
                 CampaignExecutionStatus.READY,
@@ -1420,8 +1466,12 @@ class CampaignControllerTests(unittest.TestCase):
                 yield
 
         def adapter(selection):
-            capability = restock_capability if selection.objective.objective_id == recovery.objective_id else woods_capability
-            return CampaignExecutionResult(selection.objective, CampaignExecutionStatus.READY, "test capability", capability=capability)
+            capability = (
+                restock_capability if selection.objective.objective_id == recovery.objective_id else woods_capability
+            )
+            return CampaignExecutionResult(
+                selection.objective, CampaignExecutionStatus.READY, "test capability", capability=capability
+            )
 
         controller = CampaignController(lambda: self.current, selector=selector, adapter=adapter)
         from modules.nuzlocke import campaign_controller as controller_module
@@ -1429,8 +1479,9 @@ class CampaignControllerTests(unittest.TestCase):
         previous = getattr(context, "campaign_restock_deferral", None)
         context.campaign_restock_deferral = ("restock_recovery_items", self.current.raw_map.value)
         # no restock transaction in flight: other tests leave a phase behind on the shared context, and the controller reads it
-        with patch.object(controller_module.context, "campaign_restock_phase", None, create=True), patch.object(
-            controller_module.context, "campaign_restock_owner", None, create=True
+        with (
+            patch.object(controller_module.context, "campaign_restock_phase", None, create=True),
+            patch.object(controller_module.context, "campaign_restock_owner", None, create=True),
         ):
             try:
                 controller.step()
@@ -1467,14 +1518,17 @@ class CampaignControllerTests(unittest.TestCase):
         controller = CampaignController(
             lambda: self.current,
             selector=selector,
-            adapter=lambda selection: CampaignExecutionResult(selection.objective, CampaignExecutionStatus.READY, "test", capability=capability),
+            adapter=lambda selection: CampaignExecutionResult(
+                selection.objective, CampaignExecutionStatus.READY, "test", capability=capability
+            ),
         )
         from modules.nuzlocke import campaign_controller as controller_module
 
         previous = getattr(context, "campaign_restock_deferral", None)
         context.campaign_restock_deferral = None
-        with patch.object(controller_module.context, "campaign_restock_phase", None, create=True), patch.object(
-            controller_module.context, "campaign_restock_owner", None, create=True
+        with (
+            patch.object(controller_module.context, "campaign_restock_phase", None, create=True),
+            patch.object(controller_module.context, "campaign_restock_owner", None, create=True),
         ):
             try:
                 controller.step()
@@ -1746,9 +1800,11 @@ class CampaignControllerTests(unittest.TestCase):
             selector=lambda _: selection,
             adapter=lambda _: execution,
         )
-        with patch.object(context, "debug", True), patch.object(context, "debug_trace", True), patch(
-            "modules.nuzlocke.campaign_controller.campaign_task_diagnostics", return_value=()
-        ) as diagnostics:
+        with (
+            patch.object(context, "debug", True),
+            patch.object(context, "debug_trace", True),
+            patch("modules.nuzlocke.campaign_controller.campaign_task_diagnostics", return_value=()) as diagnostics,
+        ):
             controller.refresh()
             controller.refresh()
             controller.refresh()
@@ -1758,9 +1814,10 @@ class CampaignControllerTests(unittest.TestCase):
 
     def test_campaign_frontier_is_published_without_debug_logging(self):
         controller = self.controller()
-        with patch.object(context, "debug", False), patch(
-            "modules.nuzlocke.campaign_controller.print_campaign_frontier"
-        ) as frontier:
+        with (
+            patch.object(context, "debug", False),
+            patch("modules.nuzlocke.campaign_controller.print_campaign_frontier") as frontier,
+        ):
             controller.refresh()
             controller.refresh()
             controller.refresh()
@@ -1771,11 +1828,12 @@ class CampaignControllerTests(unittest.TestCase):
         runtime = SimpleNamespace()
         first = self.controller()
         second = self.controller()
-        with patch.object(context, "nuzlocke_runtime", runtime), patch.object(
-            context, "campaign_frontier_diagnostics_key", None
-        ), patch.object(context, "debug", False), patch(
-            "modules.nuzlocke.campaign_controller.print_campaign_frontier"
-        ) as frontier:
+        with (
+            patch.object(context, "nuzlocke_runtime", runtime),
+            patch.object(context, "campaign_frontier_diagnostics_key", None),
+            patch.object(context, "debug", False),
+            patch("modules.nuzlocke.campaign_controller.print_campaign_frontier") as frontier,
+        ):
             first.refresh()
             second.refresh()
 
@@ -1789,10 +1847,13 @@ class CampaignControllerTests(unittest.TestCase):
             "selected required recovery-item restock task",
         )
         controller = self.controller()
-        with patch(
-            "modules.nuzlocke.campaign_controller.campaign_frontier_summary",
-            return_value=((), ()),
-        ), patch("modules.nuzlocke.campaign_controller.print_campaign_frontier") as frontier:
+        with (
+            patch(
+                "modules.nuzlocke.campaign_controller.campaign_frontier_summary",
+                return_value=((), ()),
+            ),
+            patch("modules.nuzlocke.campaign_controller.print_campaign_frontier") as frontier,
+        ):
             controller._emit_campaign_task_diagnostics(state, selection)
 
         self.assertEqual(
@@ -3068,9 +3129,7 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(mounted, [trainer_goal])
 
     def test_pending_recovery_blocks_activate_trigger_for_mandatory_trainer(self):
-        objective = next(
-            item for item in initial_emerald_campaign() if item.objective_id == "complete_intro_rival"
-        )
+        objective = next(item for item in initial_emerald_campaign() if item.objective_id == "complete_intro_rival")
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "introductory rival")
         execution = CampaignExecutionResult(
             objective,
@@ -3728,7 +3787,9 @@ class CampaignControllerTests(unittest.TestCase):
 
     def test_deferred_readiness_does_not_advance_stale_previous_capability(self):
         pokedex = next(item for item in initial_emerald_campaign() if item.objective_id == "receive_pokedex")
-        next_objective = next(item for item in initial_emerald_campaign() if item.objective_id == "complete_intro_rival")
+        next_objective = next(
+            item for item in initial_emerald_campaign() if item.objective_id == "complete_intro_rival"
+        )
         selections = iter(
             (
                 ObjectiveSelection(pokedex, ObjectiveStatus.READY, "pokedex frontier"),
@@ -3906,7 +3967,9 @@ class CampaignControllerTests(unittest.TestCase):
 
     def test_capability_boundary_retains_incomplete_story_owner(self):
         story = self.fixture.objective("story_scene", self.fixture.predicate("story_done", False))
-        encounter = self.fixture.objective("obtain_encounter:Route 103", self.fixture.predicate("encounter_done", False))
+        encounter = self.fixture.objective(
+            "obtain_encounter:Route 103", self.fixture.predicate("encounter_done", False)
+        )
         selections = iter(
             (
                 ObjectiveSelection(story, ObjectiveStatus.READY, "story scene"),
@@ -3941,9 +4004,7 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(second.selection.objective.objective_id, "story_scene")
 
     def test_battle_end_recheck_retains_story_capability_owner(self):
-        story = next(
-            item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_wally"
-        )
+        story = next(item for item in initial_emerald_campaign() if item.objective_id == "complete_petalburg_wally")
         encounter = self.fixture.objective(
             "obtain_encounter:Route 103", self.fixture.predicate("encounter_done", False)
         )
@@ -4003,7 +4064,10 @@ class CampaignControllerTests(unittest.TestCase):
             (),
             CampaignPredicate("encounter_done", "encounter is complete", lambda _: Fact.known(False)),
         )
-        selections = [ObjectiveSelection(story, ObjectiveStatus.READY, "story"), ObjectiveSelection(encounter, ObjectiveStatus.READY, "encounter")]
+        selections = [
+            ObjectiveSelection(story, ObjectiveStatus.READY, "story"),
+            ObjectiveSelection(encounter, ObjectiveStatus.READY, "encounter"),
+        ]
 
         def select(_state):
             return selections[1] if story_done[0] else selections[0]
@@ -4429,8 +4493,9 @@ class ControllerDiagnosticsTests(unittest.TestCase):
             boom()
         except ValueError as error:
             # print_always, not diagnostic_print: the latter is silent without --debug.
-            with patch.object(controller, "print_always", side_effect=lambda m: logs.append(m())), patch.object(
-                controller, "_CONTROLLER_EXCEPTIONS", controller._ControllerExceptionReporter()
+            with (
+                patch.object(controller, "print_always", side_effect=lambda m: logs.append(m())),
+                patch.object(controller, "_CONTROLLER_EXCEPTIONS", controller._ControllerExceptionReporter()),
             ):
                 controller._report_controller_exception("trainer_preparation", error, objective="x")
 
@@ -4605,16 +4670,22 @@ def _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once(
 
     def fake_preparation(training_map, *, target_level, ready_check=None, carry_rule=False):
         captured.update(
-            training_map=training_map, target_level=target_level, has_check=ready_check is not None, carry_rule=carry_rule
+            training_map=training_map,
+            target_level=target_level,
+            has_check=ready_check is not None,
+            carry_rule=carry_rule,
         )
         yield None
 
-    with patch(
-        "modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(plan, "ok")
-    ), patch("modules.nuzlocke.resource_runtime.execute_campaign_preparation", fake_preparation), patch(
-        "modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()
-    ), patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)), patch(
-        "modules.pokemon_party.get_party", return_value=()
+    with (
+        patch("modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(plan, "ok")),
+        patch("modules.nuzlocke.resource_runtime.execute_campaign_preparation", fake_preparation),
+        patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()),
+        patch(
+            "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+            return_value=SimpleNamespace(campaign_facts=None),
+        ),
+        patch("modules.pokemon_party.get_party", return_value=()),
     ):
         mounted = controller._mount_capture_preparation(
             SimpleNamespace(capture_coverage=None), self._capture_prep_execution(), "obtain_encounter:0:19", None
@@ -4626,12 +4697,15 @@ def _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once(
     self.assertTrue(captured["carry_rule"])  # capture preparation is judged by the carry, not the whole party
     # One mount does not retire the objective: an interrupted preparation is remounted (run 29), up to a bound.
     self.assertNotIn("obtain_encounter:0:19", context.campaign_capture_prep_done)
-    with patch(
-        "modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(plan, "ok")
-    ), patch("modules.nuzlocke.resource_runtime.execute_campaign_preparation", fake_preparation), patch(
-        "modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()
-    ), patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)), patch(
-        "modules.pokemon_party.get_party", return_value=()
+    with (
+        patch("modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(plan, "ok")),
+        patch("modules.nuzlocke.resource_runtime.execute_campaign_preparation", fake_preparation),
+        patch("modules.nuzlocke.wild_threat.land_encounters_for_map", return_value=()),
+        patch(
+            "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+            return_value=SimpleNamespace(campaign_facts=None),
+        ),
+        patch("modules.pokemon_party.get_party", return_value=()),
     ):
         for _ in range(2):
             controller._mount_capture_preparation(
@@ -4641,14 +4715,20 @@ def _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once(
     context.campaign_capture_prep_done.discard("obtain_encounter:0:19")
     context.campaign_capture_prep_attempts.pop("obtain_encounter:0:19", None)
 
+
 def _test_no_plan_skips_preparation_and_still_records_the_objective(self):
     controller = self.controller()
     context.campaign_capture_prep_done.discard("obtain_encounter:0:19")
-    with patch(
-        "modules.nuzlocke.capture_preparation.plan_capture_preparation",
-        return_value=(None, "no safe training map from the encounter tables"),
-    ), patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)), patch(
-        "modules.pokemon_party.get_party", return_value=()
+    with (
+        patch(
+            "modules.nuzlocke.capture_preparation.plan_capture_preparation",
+            return_value=(None, "no safe training map from the encounter tables"),
+        ),
+        patch(
+            "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+            return_value=SimpleNamespace(campaign_facts=None),
+        ),
+        patch("modules.pokemon_party.get_party", return_value=()),
     ):
         mounted = controller._mount_capture_preparation(
             SimpleNamespace(capture_coverage=None), self._capture_prep_execution(), "obtain_encounter:0:19", None
@@ -4661,8 +4741,12 @@ def _test_no_plan_skips_preparation_and_still_records_the_objective(self):
 
 
 CampaignControllerTests._capture_prep_execution = _capture_prep_execution
-CampaignControllerTests.test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once = _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once
-CampaignControllerTests.test_no_plan_skips_preparation_and_still_records_the_objective = _test_no_plan_skips_preparation_and_still_records_the_objective
+CampaignControllerTests.test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once = (
+    _test_a_plan_mounts_preparation_toward_the_next_trainer_level_and_runs_once
+)
+CampaignControllerTests.test_no_plan_skips_preparation_and_still_records_the_objective = (
+    _test_no_plan_skips_preparation_and_still_records_the_objective
+)
 
 
 class PreparationStallDecisionTests(unittest.TestCase):
@@ -4713,13 +4797,22 @@ def test_a_skipped_capture_preparation_invalidates_the_cached_readiness_verdict(
     context.campaign_capture_prep_done.discard(objective_id)
     context.campaign_capture_prep_attempts.pop(objective_id, None)
     try:
-        with patch(
-            "modules.nuzlocke.capture_preparation.plan_capture_preparation", return_value=(None, "already at the level")
-        ), patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)), patch(
-            "modules.pokemon_party.get_party", return_value=()
+        with (
+            patch(
+                "modules.nuzlocke.capture_preparation.plan_capture_preparation",
+                return_value=(None, "already at the level"),
+            ),
+            patch(
+                "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+                return_value=SimpleNamespace(campaign_facts=None),
+            ),
+            patch("modules.pokemon_party.get_party", return_value=()),
         ):
             mounted = controller._mount_capture_preparation(
-                SimpleNamespace(capture_coverage=None), SimpleNamespace(objective=None, tactical_goal=None), objective_id, None
+                SimpleNamespace(capture_coverage=None),
+                SimpleNamespace(objective=None, tactical_goal=None),
+                objective_id,
+                None,
             )
         assert mounted is False
         assert objective_id in context.campaign_capture_prep_done
@@ -4777,8 +4870,12 @@ class ControllerInvariantTests(unittest.TestCase):
     def test_a_cached_unprepared_verdict_cannot_make_the_controller_skip_forever(self):
         objective_id = "obtain_encounter:0:98"
         objective = CampaignObjective(
-            objective_id, "Obtain the first encounter", (), self.fixture.predicate("encounter_done", False),
-            destination=MapRSE.ROUTE104.value, tactical_target=Goal(),
+            objective_id,
+            "Obtain the first encounter",
+            (),
+            self.fixture.predicate("encounter_done", False),
+            destination=MapRSE.ROUTE104.value,
+            tactical_target=Goal(),
         )
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "encounter")
         executions = []
@@ -4786,7 +4883,11 @@ class ControllerInvariantTests(unittest.TestCase):
         def adapter(_):
             executions.append(1)
             return CampaignExecutionResult(
-                objective, CampaignExecutionStatus.READY, "capability", tactical_goal=Goal(), capability=lambda: iter(())
+                objective,
+                CampaignExecutionStatus.READY,
+                "capability",
+                tactical_goal=Goal(),
+                capability=lambda: iter(()),
             )
 
         provider_calls = []
@@ -4807,7 +4908,9 @@ class ControllerInvariantTests(unittest.TestCase):
                         )
                     else:
                         self.cached = test_case._diagnostic(
-                            objective, decision=ReadinessDecision.PREPARE, reason=ReadinessReason.CAPTURE_PARTY_UNPREPARED
+                            objective,
+                            decision=ReadinessDecision.PREPARE,
+                            reason=ReadinessReason.CAPTURE_PARTY_UNPREPARED,
                         )
                 return self.cached
 
@@ -4822,13 +4925,17 @@ class ControllerInvariantTests(unittest.TestCase):
         context.campaign_capture_prep_attempts.pop(objective_id, None)
         plan_calls = []
         try:
-            with patch(
-                "modules.nuzlocke.capture_preparation.plan_capture_preparation",
-                side_effect=lambda *a, **k: plan_calls.append(1) or (None, "already at the level"),
-            ), patch(
-                "modules.nuzlocke.campaign_controller.runtime_campaign_state",
-                return_value=SimpleNamespace(campaign_facts=None),
-            ), patch("modules.pokemon_party.get_party", return_value=()):
+            with (
+                patch(
+                    "modules.nuzlocke.capture_preparation.plan_capture_preparation",
+                    side_effect=lambda *a, **k: plan_calls.append(1) or (None, "already at the level"),
+                ),
+                patch(
+                    "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+                    return_value=SimpleNamespace(campaign_facts=None),
+                ),
+                patch("modules.pokemon_party.get_party", return_value=()),
+            ):
                 for _ in range(40):
                     controller.step()
         finally:

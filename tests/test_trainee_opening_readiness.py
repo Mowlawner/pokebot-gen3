@@ -47,7 +47,9 @@ def test_the_lowest_member_under_the_floor_opens_and_the_finisher_is_named():
 def test_the_same_rule_applies_to_a_gym_leader_style_roster_with_a_strong_finisher():
     party = (member(0, "Mudkip", 15), member(1, "Poochyena", 9), member(2, "Wurmple", 12))
     slots = trainee_opening_indices(party, area_top_level=10, level_cap=15)
-    result = with_trainee_opening(ready(roster_opponent_count=2, roster_plan=((0, 0), (1, 0))), CHECKPOINT, party, slots)
+    result = with_trainee_opening(
+        ready(roster_opponent_count=2, roster_plan=((0, 0), (1, 0))), CHECKPOINT, party, slots
+    )
     assert result.lead_party_index == 1  # level 9 is the lowest member under the floor
 
 
@@ -80,7 +82,9 @@ def test_double_battles_unready_results_and_non_roster_plans_are_left_alone():
 
 def test_an_unestablished_or_risky_finisher_line_keeps_the_best_odds_lead():
     slots = frozenset({1, 2})
-    assert with_trainee_opening(ready(active_faint_probability=None), CHECKPOINT, PARTY, slots) == ready(active_faint_probability=None)
+    assert with_trainee_opening(ready(active_faint_probability=None), CHECKPOINT, PARTY, slots) == ready(
+        active_faint_probability=None
+    )
     risky = ready(active_faint_probability=0.05)
     assert with_trainee_opening(risky, CHECKPOINT, PARTY, slots) == risky
 

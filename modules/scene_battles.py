@@ -56,6 +56,8 @@ def active_game() -> str:
         return FIRERED if context.rom.is_frlg else EMERALD
     except Exception:
         return EMERALD
+
+
 TRAINER_FLAGS_START = 0x500  # a trainer's defeat flag is 0x500 + its trainer id (the same rule the object trainers use)
 _MAX_DEPTH = 6
 _JUMPS = ("call", "goto")
@@ -126,7 +128,11 @@ class SceneBattle:
 
 def _trainer_ids(root: Path) -> dict[str, int]:
     path = root / "include" / "constants" / "opponents.h"
-    return {name: int(value) for name, value in _OPPONENT.findall(path.read_text(errors="replace"))} if path.exists() else {}
+    return (
+        {name: int(value) for name, value in _OPPONENT.findall(path.read_text(errors="replace"))}
+        if path.exists()
+        else {}
+    )
 
 
 def _arguments(text: str) -> list[str]:
@@ -154,13 +160,17 @@ def _walk(label, scripts, ids, *, depth=0, seen=frozenset(), conditions=(), stat
                 yield trainer, conditions
             for target in parts[1:]:
                 if re.fullmatch(r"[A-Za-z0-9_]+", target) and target in scripts:
-                    yield from _walk(target, scripts, ids, depth=depth + 1, seen=seen, conditions=conditions, state=state)
+                    yield from _walk(
+                        target, scripts, ids, depth=depth + 1, seen=seen, conditions=conditions, state=state
+                    )
         elif command in ("setflag", "setvar", "addvar") and parts and not parts[0].startswith(_SCRATCH):
             if state["battle"]:
                 state["after"].append(f"{command} {parts[0]}")
         elif command == "case" and len(parts) >= 2 and switch_variable:
             condition = (switch_variable, "==", parts[0])
-            yield from _walk(parts[-1], scripts, ids, depth=depth + 1, seen=seen, conditions=conditions + (condition,), state=state)
+            yield from _walk(
+                parts[-1], scripts, ids, depth=depth + 1, seen=seen, conditions=conditions + (condition,), state=state
+            )
         elif command in _JUMPS and parts:
             yield from _walk(parts[0], scripts, ids, depth=depth + 1, seen=seen, conditions=conditions, state=state)
         elif _CONDITIONAL.match(command) and parts:
@@ -171,10 +181,16 @@ def _walk(label, scripts, ids, *, depth=0, seen=frozenset(), conditions=(), stat
                 condition = (subject, kind, "")
             else:
                 subject = "player_gender" if subject == "VAR_RESULT" and pending_special == "player_gender" else subject
-                condition = (subject, {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}[kind], parts[1] if len(parts) > 2 else "")
+                condition = (
+                    subject,
+                    {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}[kind],
+                    parts[1] if len(parts) > 2 else "",
+                )
             if not state["battle"] and subject.startswith(("FLAG_", "VAR_")) and not subject.startswith(_SCRATCH):
                 state["guards"].append(subject)
-            yield from _walk(target, scripts, ids, depth=depth + 1, seen=seen, conditions=conditions + (condition,), state=state)
+            yield from _walk(
+                target, scripts, ids, depth=depth + 1, seen=seen, conditions=conditions + (condition,), state=state
+            )
 
 
 def derive_scene_battles(source_root, game: str | None = None) -> tuple[SceneBattle, ...]:
@@ -211,7 +227,11 @@ def derive_scene_battles(source_root, game: str | None = None) -> tuple[SceneBat
                 flag = str(event.get("flag", "0"))
                 consider(
                     SceneEvent(
-                        "object", str(event.get("local_id", "")), str(event.get("script")), int(event["x"]), int(event["y"]),
+                        "object",
+                        str(event.get("local_id", "")),
+                        str(event.get("script")),
+                        int(event["x"]),
+                        int(event["y"]),
                         hide_flag=None if flag in ("0", "0x0", "FLAG_NONE") else flag,
                         local_number=object_index + 1,
                     )
@@ -219,8 +239,13 @@ def derive_scene_battles(source_root, game: str | None = None) -> tuple[SceneBat
         for index, event in enumerate(data.get("coord_events") or ()):
             consider(
                 SceneEvent(
-                    "coord", str(index), str(event.get("script")), int(event["x"]), int(event["y"]),
-                    guard_variable=event.get("var"), guard_value=None if event.get("var_value") is None else str(event.get("var_value")),
+                    "coord",
+                    str(index),
+                    str(event.get("script")),
+                    int(event["x"]),
+                    int(event["y"]),
+                    guard_variable=event.get("var"),
+                    guard_value=None if event.get("var_value") is None else str(event.get("var_value")),
                 )
             )
         for index, event in enumerate(data.get("bg_events") or ()):
@@ -237,19 +262,27 @@ def derive_scene_battles(source_root, game: str | None = None) -> tuple[SceneBat
                 guards.extend(state["guards"])
                 after.extend(state["after"])
                 for trainer, conditions in found:
-                    variants.setdefault((trainer, conditions), BattleVariant(trainer, ids.get(trainer), tuple(conditions)))
+                    variants.setdefault(
+                        (trainer, conditions), BattleVariant(trainer, ids.get(trainer), tuple(conditions))
+                    )
             scenes.append(
                 SceneBattle(
-                    game, revision, scanner_version, str(data.get("id", "")), str(data.get("name", map_json.parent.name)),
+                    game,
+                    revision,
+                    scanner_version,
+                    str(data.get("id", "")),
+                    str(data.get("name", map_json.parent.name)),
                     tuple(event for event, _found, _state in members),
                     tuple(sorted(variants.values(), key=lambda v: (v.trainer, v.conditions))),
-                    tuple(dict.fromkeys(guards)), tuple(dict.fromkeys(after)),
+                    tuple(dict.fromkeys(guards)),
+                    tuple(dict.fromkeys(after)),
                 )
             )
     return tuple(sorted(scenes, key=lambda scene: (scene.map_const, scene.events[0].script)))
 
 
 # -- live state: which variant runs, whether the scene can start, whether it is behind the player --------------------------------------
+
 
 class SceneReader:
     """Reads the live values a scene's conditions mention. ``None`` is "cannot read"; it is never treated as false."""
@@ -320,8 +353,12 @@ class LiveSceneReader(SceneReader):
 
 
 _COMPARE = {
-    "==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
-    "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+    "==": lambda a, b: a == b,
+    "!=": lambda a, b: a != b,
+    "<": lambda a, b: a < b,
+    "<=": lambda a, b: a <= b,
+    ">": lambda a, b: a > b,
+    ">=": lambda a, b: a >= b,
 }
 
 
@@ -335,7 +372,12 @@ def condition_holds(condition: tuple[str, str, str], reader: SceneReader) -> boo
     if subject.startswith("FLAG_") and operator in ("set", "unset"):
         flag = reader.flag(subject)
         return None if flag is None else (flag if operator == "set" else not flag)
-    if subject.startswith("VAR_") and not subject.startswith(_SCRATCH) and subject != "VAR_RESULT" and operator in _COMPARE:
+    if (
+        subject.startswith("VAR_")
+        and not subject.startswith(_SCRATCH)
+        and subject != "VAR_RESULT"
+        and operator in _COMPARE
+    ):
         try:
             wanted = int(value, 0)
         except ValueError:
@@ -381,13 +423,22 @@ def event_startable(event: SceneEvent, reader: SceneReader) -> bool | None:
 def scene_status(scene: SceneBattle, reader: SceneReader) -> SceneStatus:
     variants = resolve_variants(scene, reader)
     states = [event_startable(event, reader) for event in scene.events]
-    startable = True if any(state is True for state in states) else (None if any(state is None for state in states) else False)
-    flags = [reader.flag_number(variant.defeat_flag) if variant.defeat_flag is not None else None for variant in variants]
-    cleared = True if any(flag is True for flag in flags) else (None if not flags or any(flag is None for flag in flags) else False)
+    startable = (
+        True if any(state is True for state in states) else (None if any(state is None for state in states) else False)
+    )
+    flags = [
+        reader.flag_number(variant.defeat_flag) if variant.defeat_flag is not None else None for variant in variants
+    ]
+    cleared = (
+        True
+        if any(flag is True for flag in flags)
+        else (None if not flags or any(flag is None for flag in flags) else False)
+    )
     return SceneStatus(startable, cleared, variants)
 
 
 # -- artifact ---------------------------------------------------------------------------------------------------------------------
+
 
 def scene_battles_to_json(scenes: tuple[SceneBattle, ...]) -> str:
     return json.dumps([asdict(scene) for scene in scenes], indent=1, sort_keys=True) + "\n"
@@ -401,9 +452,15 @@ def scene_battles_from_json(text: str) -> tuple[SceneBattle, ...]:
     for raw in json.loads(text):
         scenes.append(
             SceneBattle(
-                raw["game"], raw["source_revision"], raw["scanner_version"], raw["map_const"], raw["map_name"],
-                tuple(SceneEvent(**event) for event in raw["events"]), tuple(variant(item) for item in raw["variants"]),
-                tuple(raw["guards"]), tuple(raw["sets_after_battle"]),
+                raw["game"],
+                raw["source_revision"],
+                raw["scanner_version"],
+                raw["map_const"],
+                raw["map_name"],
+                tuple(SceneEvent(**event) for event in raw["events"]),
+                tuple(variant(item) for item in raw["variants"]),
+                tuple(raw["guards"]),
+                tuple(raw["sets_after_battle"]),
             )
         )
     return tuple(scenes)
@@ -427,7 +484,25 @@ def load_scene_battles(game: str | None = None) -> tuple[SceneBattle, ...]:
 
 
 __all__ = [
-    "LiveSceneReader", "SceneReader", "SceneStatus", "condition_holds", "event_startable", "resolve_variants", "scene_status",
-    "ARTIFACT", "EMERALD", "FIRERED", "GAMES", "active_game", "artifact_path", "detect_game", "BattleVariant", "SceneBattle", "SceneEvent", "derive_scene_battles", "load_scene_battles",
-    "scene_battles_from_json", "scene_battles_to_json",
+    "LiveSceneReader",
+    "SceneReader",
+    "SceneStatus",
+    "condition_holds",
+    "event_startable",
+    "resolve_variants",
+    "scene_status",
+    "ARTIFACT",
+    "EMERALD",
+    "FIRERED",
+    "GAMES",
+    "active_game",
+    "artifact_path",
+    "detect_game",
+    "BattleVariant",
+    "SceneBattle",
+    "SceneEvent",
+    "derive_scene_battles",
+    "load_scene_battles",
+    "scene_battles_from_json",
+    "scene_battles_to_json",
 ]

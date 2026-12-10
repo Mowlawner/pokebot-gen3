@@ -29,8 +29,15 @@ def mon(name, level, moves, hp=None):
     species = get_species_by_name(name)
     stats = _neutral_stats(species, level)
     return SimpleNamespace(
-        species=species, level=level, stats=stats, nickname=name, total_hp=stats.hp,
-        current_hp=stats.hp if hp is None else hp, ability=None, is_egg=False, total_exp=level**3,
+        species=species,
+        level=level,
+        stats=stats,
+        nickname=name,
+        total_hp=stats.hp,
+        current_hp=stats.hp if hp is None else hp,
+        ability=None,
+        is_egg=False,
+        total_exp=level**3,
         moves=tuple(SimpleNamespace(move=get_move_by_name(m), pp=20) for m in moves),
     )
 
@@ -200,8 +207,15 @@ def test_preparation_code_does_not_compute_its_own_safety_floor():
 # --- "Safe" is survivable with recovery, not "not threatened at all" (owner decision 2026-11-20, after run 27) -----------------------
 
 ROUTE_102_RUN_9 = table(
-    ("Lotad", 3, 3, 10), ("Lotad", 4, 4, 10), ("Poochyena", 3, 3, 20), ("Poochyena", 4, 4, 10), ("Ralts", 4, 4, 4),
-    ("Wurmple", 3, 3, 20), ("Wurmple", 4, 4, 10), ("Zigzagoon", 3, 3, 5), ("Zigzagoon", 4, 4, 5),
+    ("Lotad", 3, 3, 10),
+    ("Lotad", 4, 4, 10),
+    ("Poochyena", 3, 3, 20),
+    ("Poochyena", 4, 4, 10),
+    ("Ralts", 4, 4, 4),
+    ("Wurmple", 3, 3, 20),
+    ("Wurmple", 4, 4, 10),
+    ("Zigzagoon", 3, 3, 5),
+    ("Zigzagoon", 4, 4, 5),
 )
 
 
