@@ -37,7 +37,7 @@ from .rules import (
 )
 from .rule_config import CampaignRulesConfig, CampaignRuleId
 from .persistence import JsonEventStore
-from modules.console import diagnostic_print
+from modules.console import diagnostic_print, print_always
 
 if TYPE_CHECKING:
     from typing import Deque
@@ -766,6 +766,16 @@ class NuzlockeRuntime:
                 )
             persistence_class = classify_event(event)
             self._event_statistics.record(event, persistence_class)
+            if isinstance(event, (BattleStarted, BattleEnded)):
+                # The event store only receives these at a save boundary, which a supervised run never reaches; the normal log
+                # keeps them so ``tools/run_timing.py`` can split battle from non-battle time on any run.
+                print_always(
+                    lambda event=event: (
+                        f"NUZLOCKE_BATTLE_BOUNDARY: event={type(event).__name__!r} frame={event.frame} "
+                        f"trainer={event.is_trainer} wild={event.is_wild} double={event.is_double}"
+                        + (f" outcome={event.outcome!r}" if isinstance(event, BattleEnded) else "")
+                    )
+                )
             if persistence_class is PersistenceClass.DURABLE and self._event_sink is not None:
                 self._persist_or_defer(event)
             elif persistence_class is PersistenceClass.DIAGNOSTIC and self._diagnostic_sink is not None:

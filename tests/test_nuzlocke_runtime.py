@@ -442,6 +442,21 @@ class TestNuzlockeRuntime(unittest.TestCase):
             self.assertEqual(runtime.pending_durable_event_count, 0)
             self.assertEqual(runtime.commit_pending_events("manual_save_state"), 0)
 
+    def test_battle_boundaries_reach_the_normal_log_even_when_persistence_is_deferred(self):
+        from unittest.mock import patch
+
+        lines = []
+        with tempfile.TemporaryDirectory() as directory:
+            store = JsonEventStore(Path(directory) / "events.json")
+            runtime = NuzlockeRuntime(event_sink=store, defer_event_persistence=True)
+            inventory = InventorySnapshot((), (ItemQuantity("Poké Ball", 1),), ())
+            runtime.update(replace(snapshot(1, pokedex_received=True), inventory=inventory))
+            with patch("modules.nuzlocke.runtime.print_always", side_effect=lambda text: lines.append(text())):
+                runtime.update(self.wild_battle(2, inventory=inventory, pokedex_received=True))
+        self.assertEqual(store.last_sequence(), 0)  # nothing persisted, yet the log has the boundary
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("NUZLOCKE_BATTLE_BOUNDARY: event='BattleStarted' frame=2 "))
+
     def test_deferred_events_from_a_discarded_timeline_are_not_committed(self):
         with tempfile.TemporaryDirectory() as directory:
             store = JsonEventStore(Path(directory) / "events.json")

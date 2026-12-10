@@ -104,3 +104,27 @@ def test_a_trainer_battle_is_one_battle_however_many_pokemon_it_sends_out():
     assert report["trainer"]["frames"] == 4800  # not 9600
     assert report["trainer"]["decisions"] == 2
     assert report["wild_training"]["battles"] == 1
+
+
+def test_battle_time_comes_from_the_log_when_the_profile_event_store_is_empty():
+    # Supervised run 130025: nuzlocke_events.json held only its schema version (events wait for a save boundary), so no battle time was split.
+    events = [
+        ev("NUZLOCKE_BATTLE_BOUNDARY", 100, event="BattleStarted"),
+        ev("BATTLE_KIND", 110, kind="wild_training"),
+        ev("BATTLE_ROOTS", 150),
+        ev("NUZLOCKE_BATTLE_BOUNDARY", 700, event="BattleEnded"),
+        ev("NUZLOCKE_BATTLE_BOUNDARY", 1000, event="BattleStarted"),
+        ev("BATTLE_KIND", 1010, kind="trainer"),
+        ev("NUZLOCKE_BATTLE_BOUNDARY", 1600, event="BattleEnded"),
+    ]
+    report = summarize(events, [])
+    assert report["battles"]["wild_training"]["frames"] == 600 and report["battles"]["trainer"]["frames"] == 600
+    assert "battles_unavailable" not in report
+
+
+def test_a_log_without_battle_boundaries_says_why_there_is_no_battle_split():
+    report = summarize([ev("BATTLE_KIND", 110, kind="trainer")], [])
+    assert "battles" not in report and "NUZLOCKE_BATTLE_BOUNDARY" in report["battles_unavailable"]
+    from tools.run_timing import format_report
+
+    assert "battles: no battle start/end events" in format_report(report)

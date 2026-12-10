@@ -2,7 +2,8 @@
 
 Usage: python tools/run_timing.py [EVENTS.jsonl]   (default: the newest supervised_run_root()/*.events.jsonl)
 
-Reads the run's event log and, for battle time, the profile's ``nuzlocke_events.json`` (the profile has the same name as the log). It reports:
+Reads the run's event log and, for battle time, the log's ``NUZLOCKE_BATTLE_BOUNDARY`` lines (a supervised run never reaches the save boundary that writes
+the profile's ``nuzlocke_events.json``, which is only the fallback; the profile has the same name as the log). It reports:
 
 * **battles**: game time in battle by kind (training, trainer, capture, flee), and decisions and frames per decision;
 * **waiting on workers**: the wall time of the source-evaluation waits (``CAMPAIGN_SOURCE_EVALUATION_POOL``) and, as game time, what they cost
@@ -54,6 +55,11 @@ def battle_report(events: list[dict], nuzlocke_events: list[dict]) -> dict:
 
     starts = [event["frame"] for event in nuzlocke_events if kind(event) == "BattleStarted"]
     ends = [event["frame"] for event in nuzlocke_events if kind(event) == "BattleEnded"]
+    if not starts or not ends:
+        # A supervised run never reaches a save boundary, so the profile's event store stays empty; the run's own log carries the boundaries.
+        logged = [row for row in events if row["kind"] == "NUZLOCKE_BATTLE_BOUNDARY"]
+        starts = sorted(int(row["frame"]) for row in logged if row.get("fields", {}).get("event") == "BattleStarted")
+        ends = sorted(int(row["frame"]) for row in logged if row.get("fields", {}).get("event") == "BattleEnded")
     decisions = sorted(int(row.get("frame") or 0) for row in events if row["kind"] == "BATTLE_ROOTS")
     totals: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0])  # battles, frames, decisions
     counted: set[int] = set()
@@ -160,8 +166,14 @@ def summarize(events: list[dict], nuzlocke_events: list[dict] | None = None) -> 
         "planning": planning_report(events),
         "blocking": blocking_report(events),
     }
-    if nuzlocke_events is not None:
-        report["battles"] = battle_report(events, nuzlocke_events)
+    battles = battle_report(events, nuzlocke_events or [])
+    if battles:
+        report["battles"] = battles
+    else:
+        report["battles_unavailable"] = (
+            "no battle start/end events: the profile's nuzlocke_events.json is empty (a supervised run never reaches a save boundary) "
+            "and the log has no NUZLOCKE_BATTLE_BOUNDARY lines (runs before 2026-12-10 did not write them)"
+        )
     return report
 
 
@@ -170,6 +182,8 @@ def format_report(report: dict) -> str:
         "game time %.0f min | wall time %.1f min | %.0f frames per wall second"
         % (report["game_minutes"], report["wall_minutes"], report["frames_per_wall_second"] or 0)
     ]
+    if report.get("battles_unavailable"):
+        lines.append("battles: " + report["battles_unavailable"])
     battles = report.get("battles")
     if battles:
         total = sum(entry["frames"] for entry in battles.values())
