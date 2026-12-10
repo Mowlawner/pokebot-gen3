@@ -39,6 +39,7 @@ from modules.goals import (
     ReachLocation,
     ReachWarp,
     SemanticTarget,
+    SemanticTargetKind,
     TrainerEngagementMode,
     TrainerEngagementPlan,
     TrainerMode,
@@ -257,8 +258,16 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
         target = _goal_target(goal)
         constraints = getattr(goal, "constraints", None)
         mode = getattr(getattr(constraints, "trainer_mode", None), "name", None)
+        # A scripted trigger is the objective's own scene; a map or interaction target is travel (the way to a gym, a town, an item): the same
+        # question applies, and its evidence feeds the promotion for any objective (``ScriptedRouteEvidence.travel``). Supervised run 160054:
+        # Sammy's sight line was the only cut between Viridian Forest's south half and Pewter, the search to Brock's interaction failed for
+        # 650 s, and nothing was proven because only ``ActivateTrigger`` goals were probed.
+        is_travel = isinstance(target, SemanticTarget) and target.kind in (
+            SemanticTargetKind.MAP,
+            SemanticTargetKind.INTERACTION,
+        )
         if (
-            not isinstance(target, ActivateTrigger)
+            not (isinstance(target, ActivateTrigger) or is_travel)
             or mode != "AVOID"
             or getattr(constraints, "allow_forced_trainer_exposure", False)
         ):
@@ -280,7 +289,11 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
 
         try:
             forced, probed, jointly = find_forced_trainers(
-                world, start, goal, plan, goal_trigger_ids=frozenset({target.trigger_id})
+                world,
+                start,
+                goal,
+                plan,
+                goal_trigger_ids=frozenset() if is_travel else frozenset({target.trigger_id}),
             )
         except ProbeInconclusive:
             return  # a cancelled probe says nothing: keep whatever evidence stands
@@ -293,6 +306,7 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
                 jointly=jointly,
                 frame=getattr(context, "frame", None),
                 reason="trainer-safe search failed; allowing the listed trainers restored a route",
+                travel=is_travel,
             )
             if forced
             else None

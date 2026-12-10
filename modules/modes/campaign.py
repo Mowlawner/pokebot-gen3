@@ -1511,6 +1511,13 @@ def _hunt_readiness_of(trainer_id):
             ),
             None,
         ) or trainer_checkpoint_for_id(trainer_id)
+        if checkpoint is None:
+            # A trainer outside the camera has no live object or script: the ROM's static map template resolves the same roster. Without this
+            # fallback Sammy (Viridian Forest, local id 5) read "no readiness assessment is available" and was deferred for the whole run,
+            # then cut the only way out of the Forest (supervised run 160054).
+            from modules.trainer_checkpoints import trainer_checkpoint_for_route_risk
+
+            checkpoint = trainer_checkpoint_for_route_risk(trainer_id)
         if checkpoint is None or not getattr(checkpoint, "party", ()):
             return None
         return assess_live_trainer_checkpoint(
