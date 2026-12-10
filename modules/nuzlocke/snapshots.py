@@ -196,6 +196,17 @@ _FRESH_START_GAME_STATE_NAMES = frozenset(
 )
 
 
+def _new_game_scene_active() -> bool:
+    """Whether the new-game introduction is up (the controls guide, Oak's or Birch's speech): a fresh start, though its game state is not a menu. Never raises."""
+
+    try:
+        from modules.new_game_scene import new_game_has_begun
+
+        return new_game_has_begun()
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+
+
 @dataclass(frozen=True, slots=True)
 class CampaignObservationSnapshot:
     """Raw, save-backed inputs used by the pure campaign-fact reducer."""
@@ -549,7 +560,6 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
     campaign_observation = CampaignObservationSnapshot()
     try:
         from modules.memory import get_event_var, get_save_block, unpack_uint16
-        from modules.new_game_scene import new_game_has_begun
 
         from .campaign_observation_names import game_family, names_for
 
@@ -572,7 +582,9 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
         save_backed = game_has_started()
         if save_backed:
             lifecycle = CampaignObservationLifecycle.ACTIVE
-        elif getattr(game_state, "name", None) in _FRESH_START_GAME_STATE_NAMES or new_game_has_begun():
+        elif getattr(game_state, "name", None) in _FRESH_START_GAME_STATE_NAMES or (
+            game_state is not None and _new_game_scene_active()
+        ):
             # mGBA exposes an all-0xff placeholder save after opening a
             # profile with no game save.  Keep the title/menu usable by the
             # opening executor, but never expose those bytes as facts.

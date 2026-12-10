@@ -8,6 +8,7 @@ from unittest import mock
 from modules.memory import GameState
 
 soft_reset_module = importlib.import_module("modules.modes.util.soft_reset")
+scene_module = importlib.import_module("modules.new_game_scene")  # the one definition of "the new game has begun"
 
 
 class _Emulator:
@@ -38,6 +39,11 @@ def _run(states, tasks, **kwargs):
         ),
         mock.patch.object(soft_reset_module, "get_game_state", side_effect=next_state),
         mock.patch.object(soft_reset_module, "get_tasks", side_effect=lambda: tasks(last["state"])),
+        mock.patch.object(
+            scene_module, "context", SimpleNamespace(emulator=emulator, rom=SimpleNamespace(is_frlg=False))
+        ),
+        mock.patch.object(scene_module, "get_game_state", side_effect=next_state),
+        mock.patch.object(scene_module, "get_tasks", side_effect=lambda: tasks(last["state"])),
     ):
         generator = soft_reset_module.soft_reset(mash_random_keys=False, **kwargs)
         frames = 0

@@ -287,6 +287,7 @@ def test_a_failed_runs_reset_sees_kantos_new_game_begin():
     reset = importlib.import_module(
         "modules.modes.util.soft_reset"
     )  # the package re-exports the function under the same name
+    scene = importlib.import_module("modules.new_game_scene")  # where the new-game test now lives
 
     class FakeTask:
         def __init__(self, symbol):
@@ -299,8 +300,8 @@ def test_a_failed_runs_reset_sees_kantos_new_game_begin():
         rom = SimpleNamespace(is_frlg=frlg)
         with (
             patch.object(type(context), "rom", new_callable=PropertyMock, return_value=rom),
-            patch.object(reset, "get_game_state", lambda: state),
-            patch.object(reset, "get_tasks", lambda: [FakeTask(name) for name in tasks]),
+            patch.object(scene, "get_game_state", lambda: state),
+            patch.object(scene, "get_tasks", lambda: [FakeTask(name) for name in tasks]),
             patch("modules.nuzlocke.frlg_opening_observation.get_tasks", lambda: [FakeTask(name) for name in tasks]),
         ):
             return reset._new_game_has_begun()

@@ -30,6 +30,8 @@ def new_game_has_begun() -> bool:
                 str(name).startswith(_FRLG_NEW_GAME_TASK_PREFIXES)
                 for name in (task.symbol for task in get_tasks() or ())
             )
-        return any(str(task.symbol).startswith("Task_NewGameBirchSpeech") for task in get_tasks() or ())
+        return any(
+            str(getattr(task, "symbol", task)).startswith("Task_NewGameBirchSpeech") for task in get_tasks() or ()
+        )
     except (KeyError, RuntimeError, TypeError, ValueError):
         return False
