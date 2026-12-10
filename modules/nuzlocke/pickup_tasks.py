@@ -176,6 +176,18 @@ def discover_pickup_tasks(
     _report_unresolved(unresolved)
     tasks = []
     unrouted[0] = 0
+    if start is None:
+        # While the player's tile is unreadable (a map transition, which is where the frontier gets chosen) nothing can be priced or tile-checked.
+        # Run 164651 lost its Pewter Poké Ball this way: at each boundary frame its three pickups read "no known route" and the frontier moved on
+        # to the gym. A pickup priced a moment ago keeps that price; its flag was read just above and its give-up block is checked here.
+        for members in by_map.values():
+            for pickup in members:
+                kept = _PRICED.get(pickup.pickup_id)
+                if kept is not None and not _objective_is_blocked(state, collect_item_objective_id(pickup)):
+                    tasks.append(kept)
+                elif kept is None:
+                    unrouted[0] += 1
+        return tuple(tasks)
     for map_id, members in sorted(by_map.items()):
         route = measure_route_context(state, SimpleNamespace(destination=map_id), progression, graph=graph)
         corridor = None if route is None else route.detour_distance
@@ -225,8 +237,14 @@ def discover_pickup_tasks(
             # run 34 re-selected a Route 2 Ether 40 times, each failure "blocking" it and nothing honouring the block.
             if _objective_is_blocked(state, collect_item_objective_id(pickup)):
                 continue
-            tasks.append(replace(collect_item_task(pickup, live), pickup_assessment=assessment, route_context=route))
+            priced = replace(collect_item_task(pickup, live), pickup_assessment=assessment, route_context=route)
+            _PRICED[pickup.pickup_id] = priced
+            tasks.append(priced)
     return tuple(tasks)
+
+
+# The last price of each pickup, kept for the frames where the player's tile cannot be read.
+_PRICED: dict = {}
 
 
 _DEFERRED_REPORTED: set = set()

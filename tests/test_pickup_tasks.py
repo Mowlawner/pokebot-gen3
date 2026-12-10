@@ -247,3 +247,34 @@ def test_a_round_trip_waiting_on_the_route_table_defers_instead_of_dropping_the_
 
     with pytest.raises(RouteNotReady):
         _round_trip_steps(PendingGraph(), ((0, 1), (1, 1)), (0, 1), SimpleNamespace(x=2, y=2))
+
+
+class PricedAcrossTransitionTests(unittest.TestCase):
+    """Run 164651: at map-transition frames the player's tile is unreadable and every pickup read "no known route"."""
+
+    def setUp(self):
+        self.base = PickupTaskTests("setUp")
+        self.base.setUp()
+        self.addCleanup(self.base.tearDown)
+        pickup_tasks._PRICED.clear()
+        self.addCleanup(pickup_tasks._PRICED.clear)
+
+    def in_transition(self):
+        self.base.state = replace(self.base.state, coordinates=Fact.unknown())
+
+    def test_a_pickup_priced_a_moment_ago_survives_a_frame_with_no_player_tile(self):
+        (before,) = self.base.discover((POTION,))
+        self.in_transition()
+        (during,) = self.base.discover((POTION,))
+        self.assertIs(during, before)
+        self.assertEqual(pickup_tasks.unrouted[0], 0)
+
+    def test_a_taken_pickup_is_not_kept_across_the_transition(self):
+        self.base.discover((POTION,))
+        self.in_transition()
+        self.assertEqual(self.base.discover((POTION,), flags={POTION.flag}), ())
+
+    def test_a_pickup_never_priced_is_counted_unrouted_while_the_tile_is_unreadable(self):
+        self.in_transition()
+        self.assertEqual(self.base.discover((POTION,)), ())
+        self.assertEqual(pickup_tasks.unrouted[0], 1)
