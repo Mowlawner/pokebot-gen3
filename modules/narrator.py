@@ -111,6 +111,15 @@ def narrate(
     if kind == "CAMPAIGN_HEALING_NECESSARY":
         reason = _HEAL_REASONS.get(fields.get("reasons", ""), (fields.get("reasons") or "the party is hurt").replace("_", " "))
         return f"Going to heal first: {reason}."
+    if kind == "CAMPAIGN_TRAINER_HUNT":
+        trainer = (fields.get("trainer") or "a trainer").rsplit(":", 1)[-1]
+        if fields.get("decision") == "engage":
+            return f"Going to fight trainer {trainer}: the planner rates it safe."
+        return f"Putting off trainer {trainer} for now: {fields.get('reason', 'not safe yet')}."
+    if kind == "CAMPAIGN_LEVEL_SPREAD":
+        spread, band = fields.get("spread", "?"), fields.get("band", "?")
+        outside = fields.get("outside_band", "[]")
+        return f"Team level spread is {spread} (band {band})" + ("." if outside in ("[]", "") else f"; ahead of the band: {outside.strip('[]')}.")
     if kind == "CAMPAIGN_TRAINING_DECLINED_RECOVERY":
         return "A training fight went badly; healing before training again."
     if kind == "PICKUP_COLLECTED":

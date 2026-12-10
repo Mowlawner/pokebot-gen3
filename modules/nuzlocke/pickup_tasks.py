@@ -19,6 +19,7 @@ from types import SimpleNamespace
 
 from modules.console import print_always
 from modules.map_items import Pickup, load_map_items, pickup_available, unresolved_conditions
+from modules.world_navigation import RouteNotReady, defer_unready_routes
 from modules.nuzlocke.campaign_state import CampaignState, Fact, FactStatus
 from modules.nuzlocke.item_pickups import (
     PickupAssessment, PickupPolicy, PickupSituation, PickupVerdict, SupplyPosition, area_is_risky, assess_pickup, capture_gap,
@@ -168,7 +169,14 @@ def discover_pickup_tasks(
             continue
         # The same gate encounters use: story access, uncleared mandatory trainers, and a route the player can actually walk from this tile
         # (run 33 priced a Viridian Gym item from Pallet Town: the walking tiles say yes, the gym's locked door says no).
-        access = assess_campaign_reachability(state, map_id, graph=graph, tile_aware=True)
+        try:
+            with defer_unready_routes():
+                access = assess_campaign_reachability(state, map_id, graph=graph, tile_aware=True)
+        except RouteNotReady:
+            # The route table is still being built in the background: this map's pickups are priced on a later refresh, never guessed open or closed.
+            unrouted[0] += len(members)
+            _report_deferred(map_id)
+            continue
         if access.status is not CampaignReachabilityStatus.REACHABLE_NOW:
             unrouted[0] += len(members)
             continue
@@ -183,7 +191,11 @@ def discover_pickup_tasks(
             # The tile has to be reachable on foot whether or not its map is on the corridor: run 34 chose a Route 2 Ether (a corridor map) that
             # sits behind a Cut tree, and 40 attempts failed. An item on a corridor map costs nothing extra (it is on the way); anywhere else it
             # costs the round trip.
-            trip = (steps_fn or (lambda *a: _round_trip_steps(walking_graph, *a)))(start, map_id, pickup)
+            try:
+                with defer_unready_routes():
+                    trip = (steps_fn or (lambda *a: _round_trip_steps(walking_graph, *a)))(start, map_id, pickup)
+            except RouteNotReady:
+                trip = None
             if trip is None:
                 unrouted[0] += 1
                 continue
@@ -200,6 +212,24 @@ def discover_pickup_tasks(
     return tuple(tasks)
 
 
+_DEFERRED_REPORTED: set = set()
+
+
+def _report_deferred(map_id) -> None:
+    """Say once per map that its pickups wait for the background route table (``CAMPAIGN_PICKUPS_DEFERRED``)."""
+
+    if map_id in _DEFERRED_REPORTED:
+        return
+    _DEFERRED_REPORTED.add(map_id)
+    from modules.console import diagnostic_print
+
+    diagnostic_print(
+        lambda: f"CAMPAIGN_PICKUPS_DEFERRED: map={map_id!r} reason='route table still building in the background; priced on a later refresh'",
+        trace=True,
+        prefix="CAMPAIGN_PICKUPS_DEFERRED",
+    )
+
+
 def _round_trip_steps(graph, start, map_id, pickup) -> int | None:
     """Steps there and back on foot, or ``None`` when the tile cannot be reached (or the start is unknown)."""
 
@@ -210,6 +240,8 @@ def _round_trip_steps(graph, start, map_id, pickup) -> int | None:
         back = graph.walking_cost((map_id, (pickup.x, pickup.y)), start)
     except Exception:
         return None
+    if "pending" in (out.status, back.status):
+        raise RouteNotReady("the round-trip route table is still being built")
     if out.status not in {"reachable", "unknown"} or back.status not in {"reachable", "unknown"} or out.cost is None or back.cost is None:
         return None
     return int(out.cost) + int(back.cost)

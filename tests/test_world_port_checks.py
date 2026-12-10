@@ -466,3 +466,33 @@ def test_every_walk_over_a_map_shares_one_neighbour_computation_per_tile():
     assert second == {(x, 0): width - 1 - x for x in range(width)}
     assert third == {(x, 0): min(x, width - 1 - x) for x in range(width)}
     assert len(calls) == after_first == width
+
+
+def test_a_deferring_caller_gets_route_not_ready_instead_of_a_frame_thread_search():
+    import threading
+
+    from modules.world_navigation import RouteNotReady, defer_unready_routes
+
+    fake = FakeReachability()
+    world = graph(fake)
+    world.background_tables = True
+    gate = threading.Event()
+    original = world._build_port_table
+    world._build_port_table = lambda key: (gate.wait(5.0), original(key))[1]
+    with defer_unready_routes():
+        with pytest.raises(RouteNotReady):
+            world.route(HUB, TOWN, check_ports=True)
+        assert world.walking_cost((HUB, (1, 1)), (TOWN, (2, 2))).status == "pending"
+    assert fake.asked == []  # nothing was searched on this thread
+    assert world.route(HUB, TOWN, check_ports=True).maps[-1] == TOWN  # outside the block the per-destination search still answers
+    gate.set()
+    world._table_executor.shutdown(wait=True)
+    with defer_unready_routes():
+        assert world.route(HUB, TOWN, check_ports=True).maps[-1] == TOWN  # the table is ready: no deferral
+
+
+def test_without_background_tables_deferral_changes_nothing():
+    from modules.world_navigation import defer_unready_routes
+
+    with defer_unready_routes():
+        assert graph(FakeReachability()).route(HUB, TOWN, check_ports=True).maps[-1] == TOWN

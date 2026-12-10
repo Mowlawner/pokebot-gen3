@@ -182,3 +182,17 @@ class RoundTripTests(unittest.TestCase):
         walks["out"] = SimpleNamespace(status="unreachable", cost=None)
         self.assertIsNone(pickup_tasks._round_trip_steps(graph, ((0, 9), (3, 3)), POTION.map_id, POTION))
         self.assertIsNone(pickup_tasks._round_trip_steps(graph, None, POTION.map_id, POTION))
+
+
+def test_a_round_trip_waiting_on_the_route_table_defers_instead_of_dropping_the_pickup_silently():
+    import pytest
+
+    from modules.nuzlocke.pickup_tasks import _round_trip_steps
+    from modules.world_navigation import RouteNotReady, WalkingCost
+
+    class PendingGraph:
+        def walking_cost(self, source, target):
+            return WalkingCost("pending")
+
+    with pytest.raises(RouteNotReady):
+        _round_trip_steps(PendingGraph(), ((0, 1), (1, 1)), (0, 1), SimpleNamespace(x=2, y=2))

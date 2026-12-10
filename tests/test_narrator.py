@@ -86,3 +86,12 @@ def test_the_narrator_drops_repeats_inside_the_window_and_flapping_handoffs():
     assert said == ["Now: getting ready for Brock."]
     narrator.observe("CAMPAIGN_HANDOFF", {"objective": "prepare_brock", "phase": "RECOVERY"}, "")
     assert said[-1] == "Heading to a Pokémon Center to heal."
+
+
+def test_trainer_hunt_decisions_and_the_level_spread_are_narrated():
+    from modules.narrator import narrate
+
+    assert "safe" in narrate("CAMPAIGN_TRAINER_HUNT", {"decision": "engage", "trainer": "trainer:(1, 2):3"})
+    deferred = narrate("CAMPAIGN_TRAINER_HUNT", {"decision": "defer", "trainer": "x", "reason": "not safe yet: lead would faint"})
+    assert deferred.startswith("Putting off") and "lead would faint" in deferred
+    assert "spread is 7" in narrate("CAMPAIGN_LEVEL_SPREAD", {"spread": "7", "band": "4", "outside_band": "['Squirtle']"})

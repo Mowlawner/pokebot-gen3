@@ -2,7 +2,9 @@
 
 from collections import deque
 import heapq
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Mapping, Protocol
@@ -70,6 +72,32 @@ class WorldRoute:
 
 class WorldNavigationError(RuntimeError):
     pass
+
+
+class RouteNotReady(RuntimeError):
+    """A port-checked route was asked for under ``defer_unready_routes`` and the background table that answers it is still being built.
+
+    Not a ``WorldNavigationError``: this is not "no route", it is "no answer yet", and a caller must never read it as either an open or a closed way.
+    """
+
+
+_deferral = threading.local()
+
+
+@contextmanager
+def defer_unready_routes():
+    """Inside the block a port-checked route whose background table is not ready raises ``RouteNotReady`` instead of searching on the calling thread.
+
+    A frame-thread caller with something it can finish next refresh (pickup discovery priced hundreds of round trips synchronously, up to 4.5 s in a
+    single frame) opts in; the table is built in the background and the answer is there on a later call.
+    """
+
+    previous = getattr(_deferral, "active", False)
+    _deferral.active = True
+    try:
+        yield
+    finally:
+        _deferral.active = previous
 
 
 class PortReachability(Protocol):
@@ -430,6 +458,8 @@ class WorldMapGraph:
                 if route is None:
                     raise WorldNavigationError(f"No port-checked map route from {source_map!r} to {target_map!r}")
                 return route
+            if getattr(_deferral, "active", False) and self.background_tables:
+                raise RouteNotReady(f"the route table from {source_map!r} is still being built")
         misses_before = self._route.cache_info().misses
         started = time.perf_counter()
         try:
@@ -704,6 +734,8 @@ class WorldMapGraph:
                 )
             except WorldNavigationError:
                 continue
+            except RouteNotReady:
+                return WalkingCost("pending")
             cost = self.route_cost(route, from_coordinate, to_coordinate, tried)
             if cost is None:
                 return WalkingCost("unknown", self.estimate_location_cost(source, target), route=route)

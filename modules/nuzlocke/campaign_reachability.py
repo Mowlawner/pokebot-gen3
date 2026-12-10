@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from modules.world_navigation import WorldMapGraph, WorldNavigationError, WorldRoute, get_world_map_graph
+from modules.world_navigation import RouteNotReady, WorldMapGraph, WorldNavigationError, WorldRoute, get_world_map_graph
 
 from .campaign_state import CampaignState, FactStatus
 from .campaign_access import CampaignAccessRequirement
@@ -225,6 +225,8 @@ def _walkable_route(route_graph, state: CampaignState, current_map, destination)
                     pass
             needed = "without surf" if gated else "on foot"
             return None, f"no walkable route from {current_map!r} to {destination!r} {needed}"
+    except RouteNotReady:
+        raise  # no answer yet is neither a route nor a blocker; the caller defers
     except (AttributeError, RuntimeError, TypeError, ValueError):
         return None, None
 
