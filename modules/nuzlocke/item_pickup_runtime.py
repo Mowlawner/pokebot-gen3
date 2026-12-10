@@ -43,6 +43,26 @@ def stand_options(
     return options
 
 
+def feeder_tile(tiles, stand: tuple[int, int], face, *, map_id=None) -> tuple[int, int] | None:
+    """The tile to walk in from so the last step lands on ``stand`` already facing the item, or ``None`` when it is not walkable.
+
+    Walking onto ``stand`` in the direction of the item leaves the avatar facing it, so no turning is needed. Turning toward a walkable item
+    tile by pressing it would step onto the item instead (the old way stepped away and back, and that fails when the step away does not
+    happen: supervised run 130025 failed the Pewter pickup three times that way).
+    """
+
+    if face is None:
+        return None
+    dx, dy = _STEPS[face]
+    feeder = (stand[0] - dx, stand[1] - dy)
+    found = tiles.get((map_id, feeder)) if map_id is not None else tiles.get(feeder)
+    return feeder if found is not None and not getattr(found, "blocked", True) else None
+
+
+class _StanceFailed(RuntimeError):
+    """The avatar could not be put facing the item from one standing tile; another tile may still work."""
+
+
 def facing_inputs(facing, wanted, target_is_walkable: bool) -> list[Direction]:
     """The presses that leave the avatar facing ``wanted`` on its tile.
 
@@ -107,93 +127,131 @@ def execute_item_pickup(pickup: Pickup, *, reader=None) -> Iterator[object]:
     )
     if not options:
         raise RuntimeError(f"PICKUP_NO_STANDING_TILE: {pickup.pickup_id} at {target}")
-    reached = None
+    canonical = canonical_map_id(observation.overworld.map_id)
+
+    def step_onto(stand, face) -> Iterator[object]:
+        """One step from the feeder tile onto ``stand`` in the direction of the item, so the avatar arrives facing it."""
+
+        waited = 0
+        pressed = 0
+        while True:
+            seen = observe_agent()
+            if seen.overworld is not None and tuple(seen.overworld.player_coordinates) == stand:
+                return
+            waited += 1
+            if waited > 90:
+                raise _StanceFailed("could not step onto the standing tile")
+            if seen.overworld is not None and (waited - 1) % 30 == 0 and pressed < 3:
+                executor.execute(AgentAction(AgentActionType.MOVE, direction=face, reason="face the item"), seen)
+                pressed += 1
+            yield
+
+    def press(stand, face) -> Iterator[object]:
+        frames = 0
+        pressed_a = False
+        interaction_seen = False
+        away = False
+        attempts = 0
+        settled = 0
+        while frames < _MAX_FRAMES:
+            frames += 1
+            observation = observe_agent()
+            interaction = observation.interaction
+            busy = (
+                interaction.script_active
+                or interaction.interaction_phase.name != "NONE"
+                or not interaction.controllable
+            )
+            if busy:
+                interaction_seen = True
+                settled = 0
+                decision = select_action(observation)
+                executor.execute(decision.action, observation)
+                yield
+                continue
+            if interaction_seen or pressed_a:
+                if taken():
+                    print_always(lambda: f"PICKUP_COLLECTED: {pickup.pickup_id} ({pickup.item} x{pickup.quantity})")
+                    return
+                settled += 1
+                if settled > 40:
+                    if interaction_seen or attempts >= 2:
+                        break
+                    pressed_a = False  # the press was lost (the script never started): press again
+                    settled = 0
+                yield
+                continue
+            overworld = observation.overworld
+            if overworld is None:
+                yield
+                continue
+            settled += 1
+            at = tuple(overworld.player_coordinates)
+            if at != stand:
+                if away and settled >= 3:
+                    # Stepped off the tile to turn toward a walkable item tile: step back, which leaves the avatar facing it.
+                    executor.execute(
+                        AgentAction(AgentActionType.MOVE, direction=face, reason="step back to face the item"),
+                        observation,
+                    )
+                    away = False
+                    settled = 0
+                elif settled > 30:
+                    raise _StanceFailed(f"not at the standing tile (at {at})")
+                yield
+                continue
+            if away:
+                if settled > 30:
+                    raise _StanceFailed("the turn toward the item did not happen")
+                yield
+                continue
+            if settled < 3:
+                # Two standing observations first: an A pressed mid-step is lost or lands on the next object.
+                yield
+                continue
+            presses = facing_inputs(overworld.facing, face, target_walkable)
+            if presses:
+                executor.execute(
+                    AgentAction(AgentActionType.MOVE, direction=presses[0], reason="face the item"), observation
+                )
+                away = len(presses) == 2
+                settled = 0
+                yield
+                continue
+            executor.execute(
+                AgentAction(AgentActionType.INTERACT, option=pickup.pickup_id, reason="take the free item"),
+                observation,
+            )
+            pressed_a = True
+            attempts += 1
+            settled = 0
+            yield
+        raise RuntimeError(f"PICKUP_NOT_CONFIRMED: {pickup.pickup_id} flag={pickup.flag} after {frames} frames")
+
     last_error: Exception | None = None
     for stand, face in options:
         try:
-            yield from walk_to_tile(map_id, stand, encounter_mode=EncounterMode.MOSTLY_AVOID)
+            feeder = feeder_tile(world.tiles, stand, face, map_id=canonical) if target_walkable else None
+            if feeder is not None:
+                yield from walk_to_tile(map_id, feeder, encounter_mode=EncounterMode.MOSTLY_AVOID)
+                yield from step_onto(stand, face)
+            else:
+                yield from walk_to_tile(map_id, stand, encounter_mode=EncounterMode.MOSTLY_AVOID)
+            yield from press(stand, face)
+            return
+        except _StanceFailed as error:
+            diagnostic_print(lambda: f"PICKUP_STANCE_RETRY: {pickup.pickup_id} stand={stand} {error}", trace=True)
+            last_error = error
+        except RuntimeError as error:
+            if str(error).startswith("PICKUP_NOT_CONFIRMED"):
+                raise
+            last_error = error
         except Exception as error:  # the navigator names why a tile is unreachable; try the next standing tile
             last_error = error
-            continue
-        reached = (stand, face)
-        break
-    if reached is None:
-        raise RuntimeError(f"PICKUP_UNREACHABLE: {pickup.pickup_id}: {type(last_error).__name__}: {last_error}")
-    stand, face = reached
-    frames = 0
-    pressed_a = False
-    interaction_seen = False
-    away = False
-    attempts = 0
-    settled = 0
-    while frames < _MAX_FRAMES:
-        frames += 1
-        observation = observe_agent()
-        interaction = observation.interaction
-        busy = interaction.script_active or interaction.interaction_phase.name != "NONE" or not interaction.controllable
-        if busy:
-            interaction_seen = True
-            settled = 0
-            decision = select_action(observation)
-            executor.execute(decision.action, observation)
-            yield
-            continue
-        if interaction_seen or pressed_a:
-            if taken():
-                print_always(lambda: f"PICKUP_COLLECTED: {pickup.pickup_id} ({pickup.item} x{pickup.quantity})")
-                return
-            settled += 1
-            if settled > 40:
-                if interaction_seen or attempts >= 2:
-                    break
-                pressed_a = False  # the press was lost (the script never started): press again
-                settled = 0
-            yield
-            continue
-        overworld = observation.overworld
-        if overworld is None:
-            yield
-            continue
-        settled += 1
-        at = tuple(overworld.player_coordinates)
-        if at != stand:
-            if away and settled >= 3:
-                # Stepped off the tile to turn toward a walkable item tile: step back, which leaves the avatar facing it.
-                executor.execute(
-                    AgentAction(AgentActionType.MOVE, direction=face, reason="step back to face the item"), observation
-                )
-                away = False
-                settled = 0
-            elif settled > 30:
-                raise RuntimeError(f"PICKUP_NOT_AT_TILE: {pickup.pickup_id} stand={stand} at={at}")
-            yield
-            continue
-        if away:
-            if settled > 30:
-                raise RuntimeError(f"PICKUP_TURN_FAILED: {pickup.pickup_id} stand={stand}")
-            yield
-            continue
-        if settled < 3:
-            # Two standing observations first: an A pressed mid-step is lost or lands on the next object.
-            yield
-            continue
-        presses = facing_inputs(overworld.facing, face, target_walkable)
-        if presses:
-            executor.execute(
-                AgentAction(AgentActionType.MOVE, direction=presses[0], reason="face the item"), observation
-            )
-            away = len(presses) == 2
-            settled = 0
-            yield
-            continue
-        executor.execute(
-            AgentAction(AgentActionType.INTERACT, option=pickup.pickup_id, reason="take the free item"), observation
-        )
-        pressed_a = True
-        attempts += 1
-        settled = 0
-        yield
-    raise RuntimeError(f"PICKUP_NOT_CONFIRMED: {pickup.pickup_id} flag={pickup.flag} after {frames} frames")
+    if isinstance(last_error, _StanceFailed):
+        # One stable message, so the controller's repeat counter sees the same failure each time and can give an optional pickup up.
+        raise RuntimeError(f"PICKUP_STANCE_FAILED: {pickup.pickup_id}") from last_error
+    raise RuntimeError(f"PICKUP_UNREACHABLE: {pickup.pickup_id}: {type(last_error).__name__}: {last_error}")
 
 
-__all__ = ["execute_item_pickup", "facing_inputs", "stand_options"]
+__all__ = ["execute_item_pickup", "facing_inputs", "feeder_tile", "stand_options"]
