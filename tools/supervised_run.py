@@ -55,6 +55,7 @@ def build_command(
     trace: bool = False,
     battle_animations: bool = True,
     frame_time_log: bool = False,
+    verbose_console: bool = False,
 ) -> tuple[list[str], dict]:
     command = [
         PYTHON,
@@ -65,7 +66,6 @@ def build_command(
         "-na",
         "-nt",
         "--no-save-state",
-        "--verbose-console",
         "-s",
         str(speed),
     ]
@@ -73,6 +73,10 @@ def build_command(
         command.append("--trace")
     if frame_time_log:
         command.append("--frame-time-log")
+    if verbose_console:
+        # Opt-in: the Rich panels are diagnostics that the event log already carries, and rendering them showed up in slow frames
+        # (200 s replay: 2.3 s of console time in slow frames with them, 22 ms without).
+        command.append("--verbose-console")
     if headless:
         command += ["-hl", "-nv"]
     elif on_top:
@@ -198,6 +202,11 @@ def main(argv=None) -> int:
     parser.add_argument("--profile", default="diag_prep1_20261105")
     parser.add_argument("--minutes", type=float, default=8.0)
     parser.add_argument("--speed", type=int, default=0)
+    parser.add_argument(
+        "--verbose-console",
+        action="store_true",
+        help="render the diagnostic Rich panels (off by default: they cost frame time)",
+    )
     parser.add_argument("--window", action="store_true", help="show the emulator window (default: headless)")
     parser.add_argument(
         "--on-top", action="store_true", help="keep the emulator window on top (passes -t; windowed runs only)"
@@ -254,6 +263,7 @@ def main(argv=None) -> int:
         trace=args.trace,
         battle_animations=not args.no_battle_animations,
         frame_time_log=args.frame_time_log,
+        verbose_console=args.verbose_console,
     )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
     stop_after = frozenset(part.strip() for part in (args.stop_after or "").split(",") if part.strip())

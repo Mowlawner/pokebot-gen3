@@ -130,3 +130,10 @@ def test_a_tactical_failure_repeated_many_times_stops_the_run():
     common = dict(last_write_age=0.0, silent_seconds=180.0, elapsed=10.0, limit_seconds=3600.0)
     assert sr.should_stop(few, **common) is None
     assert "repeated" in sr.should_stop(many, **common)
+
+
+def test_the_rich_panels_are_opt_in_for_a_supervised_run():
+    plain, _ = build_command("copy", speed=0, headless=True, event_log=Path("/tmp/x.jsonl"))
+    verbose, _ = build_command("copy", speed=0, headless=True, event_log=Path("/tmp/x.jsonl"), verbose_console=True)
+    assert "--verbose-console" not in plain
+    assert "--verbose-console" in verbose
