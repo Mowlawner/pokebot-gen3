@@ -176,6 +176,50 @@ def fish(stop_condition: Callable[[], bool] | None = None, loop: bool = False) -
             break
 
 
+_STEP = {"Up": (0, -1), "Down": (0, 1), "Left": (-1, 0), "Right": (1, 0)}
+_script_tiles_by_map: dict = {}
+
+
+def script_tile_directions(coordinates: tuple[int, int], script_tiles) -> frozenset[str]:
+    """The directions from ``coordinates`` in which the adjacent tile is one of ``script_tiles`` (signs and other interaction tiles)."""
+
+    x, y = coordinates
+    return frozenset(direction for direction, (dx, dy) in _STEP.items() if (x + dx, y + dy) in script_tiles)
+
+
+def interaction_blocked_directions(avatar) -> frozenset[str]:
+    """Directions in which turning would bump an interaction tile on the avatar's map, so a signpost's message opens (read from the map's BG events).
+
+    In FireRed and LeafGreen turning toward a sign opens it just as walking into it does: ``spin`` on the tile below Viridian Forest's exit sign opened it
+    every ~90 frames for 20,000 frames (audit 2026-12-09 profile run, reproduced offline from the captured state). Unreadable map data blocks nothing.
+    """
+
+    try:
+        from modules.map import get_map_data_for_current_position
+
+        location = get_map_data_for_current_position()
+        key = (context.rom.id, location.map_group_and_number)
+        tiles = _script_tiles_by_map.get(key)
+        if tiles is None:
+            tiles = _script_tiles_by_map[key] = frozenset(
+                event.local_coordinates for event in location.bg_events if event.kind in ("Script", "Secret Base")
+            )
+        return script_tile_directions(tuple(avatar.local_coordinates), tiles)
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return frozenset()
+
+
+def next_spin_direction(directions: list[str], facing: str, blocked: frozenset[str]) -> str:
+    """The direction after ``facing`` in the rotation, skipping the ``blocked`` ones (the plain next direction when every one is blocked)."""
+
+    index = directions.index(facing)
+    for step in range(1, len(directions) + 1):
+        candidate = directions[(index + step) % len(directions)]
+        if candidate not in blocked:
+            return candidate
+    return directions[(index + 1) % len(directions)]
+
+
 @debug.track
 def spin(stop_condition: Callable[[], bool] | None = None, counter_clockwise: bool = False):
     directions = ["Up", "Left", "Down", "Right"] if counter_clockwise else ["Up", "Right", "Down", "Left"]
@@ -201,8 +245,8 @@ def spin(stop_condition: Callable[[], bool] | None = None, counter_clockwise: bo
             if stop_condition is not None and stop_condition():
                 return
 
-            direction_index = (directions.index(avatar.facing_direction) + 1) % len(directions)
-            context.emulator.press_button(directions[direction_index])
+            blocked = interaction_blocked_directions(avatar)
+            context.emulator.press_button(next_spin_direction(directions, avatar.facing_direction, blocked))
         yield
 
 
