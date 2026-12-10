@@ -54,6 +54,7 @@ def build_command(
     capture_state_at: str | None = None,
     trace: bool = False,
     battle_animations: bool = True,
+    frame_time_log: bool = False,
 ) -> tuple[list[str], dict]:
     command = [
         PYTHON,
@@ -70,6 +71,8 @@ def build_command(
     ]
     if trace:
         command.append("--trace")
+    if frame_time_log:
+        command.append("--frame-time-log")
     if headless:
         command += ["-hl", "-nv"]
     elif on_top:
@@ -215,6 +218,11 @@ def main(argv=None) -> int:
         action="store_true",
         help="turn the game's Battle Scene option off for this run (battles ~30%% shorter; for development, not for streaming)",
     )
+    parser.add_argument(
+        "--frame-time-log",
+        action="store_true",
+        help="start the bot with --frame-time-log (every frame over 16.7 ms, with what the bot was doing, to frame_times.jsonl in the profile copy)",
+    )
     parser.add_argument("--silent-seconds", type=float, default=180.0)
     parser.add_argument(
         "--trace",
@@ -245,6 +253,7 @@ def main(argv=None) -> int:
         capture_state_at=args.capture_state_at,
         trace=args.trace,
         battle_animations=not args.no_battle_animations,
+        frame_time_log=args.frame_time_log,
     )
     print(f"profile copy: profiles/{profile}\nevents: {event_log}\nconsole: {console_log}")
     stop_after = frozenset(part.strip() for part in (args.stop_after or "").split(",") if part.strip())
