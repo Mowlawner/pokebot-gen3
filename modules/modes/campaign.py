@@ -1359,6 +1359,9 @@ def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
         # fight's plan hint (``battle_planner._readiness_plan_hint``) reads this one when the other is gone.
         context.campaign_boss_readiness = readiness
         crossing = _boss_cap_crossing_text(checkpoint)
+        from modules.state_capture import capture_boss_plan_state
+
+        capture_boss_plan_state(objective_id, plan.describe() + "|" + plan.describe_lead())
         print_always(
             lambda: (
                 f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.describe_lead()} uncovered={plan.uncovered!r} "

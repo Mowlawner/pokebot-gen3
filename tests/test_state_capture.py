@@ -163,3 +163,36 @@ def test_a_captured_stall_reports_which_code_pressed_a_recently():
         assert state_capture.capture_stall_state("manual_mode") is True
     lines = [call.args[0]() for call in printed.call_args_list]
     assert any("RECENT_A_PRESS: frame=100" in line and "execute:2028 <- _step:5230" in line for line in lines)
+
+
+def test_a_boss_plan_state_is_saved_once_per_distinct_plan_and_capped(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules import state_capture
+    from modules.context import context
+
+    saved = []
+    monkeypatch.setattr(
+        type(context),
+        "emulator",
+        property(lambda self: SimpleNamespace(create_save_state=lambda suffix="": saved.append(suffix))),
+        raising=False,
+    )
+    state_capture.reset()
+    assert state_capture.capture_boss_plan_state("defeat_brock", "plan A") is True
+    assert state_capture.capture_boss_plan_state("defeat_brock", "plan A") is False  # the same plan again saves nothing
+    assert state_capture.capture_boss_plan_state("defeat_brock", "plan B") is True
+    assert saved == ["at_boss_plan_defeat_brock_1", "at_boss_plan_defeat_brock_2"]
+    for index in range(10):
+        state_capture.capture_boss_plan_state("defeat_brock", f"more {index}")
+    assert len(saved) == 6  # capped per process
+    state_capture.reset()
+
+
+def test_boss_plan_capture_can_be_turned_off(monkeypatch):
+    from modules import state_capture
+
+    state_capture.reset()
+    monkeypatch.setenv(state_capture.BOSS_PLAN_ENVIRONMENT_VARIABLE, "0")
+    assert state_capture.capture_boss_plan_state("defeat_brock", "plan A") is False
+    state_capture.reset()

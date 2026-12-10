@@ -125,10 +125,48 @@ def capture_battle_state(kind: str) -> bool:
         return False
 
 
+BOSS_PLAN_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_BOSS_PLAN"
+_MAX_BOSS_PLAN_CAPTURES = 6
+_boss_plan_captures = 0
+_boss_plan_signatures: dict[str, str] = {}
+
+
+def capture_boss_plan_state(objective_id, signature: str) -> bool:
+    """Save the state at a boss-plan decision, so a plan test can start from the real party instead of a synthetic one. Never raises.
+
+    On by default (``POKEBOT_CAPTURE_BOSS_PLAN=0`` turns it off). A plan is logged on every refresh, so this saves only when the plan's text
+    (``signature``) differs from the last one saved for that objective, and at most ``_MAX_BOSS_PLAN_CAPTURES`` per process. The suffix names the
+    objective and the capture number; the saved state holds the party, bag and map the decision was made on.
+    """
+
+    global _boss_plan_captures
+    if os.environ.get(BOSS_PLAN_ENVIRONMENT_VARIABLE, "1") == "0" or _boss_plan_captures >= _MAX_BOSS_PLAN_CAPTURES:
+        return False
+    key = str(objective_id)
+    if _boss_plan_signatures.get(key) == signature:
+        return False
+    _boss_plan_signatures[key] = signature
+    _boss_plan_captures += 1
+    try:
+        from modules.console import print_always
+        from modules.context import context
+
+        slug = "".join(ch if ch.isalnum() else "_" for ch in key)[:30] or "boss"
+        context.emulator.create_save_state(suffix=f"at_boss_plan_{slug}_{_boss_plan_captures}")
+        print_always(
+            lambda: f"CAMPAIGN_BOSS_PLAN_STATE_CAPTURED: objective={key!r} number={_boss_plan_captures} frame={getattr(context, 'frame', None)!r}"
+        )
+        return True
+    except Exception:
+        return False
+
+
 def reset() -> None:
     """Forget what was captured (a test)."""
 
-    global _stall_captures, _battle_captures
+    global _stall_captures, _battle_captures, _boss_plan_captures
+    _boss_plan_captures = 0
+    _boss_plan_signatures.clear()
     _captured.clear()
     _stall_captures = 0
     _battle_captures = 0
