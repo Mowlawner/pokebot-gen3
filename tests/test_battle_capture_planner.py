@@ -369,19 +369,30 @@ class CaptureSwitchTests(unittest.TestCase):
         self.assertFalse(choice.risk_accepted)
         self.assertLessEqual(choice.plan.active_faint_probability, 0.03)
 
-    def test_a_merely_sturdier_member_is_chosen_but_the_risk_is_still_flagged(self):
-        # 40 HP is far safer than the 13 HP lead (about 4% against about 36%
-        # chance of fainting) but not within the 3% bound, so the switch is the
-        # least risky plan and is labeled as risk accepted rather than safe.
+    def test_a_bench_catcher_just_over_the_bound_is_thrown_in_rather_than_burning_the_encounter(self):
+        # 40 HP is far safer than the 13 HP lead (about 4% against about 36% chance of fainting). 4.1% is over the 3% bound but within the
+        # last-resort allowance, so it is chosen (not flagged as accepted risk) and says which allowance applied (run 63, Route 22 Mankey).
         choice = choose_capture_plan(fragile_context(switches=(switch_candidate(hp=40),)))
         lead_plans, _ = evaluate_capture_plans(fragile_context())
 
         self.assertEqual(choice.plan.switch_party_index, 1)
-        self.assertTrue(choice.risk_accepted)
-        self.assertLess(
-            choice.plan.active_faint_probability,
-            min(plan.active_faint_probability for plan in lead_plans) / 4,
-        )
+        self.assertFalse(choice.risk_accepted)
+        self.assertEqual(choice.relaxed_bench_bound, 0.06)
+        self.assertGreater(choice.plan.active_faint_probability, 0.03)
+        self.assertLess(choice.plan.active_faint_probability, min(plan.active_faint_probability for plan in lead_plans) / 4)
+
+    def test_a_bench_catcher_with_a_likely_knockout_is_never_relaxed_into(self):
+        # 36 HP is about 7.5% (past the cap) and 33 HP about 11%: both stay risk-accepted least-risky plans, which the planner turns into a flee.
+        for hp in (36, 33):
+            choice = choose_capture_plan(fragile_context(switches=(switch_candidate(hp=hp),)))
+            self.assertTrue(choice.risk_accepted, hp)
+            self.assertIsNone(choice.relaxed_bench_bound, hp)
+
+    def test_the_relaxed_bench_choice_logs_why_fleeing_was_the_last_resort(self):
+        decision = BattlePlanner().plan(fragile_context(switches=(switch_candidate(hp=40),)))
+
+        self.assertIs(decision.action, PlannerAction.SwitchPokemon)
+        self.assertIn("LAST RESORT before fleeing", decision.rationale)
 
     def test_the_switch_becomes_a_planner_switch_decision(self):
         decision = BattlePlanner().plan(fragile_context())

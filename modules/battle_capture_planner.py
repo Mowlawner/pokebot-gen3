@@ -75,6 +75,10 @@ class CaptureConfig:
     # When escape is certain the bot can end an attempt before the opponent's next action, so a plan stops as soon as that action could
     # faint the lead with more than this probability (the first action of a plan is never exempt: its risk is counted in full).
     abort_step_faint_probability: float = 0.0
+    # Last resort before burning a first encounter: the best bench catcher may be thrown in with a modestly higher faint bound (owner, 2026-12-09),
+    # but never where a knockout is likely, so the allowance is capped.
+    bench_catcher_extra_faint_probability: float = 0.03
+    bench_catcher_faint_cap: float = 0.07
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +132,8 @@ class CaptureChoice:
     alternatives: tuple[CapturePlan, ...] = field(default_factory=tuple)
     # True when no plan met the faint bound and this is the least risky one.
     risk_accepted: bool = False
+    # True when a bench catcher was chosen above the normal bound but within the last-resort allowance (fleeing was the alternative).
+    relaxed_bench_bound: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1191,6 +1197,13 @@ def choose_capture_plan(context: Any, config: CaptureConfig = CaptureConfig()) -
     if admissible_heals:
         chosen = _best(admissible_heals, config)
         return CaptureChoice(chosen, ball, others_of(chosen, everything))
+
+    # Fleeing burns the area's only first encounter, so before it the best bench catcher gets a modestly higher bound, never past the cap.
+    relaxed = min(config.max_active_faint_probability + config.bench_catcher_extra_faint_probability, config.bench_catcher_faint_cap)
+    relaxed_switches = [plan for plan in switch_plans if plan.active_faint_probability <= relaxed]
+    if relaxed > config.max_active_faint_probability and relaxed_switches:
+        chosen = _best(relaxed_switches, config)
+        return CaptureChoice(chosen, ball, others_of(chosen, everything), relaxed_bench_bound=relaxed)
 
     # Nothing meets the bound: take the least risky plan, and say so.
     chosen = min(

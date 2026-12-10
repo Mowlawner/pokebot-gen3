@@ -1671,7 +1671,7 @@ class BattlePlanner:
                 context.escape_confidence,
                 "capture planner: no plan, including switching, keeps the active Pokemon within the "
                 f"faint bound (least risky was {plan.summary()} at "
-                f"{plan.active_faint_probability:.1%} faint risk), so the encounter is abandoned. {bench}".rstrip(),
+                f"{plan.active_faint_probability:.1%} faint risk, past even the last-resort bench-catcher allowance), so the encounter is abandoned as a last resort. {bench}".rstrip(),
                 PlannerSafety.SAFE,
                 (
                     PlannerEvidence(
@@ -1691,6 +1691,13 @@ class BattlePlanner:
                 "RISK ACCEPTED: no plan kept the active Pokemon within the faint bound, "
                 "so this is the least risky one. "
                 if choice.risk_accepted
+                else ""
+            )
+            + (
+                f"LAST RESORT before fleeing (burning the area's first encounter): the bench catcher is accepted at "
+                f"{plan.active_faint_probability:.1%} faint risk, above the usual bound but within the {choice.relaxed_bench_bound:.0%} allowance "
+                "and below any likely knockout. "
+                if choice.relaxed_bench_bound is not None
                 else ""
             )
             + bench
