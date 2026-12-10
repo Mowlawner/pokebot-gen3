@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from modules import game_clock
 from modules.nuzlocke import campaign_controller as cc
 
@@ -287,6 +289,8 @@ def test_an_end_without_a_start_never_turns_pacing_on_or_off():
 def test_the_emulator_lets_pacing_lapse_if_an_end_is_never_reported():
     from unittest.mock import patch
 
+    # modules.libmgba loads the native mGBA library; CI's unit tier has only the Python extension, so this skips there.
+    pytest.importorskip("mgba.audio", exc_type=ImportError)
     from modules.libmgba import LibmgbaEmulator
 
     emulator = LibmgbaEmulator.__new__(LibmgbaEmulator)  # no ROM needed: only the pacing state is exercised
