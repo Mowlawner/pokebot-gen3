@@ -44,6 +44,8 @@ class BossPlan:
     answers: tuple[SlotAnswer, ...]
     lead_species: str | None = None
     lead_level: int | None = None
+    # The one lead decision (``boss_lead.BossLeadDecision``) the plan, readiness and the field lead all follow.
+    lead_decision: object | None = None
 
     @property
     def uncovered(self) -> tuple[int, ...]:
@@ -114,7 +116,7 @@ def _finished(result) -> tuple[float, float] | None:
 
 
 def build_boss_plan(
-    boss: str, readiness, roster: Sequence, members: dict[int, tuple[str, int]] | None = None
+    boss: str, readiness, roster: Sequence, members: dict[int, tuple[str, int]] | None = None, lead_decision=None
 ) -> BossPlan | None:
     """The plan from a readiness assessment, or ``None`` when it carries no per-member evidence.
 
@@ -125,6 +127,7 @@ def build_boss_plan(
     """
 
     members = members or {}
+    # With a lead decision the plan reports that lead; without one it keeps the assessment's own recommendation.
 
     def species_of(index):
         return members.get(index, (None, None))[0] if index is not None else None
@@ -165,13 +168,17 @@ def build_boss_plan(
             )
         )
     lead_index = getattr(readiness, "lead_party_index", None)
+    if lead_decision is not None and lead_decision.lead is not None:
+        lead_index = lead_decision.lead
+        names = {**names, lead_index: lead_decision.lead_name or names.get(lead_index)}
     return BossPlan(
         boss,
         lead_index,
-        getattr(readiness, "lead_name", None),
+        names.get(lead_index) if lead_decision is not None else getattr(readiness, "lead_name", None),
         tuple(answers),
         species_of(lead_index),
         members.get(lead_index, (None, None))[1] if lead_index is not None else None,
+        lead_decision,
     )
 
 

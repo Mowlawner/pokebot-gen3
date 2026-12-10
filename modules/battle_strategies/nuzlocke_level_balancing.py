@@ -114,6 +114,93 @@ def _boss_counter_priorities(party, indices) -> dict[int, float]:
         return {}
 
 
+_boss_lead_memo: dict = {}
+
+
+def boss_lead_decision(objective_id, readiness, checkpoint):
+    """The one lead decision for a mandatory fight (``nuzlocke.boss_lead``), shared by the plan log, readiness and the field lead.
+
+    Gathers the live facts (the standing assignment's trainee, who can battle, the swap-out hazard of the first foe, the worst-case proofs)
+    and decides once per distinct party state: the plan log and the field-lead rule call this with the same state and get the same object.
+    """
+
+    try:
+        from modules.nuzlocke.boss_lead import decide_boss_lead, worst_case_proof
+        from modules.trainer_readiness import live_party_readiness_members
+
+        party = get_party()
+        roster = tuple(getattr(checkpoint, "party", ()) or ())
+        if readiness is None or not roster:
+            return None
+        eligible = [index for index in _eligible_indices(only_non_fainted=True)]
+        assignment = getattr(context, "campaign_training_assignment", None)
+        trainee = next(
+            (
+                index
+                for index in eligible
+                if assignment is not None
+                and assignment.identity is not None
+                and PokemonIdentity.from_pokemon(party[index]) == assignment.identity
+            ),
+            None,
+        )
+        try:
+            current_lead = party.first_non_fainted.index
+        except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
+            current_lead = None
+        signature = (
+            str(objective_id),
+            tuple((i, str(p.species.name), int(p.level), int(p.current_hp)) for i, p in enumerate(party)),
+            trainee,
+            current_lead,
+            id(getattr(readiness, "lead_assessments", None)),
+        )
+        cached = _boss_lead_memo.get("last")
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+        members = {
+            index: (str(party[index].species.name), int(party[index].level))
+            for index in range(len(party))
+            if party[index] is not None
+        }
+        hazard = None
+        if trainee is not None:
+            from modules.battle_rotation_hazards import species_swap_out_hazards
+            from modules.pokemon import get_species_by_name
+
+            hazards = species_swap_out_hazards(
+                get_species_by_name(roster[0].species),
+                int(roster[0].level),
+                leaving_types=party[trainee].species.types,
+                leaving_ability=getattr(getattr(party[trainee], "ability", None), "name", None),
+            )
+            hazard = hazards.describe() if hazards.blocks_swap_out else None
+        try:
+            proofs = [
+                member.party_index
+                for member in live_party_readiness_members(party)
+                if member.party_index in eligible
+                and worst_case_proof(member, roster[0].species, int(roster[0].level), tuple(roster[0].moves))
+            ]
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            proofs = []  # a proof only ever removes risk; without one the searched evidence stands
+        decision = decide_boss_lead(
+            str(objective_id),
+            readiness,
+            roster,
+            trainee=trainee,
+            members=members,
+            eligible=eligible,
+            current_lead=current_lead,
+            swap_out_hazard=hazard,
+            proofs=proofs,
+        )
+        _boss_lead_memo["last"] = (signature, decision)
+        return decision
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
 def _log_field_lead_decision(field_context, *, index, current_lead, selected, reason) -> None:
     """Write the lead choice to the normal log, once per distinct decision.
 
@@ -1545,7 +1632,16 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
             ]
             if not eligible:
                 return None
-            readiness = getattr(context, "campaign_trainer_readiness", None)
+            readiness = getattr(context, "campaign_trainer_readiness", None) or getattr(
+                context, "campaign_boss_readiness", None
+            )
+            checkpoint = getattr(context, "campaign_trainer_checkpoint", None)
+            decision = boss_lead_decision(objective_id, readiness, checkpoint)
+            if decision is not None and decision.lead in eligible:
+                if decision.method in ("trainee_hands_over",) and decision.finisher is not None:
+                    context.campaign_trainee_first_rotation = (decision.lead, decision.finisher, objective_id)
+                return decision.lead
+            # No decision (no known roster to judge against): the assessment's best-ranked lead, with the older trainee gate.
             assessments = tuple(getattr(readiness, "lead_assessments", ()) or ())
             ranked = [
                 assessment

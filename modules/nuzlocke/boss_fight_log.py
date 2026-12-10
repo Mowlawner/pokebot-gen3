@@ -68,10 +68,21 @@ def describe(record: dict) -> str:
     planned = (
         f"{record['planned']} ({record['planned_species']})" if record["planned_species"] else str(record["planned"])
     )
-    return (
+    text = (
         f"slot={record['slot']} foe={record['foe']} planned={planned} fallback={record['fallback']} "
         f"fought={record['fought']!r} verdict={record['verdict']}"
     )
+    return f"{text} lead=[{record['lead']}]" if record.get("lead") else text
+
+
+def lead_outcome(plan, fought: dict[int, list[tuple[int, str]]]) -> str:
+    """Whether the member that opened the fight is the lead the decision made (``followed``/``deviated``/``unknown``)."""
+
+    decision = getattr(plan, "lead_decision", None)
+    opener = (fought.get(0) or [(None, "")])[0][0]
+    if decision is None or opener is None or decision.lead is None:
+        return "unknown"
+    return "followed" if opener == decision.lead else "deviated"
 
 
 def finish(plan) -> list[dict] | None:
@@ -81,4 +92,12 @@ def finish(plan) -> list[dict] | None:
     clear()
     if plan is None or not fought:
         return None
-    return outcomes(plan, fought)
+    records = outcomes(plan, fought)
+    decision = getattr(plan, "lead_decision", None)
+    if decision is not None and records:
+        opener = (fought.get(0) or [(None, "")])[0][1]
+        records[0]["lead"] = (
+            f"decided={decision.lead_name} trainee={decision.trainee_name} safe_trainee_line={decision.safe_trainee_line} "
+            f"method={decision.method} opened={opener} verdict={lead_outcome(plan, fought)}"
+        )
+    return records

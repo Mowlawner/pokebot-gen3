@@ -1336,9 +1336,24 @@ def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
             index: (str(getattr(getattr(p, "species", None), "name", "?")), int(getattr(p, "level", 0) or 0))
             for index, p in enumerate(get_party())
         }
-        plan = build_boss_plan(str(objective_id), readiness, tuple(getattr(checkpoint, "party", ()) or ()), members)
+        from dataclasses import replace
+
+        from modules.battle_strategies.nuzlocke_level_balancing import boss_lead_decision
+
+        # One lead decision (``nuzlocke.boss_lead``): the plan, the readiness and the field lead all follow it.
+        decision = boss_lead_decision(objective_id, readiness, checkpoint)
+        plan = build_boss_plan(
+            str(objective_id), readiness, tuple(getattr(checkpoint, "party", ()) or ()), members, decision
+        )
         if plan is None:
             return
+        if decision is not None and decision.lead is not None:
+            try:
+                readiness = replace(readiness, lead_party_index=decision.lead, lead_name=decision.lead_name)
+                if getattr(context, "campaign_trainer_readiness", None) is not None:
+                    context.campaign_trainer_readiness = readiness
+            except TypeError:
+                pass
         context.campaign_boss_plan = plan
         # Kept apart from ``campaign_trainer_readiness``: the next campaign refresh clears that one (the boss is no route trainer), and the
         # fight's plan hint (``battle_planner._readiness_plan_hint``) reads this one when the other is gone.
@@ -1347,7 +1362,8 @@ def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
         print_always(
             lambda: (
                 f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.describe_lead()} uncovered={plan.uncovered!r} "
-                f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}] cap_crossing=[{crossing}]"
+                f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}] cap_crossing=[{crossing}] "
+                f"lead_decision=[{decision.describe() if decision is not None else 'none'}]"
             )
         )
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
