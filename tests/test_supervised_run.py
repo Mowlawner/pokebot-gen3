@@ -91,6 +91,7 @@ def test_the_completion_line_is_announced_once_per_objective_and_the_supervisor_
         console._announce_completed_objectives(("prepare_roxanne", "defeat_roxanne"))  # ...and must not announce everything again
         console.reset_completed_objective_announcements()  # a failed-run reset starts a new run
         console._announce_completed_objectives(("prepare_roxanne",))
+    printed = [line for line in printed if not line.startswith("CAMPAIGN_LEVEL_SPREAD")]  # the milestone's spread line is its own record
     assert printed == [
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='prepare_roxanne'",
         "CAMPAIGN_OBJECTIVE_COMPLETED: objective='defeat_roxanne'",

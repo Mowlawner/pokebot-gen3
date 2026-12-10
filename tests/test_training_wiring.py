@@ -152,7 +152,9 @@ def test_a_trainer_preparation_blocks_the_member_at_the_ceiling_and_leads_with_a
     try:
         with patch("modules.pokemon_party.get_party", lambda: party), patch.object(
             PokemonIdentity, "from_pokemon", staticmethod(lambda pokemon: pokemon.name)
-        ), patch("modules.nuzlocke.campaign_controller.print_always", lambda message: None):
+        ), patch("modules.nuzlocke.campaign_controller.print_always", lambda message: None), patch(
+            "modules.nuzlocke.campaign_controller._party_level_band", lambda: 20  # a band wide enough not to bind: this test is about the ceiling
+        ):
             CampaignController._publish_trainer_preparation_targets(None, "complete_petalburg_woods", 9)
         targets = context.campaign_training_targets
         assert targets == {"Wurmple": 9, "Torchic": 9, "Zigzagoon": 9, "Shroomish": 9}  # the egg gets none
@@ -179,3 +181,24 @@ def test_a_failure_publishing_trainer_targets_leaves_none_and_never_raises():
         assert not context.campaign_training_targets
     finally:
         context.campaign_training_targets = saved
+
+
+def test_the_level_band_holds_every_target_to_the_weakest_member_plus_the_band():
+    from modules.nuzlocke.campaign_controller import CampaignController
+    from modules.nuzlocke.identity import PokemonIdentity
+
+    def mon(name, level):
+        return SimpleNamespace(nickname=name, name=name, level=level, current_hp=20, is_egg=False)
+
+    party = [mon("Torchic", 12), mon("Wurmple", 3)]
+    saved = (context.campaign_training_targets, context.campaign_training_plan)
+    try:
+        with patch("modules.pokemon_party.get_party", lambda: party), patch.object(
+            PokemonIdentity, "from_pokemon", staticmethod(lambda pokemon: pokemon.name)
+        ), patch("modules.nuzlocke.campaign_controller.print_always", lambda message: None), patch(
+            "modules.nuzlocke.campaign_controller._party_level_band", lambda: 4
+        ):
+            CampaignController._publish_trainer_preparation_targets(None, "complete_petalburg_woods", 9)
+        assert context.campaign_training_targets == {"Torchic": 7, "Wurmple": 7}  # Torchic (12) is past it: blocked, Wurmple trains
+    finally:
+        context.campaign_training_targets, context.campaign_training_plan = saved

@@ -120,6 +120,32 @@ def decline_trainer_engagement(trainer_id, party_signature) -> None:
         _declined_trainer_engagements[trainer_id] = tuple(party_signature)
 
 
+def _party_level_band() -> int:
+    try:
+        return int(context.config.nuzlocke_rules.party_level_band)
+    except (AttributeError, TypeError, ValueError):
+        return 4
+
+
+def _clamp_to_level_band(party, targets: dict) -> dict:
+    """Targets clamped so no member runs more than ``party_level_band`` levels ahead of the weakest living, unbenched member (``level_band``)."""
+
+    from modules.nuzlocke import level_band
+    from modules.nuzlocke.benching import is_benched
+    from modules.nuzlocke.identity import PokemonIdentity
+
+    levels = {}
+    for pokemon in party:
+        identity = PokemonIdentity.from_pokemon(pokemon)
+        if identity is not None and identity in targets and getattr(pokemon, "current_hp", 0) > 0 and not is_benched(pokemon):
+            levels[identity] = int(pokemon.level)
+    if not levels:
+        return targets
+    ceiling = max(int(target) for target in targets.values())
+    clamped = level_band.clamp_targets(levels, ceiling, _party_level_band())
+    return {identity: min(int(target), clamped.get(identity, int(target))) for identity, target in targets.items()}
+
+
 def trainer_engagement_declined(trainer_id) -> bool:
     """Whether ``trainer_id`` was declined with the party as it is now (a level gained since lifts the refusal).
 
@@ -2513,6 +2539,7 @@ class CampaignController:
                     targets[identity] = int(target_level)
             # The relaxations made earlier for this objective survive the remount that republishes the targets (they belong to the objective).
             training_ceiling.begin_objective(objective_id)
+            targets = _clamp_to_level_band(party, targets)
             training_ceiling.apply_relaxations(targets)
             context.campaign_training_targets = targets
             print_always(

@@ -973,6 +973,26 @@ def _announce_completed_objectives(completed) -> None:
     for objective_id in sorted({str(item) for item in (completed or ())} - _announced_completed_objectives):
         _announced_completed_objectives.add(objective_id)
         print_always(lambda objective_id=objective_id: f"CAMPAIGN_OBJECTIVE_COMPLETED: objective='{objective_id}'")
+        _print_level_spread(objective_id)
+
+
+def _print_level_spread(objective_id: str) -> None:
+    """``CAMPAIGN_LEVEL_SPREAD`` at a milestone: the team's level spread against the configured band (``nuzlocke.level_band``). Never raises."""
+
+    try:
+        from modules.context import context
+        from modules.nuzlocke.level_band import describe_spread
+        from modules.pokemon_party import get_party
+
+        band = int(context.config.nuzlocke_rules.party_level_band)
+        levels = {
+            str(getattr(pokemon, "nickname", None) or pokemon.species.name): int(pokemon.level)
+            for pokemon in get_party()
+            if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+        }
+        print_always(lambda: f"CAMPAIGN_LEVEL_SPREAD: objective='{objective_id}' {describe_spread(levels, band)}")
+    except Exception:  # a log line must never stop the campaign
+        pass
 
 
 def reset_completed_objective_announcements() -> None:
