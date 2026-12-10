@@ -50,6 +50,17 @@ python -m pytest tests -q --run-emulator   # also the emulator tier; needs ROMs 
 
 The default run skips about 90 emulator and source-tree tests. A fresh clone should show 0 failures; the skips are expected.
 
-## 6. Working across machines
+## 6. Formatting
+
+CI runs `black --line-length 120 --check` (Black is pinned in `requirements-dev.txt`). Format before pushing, and enable the checked-in pre-push hook, which runs the same check:
+
+```
+pip install -r requirements-dev.txt
+black --line-length 120 .
+git config core.hooksPath .githooks
+git config blame.ignoreRevsFile .git-blame-ignore-revs   # hides the one-off reformat commit from git blame
+```
+
+## 7. Working across machines
 
 Feature branches can be pushed freely. Do not merge, force-push or touch `main` without checking first. Audit notes under `docs/audits/` are deliberately untracked (gitignored) and stay on the machine that wrote them.

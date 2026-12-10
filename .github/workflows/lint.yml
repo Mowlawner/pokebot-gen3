@@ -10,3 +10,4 @@ jobs:
       - uses: psf/black@stable
         with:
           options: "--line-length 120 --check --verbose"
+          version: "26.5.1"
