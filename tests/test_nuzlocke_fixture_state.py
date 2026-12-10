@@ -11,9 +11,14 @@ from modules.nuzlocke.fixture_state import (
     load_offline_normalized_snapshot,
 )
 
+# Both are local, gitignored profiles (SETUP.md: profiles do not travel with git); the tests skip on a machine without them.
+FIXTURE_PROFILE = Path(__file__).parents[1] / "profiles" / "test_begin_nuzlocke"
+KNOWN_GOOD_SAVE = Path(__file__).parents[1] / "profiles" / "Eli_emerald" / "current_save.sav"
 
+
+@unittest.skipUnless(FIXTURE_PROFILE.is_dir(), f"local fixture profile {FIXTURE_PROFILE.name!r} is not on this machine")
 class FixtureStateAdapterTests(unittest.TestCase):
-    fixture = Path(__file__).parents[1] / "profiles" / "test_begin_nuzlocke"
+    fixture = FIXTURE_PROFILE
 
     def usable_fixture(self):
         """Stage a contiguous prefix without touching the ignored live profile."""
@@ -26,13 +31,14 @@ class FixtureStateAdapterTests(unittest.TestCase):
         (profile / "nuzlocke_events.json").write_text("\n".join(records[:15]) + "\n")
         return directory, profile
 
+    @unittest.skipUnless(KNOWN_GOOD_SAVE.is_file(), "local profile 'Eli_emerald' is not on this machine")
     def test_known_good_save_produces_existing_normalized_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
             profile = Path(directory) / "profile"
             profile.mkdir()
             shutil.copy(self.fixture / "metadata.yml", profile / "metadata.yml")
             shutil.copy(
-                Path(__file__).parents[1] / "profiles" / "Eli_emerald" / "current_save.sav",
+                KNOWN_GOOD_SAVE,
                 profile / "current_save.sav",
             )
             snapshot = load_offline_normalized_snapshot(profile)
