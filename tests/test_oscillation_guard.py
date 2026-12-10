@@ -47,3 +47,28 @@ def test_empty_refreshes_are_ignored_and_the_guard_resets_after_it_fires():
     guard = OscillationGuard()
     assert feed(guard, [PREPARE, None, PICKUP, None] * 6) is not None
     assert feed(guard, [PREPARE, PICKUP]) is None
+
+
+def test_the_controller_blocks_the_pickup_and_keeps_preparation_when_they_swap(monkeypatch):
+    """The wiring: twelve alternating selections with nothing changing set the pickup aside and capture a state."""
+
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.context import context
+    from modules.nuzlocke import campaign_controller as controller_module
+    from modules.nuzlocke.campaign_controller import CampaignController
+
+    monkeypatch.setattr(context, "campaign_blocked_objectives", {}, raising=False)
+    monkeypatch.setattr(context, "campaign_blocked_reasons", {}, raising=False)
+    fake = SimpleNamespace(_progress_signature=("badges", ()), _refresh_required=False, _tactical_loop=object())
+    with patch.object(controller_module, "_party_experience_total", lambda: 1234), patch(
+        "modules.state_capture.capture_stall_state"
+    ) as capture, patch.object(controller_module, "print_always") as log:
+        for index in range(12):
+            objective = SimpleNamespace(objective_id=PICKUP if index % 2 else PREPARE)
+            CampaignController._observe_objective_oscillation(fake, SimpleNamespace(objective=objective))
+    assert list(context.campaign_blocked_objectives) == [PICKUP]
+    assert fake._refresh_required is True and fake._tactical_loop is None
+    capture.assert_called_once_with("objective_oscillation")
+    assert log.call_count == 1

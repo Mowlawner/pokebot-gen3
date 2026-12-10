@@ -289,6 +289,36 @@ def _block_failing_optional_objective(controller, error: BaseException, count: i
     return True
 
 
+def _block_optional_objective_id(controller, objective_id: str, reason: str) -> bool:
+    """Set one optional objective aside until the campaign next makes progress (the same block the failure path uses)."""
+
+    signature = getattr(controller, "_progress_signature", None)
+    if signature is None or not _objective_is_optional_work(objective_id):
+        return False
+    blocked = getattr(context, "campaign_blocked_objectives", None)
+    if not isinstance(blocked, dict):
+        blocked = context.campaign_blocked_objectives = {}
+    blocked[objective_id] = signature
+    reasons = getattr(context, "campaign_blocked_reasons", None)
+    if not isinstance(reasons, dict):
+        reasons = context.campaign_blocked_reasons = {}
+    reasons[objective_id] = reason[:160]
+    controller._tactical_loop = None
+    controller._refresh_required = True
+    controller._refresh_required_reason = "optional_objective_blocked"
+    controller._deferred_refresh_at = None
+    return True
+
+
+def _party_experience_total() -> int | None:
+    try:
+        from modules.pokemon_party import get_party
+
+        return sum(int(pokemon.total_exp) for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
+    except Exception:  # a progress key is only an aid
+        return None
+
+
 class CampaignControllerStatus(Enum):
     """Lifecycle status exposed by the campaign controller."""
 
@@ -3985,6 +4015,7 @@ class CampaignController:
                 ),
             )
             trace.mark("campaign_execution_phase", self._execution_phase)
+        self._observe_objective_oscillation(selection)
         self.last_selection = selection
         execution = self._adapter(selection)
         pending_trainer_handoff = self._pending_trainer_handoff
@@ -6261,6 +6292,32 @@ class CampaignController:
                 f"tactical execution failed {count} times with the same error; retrying in {delay:.0f}s: "
                 f"{type(error).__name__}: {str(error)[:120]}"
             )
+
+    def _observe_objective_oscillation(self, selection) -> None:
+        """Log and break two objectives that keep replacing each other with no progress (``oscillation_guard``); never raises."""
+
+        try:
+            guard = getattr(self, "_oscillation_guard", None)
+            if guard is None:
+                from modules.nuzlocke.oscillation_guard import OscillationGuard
+
+                guard = self._oscillation_guard = OscillationGuard()
+            objective_id = getattr(getattr(selection, "objective", None), "objective_id", None)
+            found = guard.observe(objective_id, (self._progress_signature, _party_experience_total()))
+            if found is None:
+                return
+            blocked = _block_optional_objective_id(self, found.give_up, f"oscillated with {found.commit_to}")
+            print_always(
+                lambda: (
+                    "CAMPAIGN_OBJECTIVE_OSCILLATION: "
+                    f"{found.describe()} blocked={blocked!r} action='planning problem: the frontier was alternating, not failing'"
+                )
+            )
+            from modules.state_capture import capture_stall_state
+
+            capture_stall_state("objective_oscillation")
+        except Exception:  # a guard must never stop planning
+            return
 
     def _note_planning_dead_end(self, signature, error: BaseException, count: int) -> bool:
         """Record, once per failure, that the planner has no legal route and nothing else is changing: a planning dead end, not a stall.
