@@ -644,6 +644,28 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         time.sleep(_BACKGROUND_PLAN_WAIT_SLEEP_SECONDS)
         return TurnAction.switch_to_manual()
 
+    @staticmethod
+    def _note_boss_fight_turn(battle_state: BattleState) -> None:
+        """Note who is on the field against which boss Pokémon, for the plan-vs-fight report (``boss_fight_log``). Never raises."""
+
+        try:
+            plan = getattr(context, "campaign_boss_plan", None)
+            if plan is None or not getattr(battle_state, "is_trainer_battle", False):
+                return
+            from modules.nuzlocke import boss_fight_log
+
+            foe = battle_state.opponent.active_battler
+            active = battle_state.own_side.active_battler
+            boss_fight_log.note_turn(
+                plan,
+                foe.species.name,
+                int(foe.level),
+                int(active.party_index),
+                f"{getattr(active, 'nickname', None) or active.species.name} ({active.species.name})",
+            )
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+            return
+
     def _decide_turn_after_reconciliation(self, battle_state: BattleState):
 
         planner_error = None
@@ -689,6 +711,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         if battle_plan is not None:
             # The intent behind this turn's action: the status panel shows it and the chronicle records it (``battle_plan_log``).
             battle_plan_log.publish(battle_plan, frame=getattr(context, "frame", None))
+        self._note_boss_fight_turn(battle_state)
         context.battle_evaluation_method = getattr(planner_decision, "evaluation_method", "expectiminimax")
         stochastic_result = getattr(planner_decision, "stochastic_result", None)
         if stochastic_result is not None and getattr(battle_state, "is_trainer_battle", False):

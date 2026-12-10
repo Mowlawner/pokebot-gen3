@@ -511,9 +511,24 @@ class ChronicleRecorder:
         try:
             from modules import battle_plan_log
 
-            return battle_plan_log.finish()
+            record = battle_plan_log.finish()
         except Exception:
-            return None
+            record = None
+        try:
+            from modules.nuzlocke import boss_fight_log
+
+            from modules.context import context
+
+            outcome = boss_fight_log.finish(getattr(context, "campaign_boss_plan", None))
+            if outcome:
+                from modules.console import print_always
+
+                for item in outcome:
+                    print_always(lambda item=item: f"CAMPAIGN_BOSS_PLAN_OUTCOME: {boss_fight_log.describe(item)}")
+                record = {**(record or {}), "boss_plan_outcome": outcome}
+        except Exception:  # the chronicle is a recording layer; it must never reach the run
+            pass
+        return record
 
     def _is_boss(self, trainer: dict | None) -> bool:
         if not trainer:

@@ -32,6 +32,8 @@ class SlotAnswer:
     fallback: int | None
     fallback_name: str | None
     fallback_win: float | None
+    primary_species: str | None = None
+    fallback_species: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +42,8 @@ class BossPlan:
     lead: int | None
     lead_name: str | None
     answers: tuple[SlotAnswer, ...]
+    lead_species: str | None = None
+    lead_level: int | None = None
 
     @property
     def uncovered(self) -> tuple[int, ...]:
@@ -51,12 +55,48 @@ class BossPlan:
 
         return tuple(a.opponent_index for a in self.answers if a.primary is not None and a.fallback is None)
 
+    @property
+    def opener_hands_over(self) -> bool:
+        """The member that opens is not one of the first slot's answers: a trainee opens and the plan's finisher takes over (owner, 2026-11-22)."""
+
+        first = self.answers[0] if self.answers else None
+        return (
+            first is not None
+            and first.primary is not None
+            and self.lead is not None
+            and self.lead not in (first.primary, first.fallback)
+        )
+
+    @staticmethod
+    def _label(name, species) -> str:
+        return f"{name} ({species})" if species else str(name)
+
+    @classmethod
+    def _answer(cls, name, species, win) -> str:
+        return f"{cls._label(name, species)} {win:.0%}" if species else f"{name}({win:.0%})"
+
+    def describe_lead(self) -> str:
+        if self.lead is None:
+            return "none"
+        level = f" L{self.lead_level}" if self.lead_level else ""
+        label = f"{self._label(self.lead_name, self.lead_species)}{level}"
+        if self.opener_hands_over:
+            first = self.answers[0]
+            label += (
+                f", a trainee that opens and hands over to {self._label(first.primary_name, first.primary_species)}"
+            )
+        return label
+
     def describe(self) -> str:
         parts = []
         for a in self.answers:
-            primary = f"{a.primary_name}({a.primary_win:.0%})" if a.primary is not None else "NOBODY"
+            primary = (
+                self._answer(a.primary_name, a.primary_species, a.primary_win) if a.primary is not None else "NOBODY"
+            )
             fallback = (
-                f", fallback {a.fallback_name}({a.fallback_win:.0%})" if a.fallback is not None else ", no fallback"
+                f", fallback {self._answer(a.fallback_name, a.fallback_species, a.fallback_win)}"
+                if a.fallback is not None
+                else ", no fallback"
             )
             parts.append(f"{a.opponent_species} L{a.opponent_level}: {primary}{fallback}")
         return "; ".join(parts)
@@ -73,12 +113,21 @@ def _finished(result) -> tuple[float, float] | None:
     return float(win), 1.0 if faint is None else float(faint)
 
 
-def build_boss_plan(boss: str, readiness, roster: Sequence) -> BossPlan | None:
+def build_boss_plan(
+    boss: str, readiness, roster: Sequence, members: dict[int, tuple[str, int]] | None = None
+) -> BossPlan | None:
     """The plan from a readiness assessment, or ``None`` when it carries no per-member evidence.
 
     ``roster`` is the boss's party in order (anything with ``species`` and ``level``). Members whose lines are unfinished are not answers:
     unknown stays unknown rather than being read as safe.
+
+    ``members`` maps a party index to ``(species, level)`` so the log can say which species each nickname is.
     """
+
+    members = members or {}
+
+    def species_of(index):
+        return members.get(index, (None, None))[0] if index is not None else None
 
     leads = tuple(getattr(readiness, "lead_assessments", ()) or ())
     if not leads or not roster:
@@ -111,10 +160,18 @@ def build_boss_plan(boss: str, readiness, roster: Sequence) -> BossPlan | None:
                 second[3] if second else None,
                 names.get(second[3]) if second else None,
                 second[0] if second else None,
+                species_of(first[3]) if first else None,
+                species_of(second[3]) if second else None,
             )
         )
+    lead_index = getattr(readiness, "lead_party_index", None)
     return BossPlan(
-        boss, getattr(readiness, "lead_party_index", None), getattr(readiness, "lead_name", None), tuple(answers)
+        boss,
+        lead_index,
+        getattr(readiness, "lead_name", None),
+        tuple(answers),
+        species_of(lead_index),
+        members.get(lead_index, (None, None))[1] if lead_index is not None else None,
     )
 
 

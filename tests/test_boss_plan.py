@@ -102,3 +102,76 @@ def test_the_boss_plan_log_names_who_would_cross_the_cap(monkeypatch):
     )
     assert campaign._boss_cap_crossing_text(checkpoint).startswith("Joshua L14 room 5 < first KO ~")
     assert "Gregory" not in campaign._boss_cap_crossing_text(checkpoint)
+
+
+# --- supervised run 112455 (Brock): Pidgey "Mary" opened, Butterfree "Brian" was planned for Geodude, Mankey "Nina" fought both --------------
+
+BROCK_PARTY = {
+    0: ("Pidgey", 8),
+    1: ("Charmander", 14),
+    2: ("Rattata", 14),
+    3: ("Butterfree", 14),
+    4: ("Mankey", 14),
+}
+
+
+def _brock_plan():
+    from types import SimpleNamespace as NS
+
+    from modules.nuzlocke.boss_plan import build_boss_plan
+
+    def line(species, level, win):
+        return NS(
+            opponent_species=species,
+            opponent_level=level,
+            result=NS(category="terminal_complete", win_probability=win, active_faint_probability=0.0),
+        )
+
+    def lead(index, name, *lines):
+        return NS(party_index=index, name=name, lines=lines)
+
+    readiness = NS(
+        lead_party_index=0,
+        lead_name="Mary",
+        lead_assessments=(
+            lead(3, "Brian", line("Geodude", 12, 1.0), line("Onix", 14, 0.1)),
+            lead(4, "Nina", line("Geodude", 12, 1.0), line("Onix", 14, 1.0)),
+        ),
+    )
+    roster = (NS(species="Geodude", level=12), NS(species="Onix", level=14))
+    return build_boss_plan("defeat_brock", readiness, roster, BROCK_PARTY)
+
+
+@pytest.mark.unit
+def test_the_plan_names_species_and_says_the_opener_is_a_trainee_handing_over():
+    plan = _brock_plan()
+    assert plan.opener_hands_over is True
+    assert plan.describe_lead() == "Mary (Pidgey) L8, a trainee that opens and hands over to Brian (Butterfree)"
+    assert "Geodude L12: Brian (Butterfree) 100%, fallback Nina (Mankey) 100%" in plan.describe()
+
+
+@pytest.mark.unit
+def test_a_fight_that_used_the_planned_fallback_is_reported_as_such_and_the_trainee_does_not_count_as_a_deviation():
+    from modules.nuzlocke import boss_fight_log
+
+    plan = _brock_plan()
+    boss_fight_log.clear()
+    boss_fight_log.note_turn(plan, "Geodude", 12, 0, "Mary (Pidgey)")
+    boss_fight_log.note_turn(plan, "Geodude", 12, 4, "Nina (Mankey)")
+    boss_fight_log.note_turn(plan, "Geodude", 12, 4, "Nina (Mankey)")  # a repeat turn adds nothing
+    boss_fight_log.note_turn(plan, "Onix", 14, 4, "Nina (Mankey)")
+    geodude, onix = boss_fight_log.finish(plan)
+    assert (geodude["verdict"], geodude["fought"]) == ("fallback", ["Mary (Pidgey)", "Nina (Mankey)"])
+    assert (onix["verdict"], onix["planned"]) == ("as_planned", "Nina")
+    assert boss_fight_log.finish(plan) is None  # reported once
+
+
+@pytest.mark.unit
+def test_a_boss_pokemon_nobody_planned_for_fought_is_a_deviation_and_an_unseen_one_is_not_fought():
+    from modules.nuzlocke import boss_fight_log
+
+    plan = _brock_plan()
+    boss_fight_log.clear()
+    boss_fight_log.note_turn(plan, "Geodude", 12, 2, "Noel (Rattata)")
+    geodude, onix = boss_fight_log.finish(plan)
+    assert geodude["verdict"] == "deviated" and onix["verdict"] == "not_fought"

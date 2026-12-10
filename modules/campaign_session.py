@@ -23,6 +23,7 @@ class TrainerState:
     # Lead rotation owns the party menu while a trainer-exposure generator is suspended.
     lead_rotation: Any = None
     boss_plan: Any = None
+    boss_readiness: Any = None
     # ROM-backed facts for every undefeated trainer hazard visible at the current readiness boundary.
     facts: tuple = ()
     defeated_ids: set = field(default_factory=set)
@@ -156,6 +157,7 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_trainer_readiness": ("trainer", "readiness"),
     "campaign_trainer_lead_rotation": ("trainer", "lead_rotation"),
     "campaign_boss_plan": ("trainer", "boss_plan"),
+    "campaign_boss_readiness": ("trainer", "boss_readiness"),
     "campaign_trainer_facts": ("trainer", "facts"),
     "campaign_defeated_trainer_ids": ("trainer", "defeated_ids"),
     "campaign_defeated_trainer_session_id": ("trainer", "defeated_session_id"),

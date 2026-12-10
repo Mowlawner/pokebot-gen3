@@ -1332,14 +1332,21 @@ def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
     try:
         from modules.nuzlocke.boss_plan import build_boss_plan
 
-        plan = build_boss_plan(str(objective_id), readiness, tuple(getattr(checkpoint, "party", ()) or ()))
+        members = {
+            index: (str(getattr(getattr(p, "species", None), "name", "?")), int(getattr(p, "level", 0) or 0))
+            for index, p in enumerate(get_party())
+        }
+        plan = build_boss_plan(str(objective_id), readiness, tuple(getattr(checkpoint, "party", ()) or ()), members)
         if plan is None:
             return
         context.campaign_boss_plan = plan
+        # Kept apart from ``campaign_trainer_readiness``: the next campaign refresh clears that one (the boss is no route trainer), and the
+        # fight's plan hint (``battle_planner._readiness_plan_hint``) reads this one when the other is gone.
+        context.campaign_boss_readiness = readiness
         crossing = _boss_cap_crossing_text(checkpoint)
         print_always(
             lambda: (
-                f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.lead_name!r} uncovered={plan.uncovered!r} "
+                f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.describe_lead()} uncovered={plan.uncovered!r} "
                 f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}] cap_crossing=[{crossing}]"
             )
         )

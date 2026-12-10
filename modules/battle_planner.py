@@ -4187,6 +4187,7 @@ def format_battle_roots(decision: PlannerDecision, planner_context: "PlannerCont
         f"foe_model={'uniform' if getattr(planner_context, 'opponent_moveset_exact', False) and planner_context.is_wild else 'worst_case'} "
         f"foe_moves={tuple(move.name for move in planner_context.opponent_moves)!r} "
         f"cycle_pressure={planner_context.switch_cycle_pressure} "
+        f"plan_hint={getattr(planner_context, 'plan_hint', None)!r} "
         f"stages={dict(planner_context.active_stat_stages)!r} "
         f"nodes={getattr(result, 'expanded_nodes', None)} budget={getattr(result, 'budget_exhaustion', None)} "
         f"roots=[{' | '.join(parts)}]"
@@ -4203,6 +4204,10 @@ def _readiness_plan_hint(battle_state, opponent, active_party_index, switches) -
     if not getattr(battle_state, "is_trainer_battle", False) or getattr(battle_state, "is_double_battle", False):
         return None
     readiness = getattr(context, "campaign_trainer_readiness", None)
+    if readiness is None:
+        # A boss is no route trainer, so the next campaign refresh clears the trainer readiness; the boss's own assessment is kept apart
+        # (supervised run 112455: the Brock fight ran with no plan hint and the search picked a different finisher than the plan).
+        readiness = getattr(context, "campaign_boss_readiness", None)
     plan = tuple(getattr(readiness, "roster_plan", ()) or ())
     status = getattr(getattr(readiness, "status", None), "value", None)
     if readiness is None or status != "ready" or not plan:

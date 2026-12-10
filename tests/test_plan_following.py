@@ -257,3 +257,41 @@ def test_the_plan_stands_when_the_planned_member_has_room_or_no_experience_facts
         SEARCH._prefer_the_readiness_plan(cap_state(((5, 20.0),), values=()), [attack, plan_switch], attack)
         is plan_switch
     )
+
+
+# --- supervised run 112455, the Brock fight: Pidgey opened, the plan named Butterfree (Brian), the search chose Mankey (Nina) -------------
+
+
+BROCK_SWITCHES = tuple(SimpleNamespace(party_index=index) for index in (1, 2, 3, 4))
+GEODUDE = SimpleNamespace(species=SimpleNamespace(name="Geodude"), level=12)
+
+
+def test_a_boss_plan_survives_the_campaign_clearing_the_trainer_readiness():
+    """The boss is no route trainer: the next refresh sets ``campaign_trainer_readiness`` to None. The boss's own assessment is kept apart."""
+
+    checkpoint = SimpleNamespace(checkpoint_id="rom:BPRE1:414", party=party(("Geodude", 12), ("Onix", 14)).party)
+    boss = SimpleNamespace(
+        roster_plan=((0, 3), (1, 4)), checkpoint_id="rom:BPRE1:414", status=SimpleNamespace(value="ready")
+    )
+    fight = SimpleNamespace(campaign_trainer_readiness=None, campaign_boss_readiness=boss)
+    with (
+        patch.object(battle_planner, "context", fight),
+        patch("modules.trainer_checkpoints.trainer_checkpoint_for_battle", return_value=checkpoint),
+    ):
+        assert battle_planner._readiness_plan_hint(BATTLE, GEODUDE, 0, BROCK_SWITCHES) == ("switch", 3)
+    fight = SimpleNamespace(campaign_trainer_readiness=None)
+    with (
+        patch.object(battle_planner, "context", fight),
+        patch("modules.trainer_checkpoints.trainer_checkpoint_for_battle", return_value=checkpoint),
+    ):
+        assert battle_planner._readiness_plan_hint(BATTLE, GEODUDE, 0, BROCK_SWITCHES) is None
+
+
+def test_with_the_hint_the_logged_brock_roots_hand_the_geodude_to_the_planned_finisher():
+    """BATTLE_ROOTS at frame 912942: Brian (Butterfree) 32.5 horizon_projection safe, Nina (Mankey) 49.0 unfinished and chosen."""
+
+    tackle = candidate("move", 0, "Tackle", HORIZON, score=-5931.0, faint=0.059)
+    brian = candidate("switch", 3, "Brian", HORIZON, score=32.5)
+    nina = candidate("switch", 4, "Nina", INCOMPLETE, "time", score=49.0)
+    assert SEARCH._prefer_the_readiness_plan(state(hint=("switch", 3)), [tackle, brian, nina], nina) is brian
+    assert SEARCH._prefer_the_readiness_plan(state(hint=None), [tackle, brian, nina], nina) is nina
