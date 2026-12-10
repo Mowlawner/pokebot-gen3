@@ -265,7 +265,10 @@ class LibmgbaEmulator:
             trace=True,
         )
 
-    def create_save_state(self, suffix: str = "") -> None:
+    def create_save_state(self, suffix: str = "", *, diagnostic: bool = False) -> None:
+        """Save a state into ``states/``. ``diagnostic`` writes only that file: ``current_state.ss1`` stays as it is and no Nuzlocke events are committed
+        (a state requested from a live run must not change what the run resumes from or when its events persist)."""
+
         states_directory = self._profile.path / "states"
         if not states_directory.exists():
             states_directory.mkdir()
@@ -287,6 +290,8 @@ class LibmgbaEmulator:
             screenshot.save(state_file, format="PNG", pnginfo=extra_chunks)
 
         console.print(f"Save state {backup_path} created!")
+        if diagnostic:
+            return
 
         # Once that succeeds, override `current_state.ss1` (which is what the bot loads on startup.)
         if backup_path.stat().st_size > 0:

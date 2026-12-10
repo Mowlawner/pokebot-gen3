@@ -21,6 +21,7 @@ from modules.modes import (
 )
 from modules.plugins import plugin_profile_loaded, load_built_in_plugins
 from modules.state_cache import state_cache
+from modules.state_capture import install_request_handler, poll_capture_request
 from modules.stats import StatsDatabase
 from modules.tasks import get_global_script_context, get_tasks
 from modules.nuzlocke.runtime import NuzlockeRuntime
@@ -63,6 +64,7 @@ def main_loop() -> None:
     """
     This function is run after the user has selected a profile and the emulator has been started.
     """
+    install_request_handler()
     try:
         if context.rom.game_name.startswith("Unsupported "):
             console.print("\n[red bold]You are running an unsupported game![/]")
@@ -571,6 +573,7 @@ def main_loop() -> None:
             inputs_each_frame.append(context.emulator.get_inputs())
             if frame_log is not None:
                 frame_log.before_emulator()
+            poll_capture_request()
             context.emulator.run_single_frame()
             if frame_log is not None:
                 frame_log.after_emulator(getattr(context.emulator, "last_pacing_seconds", 0.0))

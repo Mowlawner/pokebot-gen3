@@ -196,3 +196,68 @@ def test_boss_plan_capture_can_be_turned_off(monkeypatch):
     monkeypatch.setenv(state_capture.BOSS_PLAN_ENVIRONMENT_VARIABLE, "0")
     assert state_capture.capture_boss_plan_state("defeat_brock", "plan A") is False
     state_capture.reset()
+
+
+def test_a_requested_state_is_saved_as_a_diagnostic_and_the_run_keeps_going(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from modules import state_capture
+    from modules.context import context
+
+    saved = []
+    emulator = SimpleNamespace(create_save_state=lambda suffix="", diagnostic=False: saved.append((suffix, diagnostic)))
+    monkeypatch.setattr(type(context), "emulator", property(lambda self: emulator), raising=False)
+    monkeypatch.setattr(context, "profile", SimpleNamespace(path=tmp_path), raising=False)
+    state_capture.reset()
+    assert state_capture.poll_capture_request() is False  # nothing asked
+    state_capture.request_capture()  # what the SIGUSR1 handler does
+    assert state_capture.poll_capture_request() is True
+    assert saved == [("requested", True)]  # diagnostic: current_state.ss1 and the Nuzlocke events are left alone
+    assert state_capture.poll_capture_request() is False  # one request, one state
+
+
+def test_a_request_file_in_the_profile_is_polled_taken_and_deleted(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from modules import state_capture
+    from modules.context import context
+
+    saved = []
+    emulator = SimpleNamespace(create_save_state=lambda suffix="", diagnostic=False: saved.append(suffix))
+    monkeypatch.setattr(type(context), "emulator", property(lambda self: emulator), raising=False)
+    monkeypatch.setattr(context, "profile", SimpleNamespace(path=tmp_path), raising=False)
+    state_capture.reset()
+    flag = tmp_path / state_capture.REQUEST_FILE_NAME
+    flag.write_text("")
+    results = [state_capture.poll_capture_request() for _ in range(state_capture._REQUEST_POLL_FRAMES)]
+    assert results.count(True) == 1 and saved == ["requested"] and not flag.exists()
+
+
+def test_requests_can_be_turned_off(monkeypatch, tmp_path):
+    from modules import state_capture
+
+    state_capture.reset()
+    monkeypatch.setenv(state_capture.REQUEST_ENVIRONMENT_VARIABLE, "0")
+    state_capture.request_capture()
+    assert state_capture.poll_capture_request() is False and state_capture.install_request_handler() is False
+    state_capture.reset()
+
+
+def test_sigusr1_asks_for_a_state_when_the_handler_is_installed(monkeypatch):
+    import os
+    import signal
+
+    from modules import state_capture
+
+    if not hasattr(signal, "SIGUSR1"):
+        return
+    state_capture.reset()
+    monkeypatch.setattr(state_capture, "_handler_installed", False)
+    previous = signal.getsignal(signal.SIGUSR1)
+    try:
+        assert state_capture.install_request_handler() is True
+        os.kill(os.getpid(), signal.SIGUSR1)
+        assert state_capture._requested is True
+    finally:
+        signal.signal(signal.SIGUSR1, previous)
+        state_capture.reset()

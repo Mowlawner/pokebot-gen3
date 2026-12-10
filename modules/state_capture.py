@@ -161,10 +161,77 @@ def capture_boss_plan_state(objective_id, signature: str) -> bool:
         return False
 
 
+REQUEST_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_REQUESTS"
+REQUEST_FILE_NAME = "capture_state.request"
+_REQUEST_POLL_FRAMES = 60
+_requested = False
+_poll_frames = 0
+_handler_installed = False
+
+
+def request_capture() -> None:
+    """Ask for a state at the next frame boundary (the signal handler's whole job: it must not touch the emulator itself)."""
+
+    global _requested
+    _requested = True
+
+
+def install_request_handler() -> bool:
+    """Make SIGUSR1 request a state, and keep running. On by default, also under ``--no-save-state`` (``POKEBOT_CAPTURE_REQUESTS=0`` turns it off).
+
+    A second way needs no signal: create an empty ``capture_state.request`` file in the profile directory; the run polls for it about once a second
+    of emulated time and deletes it. Never raises (a platform without SIGUSR1 keeps the file way).
+    """
+
+    global _handler_installed
+    if _handler_installed or os.environ.get(REQUEST_ENVIRONMENT_VARIABLE, "1") == "0":
+        return False
+    try:
+        import signal
+
+        signal.signal(signal.SIGUSR1, lambda signum, frame: request_capture())
+        _handler_installed = True
+        return True
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def poll_capture_request() -> bool:
+    """Called once per frame before the emulator advances: save a diagnostic state if one was requested. Never raises; returns whether it saved."""
+
+    global _requested, _poll_frames
+    if os.environ.get(REQUEST_ENVIRONMENT_VARIABLE, "1") == "0":
+        return False
+    _poll_frames += 1
+    try:
+        if not _requested and _poll_frames % _REQUEST_POLL_FRAMES:
+            return False
+        from modules.context import context
+
+        profile = getattr(context, "profile", None)
+        flag = None if profile is None else profile.path / REQUEST_FILE_NAME
+        if flag is not None and flag.exists():
+            flag.unlink()
+            _requested = True
+        if not _requested:
+            return False
+        _requested = False
+        from modules.console import print_always
+
+        context.emulator.create_save_state(suffix="requested", diagnostic=True)
+        print_always(lambda: f"CAMPAIGN_REQUESTED_STATE_CAPTURED: frame={getattr(context, 'frame', None)!r}")
+        return True
+    except Exception:
+        _requested = False
+        return False
+
+
 def reset() -> None:
     """Forget what was captured (a test)."""
 
-    global _stall_captures, _battle_captures, _boss_plan_captures
+    global _stall_captures, _battle_captures, _boss_plan_captures, _requested, _poll_frames
+    _requested = False
+    _poll_frames = 0
     _boss_plan_captures = 0
     _boss_plan_signatures.clear()
     _captured.clear()
