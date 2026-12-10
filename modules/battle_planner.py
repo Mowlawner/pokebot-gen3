@@ -1596,7 +1596,8 @@ class BattlePlanner:
                 fight = None
             attempt = fight is not None
         if fight is None:
-            return self._training_rotation_decision(context)
+            trainee = self._trainee_switch_in_decision(context)
+            return trainee if trainee is not None else self._training_rotation_decision(context)
         if attempt:
             rationale = (
                 f"training planner (trainee first): the lead cannot be shown to finish this wild battle, but the next foe action cannot "
@@ -1646,6 +1647,37 @@ class BattlePlanner:
             )
         except Exception:  # a log line never changes the decision
             return
+
+    def _trainee_switch_in_decision(self, context: PlannerContext) -> PlannerDecision | None:
+        """Bring the member that needs the experience in when the lead is at its planned target (``choose_trainee_switch_in``)."""
+
+        from modules.battle_capture_planner import choose_trainee_switch_in
+
+        try:
+            switch = choose_trainee_switch_in(context)
+        except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError, ZeroDivisionError):
+            return None
+        if switch is None:
+            return None
+        return PlannerDecision(
+            PlannerAction.SwitchPokemon,
+            switch.party_index,
+            PlannerConfidence.HIGH,
+            (
+                f"training trainee switch-in: {context.active_name} is at its planned target, so this fight would earn it nothing; "
+                f"{switch.summary()}, within the same faint bound as every training fight and with margin over the worst-case entry hit"
+            ),
+            PlannerSafety.SAFE,
+            (
+                PlannerEvidence(
+                    PlannerEvidenceKind.DERIVED,
+                    f"no swap-out hazard against {context.opponent_name}; the trainee clears the entry hit and the exact faint bound",
+                ),
+            ),
+            classification=PlannerDecisionClass.SAFE,
+            risk=PlannerRisk.LOW,
+            evaluation_method="training_trainee_switch_in",
+        )
 
     def _training_rotation_decision(self, context: PlannerContext) -> PlannerDecision | None:
         """Rotate a stronger partner in when the lead cannot finish the wild training fight itself.

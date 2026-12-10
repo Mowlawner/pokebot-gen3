@@ -1225,3 +1225,109 @@ class AbortAwareCaptureTests(unittest.TestCase):
         throw_now = next(plan for plan in plans if plan.weaken_turns == 0)
 
         self.assertGreater(throw_now.active_faint_probability, 0.0)
+
+
+class TraineeSwitchInTests(unittest.TestCase):
+    """Supervised run 181116, Route 1: Robert the Pidgey (at its target, 20/20) fled 53 fights it won with no risk; Rodney the Bulbasaur waited."""
+
+    def route_1(self, **changes):
+        values = dict(
+            active_name="Robert",
+            active_hp=20,
+            active_max_hp=20,
+            opponent_name="Rattata",
+            opponent_hp=15,
+            opponent_max_hp=15,
+            moves=(PlannerMove(0, "Tackle", 5, 7, accuracy=0.95), PlannerMove(1, "Sand-attack", 0, 0)),
+            opponent_moves=(
+                PlannerOpponentMove("Tackle", 3, 6, accuracy=0.95, critical_damage_max=12),
+                PlannerOpponentMove("Tail Whip", 0, 0),
+            ),
+            active_speed=20,
+            opponent_speed=15,
+            is_wild=True,
+            capture_target=False,
+            capture_available=False,
+            battle_objective="training",
+            can_run=True,
+            can_switch=True,
+            campaign_owned=True,
+            opponent_response_facts_complete=True,
+            active_party_index=1,
+            ceiling_blocked_indices=(1,),
+            switches=(
+                PlannerSwitch(
+                    0,
+                    "Rodney",
+                    23,
+                    23,
+                    incoming_damage_max=6,
+                    incoming_critical_damage_max=12,
+                    moves=(PlannerMove(0, "Tackle", 4, 5, accuracy=0.95), PlannerMove(1, "Growl", 0, 0)),
+                    level=6,
+                ),
+            ),
+            items=(),
+        )
+        values.update(changes)
+        return capture_context(**values)
+
+    def test_the_lead_at_its_target_hands_the_fight_to_the_healthy_trainee(self):
+        from modules.battle_capture_planner import choose_trainee_switch_in
+
+        switch = choose_trainee_switch_in(self.route_1())
+        self.assertIsNotNone(switch)
+        self.assertEqual((switch.party_index, switch.name, switch.move_name), (0, "Rodney", "Tackle"))
+        # Rodney cannot show he finishes five turns of Rattata alone inside the bound, but the next foe action cannot knock him out: he attacks.
+        self.assertFalse(switch.finishes_alone)
+        self.assertLessEqual(switch.faint_probability, CaptureConfig().training_max_active_faint_probability)
+
+    def test_the_planner_turns_it_into_a_switch_instead_of_a_flee(self):
+        decision = BattlePlanner().plan(self.route_1())
+        self.assertEqual(decision.evaluation_method, "training_trainee_switch_in")
+        self.assertIs(decision.action, PlannerAction.SwitchPokemon)
+        self.assertEqual(decision.target, 0)
+        self.assertIs(decision.safety, PlannerSafety.SAFE)
+
+    def test_a_lead_that_can_still_earn_experience_is_not_swapped_out(self):
+        from modules.battle_capture_planner import choose_trainee_switch_in
+
+        self.assertIsNone(choose_trainee_switch_in(self.route_1(ceiling_blocked_indices=())))
+
+    def test_a_trainee_that_cannot_take_the_entry_hit_with_margin_stays_on_the_bench(self):
+        from modules.battle_capture_planner import choose_trainee_switch_in
+
+        frail = PlannerSwitch(
+            0,
+            "Rodney",
+            17,
+            23,
+            incoming_damage_max=6,
+            incoming_critical_damage_max=12,
+            moves=(PlannerMove(0, "Tackle", 4, 5),),
+            level=6,
+        )
+        self.assertIsNone(
+            choose_trainee_switch_in(self.route_1(switches=(frail,)))
+        )  # 17 HP is under 1.5 x the 12-damage critical, and under 75%
+
+    def test_a_trainee_that_cannot_finish_the_fight_inside_the_faint_bound_is_not_brought_in(self):
+        from modules.battle_capture_planner import choose_trainee_switch_in
+
+        slow = PlannerSwitch(
+            0,
+            "Rodney",
+            23,
+            23,
+            incoming_damage_max=9,
+            incoming_critical_damage_max=18,
+            moves=(PlannerMove(0, "Tackle", 1, 2),),
+            level=6,
+        )
+        self.assertIsNone(choose_trainee_switch_in(self.route_1(switches=(slow,))))
+
+    def test_a_member_at_its_own_target_or_a_swap_out_hazard_means_no_switch_in(self):
+        from modules.battle_capture_planner import choose_trainee_switch_in
+
+        self.assertIsNone(choose_trainee_switch_in(self.route_1(ceiling_blocked_indices=(0, 1))))
+        self.assertIsNone(choose_trainee_switch_in(self.route_1(swap_out_hazard="the foe traps")))

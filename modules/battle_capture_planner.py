@@ -1167,6 +1167,116 @@ def choose_training_rotation(context: Any, config: CaptureConfig = CaptureConfig
     return _choose_chain_member(context, config, best) or best
 
 
+# A trainee brought in for a lead that has nothing to gain: the same bars as every other training switch, with margin on top. It must be healthy,
+# survive the entry hit with half as much HP again to spare (the worst-case hit, a critical counted, times ``TRAINEE_SWITCH_HIT_MARGIN``), and
+# its exact faint probability over the whole time it would need to finish the foe alone must sit inside the ordinary training bound
+# (``CaptureConfig.training_max_active_faint_probability``), with the entry hit counted as a foe action.
+TRAINEE_SWITCH_HIT_MARGIN = 1.5
+
+
+@dataclass(frozen=True, slots=True)
+class TraineeSwitchIn:
+    """Switch the member that needs the experience in for a lead whose fight would earn nothing."""
+
+    party_index: int
+    name: str
+    move_name: str
+    turns_to_ko: int
+    faint_probability: float
+    finishes_alone: bool = True
+
+    def summary(self) -> str:
+        if self.finishes_alone:
+            return (
+                f"{self.name} comes in and finishes with {self.move_name} in {self.turns_to_ko} turn(s) "
+                f"(faint risk including the entry hit {self.faint_probability:.1%})"
+            )
+        return (
+            f"{self.name} comes in and attacks with {self.move_name} while the next foe action cannot realistically knock it out "
+            f"(faint risk over the entry hit and that action {self.faint_probability:.1%}); a partner finishes, or it leaves again"
+        )
+
+
+def choose_trainee_switch_in(context: Any, config: CaptureConfig = CaptureConfig()) -> TraineeSwitchIn | None:
+    """A bench member to take over from a lead that is at its planned target, or ``None`` when no member clears the bar.
+
+    Supervised run 181116: Robert the Pidgey, at its target, fled 53 wild fights it would have won with no risk because winning earned it nothing,
+    while Rodney the Bulbasaur, the trainee, waited in the party. Only a member below its own target may come in, and it must clear
+    ``TRAINEE_SWITCH_HIT_MARGIN`` times the worst-case hit, ``ROTATION_MIN_PARTNER_HP_FRACTION`` of its HP, no swap-out hazard, and the exact faint bound
+    for finishing the fight alone after the entry hit. The lowest level among those that clear it goes first (the one with most to gain).
+    """
+
+    if getattr(context, "is_trainer", False) or not getattr(context, "is_wild", False):
+        return None
+    if getattr(context, "capture_target", False) and getattr(context, "capture_available", False):
+        return None
+    if getattr(context, "swap_out_hazard", None) or not getattr(context, "can_switch", False):
+        return None
+    if getattr(context, "active_party_index", None) not in set(getattr(context, "ceiling_blocked_indices", ()) or ()):
+        return None  # the lead can earn experience itself: nothing to hand over
+    if not getattr(context, "opponent_response_facts_complete", True) or getattr(
+        context, "unsupported_opponent_moves", ()
+    ):
+        return None
+    if not _rotation_may_continue(context):
+        return None
+    opponent_hp = int(getattr(context, "opponent_hp", 0) or 0)
+    if opponent_hp <= 0:
+        return None
+    blocked = set(getattr(context, "ceiling_blocked_indices", ()) or ())
+    recent = set(getattr(context, "switch_history", ()) or ())
+    best: tuple | None = None
+    for candidate in getattr(context, "switches", ()):
+        index = getattr(candidate, "party_index", None)
+        if (
+            index is None
+            or index == getattr(context, "active_party_index", None)
+            or index in blocked
+            or index in recent
+        ):
+            continue
+        hp = int(getattr(candidate, "hp", 0) or 0)
+        max_hp = int(getattr(candidate, "max_hp", 0) or 0)
+        if max_hp <= 0 or hp < ROTATION_MIN_PARTNER_HP_FRACTION * max_hp or not _room_covers_share(context, candidate):
+            continue
+        if hp <= TRAINEE_SWITCH_HIT_MARGIN * _candidate_worst_case_hit(context, config, candidate):
+            continue
+        outcomes = _candidate_turn_outcomes(context, config, candidate)
+        if outcomes is None:
+            continue
+        table = _faint_table(
+            hp,
+            outcomes,
+            _MAX_TRAINING_TURNS + 2,
+            truant=bool(getattr(context, "opponent_truant", False)),
+            loafing=bool(getattr(context, "opponent_loafing", False)),
+            opening=_bide_opening(context, own_hit=_best_own_hit(getattr(candidate, "moves", ())), pre_actions=1),
+        )
+        for move in getattr(candidate, "moves", ()):
+            if not _is_plain_damaging_move(move) or getattr(move, "effect", None) == "FALSE_SWIPE":
+                continue
+            accuracy = max(0.05, float(getattr(move, "accuracy", 1.0) or 1.0))
+            hits = -(-opponent_hp // max(1, int(move.damage_min)))
+            turns = hits if accuracy >= 0.999 else math.ceil(hits / accuracy)
+            if turns > 2 * _MAX_TRAINING_TURNS:
+                continue
+            # It may come in to finish the fight alone (the whole fight inside the ordinary training bound, the entry hit counted), or, like any
+            # trainee, to attack for as long as the next foe action cannot realistically knock it out (the tighter attempt bound, entry hit
+            # counted); the turn-by-turn rules then hand the fight to a finisher or send it away once that stops holding.
+            finishes = (
+                turns <= _MAX_TRAINING_TURNS
+                and table[min(1 + turns, len(table) - 1)] <= config.training_max_active_faint_probability
+            )
+            attempts = table[2] <= config.training_attempt_max_faint_probability
+            if not (finishes or attempts):
+                continue
+            faint = table[min(1 + turns, len(table) - 1)] if finishes else table[2]
+            key = (int(getattr(candidate, "level", 0) or 0), faint, turns)
+            if best is None or key < best[0]:
+                best = (key, TraineeSwitchIn(int(index), str(candidate.name), str(move.name), turns, faint, finishes))
+    return None if best is None else best[1]
+
+
 def _best(plans: list[CapturePlan], config: CaptureConfig) -> CapturePlan:
     best_capture = max(plan.capture_probability for plan in plans)
     contenders = [plan for plan in plans if best_capture - plan.capture_probability <= config.tie_epsilon]
