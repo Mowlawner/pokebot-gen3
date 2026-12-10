@@ -196,6 +196,8 @@ class PickupSituation:
     risky: bool | None
     capture_gap: str | None = None
     reachable_without_battle: bool = True
+    # Which trainer(s) make it False, for the reason text.
+    battle_gate: str | None = None
 
 
 def assess_pickup(
@@ -224,6 +226,12 @@ def assess_pickup(
         return result(PickupVerdict.SKIP, worth.reason)
     if situation.detour_steps is None:
         return result(PickupVerdict.DEFER, f"the route to {pickup.map_name} is not known ({worth.reason})", worth.yen)
+    if not situation.reachable_without_battle:
+        return result(
+            PickupVerdict.DEFER,
+            f"{situation.battle_gate or 'a trainer'} cuts the way to it, and an optional pickup does not make that fight ({worth.reason})",
+            worth.yen,
+        )
     if situation.capture_gap is not None:
         return result(
             PickupVerdict.DEFER,

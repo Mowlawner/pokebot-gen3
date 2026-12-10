@@ -278,3 +278,38 @@ class PricedAcrossTransitionTests(unittest.TestCase):
         self.in_transition()
         self.assertEqual(self.base.discover((POTION,)), ())
         self.assertEqual(pickup_tasks.unrouted[0], 1)
+
+
+class CutByATrainerTests(unittest.TestCase):
+    """Run 181116: a Poke Ball behind Forest trainer 5 must not pull the campaign into that fight."""
+
+    def setUp(self):
+        self.base = PickupTaskTests("setUp")
+        self.base.setUp()
+        self.addCleanup(self.base.tearDown)
+        pickup_tasks._PRICED.clear()
+        self.addCleanup(pickup_tasks._PRICED.clear)
+
+    def test_a_pickup_on_a_map_where_an_uncleared_trainer_cuts_the_way_is_deferred_with_the_trainer_named(self):
+        with patch.object(pickup_tasks, "_cutting_trainers", lambda map_id: ("trainer:(1, 0):5",)):
+            (task,) = self.base.discover((POTION,))
+        self.assertIs(task.pickup_assessment.verdict, PickupVerdict.DEFER)
+        self.assertIn("trainer:(1, 0):5", task.pickup_assessment.reason)
+        self.assertIn("does not make that fight", task.pickup_assessment.reason)
+
+    def test_once_the_trainer_is_cleared_the_pickup_is_collectable_again(self):
+        with patch.object(pickup_tasks, "_cutting_trainers", lambda map_id: ()):
+            (task,) = self.base.discover((POTION,))
+        self.assertIs(task.pickup_assessment.verdict, PickupVerdict.COLLECT)
+
+    def test_the_cutting_trainers_come_from_the_route_cut_evidence_minus_the_cleared_ones(self):
+        from modules.nuzlocke.scripted_route_evidence import ScriptedRouteEvidence
+
+        evidence = ScriptedRouteEvidence(
+            (1, 0), "goal", ("trainer:(1, 0):5", "trainer:(1, 0):6"), ("trainer:(1, 0):5",), travel=True
+        )
+        with patch("modules.context.context.campaign_scripted_route", evidence, create=True), patch(
+            "modules.nuzlocke.resource_runtime._cleared_trainer_ids", lambda: {"trainer:(1, 0):6"}
+        ):
+            self.assertEqual(pickup_tasks._cutting_trainers((1, 0)), ("trainer:(1, 0):5",))
+            self.assertEqual(pickup_tasks._cutting_trainers((3, 0)), ())

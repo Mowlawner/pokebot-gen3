@@ -229,7 +229,8 @@ def discover_pickup_tasks(
                 unrouted[0] += 1
                 continue
             steps = 0 if corridor == 0 else trip
-            situation = PickupSituation(True, steps, risky, gap)
+            gate = _cutting_trainers(pickup.map_id)
+            situation = PickupSituation(True, steps, risky, gap, not gate, ", ".join(gate) or None)
             assessment = assess_pickup(pickup, situation, supply, policy)
             if assessment.verdict is PickupVerdict.SKIP:
                 continue
@@ -241,6 +242,24 @@ def discover_pickup_tasks(
             _PRICED[pickup.pickup_id] = priced
             tasks.append(priced)
     return tuple(tasks)
+
+
+def _cutting_trainers(map_id) -> tuple[str, ...]:
+    """Uncleared trainers the route-cut evidence says cut the way on ``map_id``: a pickup there would have to fight them first."""
+
+    try:
+        from modules.context import context
+        from modules.nuzlocke.resource_runtime import _cleared_trainer_ids
+        from modules.nuzlocke.scripted_route_evidence import trainer_route_risks
+
+        evidence = getattr(context, "campaign_scripted_route", None)
+        if evidence is None:
+            return ()
+        return tuple(
+            str(r.trainer_id) for r in trainer_route_risks(evidence, map_id, frozenset(_cleared_trainer_ids()))
+        )
+    except Exception:  # evidence is an aid: without it the pickup is priced as before
+        return ()
 
 
 # The last price of each pickup, kept for the frames where the player's tile cannot be read.
