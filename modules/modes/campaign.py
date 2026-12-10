@@ -1291,6 +1291,26 @@ def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
 _BOSS_ASSESSMENT_WAIT_SECONDS = 180.0
 
 
+def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
+    """Log who leads, who answers each boss Pokémon and who is the fallback (``CAMPAIGN_BOSS_PLAN``); how the fight then went is in the battle plan log."""
+
+    try:
+        from modules.nuzlocke.boss_plan import build_boss_plan
+
+        plan = build_boss_plan(str(objective_id), readiness, tuple(getattr(checkpoint, "party", ()) or ()))
+        if plan is None:
+            return
+        context.campaign_boss_plan = plan
+        print_always(
+            lambda: (
+                f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.lead_name!r} uncovered={plan.uncovered!r} "
+                f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}]"
+            )
+        )
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+
+
 def _await_boss_assessment_for_lead(objective):
     """Make the boss's own readiness assessment available to the lead choice, waiting for it (bounded).
 
@@ -1334,6 +1354,7 @@ def _await_boss_assessment_for_lead(objective):
             if tuple(getattr(readiness, "lead_assessments", ()) or ()):
                 context.campaign_trainer_checkpoint = checkpoint
                 context.campaign_trainer_readiness = readiness
+                _log_boss_plan(objective_id, checkpoint, readiness)
                 print_always(
                     lambda: (
                         "CAMPAIGN_BOSS_LEAD_ASSESSMENT: "

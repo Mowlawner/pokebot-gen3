@@ -36,6 +36,8 @@ class TrainingMember:
     support_reason: str = ""
     matchup_score: float = 0.0
     hp_ratio: float = 1.0
+    # How much the next boss fight leans on this member (``boss_plan.counter_weights``). Within the level band the counters train first.
+    boss_priority: float = 0.0
 
     @property
     def deficit(self) -> int:
@@ -63,8 +65,9 @@ def _trainable(member: TrainingMember) -> bool:
 
 
 def _rank(member: TrainingMember) -> tuple:
-    # The largest deficit first (the member that needs the most), then the best matchup, then the healthiest, then the lowest slot.
-    return (member.deficit, member.matchup_score, member.hp_ratio, -member.party_index)
+    # The boss's counters first (every member's target already sits inside the level band, so this only orders who reaches it first), then the
+    # largest deficit (the member that needs the most), then the best matchup, then the healthiest, then the lowest slot.
+    return (member.boss_priority, member.deficit, member.matchup_score, member.hp_ratio, -member.party_index)
 
 
 def release_reason(assignment: TrainingAssignment, member: TrainingMember | None) -> str | None:

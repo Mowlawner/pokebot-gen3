@@ -89,6 +89,31 @@ def _party_lead_summary() -> str:
         return "unavailable"
 
 
+def _boss_counter_priorities(party, indices) -> dict[int, float]:
+    """Experience priority for the members that counter the next boss (empty when no boss roster is known). Never raises.
+
+    The type chart against the ROM roster is only a steer for who reaches the top of the level band first; the pre-battle assessment
+    (``modules.nuzlocke.boss_plan.build_boss_plan``) decides the fight itself.
+    """
+
+    try:
+        from modules.nuzlocke.boss_plan import counter_weights
+        from modules.nuzlocke.encounter_outlook import active_boss_roster, matchup_score
+
+        _, roster = active_boss_roster()
+        slot_scores = []
+        for foe_types in roster:
+            scores = {}
+            for index in indices:
+                score = matchup_score(tuple(party[index].species.types), [foe_types])
+                if score is not None:
+                    scores[index] = score
+            slot_scores.append(scores)
+        return counter_weights(slot_scores)
+    except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return {}
+
+
 def _log_field_lead_decision(field_context, *, index, current_lead, selected, reason) -> None:
     """Write the lead choice to the normal log, once per distinct decision.
 
@@ -1320,6 +1345,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
 
         try:
             party = get_party()
+            boss_priorities = _boss_counter_priorities(party, [candidate[0] for candidate in candidates])
             members = []
             for candidate in candidates:
                 identity = PokemonIdentity.from_pokemon(party[candidate[0]])
@@ -1340,6 +1366,7 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                         support_reason=support.reason,
                         matchup_score=float(candidate[2] + candidate[3] + candidate[4]),
                         hp_ratio=float(candidate[5]),
+                        boss_priority=boss_priorities.get(candidate[0], 0.0),
                     )
                 )
             outcome = maintain(getattr(context, "campaign_training_assignment", None), members)

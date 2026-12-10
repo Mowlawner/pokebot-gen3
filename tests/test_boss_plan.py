@@ -1,0 +1,70 @@
+from types import SimpleNamespace as NS
+
+import pytest
+
+from modules.nuzlocke.boss_plan import build_boss_plan, counter_weights
+from modules.nuzlocke.training_assignment import TrainingMember, maintain
+
+pytestmark = pytest.mark.unit
+
+
+def line(species, level, win, faint=0.1, category="terminal_complete"):
+    return NS(
+        opponent_species=species,
+        opponent_level=level,
+        result=NS(category=NS(value=category), win_probability=win, active_faint_probability=faint),
+    )
+
+
+def lead(index, name, *lines):
+    return NS(party_index=index, name=name, lines=tuple(lines))
+
+
+ROSTER = (NS(species="Geodude", level=12), NS(species="Onix", level=14))
+
+
+def test_each_slot_gets_its_best_answer_and_the_runner_up_as_fallback():
+    readiness = NS(
+        lead_party_index=0,
+        lead_name="Butterfree",
+        lead_assessments=(
+            lead(0, "Butterfree", line("Geodude", 12, 0.9), line("Onix", 14, 0.2)),
+            lead(1, "Mankey", line("Geodude", 12, 0.7), line("Onix", 14, 0.95)),
+            lead(2, "Rattata", line("Geodude", 12, 0.6), line("Onix", 14, 0.3)),
+        ),
+    )
+    plan = build_boss_plan("defeat_brock", readiness, ROSTER)
+    geodude, onix = plan.answers
+    assert (geodude.primary_name, geodude.fallback_name) == ("Butterfree", "Mankey")
+    assert (onix.primary_name, onix.fallback) == ("Mankey", None)  # Butterfree 0.2 and Rattata 0.3 are not answers
+    assert plan.uncovered == () and plan.single_points_of_failure == (1,)
+    assert "Onix L14: Mankey(95%), no fallback" in plan.describe()
+
+
+def test_unfinished_lines_are_not_answers_and_a_missing_assessment_is_no_plan():
+    readiness = NS(
+        lead_party_index=None,
+        lead_name=None,
+        lead_assessments=(lead(0, "Mankey", line("Geodude", 12, 0.99, category="horizon_projection")),),
+    )
+    plan = build_boss_plan("b", readiness, ROSTER[:1])
+    assert plan.uncovered == (0,)
+    assert build_boss_plan("b", NS(lead_assessments=()), ROSTER) is None
+
+
+def test_counter_weights_favour_the_member_that_counters_several_slots():
+    weights = counter_weights([{0: 0.9, 1: 0.4, 2: 0.3}, {0: 0.8, 1: 0.7, 2: 0.1}, {0: 0.2, 1: 0.9, 2: 0.5}])
+    assert weights == {0: 2.0, 1: 1.5, 2: 0.25}
+
+
+def test_within_the_band_the_counter_trains_first_even_with_a_smaller_deficit():
+    members = [
+        TrainingMember("rattata", 0, 8, 12),  # deficit 4
+        TrainingMember("mankey", 1, 10, 12, boss_priority=1.25),  # deficit 2, but counters the boss
+    ]
+    assert maintain(None, members).assignment.identity == "mankey"
+
+
+def test_without_boss_priority_the_largest_deficit_still_goes_first():
+    members = [TrainingMember("rattata", 0, 8, 12), TrainingMember("mankey", 1, 10, 12)]
+    assert maintain(None, members).assignment.identity == "rattata"
