@@ -18,11 +18,12 @@ Text speed is not a scene: the campaign writes it to FAST from the overworld (``
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from typing import Iterator
 
 from modules.context import context
 from modules.game_profile import UnsupportedGameError
-from modules.start_game import PlayerGender, StartGameInitialization, resolve_start_game_initialization
+from modules.start_game import PlayerGender, StartGameInitialization, resolve_rival_name, resolve_start_game_initialization
 
 from .resource_runtime import withdraw_bedroom_pc_medicine  # noqa: F401  (the generic step; the FireRed/LeafGreen starter scene calls it)
 from .frlg_opening_observation import (
@@ -37,7 +38,8 @@ from .frlg_opening_observation import (
 # Text boxes advance on A; a press every few frames is fast enough and never skips a menu, because the menus are handled by their own branches below.
 ADVANCE_EVERY_FRAMES = 6
 # The rival's name menu is NEW NAME (0) then four presets: the first preset avoids typing a second name.
-RIVAL_NAME_PRESET_CURSOR = 1
+RIVAL_NAME_MAX_LENGTH = 7
+RIVAL_NEW_NAME_CURSOR = 0  # the rival-name menu: cursor 0 is NEW NAME (the naming screen), 1 to 4 are the game's presets (Gary or Ash among them)
 
 
 def configured_initialization(rng: random.Random | None = None) -> StartGameInitialization:
@@ -47,7 +49,8 @@ def configured_initialization(rng: random.Random | None = None) -> StartGameInit
     name, gender = getattr(config, "player_name", "random"), getattr(config, "player_gender", "random")
     if rng is None:
         rng = random.Random(getattr(getattr(context, "nuzlocke_runtime", None), "session_id", None))
-    return resolve_start_game_initialization(name, gender, rng)
+    initialization = resolve_start_game_initialization(name, gender, rng)
+    return replace(initialization, rival_name=resolve_rival_name(getattr(config, "rival_name", "random"), max_length=RIVAL_NAME_MAX_LENGTH))
 
 
 def _press(button: str) -> None:
@@ -63,14 +66,15 @@ def _game_is_running() -> bool:
 def execute_new_game_setup(initialization: StartGameInitialization | None = None) -> Iterator[object]:
     """Title screen, NEW GAME, Oak's speech, the gender, the player's name, the rival's name; ends once the game is running in the player's room.
 
-    An existing save is never overwritten: if the main menu offers CONTINUE the executor continues it. The player's name is typed through the naming screen; the rival's is
-    one of the four presets, because the preset menu is the only way to avoid a second keyboard. Gender: ``MALE`` is the boy row (cursor 0), ``FEMALE`` the girl row (1).
+    An existing save is never overwritten: if the main menu offers CONTINUE the executor continues it. Both names are typed through the naming screen: the player's from the
+    configuration, the rival's a male human name (the preset menu would give Gary or Ash). Gender: ``MALE`` is the boy row (cursor 0), ``FEMALE`` the girl row (1).
     """
 
     from modules.keyboard import type_in_naming_screen
     from modules.memory import GameState, get_game_state
 
     initialization = initialization or configured_initialization()
+    rival_name = initialization.rival_name or resolve_rival_name(max_length=RIVAL_NAME_MAX_LENGTH)
     gender_cursor = 0 if initialization.gender is PlayerGender.MALE else 1
     frame = 0
     while True:
@@ -84,9 +88,11 @@ def execute_new_game_setup(initialization: StartGameInitialization | None = None
             if naming.keyboard_ready:
                 if naming.target is FrlgNamingTarget.PLAYER:
                     yield from type_in_naming_screen(initialization.name, max_length=7)
+                elif naming.target is FrlgNamingTarget.RIVAL:
+                    yield from type_in_naming_screen(rival_name, max_length=RIVAL_NAME_MAX_LENGTH)
                 elif frame % 8 == 0:
-                    # Not expected (the rival's name is a preset), but a keyboard that is up must be left: Start moves to OK and A confirms an empty name, which
-                    # the game replaces with its default.
+                    # Not expected (only the player's and the rival's keyboards are), but a keyboard that is up must be left: Start moves to OK and A confirms an
+                    # empty name, which the game replaces with its default.
                     _press("Start" if frame % 16 else "A")
         elif opening is not None:
             step = opening.step
@@ -101,10 +107,10 @@ def execute_new_game_setup(initialization: StartGameInitialization | None = None
                 elif frame % 4 == 0:
                     _press("Up")
             elif step is FrlgOpeningStep.RIVAL_NAME_MENU:
-                if opening.cursor == RIVAL_NAME_PRESET_CURSOR:
+                if opening.cursor == RIVAL_NEW_NAME_CURSOR:
                     _press("A")
                 elif frame % 4 == 0:
-                    _press("Down" if (opening.cursor or 0) < RIVAL_NAME_PRESET_CURSOR else "Up")
+                    _press("Down" if (opening.cursor or 0) < RIVAL_NEW_NAME_CURSOR else "Up")
             elif frame % ADVANCE_EVERY_FRAMES == 0:
                 _press("A")
         elif menu is not None:

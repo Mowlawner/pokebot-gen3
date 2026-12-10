@@ -140,3 +140,41 @@ class TestStartGameNameResolution(unittest.TestCase):
         self.assertIsNone(config.start_game.starter)
         self.assertEqual(StartGame(player_name="ASH").player_name, "ASH")
         self.assertEqual(StartGame(starter="Torchic").starter, "Torchic")
+
+
+class TestRivalName(unittest.TestCase):
+    def test_random_rival_is_a_short_human_name(self):
+        from modules.start_game import resolve_rival_name
+
+        for _ in range(20):
+            name = resolve_rival_name("random", max_length=7)
+            self.assertTrue(name)
+            self.assertLessEqual(len(name), 7)
+            self.assertTrue(name.isalpha())
+
+    def test_random_rival_draws_from_the_male_names(self):
+        from unittest import mock
+
+        from modules import start_game
+
+        with mock.patch.object(start_game, "generate_human_player_name", return_value="Brock") as generate:
+            self.assertEqual(start_game.resolve_rival_name("random", max_length=7), "Brock")
+        generate.assert_called_once_with(start_game.PlayerGender.MALE, max_length=7)
+
+    def test_explicit_rival_name_is_kept_and_bounded(self):
+        from modules.start_game import resolve_rival_name
+
+        self.assertEqual(resolve_rival_name("Blue", max_length=7), "Blue")
+        with self.assertRaises(ValueError):
+            resolve_rival_name("Waytoolongname", max_length=7)
+
+    def test_configured_initialization_carries_the_rival_name(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from modules.nuzlocke import frlg_scenes
+
+        config = SimpleNamespace(player_name="Red", player_gender="male", rival_name="Blue")
+        with mock.patch.object(frlg_scenes.context, "config", SimpleNamespace(start_game=config), create=True):
+            initialization = frlg_scenes.configured_initialization(random.Random(1))
+        self.assertEqual((initialization.name, initialization.rival_name), ("Red", "Blue"))

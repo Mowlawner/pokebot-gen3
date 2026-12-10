@@ -166,6 +166,8 @@ class StartGame(BaseConfig):
     # ``random`` selects a human first name; ``gibberish`` preserves the
     # character-string generator for deliberate novelty runs.
     player_name: str = "random"
+    # FireRed and LeafGreen only: ``random`` draws a male human first name (the rival is always male); anything else is typed as given (7 characters at most).
+    rival_name: str = "random"
     clock_time_mode: WallClockTimeMode = WallClockTimeMode.SYSTEM_TIME
     # Hoenn: Treecko, Torchic, Mudkip. Kanto (FireRed, LeafGreen): Bulbasaur, Charmander, Squirtle. "Random" is a draw among the loaded game's three.
     starter: Literal["Treecko", "Torchic", "Mudkip", "Bulbasaur", "Charmander", "Squirtle", "Random"] | None = None

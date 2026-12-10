@@ -221,7 +221,7 @@ def test_the_new_game_executor_plays_the_whole_opening_on_each_real_rom(pattern,
     emulator = context.emulator
     for _ in range(300):
         emulator.run_single_frame()
-    initialization = StartGameInitialization(PlayerGender(gender), name)
+    initialization = StartGameInitialization(PlayerGender(gender), name, rival_name="Zeke")
     executor = execute_new_game_setup(initialization)
     finished = False
     for _ in range(40000):
@@ -237,6 +237,10 @@ def test_the_new_game_executor_plays_the_whole_opening_on_each_real_rom(pattern,
     player = get_player()
     assert player.name == name
     assert player.gender == gender
+    from modules.game import encode_string
+    from modules.memory import get_save_block
+
+    assert bytes(encode_string("Zeke")) in get_save_block(1)  # the rival's typed name reached the save, not a preset
 
 
 @pytest.mark.emulator
