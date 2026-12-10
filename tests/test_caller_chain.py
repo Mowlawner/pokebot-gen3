@@ -3,7 +3,12 @@
 import traceback
 from unittest.mock import patch
 
-from modules.libmgba import _caller_chain
+import pytest
+
+# ``modules.libmgba`` imports the native mGBA bindings; a runner without the shared library skips this file instead of failing collection.
+pytest.importorskip("mgba.audio", exc_type=ImportError)
+
+from modules.libmgba import _caller_chain  # noqa: E402
 
 
 def outer():
