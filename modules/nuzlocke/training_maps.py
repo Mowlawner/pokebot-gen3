@@ -30,6 +30,14 @@ MAX_OPTIONS_TRIED = 3
 # Route cost is a proxy for the time spent getting there. The baseline keeps a map that is right here from
 # scoring infinitely well: score = expected_exp / (route_cost + baseline).
 ROUTE_COST_BASELINE = 40
+# Trainers on a map are a one-off supply of experience, a wild table a repeatable one. A map's undefeated trainers count toward its score as if their
+# total were this many extra average wild wins (inferred tuning, not a measured figure): enough that a forest of trainers beats bare grass nearby, not
+# enough to make a long detour for one Bug Catcher.
+TRAINER_EXP_WILD_EQUIVALENT_WINS = 10
+# A trainer whose top level is more than this above the trainee is not counted as supply: the fight is not one the trainee should be planned into.
+TRAINER_EXP_LEVEL_MARGIN = 4
+# Gen 3 gives 1.5x experience for a trainer's Pokémon.
+TRAINER_EXP_MULTIPLIER = 1.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,10 +54,13 @@ class TrainingMapOption:
     swap_hazard_fraction: float = 0.0
     # True when the trainee survives this map but cannot finish most of its fights: viable, ranked after every efficient option.
     finish_limited: bool = False
+    # Experience one pass over the map's undefeated, level-appropriate trainers awards a lone participant (0 when none or unknown).
+    trainer_exp: float = 0.0
 
     @property
     def score(self) -> float:
-        base = self.expected_exp / (self.route_cost + ROUTE_COST_BASELINE)
+        supply = self.expected_exp + self.trainer_exp / TRAINER_EXP_WILD_EQUIVALENT_WINS
+        base = supply / (self.route_cost + ROUTE_COST_BASELINE)
         # A partner-led map only pays the trainee when it can rotate, so hazardous encounters discount it.
         return base * (1.0 - self.swap_hazard_fraction) if self.partner_led else base
 
@@ -66,6 +77,38 @@ def expected_wild_exp(encounters) -> float:
         total += rate * (yield_ * level / 7)
         total_rate += rate
     return total / total_rate if total_rate else 0.0
+
+
+def trainer_exp_supply(map_id, trainee_level: int, checkpoints_for_map: Callable | None = None, species_by_name: Callable | None = None) -> float:
+    """Experience a lone participant earns from the undefeated trainers on ``map_id`` (ROM static templates), 0.0 when none can be read.
+
+    Each party member is worth ``base_experience_yield * level * 1.5 / 7``. A trainer whose top level is more than ``TRAINER_EXP_LEVEL_MARGIN`` above
+    the trainee is left out. Unknown rosters contribute nothing: an unreadable trainer is never counted as supply.
+    """
+
+    try:
+        if checkpoints_for_map is None:
+            from modules.trainer_checkpoints import trainer_checkpoints_for_map as checkpoints_for_map
+        if species_by_name is None:
+            from modules.pokemon import get_species_by_name as species_by_name
+        checkpoints = tuple(checkpoints_for_map(map_id) or ())
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return 0.0
+    total = 0.0
+    for checkpoint in checkpoints:
+        party = tuple(getattr(checkpoint, "party", ()) or ())
+        if not party or getattr(checkpoint, "gym_trainer", False):
+            continue
+        if max(int(member.level) for member in party) > int(trainee_level) + TRAINER_EXP_LEVEL_MARGIN:
+            continue
+        try:
+            total += sum(
+                int(getattr(species_by_name(member.species), "base_experience_yield", 0) or 0) * int(member.level) * TRAINER_EXP_MULTIPLIER / 7
+                for member in party
+            )
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            continue
+    return total
 
 
 def largest_wild_exp(encounters) -> int:
@@ -129,14 +172,18 @@ def rank_training_maps(
     *,
     exclude: Iterable[tuple[int, int]] = (),
     partners: Iterable = (),
+    trainer_exp_for: Callable | None = None,
 ) -> tuple[TrainingMapOption, ...]:
     """Rank ``(map_id, route_cost, encounters)`` options for ``trainee``.
+
+    ``trainer_exp_for(map_id, trainee_level)`` supplies the experience of a map's trainers (default: the ROM static templates, :func:`trainer_exp_supply`).
 
     ``partners`` are the other living members. A map the trainee cannot survive still qualifies when a partner can
     survive it at full HP: the partner leads and finishes, and the trainee rotates in only before the foe acts.
     """
 
     excluded = set(exclude)
+    trainer_exp_for = trainer_exp_for or trainer_exp_supply
     healthy = _full_hp(trainee)
     healthy_partners = [_full_hp(partner) for partner in partners or ()]
     options: list[TrainingMapOption] = []
@@ -162,6 +209,7 @@ def rank_training_maps(
                 partner_led=partner_led,
                 swap_hazard_fraction=hazard,
                 finish_limited=not line.efficient,
+                trainer_exp=float(trainer_exp_for(map_id, int(getattr(trainee, "level", 0) or 0)) or 0.0),
             )
         )
     options.sort(key=lambda option: (option.finish_limited, -option.score, -option.expected_exp, option.route_cost, option.map_id))

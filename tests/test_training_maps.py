@@ -343,3 +343,48 @@ def test_a_map_the_trainee_survives_but_cannot_finish_is_partner_led_when_a_part
     assert len(options) == 1 and options[0].partner_led is True
     solo = training_maps.rank_training_maps(carry, [((0, 17), 50, route_102)], partners=[])
     assert len(solo) == 1 and solo[0].partner_led is False
+
+
+def test_a_map_with_trainers_outscores_bare_grass_of_equal_wild_value():
+    supply = {(0, 1): 0.0, (0, 2): 150.0}
+    ranked = rank_training_maps(
+        torchic(),
+        [((0, 1), 10, SAFE_EASY), ((0, 2), 10, SAFE_EASY)],
+        trainer_exp_for=lambda map_id, level: supply[map_id],
+    )
+    assert [option.map_id for option in ranked] == [(0, 2), (0, 1)]
+    assert ranked[0].trainer_exp == 150.0
+
+
+def test_trainer_experience_is_a_bonus_not_a_reason_for_a_long_detour():
+    ranked = rank_training_maps(
+        torchic(),
+        [((0, 1), 5, SAFE_RICH), ((0, 2), 150, SAFE_RICH)],
+        trainer_exp_for=lambda map_id, level: 60.0 if map_id == (0, 2) else 0.0,
+    )
+    assert ranked[0].map_id == (0, 1)
+
+
+def test_trainer_exp_supply_counts_level_appropriate_trainers_only():
+    from types import SimpleNamespace
+
+    from modules.nuzlocke.training_maps import trainer_exp_supply
+
+    def trainer(*party, gym=False):
+        return SimpleNamespace(party=tuple(SimpleNamespace(species=name, level=level) for name, level in party), gym_trainer=gym)
+
+    species = {"Weedle": 52, "Caterpie": 53, "Onix": 108}
+    checkpoints = (trainer(("Weedle", 6), ("Caterpie", 6)), trainer(("Onix", 20)), trainer(("Onix", 5), gym=True), trainer())
+    supply = trainer_exp_supply(
+        (0, 1), 5, checkpoints_for_map=lambda map_id: checkpoints, species_by_name=lambda name: SimpleNamespace(base_experience_yield=species[name])
+    )
+    assert supply == (52 * 6 + 53 * 6) * 1.5 / 7
+
+
+def test_trainer_exp_supply_is_zero_when_the_map_cannot_be_read():
+    from modules.nuzlocke.training_maps import trainer_exp_supply
+
+    def broken(map_id):
+        raise KeyError(map_id)
+
+    assert trainer_exp_supply((0, 1), 5, checkpoints_for_map=broken) == 0.0
