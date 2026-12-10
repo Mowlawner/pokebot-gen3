@@ -743,6 +743,13 @@ class NuzlockeRunAwayStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStr
         return _NuzlockeBattleDispatch.decide_turn(self, battle_state)
 
 
+def _configured_level_band() -> int:
+    try:
+        return int(context.config.nuzlocke_rules.party_level_band)
+    except (AttributeError, TypeError, ValueError):
+        return 4
+
+
 class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpectiminimaxStrategy):
     """Balance living campaign Pokémon without ever sending out a dead one."""
 
@@ -1346,34 +1353,67 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
         try:
             party = get_party()
             boss_priorities = _boss_counter_priorities(party, [candidate[0] for candidate in candidates])
-            members = []
+            supports = {}
             for candidate in candidates:
-                identity = PokemonIdentity.from_pokemon(party[candidate[0]])
-                if identity is None:
-                    continue
-                support = delivery_support(
+                supports[candidate[0]] = delivery_support(
                     party[candidate[0]],
                     [party[other[0]] for other in candidates if other[0] != candidate[0]],
                     encounters,
                 )
-                members.append(
-                    TrainingMember(
-                        identity,
-                        candidate[0],
-                        int(candidate[1]),
-                        int(level_ceiling),
-                        supports=support.supports,
-                        support_reason=support.reason,
-                        matchup_score=float(candidate[2] + candidate[3] + candidate[4]),
-                        hp_ratio=float(candidate[5]),
-                        boss_priority=boss_priorities.get(candidate[0], 0.0),
+
+            def build(band_limit):
+                built = []
+                for candidate in candidates:
+                    identity = PokemonIdentity.from_pokemon(party[candidate[0]])
+                    if identity is None:
+                        continue
+                    support = supports[candidate[0]]
+                    built.append(
+                        TrainingMember(
+                            identity,
+                            candidate[0],
+                            int(candidate[1]),
+                            int(level_ceiling) if band_limit is None else min(int(level_ceiling), band_limit),
+                            supports=support.supports,
+                            support_reason=support.reason,
+                            matchup_score=float(candidate[2] + candidate[3] + candidate[4]),
+                            hp_ratio=float(candidate[5]),
+                            boss_priority=boss_priorities.get(candidate[0], 0.0),
+                        )
                     )
-                )
+                return built
+
+            # The level band is a floor (owner, 2026-12-10): a member more than ``band`` levels above the weakest is not trained until the weakest
+            # catches up, so the boss's counters are chosen only among members inside it. Supervised run 112455 trained Butterfree and Charmander
+            # from 12 to 14 for 60,000 frames while Pidgey sat at 6. When nobody below the band can be trained here, the clamp is lifted rather
+            # than stalling the run.
+            levels = [int(candidate[1]) for candidate in candidates]
+            band = _configured_level_band()
+            band_limit = (min(levels) + band) if levels else None
+            members = build(band_limit)
+            catching_up = any(m.deficit > 0 and m.supports and m.alive for m in members) and any(
+                int(candidate[1]) > band_limit for candidate in candidates
+            )
+            if band_limit is not None and not any(m.deficit > 0 and m.supports and m.alive for m in members):
+                members = build(None)
+                band_limit = None
             outcome = maintain(getattr(context, "campaign_training_assignment", None), members)
         except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
         context.campaign_training_assignment = outcome.assignment
         context.campaign_training_on_deck = outcome.on_deck
+        trainee_now = next(
+            (
+                m.party_index
+                for m in members
+                if outcome.assignment is not None and m.identity == outcome.assignment.identity
+            ),
+            None,
+        )
+        # Read by the wild training rotation to say when a tag is a band catch-up (``NUZLOCKE_BAND_CATCHUP_TAG``).
+        context.campaign_band_catchup = (
+            {"trainee": trainee_now, "limit": band_limit} if catching_up and band_limit is not None else None
+        )
         if outcome.changed:
             index_of = {member.identity: member.party_index for member in members}
             print_always(
@@ -1383,6 +1423,17 @@ class NuzlockeLevelBalancingBattleStrategy(_NuzlockeBattleDispatch, CampaignExpe
                     f"on_deck={index_of.get(outcome.on_deck)!r}"
                 )
             )
+            if outcome.assignment is not None and catching_up and band_limit is not None:
+                trainee_index = index_of.get(outcome.assignment.identity)
+                context.campaign_band_catchup_count = int(getattr(context, "campaign_band_catchup_count", 0) or 0) + 1
+                print_always(
+                    lambda: (
+                        "NUZLOCKE_BAND_CATCHUP: "
+                        f"trainee={trainee_index!r} level={int(party[trainee_index].level) if trainee_index is not None else None} "
+                        f"band_limit={band_limit} levels={levels!r} "
+                        "reason='members above the band wait while the weakest is brought up'"
+                    )
+                )
         if outcome.assignment is None:
             return None
         return next((member.party_index for member in members if member.identity == outcome.assignment.identity), None)

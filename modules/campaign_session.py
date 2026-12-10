@@ -103,12 +103,22 @@ class EvidenceState:
 
 
 @dataclass(slots=True)
+class BandState:
+    """Members below the level band brought up first (``NUZLOCKE_BAND_CATCHUP``): the current catch-up, and how often it was assigned / tagged."""
+
+    catchup: Any = None
+    catchup_count: int = 0
+    catchup_tags: int = 0
+
+
+@dataclass(slots=True)
 class CampaignSession:
     trainer: TrainerState = field(default_factory=TrainerState)
     preparation: PreparationState = field(default_factory=PreparationState)
     objective: ObjectiveState = field(default_factory=ObjectiveState)
     recovery: RecoveryState = field(default_factory=RecoveryState)
     evidence: EvidenceState = field(default_factory=EvidenceState)
+    band: BandState = field(default_factory=BandState)
 
     def reset(self) -> None:
         """Return every record to its defaults (a fresh run or a fresh controller)."""
@@ -192,6 +202,9 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_restock_owner": ("objective", "restock_owner"),
     "campaign_restock_parent_objective_id": ("objective", "restock_parent_objective_id"),
     "campaign_training_assignment": ("preparation", "training_assignment"),
+    "campaign_band_catchup": ("band", "catchup"),
+    "campaign_band_catchup_count": ("band", "catchup_count"),
+    "campaign_band_catchup_tags": ("band", "catchup_tags"),
     "campaign_training_on_deck": ("preparation", "training_on_deck"),
     "campaign_rejected_training_maps": ("preparation", "rejected_training_maps"),
 }

@@ -1625,6 +1625,28 @@ class BattlePlanner:
             evaluation_method="training_planner",
         )
 
+    @staticmethod
+    def _note_band_catchup_tag(planner_context, rotation) -> None:
+        """Log (and count) a wild-fight tag that gives the under-band trainee its experience share: it leaves, a finisher takes the fight."""
+
+        try:
+            from modules.context import context as run_context
+
+            catchup = getattr(run_context, "campaign_band_catchup", None)
+            if not catchup or catchup.get("trainee") != getattr(planner_context, "active_party_index", None):
+                return
+            run_context.campaign_band_catchup_tags = int(getattr(run_context, "campaign_band_catchup_tags", 0) or 0) + 1
+            print_always(
+                lambda: (
+                    "NUZLOCKE_BAND_CATCHUP_TAG: "
+                    f"trainee={getattr(planner_context, 'active_name', None)!r} below the band (limit {catchup.get('limit')}) "
+                    f"opens against {getattr(planner_context, 'opponent_name', None)!r} and hands over to "
+                    f"{getattr(rotation, 'name', None) or rotation.party_index!r}"
+                )
+            )
+        except Exception:  # a log line never changes the decision
+            return
+
     def _training_rotation_decision(self, context: PlannerContext) -> PlannerDecision | None:
         """Rotate a stronger partner in when the lead cannot finish the wild training fight itself.
 
@@ -1640,6 +1662,7 @@ class BattlePlanner:
             return None
         if rotation is None:
             return None
+        self._note_band_catchup_tag(context, rotation)
         return PlannerDecision(
             PlannerAction.SwitchPokemon,
             rotation.party_index,

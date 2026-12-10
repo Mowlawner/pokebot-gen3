@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import pickle
 import time
+from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Optional
@@ -645,6 +646,29 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         return TurnAction.switch_to_manual()
 
     @staticmethod
+    def _note_band_catchup_switch(battle_state: BattleState, decision) -> None:
+        """Log a switch away from the under-band trainee that opened the fight (``NUZLOCKE_BAND_CATCHUP_TAG``). Never raises."""
+
+        try:
+            if getattr(getattr(decision, "action", None), "name", None) != "SwitchPokemon":
+                return
+            active = battle_state.own_side.active_battler
+            foe = battle_state.opponent.active_battler
+            target = getattr(decision, "target", None)
+            from modules.battle_planner import BattlePlanner
+
+            BattlePlanner._note_band_catchup_tag(
+                SimpleNamespace(
+                    active_party_index=int(active.party_index),
+                    active_name=getattr(active, "nickname", None) or active.species.name,
+                    opponent_name=foe.species.name,
+                ),
+                SimpleNamespace(party_index=target, name=None),
+            )
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError, ImportError):
+            return
+
+    @staticmethod
     def _note_boss_fight_turn(battle_state: BattleState) -> None:
         """Note who is on the field against which boss Pokémon, for the plan-vs-fight report (``boss_fight_log``). Never raises."""
 
@@ -712,6 +736,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             # The intent behind this turn's action: the status panel shows it and the chronicle records it (``battle_plan_log``).
             battle_plan_log.publish(battle_plan, frame=getattr(context, "frame", None))
         self._note_boss_fight_turn(battle_state)
+        self._note_band_catchup_switch(battle_state, planner_decision)
         context.battle_evaluation_method = getattr(planner_decision, "evaluation_method", "expectiminimax")
         stochastic_result = getattr(planner_decision, "stochastic_result", None)
         if stochastic_result is not None and getattr(battle_state, "is_trainer_battle", False):
