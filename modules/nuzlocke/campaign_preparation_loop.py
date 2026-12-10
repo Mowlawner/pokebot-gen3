@@ -252,14 +252,39 @@ class CampaignPreparationLoopController:
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return False
 
+    def _log_flee_loop(self, consecutive: int) -> None:
+        """Name the loop as a planning problem: where, with whom in front, and how little experience the window held (``CAMPAIGN_TRAINING_FLEE_LOOP``)."""
+
+        def read(producer):
+            try:
+                return producer()
+            except Exception:  # each fact is optional: a log line never changes the decision
+                return None
+
+        tracker = self._fruitless
+        location = read(get_player_location)
+        lead = read(lambda: get_party().first_non_fainted)
+        where = None if location is None else (getattr(location[0], "name", location[0]), tuple(location[1]))
+        print_always(
+            lambda: (
+                "CAMPAIGN_TRAINING_FLEE_LOOP: "
+                f"where={where!r} lead={getattr(lead, 'nickname', None)!r} consecutive_fruitless={consecutive} "
+                f"fruitless_in_last_{tracker.window}={tracker.windowed_fruitless} "
+                "action='planning problem: training here is not producing experience; releasing the plan'"
+            )
+        )
+
     def _release_stalled_plan(self) -> None:
         """After encounter after encounter with no experience, stop holding members back (a flagged exception)."""
 
         if not getattr(context, "campaign_training_targets", None):
             self._fruitless.reset()  # no plan is holding anyone back: nothing to release
             return
-        if self._fruitless.end(self._party_total_experience()):
+        # The standalone loop counts its own battles (begin/end here); in the campaign the mode counts them at its battle boundaries, because the
+        # nested loop is never told a battle started and ``end`` without ``begin`` records nothing (run 181116: 46 flees in a row, no release).
+        if self._fruitless.end(self._party_total_experience()) | self._fruitless.consume_trigger():
             count = self._fruitless.fruitless
+            self._log_flee_loop(count)
             if self._relax_one_member():
                 return
             context.campaign_training_targets = {}

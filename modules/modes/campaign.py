@@ -1326,6 +1326,21 @@ def _boss_cap_crossing_text(checkpoint) -> str:
         return ""
 
 
+def _count_wild_battle_experience(*, begin: bool) -> None:
+    """Feed the training stall tracker one wild battle (its experience before and after), so a flee loop can be seen and released. Never raises."""
+
+    try:
+        from modules.nuzlocke import training_ceiling
+
+        total = sum(int(pokemon.total_exp) for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
+        if begin:
+            training_ceiling.shared_tracker.begin(total)
+        else:
+            training_ceiling.shared_tracker.end(total)
+    except Exception:  # an aid: a battle boundary must never fail on it
+        return
+
+
 def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
     """Log who leads, who answers each boss Pokémon and who is the fallback (``CAMPAIGN_BOSS_PLAN``); how the fight then went is in the battle plan log."""
 
@@ -4426,6 +4441,8 @@ class CampaignProgressionMode(BotMode):
 
         begin_battle_roster()  # who is over the level cap is decided as the battle begins, not by levels gained during it
         self._active_battle_wild = encounter is not None
+        if encounter is not None:
+            _count_wild_battle_experience(begin=True)
         self._active_trainer_checkpoints = ()
         context.campaign_wild_battle_intent = None
         try:
@@ -4743,6 +4760,8 @@ class CampaignProgressionMode(BotMode):
         from modules.nuzlocke.benching import end_battle_roster
 
         end_battle_roster()
+        if getattr(self, "_active_battle_wild", None) is True:
+            _count_wild_battle_experience(begin=False)
         if outcome is BattleOutcome.Won and getattr(self, "_active_battle_wild", None) is not True:
             checkpoints = tuple(getattr(self, "_active_trainer_checkpoints", ()) or ())
             if not checkpoints:
