@@ -146,7 +146,7 @@ def test_route_104s_north_half_reaches_a_south_tile_only_through_the_woods(woods
     assert _plan(woods.observation(ROUTE_104, (11, 39)), (ROUTE_104, (11, 39)), goal((14, 45))).actions
 
 
-def test_the_world_graph_routes_the_woods_through_the_north_exit():
+def test_the_world_graph_routes_the_woods_through_the_north_exit(woods):  # the graph is built from the booted ROM
     """Characterization of the root: one graph node for Route 104, so its cheapest Woods edge is the north exit."""
 
     from modules.world_navigation import get_world_map_graph
@@ -181,7 +181,9 @@ def test_with_the_north_exit_blocked_the_selector_still_leaves_by_the_south_exit
     assert _exit_goal(woods, (15, 5), blocked).warp.entry[1][1] == 38
 
 
-def test_the_port_checked_graph_route_leaves_the_woods_by_the_south_exit():
+def test_the_port_checked_graph_route_leaves_the_woods_by_the_south_exit(
+    woods,
+):  # the graph is built from the booted ROM
     """The root, fixed: with ports checked the cheapest Woods -> Route 104 edge toward Petalburg is a south exit."""
 
     from modules.world_navigation import get_world_map_graph

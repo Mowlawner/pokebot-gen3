@@ -1,4 +1,7 @@
+import atexit
+import shutil
 import sys
+import tempfile
 import unittest
 from datetime import datetime
 from functools import wraps
@@ -257,6 +260,12 @@ def _set_up_test_emulator(profile: "Profile"):
     context.emulator.set_throttle(False)
 
 
+# The emulator writes into its profile directory (current_state.ss1, stall captures under states/). That used to be tests/ itself, so a
+# run left save states among the fixtures in tests/states; a throwaway directory per test process keeps the checkout clean.
+_TEST_PROFILE_DIRECTORY = Path(tempfile.mkdtemp(prefix="pokebot-test-profile-"))
+atexit.register(shutil.rmtree, _TEST_PROFILE_DIRECTORY, ignore_errors=True)
+
+
 def _load_test_state(state_file: Path) -> None:
 
     from modules.profiles import Profile
@@ -264,7 +273,7 @@ def _load_test_state(state_file: Path) -> None:
 
     with open(state_file, "rb") as handle:
         rom, state_data, save_data = guess_rom_from_save_state(handle, None)
-    context.profile = Profile(rom, Path(__file__).parent, datetime.now())
+    context.profile = Profile(rom, _TEST_PROFILE_DIRECTORY, datetime.now())
     _set_up_test_emulator(context.profile)
     if save_data is not None:
         context.emulator.load_save_game(save_data)

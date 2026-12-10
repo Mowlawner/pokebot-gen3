@@ -9,6 +9,8 @@ fixtures.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 
@@ -96,3 +98,98 @@ def _unit_tests_see_no_free_items(request, monkeypatch):
     except ImportError:
         return
     monkeypatch.setattr(pickup_tasks, "load_map_items", lambda game=None: ())
+
+
+# modules.game's ROM tables. set_rom() fills them for the emulator test's ROM; a later unit test must not inherit them.
+_GAME_MODULE_STATE = (
+    "_symbols",
+    "_reverse_symbols",
+    "_event_flags",
+    "_reverse_event_flags",
+    "_event_vars",
+    "_reverse_event_vars",
+    "_character_table_international",
+    "_character_table_japanese",
+    "_current_character_table",
+    "_script_aliases_enabled",
+)
+
+
+def _snapshot(value):
+    """(the object, a copy of its contents): the tables are filled in place and imported by name elsewhere, so they are restored in place."""
+
+    return value, (value.copy() if isinstance(value, (dict, list, set)) else None)
+
+
+def _restore(owner, name, snapshot) -> None:
+    value, contents = snapshot
+    if contents is None:
+        setattr(owner, name, value)
+        return
+    if isinstance(value, dict):
+        value.clear()
+        value.update(contents)
+    elif isinstance(value, list):
+        value[:] = contents
+    else:
+        value.clear()
+        value |= contents
+    setattr(owner, name, value)
+
+
+@contextlib.contextmanager
+def _global_state_restored():
+    """Put the global ``context`` and ``modules.game``'s ROM tables back as they were on entry (an attribute added meanwhile is removed)."""
+
+    try:
+        from modules import game
+        from modules.context import context
+    except ImportError:
+        yield
+        return
+    saved_context = {name: _snapshot(value) for name, value in vars(context).items()}
+    saved_game = {name: _snapshot(getattr(game, name)) for name in _GAME_MODULE_STATE if hasattr(game, name)}
+    try:
+        yield
+    finally:
+        for name in set(vars(context)) - set(saved_context):
+            delattr(context, name)
+        for name, snapshot in saved_context.items():
+            _restore(context, name, snapshot)
+        for name, snapshot in saved_game.items():
+            _restore(game, name, snapshot)
+
+
+def _is_emulator_tier(node) -> bool:
+    return bool(node.get_closest_marker("emulator") or node.get_closest_marker("e2e"))
+
+
+@pytest.fixture(autouse=True)
+def _emulator_tests_leave_no_emulator_behind(request):
+    """An emulator-tier test sets the global ``context`` up for its ROM (``tests.utility._set_up_test_emulator``: emulator, profile, config,
+    listeners) and loads that ROM's symbols into ``modules.game``. Left in place, a later unit test runs against the stale emulator instead
+    of its default "no emulator" state: it reads another game's memory (a FireRed Pidgey where the test expects an Emerald Poochyena) or
+    dereferences a released core and the whole run dies with a bus error. The context and the ROM tables are put back as they were before
+    the test, so the --run-emulator tier behaves like the default tier for every non-emulator test.
+    """
+
+    if not _is_emulator_tier(request.node):
+        yield
+        return
+    with _global_state_restored():
+        yield
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _emulator_modules_leave_no_emulator_behind(request):
+    """The same, around a whole module that holds emulator-tier tests: a module-scoped fixture that boots a profile (``boot`` in
+    ``tools.profile_map_build``) runs before the per-test guard takes its snapshot, so only the module boundary can drop that emulator.
+    Unit-only modules are left alone (the default tier is unchanged)."""
+
+    if not any(
+        _is_emulator_tier(item) for item in request.session.items if getattr(item, "module", None) is request.module
+    ):
+        yield
+        return
+    with _global_state_restored():
+        yield
