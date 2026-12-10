@@ -48,7 +48,11 @@ python -m pytest tests -q                  # unit and fixture tier; no ROM neede
 python -m pytest tests -q --run-emulator   # also the emulator tier; needs ROMs in roms/
 ```
 
-The default run skips about 90 emulator and source-tree tests. A fresh clone should show 0 failures; the skips are expected.
+The default run skips about 90 emulator and source-tree tests. A fresh clone should show 0 failures; the skips are expected. CI runs the unit tier (`python -m pytest -q -m unit`) on every push; the emulator tier is not run in CI because it needs the ROMs.
+
+The emulator tier passes in one run. Tests that need a machine-local profile (`profiles/test_begin_nuzlocke`, `diag_prep1_20261105`, `_probe_firered`, `_probe_ruby`, `Eli_emerald`) or a pret checkout skip when it is absent. Emulator tests must not leak: `tests/conftest.py` puts the global `context` and the ROM symbol tables back after every emulator test and module, and the test harness writes its save states to a temporary profile directory, not into `tests/`.
+
+macOS on Apple Silicon: Homebrew's `mgba` bottle can lag behind its `ffmpeg` (in December 2026 it linked ffmpeg 8 while ffmpeg 9 was current) and libmgba-py only searches `/usr/local/lib`. If `import mgba.core` fails with a `Library not loaded` error, install the matching keg-only `ffmpeg@N`, copy `libmgba.0.10.dylib` into `mgba/`, repoint its `libav*`/`libsw*` entries with `install_name_tool -change`, add the rpath `@loader_path` to `mgba/_pylib.abi3.so`, and re-sign both with `codesign -f -s -`.
 
 ## 6. Formatting
 
