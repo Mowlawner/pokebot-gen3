@@ -109,13 +109,82 @@ class BossLeadDecision:
         )
 
 
+# How a foe move that does no damage (or carries an effect beyond damage) changes the arithmetic of ``worst_case_proof``. Everything not listed
+# here could change the outcome in ways the arithmetic does not bound (sleep, paralysis, confusion, flinch, accuracy and evasion, poison, burn,
+# Bide, Rage, anything unknown), so it voids the proof.
+_FOE_DEFENCE_BOOST = (
+    {  # the foe may raise its defences before our hit: the knockout must still hold at this many stages
+        "DEFENSE_CURL": 1,
+        "DEFENSE_UP": 1,
+        "DEFENSE_UP_2": 2,
+        "SPECIAL_DEFENSE_UP": 1,
+        "SPECIAL_DEFENSE_UP_2": 2,
+    }
+)
+_FOE_OFFENCE_BOOST = {  # assumed applied to every hit it lands
+    "ATTACK_UP": 1,
+    "ATTACK_UP_2": 2,
+    "SPECIAL_ATTACK_UP": 1,
+    "SPECIAL_ATTACK_UP_2": 2,
+}
+_OUR_ATTACK_DROP = {"ATTACK_DOWN": 1, "ATTACK_DOWN_2": 2, "SPECIAL_ATTACK_DOWN": 1, "SPECIAL_ATTACK_DOWN_2": 2}
+_OUR_DEFENCE_DROP = {"DEFENSE_DOWN": 1, "DEFENSE_DOWN_2": 2, "SPECIAL_DEFENSE_DOWN": 1, "SPECIAL_DEFENSE_DOWN_2": 2}
+_HARMLESS = {
+    "MUD_SPORT",
+    "WATER_SPORT",
+    "FOCUS_ENERGY",
+    "SPEED_UP",
+    "SPEED_UP_2",
+    "SPEED_DOWN",
+    "SPEED_DOWN_2",
+    "SPEED_DOWN_HIT",
+    "HIT",
+}
+_RISKY_HIT_TOKENS = (
+    "FLINCH",
+    "SLEEP",
+    "PARALYZE",
+    "CONFUS",
+    "ACCURACY",
+    "EVASION",
+    "BIDE",
+    "RAGE",
+    "TRAP",
+    "POISON",
+    "BURN",
+    "FREEZE",
+    "TWO_TURNS",
+    "RECHARGE",
+    "COUNTER",
+    "MIRROR",
+    "_DOWN",
+    "_UP",
+)
+
+
+def _stage_up(stages: int) -> float:
+    return (2 + stages) / 2
+
+
+def _stage_down(stages: int) -> float:
+    return 2 / (2 + stages)
+
+
 def worst_case_proof(member, foe_species: str, foe_level: int, foe_moves: Sequence[str]) -> bool:
     """Whether ``member`` cannot faint against this foe: it survives two maximum-roll critical hits and knocks the foe out first-hit.
 
-    ``member`` is a ``trainer_readiness.TrainerReadinessMember``. The foe's every move must be a damaging one the damage model covers: a
-    status move (or an unknown name) is something this arithmetic does not bound, so no proof is claimed. The member's knockout must come
-    from the minimum damage roll of a move that cannot miss. The foe cannot out-heal or out-boost a one-hit knockout, and two critical
-    hits cover a turn the foe acts before the knockout lands and one more for a lost turn.
+    ``member`` is a ``trainer_readiness.TrainerReadinessMember``. The member's knockout must come from the minimum damage roll of a move that
+    cannot miss; the foe acts at most once before it lands, and two critical hits of room cover a lost turn on top.
+
+    Foe moves that do no damage are folded into the worst case when the arithmetic bounds them, and void the proof when it does not:
+
+    * raising its defences (Defense Curl, Harden) lowers our damage, so the knockout must still hold at the boosted stage;
+    * raising its attack raises every hit it lands, so the survival margin is taken at the boosted stage;
+    * lowering our attack or defence (Growl, Tail Whip, Screech) weakens our knockout or strengthens its hits by the same stage factors;
+    * speed changes and sports change neither the survival nor the knockout.
+
+    Anything that could change who acts or what we can do (sleep, paralysis, confusion, flinch, accuracy or evasion, poison, burn, Bide, Rage,
+    an unknown effect) voids the proof, as does a damaging move with such a side effect.
     """
 
     from types import SimpleNamespace
@@ -135,22 +204,38 @@ def worst_case_proof(member, foe_species: str, foe_level: int, foe_moves: Sequen
             total_hp=member.max_hp,
             ability=species.abilities[0] if species.abilities else None,
         )
-        worst_hit = 0
         if not foe_moves:
             return False
+        worst_hit = 0
+        offence = 1.0  # multiplier on its hits
+        our_defence_drop = 1.0
+        our_attack = 1.0  # multiplier on our damage
+        foe_defence = 1.0  # divisor on our damage
         for index, name in enumerate(foe_moves):
             move = get_move_by_name(name)
-            if int(getattr(move, "base_power", 0) or 0) <= 0:
+            effect = str(getattr(move, "effect", "") or "")
+            if int(getattr(move, "base_power", 0) or 0) > 0:
+                if effect not in _HARMLESS and any(token in effect for token in _RISKY_HIT_TOKENS):
+                    return False
+                worst_hit = max(worst_hit, _search_move(move, foe, defender, index).critical_damage_max or 0)
+            elif effect in _FOE_DEFENCE_BOOST:
+                foe_defence = max(foe_defence, _stage_up(_FOE_DEFENCE_BOOST[effect]))
+            elif effect in _FOE_OFFENCE_BOOST:
+                offence = max(offence, _stage_up(_FOE_OFFENCE_BOOST[effect]))
+            elif effect in _OUR_ATTACK_DROP:
+                our_attack = min(our_attack, _stage_down(_OUR_ATTACK_DROP[effect]))
+            elif effect in _OUR_DEFENCE_DROP:
+                our_defence_drop = max(our_defence_drop, _stage_up(_OUR_DEFENCE_DROP[effect]))
+            elif effect not in _HARMLESS:
                 return False
-            worst_hit = max(worst_hit, _search_move(move, foe, defender, index).critical_damage_max or 0)
-        if member.current_hp <= 2 * worst_hit:
+        if member.current_hp <= 2 * worst_hit * offence * our_defence_drop:
             return False
         for index, learned in enumerate(member.moves):
             move = getattr(learned, "move", None)
             if move is None:
                 continue
             search = _search_move(move, defender, foe, index)
-            if search.accuracy >= 1.0 and search.damage_min >= foe.total_hp:
+            if search.accuracy >= 1.0 and search.damage_min * our_attack / foe_defence >= foe.total_hp:
                 return True
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
         return False
@@ -234,30 +319,39 @@ def decide_boss_lead(
             "reordered",
             f"the trainee {own.name} has no searched line against {first.species} L{first.level}; {best.name} leads",
         )
-    answer = plan.answers[0].primary if plan is not None and plan.answers else None
-    finisher = by_index.get(answer) if answer is not None and answer != trainee else None
-    finisher_line = _opening_evidence(finisher, first, proven) if finisher is not None else None
-    finisher_is_safe = (
-        finisher_line is not None
-        and finisher_line.finished
-        and finisher_line.win >= ANSWER_MIN_WIN
-        and finisher_line.faint_high <= FINISHER_MAX_FAINT
-    )
-    hand_over_possible = (
-        finisher is not None
-        and finisher_is_safe
-        and swap_out_hazard is None
-        and members.get(trainee, (None, 0))[1] < members.get(finisher.party_index, (None, 0))[1]
-    )
+    # Who takes over is chosen by safety alone, at the finisher bar: every other member whose own finished line against the first foe clears it
+    # is a candidate, the best win then the lowest faint wins, and the plan's own answer breaks a tie. Level does not enter (owner, 2026-12-10).
+    plan_answer = plan.answers[0].primary if plan is not None and plan.answers else None
+    candidates = []
+    for other in leads:
+        if other.party_index == trainee:
+            continue
+        evidence = _opening_evidence(other, first, proven)
+        if (
+            evidence is not None
+            and evidence.finished
+            and evidence.win >= ANSWER_MIN_WIN
+            and evidence.faint_high <= FINISHER_MAX_FAINT
+        ):
+            candidates.append(
+                (
+                    evidence.win,
+                    -evidence.faint_high,
+                    other.party_index == plan_answer,
+                    -other.party_index,
+                    other,
+                    evidence,
+                )
+            )
+    candidates.sort(key=lambda item: item[:4], reverse=True)
+    finisher = candidates[0][4] if candidates else None
+    finisher_line = candidates[0][5] if candidates else None
+    hand_over_possible = finisher is not None and swap_out_hazard is None
 
     def why_no_hand_over() -> str:
         if finisher is None:
-            return "no other member is the plan's answer for the first foe"
-        if not finisher_is_safe:
-            return f"{finisher.name}'s own line is not a finished, safe one"
-        if swap_out_hazard is not None:
-            return f"swapping out is punished ({swap_out_hazard})"
-        return f"{finisher.name} is not above the trainee's level"
+            return "no other member has a finished line against the first foe within the finisher bar"
+        return f"swapping out is punished ({swap_out_hazard})"
 
     fights = (
         opening.win >= ANSWER_MIN_WIN

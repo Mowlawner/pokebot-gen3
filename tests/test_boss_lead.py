@@ -30,14 +30,13 @@ def readiness(*assessments):
     return NS(lead_party_index=1, lead_name="George", lead_assessments=tuple(assessments))
 
 
-def decide(trainee_geodude, *, trainee_level_below_finisher=True, hazard=None, proofs=(), current_lead=0):
+def decide(trainee_geodude, *, others_safe=True, hazard=None, proofs=(), current_lead=0):
     members = dict(PARTY)
-    if not trainee_level_below_finisher:
-        members[3] = ("Rattata", 14)
+    others = result(1.0) if others_safe else result(0.6, 0.3)  # George and Benjamin against the first foe
     assessments = (
         lead(0, "Mary", result(0.3, 0.5), result(0.1, 0.9), (False, 0.3)),
-        lead(1, "George", result(1.0), result(0.2, 0.7), (True, 1.0)),
-        lead(2, "Benjamin", result(1.0), result(1.0), (True, 0.9)),
+        lead(1, "George", others, result(0.2, 0.7), (True, 1.0)),
+        lead(2, "Benjamin", others, result(1.0), (True, 0.9)),
         lead(3, "Rattata", trainee_geodude, result(0.1, 0.9), (False, 0.1)),
     )
     state = readiness(*assessments)
@@ -71,7 +70,7 @@ def test_the_plan_reports_the_decided_lead_not_the_assessments_own_recommendatio
 
 
 def test_a_rejected_trainee_is_reordered_out_and_the_best_opener_leads():
-    decision = decide(result(0.2, 0.6), trainee_level_below_finisher=False)
+    decision = decide(result(0.2, 0.6), hazard="Pursuit")
     assert decision.method == "reordered" and not decision.safe_trainee_line
     assert (decision.lead_name, decision.reordered) == ("George", True)  # Pidgey led; George now does
     assert "no safe trainee-led line" in decision.reason and "faint 60.0%" in decision.reason
@@ -98,8 +97,9 @@ def test_an_unfinished_trainee_line_is_not_trusted_and_not_discarded():
     unfinished = result(0.7, 0.0, category="horizon_projection", loss=0.1)  # 20% unresolved
     evidence = line_evidence(unfinished)
     assert not evidence.finished and evidence.faint_low == 0.0 and evidence.faint_high == pytest.approx(0.2)
-    # Not safe on its own (the bound is 20%), and nothing covers it: the best opener leads.
-    assert decide(unfinished).method == "reordered"
+    # Not safe on its own (the bound is 20%), and nothing covers it when swapping out is punished: the best opener leads.
+    assert decide(unfinished, hazard="Pursuit").method == "reordered"
+    assert decide(unfinished).method == "trainee_fights"  # a finished finisher line covers the unresolved branches
 
 
 def test_an_unfinished_line_with_a_small_measured_risk_is_covered_by_a_finished_finisher():
@@ -127,18 +127,69 @@ def test_a_worst_case_proof_makes_the_line_risk_free_even_when_the_search_did_no
     assert decision.method == "trainee_fights" and "proven risk-free" in decision.reason
 
 
-def test_the_worst_case_proof_needs_two_crits_of_room_and_a_first_hit_knockout():
+def _member(index, species, level, hp, move):
     from modules.pokemon import get_move_by_name
     from modules.trainer_readiness import TrainerReadinessMember
 
-    moves = (NS(move=get_move_by_name("Water Gun"), pp=25),)
-    strong = TrainerReadinessMember(2, "Benjamin", "Squirtle", 14, 60, 60, 20, moves)
-    frail = TrainerReadinessMember(
-        3, "Rattata", "Rattata", 11, 12, 12, 30, (NS(move=get_move_by_name("Tackle"), pp=35),)
-    )
+    return TrainerReadinessMember(index, "m", species, level, hp, hp, 20, (NS(move=get_move_by_name(move), pp=25),))
+
+
+def test_the_worst_case_proof_needs_two_crits_of_room_and_a_first_hit_knockout():
+    strong = _member(2, "Squirtle", 14, 60, "Water Gun")
+    frail = _member(3, "Rattata", 11, 12, "Tackle")
     assert worst_case_proof(strong, "Geodude", 12, ("Tackle", "Rock Throw"))
     assert not worst_case_proof(frail, "Geodude", 12, ("Tackle", "Rock Throw"))  # cannot absorb two crits
-    assert not worst_case_proof(strong, "Geodude", 12, ("Tackle", "Defense Curl"))  # a status move is not bounded
+
+
+def test_a_harmless_foe_status_move_does_not_void_the_proof():
+    strong = _member(2, "Squirtle", 14, 60, "Water Gun")  # Water Gun's minimum roll is 51 against a 31 HP Geodude
+    for move in ("Defense Curl", "Harden", "Mud Sport", "String Shot"):
+        assert worst_case_proof(strong, "Geodude", 12, ("Tackle", move)), move
+    # Our own attack or defence being lowered is folded into the worst case, and still leaves room here.
+    assert worst_case_proof(strong, "Geodude", 12, ("Tackle", "Growl"))
+    assert worst_case_proof(strong, "Geodude", 12, ("Tackle", "Tail Whip"))
+
+
+def test_a_boost_the_arithmetic_bounds_voids_the_proof_only_when_it_breaks_the_survival_or_the_knockout():
+    # Find a level whose minimum roll knocks Geodude out only without its Defense Curl boost.
+    for level in range(5, 15):
+        member = _member(2, "Squirtle", level, 200, "Water Gun")
+        plain = worst_case_proof(member, "Geodude", 12, ("Tackle",))
+        curled = worst_case_proof(member, "Geodude", 12, ("Tackle", "Defense Curl"))
+        if plain and not curled:
+            break
+    else:
+        pytest.fail("no level shows the boost breaking the knockout")
+    assert plain and not curled
+    # Survival: a hit that two crits only just fit under stops fitting once Screech (-2 Defense) is assumed.
+    sturdy = _member(2, "Squirtle", 14, 60, "Water Gun")
+    assert worst_case_proof(sturdy, "Geodude", 12, ("Rock Throw",))
+    assert not worst_case_proof(sturdy, "Geodude", 12, ("Rock Throw", "Screech"))
+
+
+def test_a_foe_move_that_could_change_who_acts_voids_the_proof():
+    strong = _member(2, "Squirtle", 14, 200, "Water Gun")
+    for move in (
+        "Sleep Powder",
+        "Stun Spore",
+        "Supersonic",
+        "Bide",
+        "Rock Slide",
+    ):  # sleep, paralysis, confusion, Bide, flinch
+        assert not worst_case_proof(strong, "Geodude", 12, ("Tackle", move)), move
+    assert not worst_case_proof(strong, "Geodude", 12, ("Tackle", "NoSuchMove"))  # unknown stays unknown
+
+
+def test_a_hand_over_goes_to_the_safest_member_not_the_highest_level():
+    members = {0: ("Pidgey", 11), 1: ("Butterfree", 20), 2: ("Squirtle", 8), 3: ("Rattata", 11)}
+    state = readiness(
+        lead(1, "George", result(0.9, 0.0), result(0.2, 0.7), (True, 0.9)),
+        lead(2, "Benjamin", result(1.0, 0.0), result(1.0), (True, 1.0)),  # lower level, safer
+        lead(3, "Rattata", result(0.2, 0.6), result(0.1, 0.9), (False, 0.1)),
+    )
+    decision = decide_boss_lead("defeat_brock", state, ROSTER, trainee=3, members=members, current_lead=0)
+    assert (decision.method, decision.finisher_name) == ("trainee_hands_over", "Benjamin")
+    assert decision.safe_trainee_line  # Benjamin is level 8, below the trainee: level does not matter
 
 
 def test_no_assigned_trainee_leads_with_the_best_opener():
@@ -164,7 +215,7 @@ def _live(species, level, name):
     )
 
 
-def _run_the_three_readers(trainee_geodude, *, finisher_level):
+def _run_the_three_readers(trainee_geodude, *, finisher_level, others_safe=True):
     """The field-lead rule and the plan's log both ask for the decision; they must get the same object."""
 
     from unittest.mock import patch
@@ -182,8 +233,8 @@ def _run_the_three_readers(trainee_geodude, *, finisher_level):
     )
     state = readiness(
         lead(0, "Mary", result(0.3, 0.5), result(0.1, 0.9), (False, 0.3)),
-        lead(1, "George", result(1.0), result(0.2, 0.7), (True, 1.0)),
-        lead(2, "Benjamin", result(1.0), result(1.0), (True, 0.9)),
+        lead(1, "George", result(1.0) if others_safe else result(0.6, 0.3), result(0.2, 0.7), (True, 1.0)),
+        lead(2, "Benjamin", result(1.0) if others_safe else result(0.6, 0.3), result(1.0), (True, 0.9)),
         lead(3, "Rattata", trainee_geodude, result(0.1, 0.9), (False, 0.1)),
     )
     fake_context = NS(
@@ -223,7 +274,7 @@ def test_the_plan_the_log_and_the_field_lead_are_one_decision_when_the_trainee_k
 
 
 def test_the_plan_the_log_and_the_field_lead_agree_when_the_trainee_is_rejected_and_the_party_is_reordered():
-    logged, _, field_lead, plan, _ = _run_the_three_readers(result(0.2, 0.6), finisher_level=11)
+    logged, _, field_lead, plan, _ = _run_the_three_readers(result(0.2, 0.6), finisher_level=11, others_safe=False)
     assert logged.method == "reordered" and not logged.safe_trainee_line
     assert (field_lead, plan.lead, plan.lead_name) == (1, 1, "George")  # George, not the trainee, opens
 
@@ -238,7 +289,7 @@ def test_a_hand_over_leaves_the_opening_swap_marker_for_the_battle():
 def test_the_outcome_line_reports_the_decision_and_whether_the_opener_followed_it():
     from modules.nuzlocke import boss_fight_log
 
-    decision = decide(result(0.2, 0.6), trainee_level_below_finisher=False)  # reordered: George should lead
+    decision = decide(result(0.2, 0.6), hazard="Pursuit")  # reordered: George should lead
     plan = build_boss_plan(
         "defeat_brock",
         readiness(
