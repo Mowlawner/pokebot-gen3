@@ -6337,6 +6337,17 @@ class CampaignController:
         last = getattr(self, "_last_soft_reset_at", None)
         if last is not None and now - last < self._SOFT_RESET_WINDOWS * _CONFINED_WINDOW_SECONDS:
             return False
+        from modules.nuzlocke.stall_policy import next_stall_action, stall_signature
+
+        signature = stall_signature(sample)
+        action, streak = next_stall_action(
+            getattr(self, "_soft_reset_signature", None), getattr(self, "_soft_reset_streak", 0), signature
+        )
+        if action == "no_valid_action":
+            self._last_soft_reset_at = now
+            self._report_no_valid_action(kind, seconds, streak)
+            return True
+        self._soft_reset_signature, self._soft_reset_streak = signature, streak
         self._last_soft_reset_at = now
         from modules.state_capture import capture_stall_state
 
@@ -6367,6 +6378,66 @@ class CampaignController:
             setattr(self, name, None)
         self.request_readiness_recheck("stall_soft_reset")
         return True
+
+    def _report_no_valid_action(self, kind: str, seconds: float, soft_resets: int) -> None:
+        """The same stall survived ``soft_resets`` soft resets: say so with the rule trace, capture the state and stop (manual mode) instead of resetting again."""
+
+        from modules.state_capture import capture_stall_state
+
+        capture_stall_state(f"no_valid_action_{kind}")
+        trace = self._no_valid_action_trace()
+        print_always(
+            lambda: (
+                "CAMPAIGN_NO_VALID_ACTION: "
+                f"the campaign has made no progress for {seconds:.0f} seconds ({kind}) and {soft_resets} soft resets did not change it, so the planner keeps "
+                "returning no action; a reset cannot fix a logic deadlock. Stopping instead of resetting again. "
+                f"objective={self.current_objective_id!r} phase={self._execution_phase!r} sample={self._progress_sample!r} "
+                f"rule_trace={trace!r} recent_activity=[{recent_activity.summary()}]"
+            )
+        )
+        context.message = "Campaign stopped: no valid action (CAMPAIGN_NO_VALID_ACTION); see the log."
+        try:
+            context.set_manual_mode()
+        except (AttributeError, RuntimeError, TypeError):
+            pass
+
+    def _no_valid_action_trace(self) -> dict:
+        """What the rules saw at a no-action stall: the game's interaction phase and script (a message waiting for A looks like a planner stall), the tactical
+        failure, the level spread against the band and the last trainer-hunt choice. Never raises."""
+
+        trace: dict = {"tactical_failure": None}
+        try:
+            trace["tactical_failure"] = self._current_tactical_failure()
+        except Exception:
+            pass
+        try:
+            from modules.interaction_state import observe_interaction
+
+            interaction = observe_interaction()
+            trace["interaction"] = {
+                "phase": getattr(getattr(interaction, "interaction_phase", None), "name", None),
+                "script": getattr(interaction, "script_function", None),
+                "native": getattr(interaction, "native_function", None),
+                "controllable": getattr(interaction, "controllable", None),
+            }
+        except Exception:
+            trace["interaction"] = "unreadable"
+        try:
+            from modules.nuzlocke.level_band import level_spread
+            from modules.pokemon_party import get_party
+
+            levels = {str(getattr(p, "nickname", None) or p.species.name): int(p.level) for p in get_party() if not getattr(p, "is_egg", False)}
+            trace["level_spread"] = (level_spread(levels), _party_level_band())
+            trace["training_targets"] = len(getattr(context, "campaign_training_targets", None) or {})
+        except Exception:
+            pass
+        try:
+            from modules.modes.campaign import _hunt_state
+
+            trace["last_hunt_engagement"] = _hunt_state.get("engaged")
+        except Exception:
+            pass
+        return trace
 
     def _sticky_objective(self, objective):
         """The objective for the loop watchdogs: a moment with no objective (a fight, a handoff) is not a different objective.

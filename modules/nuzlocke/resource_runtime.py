@@ -3420,6 +3420,18 @@ def _preparation_encounter_resolved(training_map) -> bool:
     return resolved
 
 
+def _interaction_blocked_buttons() -> frozenset[str]:
+    """Buttons that would turn the avatar toward a sign or other interaction tile: in FireRed and LeafGreen that opens its message (run ``e1`` rolled
+    encounters beside the Viridian Forest exit sign by pressing toward it, and every press opened the message). Unreadable map data blocks nothing."""
+
+    try:
+        from modules.modes.util.higher_level_actions import interaction_blocked_directions
+
+        return frozenset(interaction_blocked_directions(get_player_avatar()))
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError, ImportError):
+        return frozenset()
+
+
 def _encounter_roll_direction(overworld) -> tuple[Direction | None, str]:
     """Choose an input that rolls for an encounter without leaving grass.
 
@@ -3532,9 +3544,10 @@ def _encounter_roll_direction(overworld) -> tuple[Direction | None, str]:
     # neighbor.  A blocked directional input rolls an encounter without
     # walking across the patch.  The isolated-tile case below has no such
     # neighbor, so it can safely step out and re-enter instead.
+    sign_buttons = _interaction_blocked_buttons()
     if local_encounter_directions:
         for direction in Direction:
-            if direction is not facing and direction not in legal_directions:
+            if direction is not facing and direction not in legal_directions and direction.button_name not in sign_buttons:
                 return direction, "turn_in_place_on_blocked_edge"
         direction = min(local_encounter_directions, key=lambda candidate: candidate.value)
         return direction, "move_within_encounter_terrain"
@@ -3558,7 +3571,7 @@ def _encounter_roll_direction(overworld) -> tuple[Direction | None, str]:
     # encounter tile. Returning it before the escape branch above creates an
     # endless turn-in-place loop on one-tile grass patches.
     for direction in Direction:
-        if direction is not facing and direction not in legal_directions:
+        if direction is not facing and direction not in legal_directions and direction.button_name not in sign_buttons:
             return direction, "turn_in_place_on_blocked_edge"
 
     # The local projection may omit a forced destination or field transition.

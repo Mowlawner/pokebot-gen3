@@ -998,6 +998,18 @@ class CampaignCapabilityTests(unittest.TestCase):
         self.assertEqual(direction, Direction.South)
         self.assertEqual(reason, "turn_in_place_on_blocked_edge")
 
+    def test_encounter_roll_never_turns_toward_a_sign_tile(self):
+        # Run e1 rolled encounters beside the Viridian Forest exit sign by pressing toward it: in FireRed and LeafGreen that opens the sign's message.
+        overworld = self._encounter_world(tiles=((1, 1), (2, 1)))
+        plain, _ = _encounter_roll_direction(overworld)
+
+        with patch("modules.nuzlocke.resource_runtime._interaction_blocked_buttons", return_value=frozenset({plain.button_name})):
+            direction, reason = _encounter_roll_direction(overworld)
+
+        self.assertNotEqual(direction, plain)
+        self.assertNotEqual(direction.button_name, plain.button_name)
+        self.assertEqual(reason, "turn_in_place_on_blocked_edge")
+
     def test_encounter_roll_moves_when_grass_tile_has_no_blocked_edge(self):
         overworld = self._encounter_world(
             tiles=((1, 1), (1, 0), (2, 1), (1, 2), (0, 1)),

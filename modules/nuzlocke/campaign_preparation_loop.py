@@ -233,12 +233,17 @@ class CampaignPreparationLoopController:
             training_ceiling.record(step)
             self._fruitless.reset()
             self._lead_stale = False
+            from modules.nuzlocke.campaign_controller import _party_level_band
+            from modules.nuzlocke.level_band import level_spread
+
+            spread, band = level_spread(levels), _party_level_band()
             print_always(
                 lambda: (
                     "CAMPAIGN_TRAINING_CEILING_RELAXED: "
                     f"member={step.name!r} level={step.level} target {step.old_target}->{step.new_target} "
-                    f"reason='{self._fruitless.limit} encounters in a row without experience: the weakest blocked member may take part again, "
-                    "one level at a time'"
+                    f"level_spread={spread} band={band} "
+                    f"reason='{self._fruitless.limit} encounters in a row without experience: the level band is a preference, so the weakest blocked "
+                    "member may take part again, one level at a time'"
                 )
             )
             return True

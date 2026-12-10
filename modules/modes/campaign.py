@@ -4800,7 +4800,11 @@ class CampaignProgressionMode(BotMode):
         # Fail closed: no verified campaign profile for this game, no campaign (raises UnsupportedGameError).
         require_campaign_profile(context.rom)
 
+        from modules.native_wait_guard import live_guard
+
+        native_wait_guard = live_guard()
         while True:
+            native_wait_guard.step()  # a script waiting for A/B that no capability answers (a sign's message) is released after 90 frames
             apply_battle_scene_preference()  # a no-op unless battle animations are switched off for development
             apply_text_speed_preference()  # a no-op unless the game's profile says the bot writes its text speed (FireRed, LeafGreen)
             if getattr(self, "_whiteout_continuation_pending", False):

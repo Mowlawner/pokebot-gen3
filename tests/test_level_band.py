@@ -23,3 +23,25 @@ def test_the_band_is_at_least_one_level_and_empty_teams_are_fine():
 def test_the_milestone_line_names_who_is_outside_the_band():
     line = describe_spread({"Squirtle": 12, "Pidgey": 5, "Rattata": 7}, 4)
     assert "spread=7 band=4" in line and "outside_band=['Squirtle']" in line
+
+
+def test_the_band_relaxes_one_level_at_a_time_until_someone_can_fight_so_it_is_never_a_hard_block():
+    """Under-levelled members that cannot safely fight leave every strong member clamped; the fruitless-encounter relaxation must lift them again."""
+
+    from modules.nuzlocke import training_ceiling
+
+    levels = {"Charmander": 10, "Rattata": 8, "Mankey": 5, "Weedle": 5, "Caterpie": 5}
+    targets = clamp_targets(levels, 14, 4)
+    assert targets["Charmander"] == 9  # blocked: 10 >= 9
+    steps = 0
+    while True:
+        step = training_ceiling.relax_weakest_blocked(levels, targets, 15, None)
+        if step is None:
+            break
+        targets[step.identity] = step.new_target
+        steps += 1
+        if levels["Charmander"] < targets["Charmander"]:
+            break
+        assert steps < 20
+    assert levels["Charmander"] < targets["Charmander"]  # the carry may fight again: the band gave way
+    assert steps >= 1
