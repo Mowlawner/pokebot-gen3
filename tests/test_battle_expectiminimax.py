@@ -2582,3 +2582,38 @@ def test_a_potion_for_a_benched_member_is_still_possible_when_the_active_has_no_
 
     potion = next(root for root in result.root_evaluations if root.action_kind == "item")
     assert potion.target_party_index == 1
+
+
+def _bound_state(**changes):
+    return SearchState(
+        player_hp=32,
+        player_max_hp=32,
+        opponent_hp=33,
+        opponent_max_hp=33,
+        player_moves=(SearchMove(0, "Tackle", 3, 3),),
+        opponent_moves=(SearchMove(0, "Bind", 3, 4, secondary_effect="TRAP"),),
+        player_speed=20,
+        opponent_speed=10,
+        **changes,
+    )
+
+
+def test_bind_holds_for_a_few_turns_and_costs_a_sixteenth_each_turn_then_lets_go():
+    from modules.battle_expectiminimax import _BOUND_TURNS, _apply_residual_damage, _apply_secondary
+
+    bound = _apply_secondary(_bound_state(), "TRAP", target_is_player=True)
+    assert bound.player_trapped and bound.player_bound_turns == _BOUND_TURNS
+    after = bound
+    for turn in range(_BOUND_TURNS):
+        assert after.player_trapped
+        after = _apply_residual_damage(after)
+        assert after.player_hp == 32 - 2 * (turn + 1)  # 1/16 of 32
+    assert not after.player_trapped and after.player_bound_turns == 0
+
+
+def test_mean_look_holds_without_a_timer_or_damage():
+    from modules.battle_expectiminimax import _apply_residual_damage, _apply_secondary
+
+    held = _apply_secondary(_bound_state(), "MEAN_LOOK", target_is_player=True)
+    assert held.player_trapped and held.player_bound_turns == 0
+    assert _apply_residual_damage(held).player_hp == 32 and _apply_residual_damage(held).player_trapped

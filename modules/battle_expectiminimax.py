@@ -288,6 +288,11 @@ class SearchState:
     # faints is a new boundary). Run 62: Nosepass's Block held Lotad while the search ranked a switch to Beautifly at 95% and kept
     # believing it could leave.
     player_trapped: bool = False
+    # Bind, Wrap and the like (the ``TRAP`` effect, not Mean Look or Block) hold the target for 2-5 turns and cost it 1/16 of its maximum HP at the
+    # end of each (battle_util.c ABILITYEFFECT_ENDTURN, ``STATUS2_WRAPPED``). The search takes the middle of that range, three turns, rather than
+    # branching, and the member is free to leave when they are up. Run 164651's Rattata, bound by Onix, was modelled as held for the whole fight
+    # and taking no damage from the hold.
+    player_bound_turns: int = 0
     # Leech Seed: the seeded side loses 1/8 of its maximum HP at the end of every turn and the other side regains it. It ends when the seeded
     # member leaves the field (a switch), and a member that is already seeded cannot be seeded again. Grass-type foes are immune; the planner
     # drops the move against them (``_player_mechanics_supported``) because the search state carries no types.
@@ -1700,6 +1705,7 @@ PLAN_ROOT_SHARE = 3.0
 
 # Moves whose only job is to keep the target from leaving the field (``effect`` MEAN_LOOK in the move table: Mean Look, Block, Spider Web).
 _TRAP_EFFECTS = frozenset({"MEAN_LOOK", "TRAP"})
+_BOUND_TURNS = 3
 _DRAIN_EFFECTS = frozenset({"ABSORB", "DREAM_EATER"})
 # Half of max HP back (weather changes Synthesis, Moonlight and Morning Sun; the search has no weather, so it takes the ordinary half).
 _SELF_HEAL_EFFECTS = frozenset({"RESTORE_HP", "SOFTBOILED", "SYNTHESIS", "MOONLIGHT", "MORNING_SUN", "REST"})
@@ -1837,7 +1843,10 @@ def _secondary_status(effect: str | None) -> str | None:
 
 def _apply_secondary(state: SearchState, effect: str | None, *, target_is_player: bool) -> SearchState:
     if str(effect or "").upper().replace(" ", "_") in _TRAP_EFFECTS:
-        return replace(state, player_trapped=True) if target_is_player and not state.player_trapped else state
+        if not target_is_player or state.player_trapped:
+            return state
+        bound = str(effect or "").upper().replace(" ", "_") == "TRAP"
+        return replace(state, player_trapped=True, player_bound_turns=_BOUND_TURNS if bound else 0)
     if str(effect or "").upper().replace(" ", "_") == "LEECH_SEED":
         if target_is_player:
             return state if state.player_seeded else replace(state, player_seeded=True)
@@ -1876,6 +1885,8 @@ def _apply_residual_damage(state: SearchState) -> SearchState:
 
     player_damage = residual(state.player_status, state.player_max_hp)
     opponent_damage = residual(state.opponent_status, state.opponent_max_hp)
+    if state.player_bound_turns > 0 and state.player_hp > 0:
+        player_damage += max(1, state.player_max_hp // 16)
     # Leech Seed drains the seeded side by 1/8 of its maximum HP (at most what it has left) and the other side regains that much, up to its own
     # maximum, while it is still standing.
     player_gain = opponent_gain = 0
@@ -1893,6 +1904,11 @@ def _apply_residual_damage(state: SearchState) -> SearchState:
         toggles["player_loafing"] = not state.player_loafing
     if state.opponent_truant:
         toggles["opponent_loafing"] = not state.opponent_loafing
+    if state.player_bound_turns > 0:
+        remaining = state.player_bound_turns - 1
+        toggles["player_bound_turns"] = remaining
+        if remaining == 0:
+            toggles["player_trapped"] = False
     if not player_damage and not opponent_damage and not toggles:
         return state
     return replace(
@@ -4027,6 +4043,8 @@ class Expectiminimax:
             player_stat_stages=(),
             root_player_stat_stages=(),
             player_seeded=False,
+            player_trapped=False,
+            player_bound_turns=0,
             player_truant=replacement.truant,
             player_loafing=replacement.truant,
             player_bide_turns=0,
