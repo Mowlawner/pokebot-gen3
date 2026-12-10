@@ -30,7 +30,7 @@ from tools.analyze_run import load_events, number, summarize  # noqa: E402
 from modules.local_settings import supervised_run_root
 
 PYTHON = os.environ.get("POKEBOT_PYTHON", sys.executable)
-STOP_KINDS = {"CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_CONTROLLER_STALLED"}
+STOP_KINDS = {"CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_CONTROLLER_STALLED", "CAMPAIGN_NO_VALID_ACTION"}
 MAX_STALL_SECONDS = 8.0
 MAX_TACTICAL_REPEATS = 8
 # A run is stopped, not just flagged, when one tactical failure repeats this many times: run 130522 spent 77 minutes on one (93 repeats, backoff
