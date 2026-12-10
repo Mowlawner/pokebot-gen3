@@ -800,6 +800,9 @@ class CampaignCapabilityTests(unittest.TestCase):
             patch.object(runtime, "_execute_healing_source_interaction", return_value=iter(())),
             patch.object(runtime, "_withdraw_pc_healing_item_at_current_location", return_value=iter(("withdraw",))),
             patch.object(runtime, "_deposit_fainted_party_at_current_location", return_value=iter(())),
+            # The cleanup also benches over-cap members through the PC, which reads live emulator memory; without this the test only passed
+            # when an earlier test had left an emulator in the shared context.
+            patch.object(runtime, "_bench_party_at_current_location", return_value=iter(())),
         ):
             self.assertEqual(list(runtime.execute_planned_recovery(PokemonCenter.OldaleTown.value)), ["withdraw"])
 
