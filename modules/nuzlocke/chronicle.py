@@ -47,6 +47,14 @@ WILD_LEFT_OUTCOMES = frozenset({"OpponentFled", "OpponentTeleported"})
 STABLE_FRAMES = 30
 # An inventory change that empties this many different items at once is a garbled read, not a use.
 GARBLED_INVENTORY_ITEMS = 4
+# The money ledger. The wallet is read about every quarter second and a change must hold for two reads; a trainer's prize arrives within about
+# fifteen seconds of the battle ending (the closing text boxes come first). Entries of these kinds also carry the balance at that moment.
+WALLET_READ_INTERVAL = 15
+WALLET_STABLE_READS = 2
+PAYOUT_WINDOW_FRAMES = 900
+MAX_WALLET = 999_999
+MAX_PLAUSIBLE_PAYOUT = 30_000
+BALANCE_KINDS = frozenset({"badge_earned", "story_milestone", "trainer_defeated"})
 
 # Temporary (volatile) battle conditions worth a line in a battle report; position and bookkeeping states (in the air, charged up, minimized, ...) are not.
 NOTABLE_TEMPORARY_STATUSES = frozenset(
@@ -316,10 +324,12 @@ class ChronicleRecorder:
         *,
         trainer_lookup: Callable[[], dict | None] | None = None,
         battle_probe: Callable[[], dict | None] | None = None,
+        wallet_probe: Callable[[], int | None] | None = None,
     ) -> None:
         self.store = store
         self._trainer_lookup = trainer_lookup
         self._battle_probe = battle_probe
+        self._wallet_probe = wallet_probe
         self._session_id: str | None = None
         self.reset_baseline()
 
@@ -358,6 +368,11 @@ class ChronicleRecorder:
         self._pending_badges: dict = {}
         self._pending_facts: dict = {}
         self._inventory_candidate: tuple | None = None
+        # The money ledger: the last held balance, a changed balance waiting to hold, and when a trainer was last beaten (its prize arrives about then).
+        self._wallet: int | None = None
+        self._wallet_candidate: tuple | None = None
+        self._wallet_read_frame: int | None = None
+        self._last_trainer_win_frame: int | None = None
 
     def discard(self) -> None:
         self.store.discard()
@@ -377,6 +392,8 @@ class ChronicleRecorder:
             "map_name": getattr(player, "map_name", None),
             "coordinates": list(getattr(player, "coordinates", None) or ()) or None,
         }
+        if kind in BALANCE_KINDS and self._wallet is not None:
+            details = {**details, "balance": self._wallet}
         self.store.append(
             {
                 "schema_version": SCHEMA_VERSION,
@@ -422,6 +439,7 @@ class ChronicleRecorder:
         self._diff_party(snapshot)
         self._flush_captures(snapshot)
         self._diff_inventory(snapshot)
+        self._diff_money(snapshot)
         self._diff_badges(snapshot)
         self._diff_facts(snapshot, campaign_facts)
         self._diff_encounters(snapshot, rules_state)
@@ -547,6 +565,7 @@ class ChronicleRecorder:
         # What the bot meant to do, next to how it went (``our_losses`` below is the outcome to compare with ``expected_faints``).
         plan = self._finish_battle_plan() if event.is_trainer else None
         if event.is_trainer and outcome.casefold() == "won":
+            self._last_trainer_win_frame = snapshot.frame
             self._entry(
                 "trainer_defeated",
                 snapshot,
@@ -1132,6 +1151,57 @@ class ChronicleRecorder:
         self._facts = names
         for name in self._held(names, self._emitted_facts, self._pending_facts):
             self._entry("story_milestone", snapshot, {"fact": name})
+
+    def _diff_money(self, snapshot) -> None:
+        """Record every held change of the wallet as ``money_changed`` (balance, delta and a cause), so runs can be compared.
+
+        The cause is read from context, not inferred from the amount: a gain during or just after a trainer battle is that trainer's payout, a change
+        inside a Mart is a purchase or a sale, anything else is ``other`` (a found item sold, Pay Day, a gift). A read that is not a possible wallet, or
+        a gain no single event pays (``MAX_PLAUSIBLE_PAYOUT``), is a bad decode and is thrown away rather than recorded.
+        """
+
+        if self._wallet_probe is None or not self._campaign_active(snapshot):
+            return
+        if self._wallet_read_frame is not None and snapshot.frame - self._wallet_read_frame < WALLET_READ_INTERVAL:
+            return
+        self._wallet_read_frame = snapshot.frame
+        try:
+            reading = self._wallet_probe()
+        except Exception:
+            return
+        if isinstance(reading, bool) or not isinstance(reading, int) or not 0 <= reading <= MAX_WALLET:
+            return
+        if self._wallet is None:
+            self._wallet = reading
+            return
+        if reading == self._wallet:
+            self._wallet_candidate = None
+            return
+        in_mart = "MART" in str(getattr(getattr(snapshot, "player", None), "map_name", "") or "").upper()
+        if reading - self._wallet > MAX_PLAUSIBLE_PAYOUT and not in_mart:
+            return
+        candidate, count = self._wallet_candidate or (None, 0)
+        count = count + 1 if candidate == reading else 1
+        self._wallet_candidate = (reading, count)
+        if count < WALLET_STABLE_READS:
+            return
+        self._wallet_candidate = None
+        delta = reading - self._wallet
+        in_trainer_battle = self._battle is not None and self._battle.is_trainer
+        recent_win = (
+            self._last_trainer_win_frame is not None
+            and snapshot.frame - self._last_trainer_win_frame <= PAYOUT_WINDOW_FRAMES
+        )
+        if in_mart:
+            cause = "purchase" if delta < 0 else "sale"
+        elif delta > 0 and (in_trainer_battle or recent_win):
+            cause = "trainer_payout"
+        else:
+            cause = "other"
+        previous, self._wallet = self._wallet, reading
+        self._entry(
+            "money_changed", snapshot, {"balance": reading, "previous": previous, "delta": delta, "cause": cause}
+        )
 
     def _diff_inventory(self, snapshot) -> None:
         if not getattr(snapshot, "inventory_available", True):

@@ -124,12 +124,25 @@ def live_battle_probe() -> dict | None:
         return None
 
 
+def live_wallet_probe() -> int | None:
+    """The player's money, or ``None`` when the read is not a possible amount."""
+
+    try:
+        from modules.player import get_player
+
+        return get_player().valid_money
+    except Exception:
+        return None
+
+
 def attach_chronicle(runtime, profile_path: Path | str) -> ChronicleRecorder | None:
     """Create the profile's chronicle and register it with ``runtime``. Returns the recorder, or ``None`` if it could not be set up."""
 
     try:
         store = ChronicleStore(Path(profile_path) / CHRONICLE_FILE)
-        recorder = ChronicleRecorder(store, trainer_lookup=live_trainer_lookup, battle_probe=live_battle_probe)
+        recorder = ChronicleRecorder(
+            store, trainer_lookup=live_trainer_lookup, battle_probe=live_battle_probe, wallet_probe=live_wallet_probe
+        )
         runtime.add_frame_observer(recorder)
         return recorder
     except Exception:
