@@ -34,6 +34,14 @@ class SlotAnswer:
     fallback_win: float | None
     primary_species: str | None = None
     fallback_species: str | None = None
+    # With no finished answer, the best unfinished line: unknown is not "nobody". ``partial_win`` is the measured lower bound,
+    # ``partial_estimate`` adds the unresolved mass at the member's win rate over its finished lines (None when nothing calibrates it).
+    partial: int | None = None
+    partial_name: str | None = None
+    partial_species: str | None = None
+    partial_win: float | None = None
+    partial_estimate: float | None = None
+    partial_unresolved: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,9 +100,16 @@ class BossPlan:
     def describe(self) -> str:
         parts = []
         for a in self.answers:
-            primary = (
-                self._answer(a.primary_name, a.primary_species, a.primary_win) if a.primary is not None else "NOBODY"
-            )
+            if a.primary is not None:
+                primary = self._answer(a.primary_name, a.primary_species, a.primary_win)
+            elif a.partial is not None:
+                estimate = f", about {a.partial_estimate:.0%}" if a.partial_estimate is not None else ""
+                primary = (
+                    f"no finished line; best partial {self._label(a.partial_name, a.partial_species)} "
+                    f"(unfinished: win at least {a.partial_win:.0%}{estimate}, {a.partial_unresolved:.0%} unresolved)"
+                )
+            else:
+                primary = "NOBODY"
             fallback = (
                 f", fallback {self._answer(a.fallback_name, a.fallback_species, a.fallback_win)}"
                 if a.fallback is not None
@@ -113,6 +128,29 @@ def _finished(result) -> tuple[float, float] | None:
     if win is None:
         return None
     return float(win), 1.0 if faint is None else float(faint)
+
+
+def _partial(result) -> tuple[float, float, float] | None:
+    """(win lower bound, loss, unresolved mass) of an unfinished line, or ``None`` when it measured nothing."""
+
+    win = getattr(result, "win_probability", None)
+    if win is None:
+        return None
+    loss = getattr(result, "loss_probability", None)
+    win = float(win)
+    loss = 0.0 if loss is None else float(loss)
+    return win, loss, max(0.0, 1.0 - win - loss)
+
+
+def _finished_win_rates(leads) -> dict[int, float]:
+    """Each member's mean win probability over its finished lines: what the finished searches say about how it fares."""
+
+    rates = {}
+    for lead in leads:
+        wins = [o[0] for o in (_finished(line.result) for line in lead.lines) if o is not None]
+        if wins:
+            rates[lead.party_index] = sum(wins) / len(wins)
+    return rates
 
 
 def build_boss_plan(
@@ -137,6 +175,7 @@ def build_boss_plan(
         return None
     names = {lead.party_index: lead.name for lead in leads}
     answers = []
+    rates = _finished_win_rates(leads)
     for slot, foe in enumerate(roster):
         options = []
         for lead in leads:
@@ -150,6 +189,38 @@ def build_boss_plan(
                 if win >= ANSWER_MIN_WIN and faint <= ANSWER_MAX_FAINT:
                     options.append((win, -faint, -lead.party_index, lead.party_index))
         options.sort(reverse=True)
+        partial = None
+        if not options:
+            candidates = []
+            for lead in leads:
+                for line in lead.lines:
+                    if line.opponent_species != foe.species or line.opponent_level != foe.level:
+                        continue
+                    measured = _partial(line.result)
+                    if measured is None or _finished(line.result) is not None:
+                        continue
+                    win, loss, unresolved = measured
+                    # The unresolved mass splits like the line's own decided outcomes, and no better than the member fares in the
+                    # searches that did finish; with neither, there is no estimate beyond the measured lower bound.
+                    shares = [rates[lead.party_index]] if lead.party_index in rates else []
+                    if win + loss > 0:
+                        shares.append(win / (win + loss))
+                    rate = min(shares) if shares else None
+                    estimate = None if rate is None else min(1.0 - loss, win + unresolved * rate)
+                    candidates.append(
+                        (
+                            estimate if estimate is not None else win,
+                            win,
+                            -loss,
+                            -lead.party_index,
+                            lead,
+                            estimate,
+                            unresolved,
+                        )
+                    )
+            if candidates:
+                best = max(candidates, key=lambda c: c[:4])
+                partial = best
         first = options[0] if options else None
         second = options[1] if len(options) > 1 else None
         answers.append(
@@ -165,6 +236,12 @@ def build_boss_plan(
                 second[0] if second else None,
                 species_of(first[3]) if first else None,
                 species_of(second[3]) if second else None,
+                partial[4].party_index if partial else None,
+                partial[4].name if partial else None,
+                species_of(partial[4].party_index) if partial else None,
+                partial[1] if partial else None,
+                partial[5] if partial else None,
+                partial[6] if partial else None,
             )
         )
     lead_index = getattr(readiness, "lead_party_index", None)
