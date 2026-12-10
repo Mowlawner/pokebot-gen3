@@ -10,9 +10,10 @@ import re
 from pathlib import Path
 
 import pytest
+from modules.local_settings import pret_source_tree
 
-EMERALD = Path("/private/tmp/pokeemerald_scan/data")
-RUBY = Path("/tmp/pokeruby_scan/data")
+EMERALD = pret_source_tree("emerald") / "data"
+RUBY = pret_source_tree("ruby") / "data"
 
 
 def assignments(root: Path, variable: str) -> dict[int, list[str]]:

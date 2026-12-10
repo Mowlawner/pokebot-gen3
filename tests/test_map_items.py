@@ -9,6 +9,7 @@ from modules.map_items import (
     derive_map_items, load_map_items, map_items_from_json, map_items_to_json, pickup_available, artifact_path,
 )
 from modules.scene_battles import EMERALD, FIRERED, SceneReader
+from modules.local_settings import pret_source_tree
 
 MAP_JSON = """{"id": "MAP_TESTVILLE", "name": "Testville",
  "object_events": [
@@ -118,7 +119,7 @@ def test_firered_has_the_route_one_potion_and_viridian_forest_items():
 
 @pytest.mark.parametrize(
     "game,variable,default",
-    [(FIRERED, "POKEFIRERED_SOURCE", "/private/tmp/pokefirered_scan"), (EMERALD, "POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan")],
+    [(FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))), (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald")))],
 )
 def test_the_artifact_is_what_its_source_derives(game, variable, default):
     root = Path(os.environ.get(variable, default))

@@ -7,6 +7,7 @@ import pytest
 
 from modules.locked_doors import artifact_path, derive_locked_tiles, load_locked_tiles, locked_tile_coordinates, locked_tiles_to_json
 from modules.scene_battles import EMERALD, FIRERED, SceneReader
+from modules.local_settings import pret_source_tree
 
 MAP_JSON = """{"id": "MAP_TESTVILLE", "name": "Testville", "object_events": [], "bg_events": [],
  "coord_events": [
@@ -71,7 +72,7 @@ def test_the_viridian_gym_door_is_closed_until_its_scene_variable_changes():
 
 @pytest.mark.parametrize(
     "game,variable,default",
-    [(FIRERED, "POKEFIRERED_SOURCE", "/private/tmp/pokefirered_scan"), (EMERALD, "POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan")],
+    [(FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))), (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald")))],
 )
 def test_the_artifact_is_what_its_source_derives(game, variable, default):
     root = Path(os.environ.get(variable, default))

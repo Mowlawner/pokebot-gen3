@@ -6,7 +6,7 @@ completion is a ROM flag, the script that sets the flag has a guard (``var == va
 value set flags of their own, and the objectives those flags complete must be prerequisites of the guarded objective. Nothing in the
 second layer names an objective pair: the pairs come out of the scripts.
 
-The source tree defaults to ``/private/tmp/pokeemerald_scan``; set ``POKEEMERALD_SOURCE`` to use another checkout (revision-specific:
+The source tree defaults to the pokeemerald path from ``modules/local_settings.py``; set ``POKEEMERALD_SOURCE`` to use another checkout (revision-specific:
 these are the BPEE guards the campaign targets). The ROM layer is skipped when no tree is available.
 """
 
@@ -18,8 +18,9 @@ import pytest
 
 from modules.nuzlocke.campaign_controller import _CAMPAIGN_FACT_PREREQUISITES
 from modules.nuzlocke.campaign_objectives import campaign_objective_producers, initial_emerald_campaign
+from modules.local_settings import pret_source_tree
 
-SOURCE = Path(os.environ.get("POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan"))
+SOURCE = Path(str(pret_source_tree("emerald")))
 FACT_PREFIX = "campaign_fact:"
 
 

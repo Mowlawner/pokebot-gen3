@@ -15,6 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from modules.local_settings import pret_source_tree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -41,7 +42,7 @@ def compare(emerald: dict, ruby: dict) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ruby-tree", required=True)
-    parser.add_argument("--emerald-tree", default="/private/tmp/pokeemerald_scan")
+    parser.add_argument("--emerald-tree", default=str(pret_source_tree("emerald")))
     parser.add_argument("--list", action="store_true", help="list every mismatched id")
     args = parser.parse_args(argv)
 

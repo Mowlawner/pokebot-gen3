@@ -20,6 +20,7 @@ from modules.locked_doors import (
     locked_tiles_to_json,
 )
 from modules.scene_battles import SceneReader
+from modules.local_settings import pret_source_tree
 
 GYM = "MAP_PETALBURG_CITY_GYM"
 
@@ -130,7 +131,7 @@ def test_the_artifact_is_what_the_source_derives():
     import os
     from pathlib import Path
 
-    root = Path(os.environ.get("POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan"))
+    root = Path(str(pret_source_tree("emerald")))
     if not (root / "data" / "maps" / "PetalburgCity_Gym" / "scripts.inc").exists():
         pytest.skip("the pret source tree is not available (see the pret-scan-tree note)")
     fresh = derive_locked_tiles(root)

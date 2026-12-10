@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from modules.local_settings import pret_source_tree
 from modules.scene_battles import (
     EMERALD,
     FIRERED,
@@ -43,7 +44,7 @@ def test_the_default_game_follows_the_booted_rom(monkeypatch):
 
 @pytest.mark.parametrize(
     "game,variable,default",
-    [(FIRERED, "POKEFIRERED_SOURCE", "/private/tmp/pokefirered_scan"), (EMERALD, "POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan")],
+    [(FIRERED, "POKEFIRERED_SOURCE", str(pret_source_tree("firered"))), (EMERALD, "POKEEMERALD_SOURCE", str(pret_source_tree("emerald")))],
 )
 def test_the_artifact_is_what_its_source_derives(game, variable, default):
     root = Path(os.environ.get(variable, default))

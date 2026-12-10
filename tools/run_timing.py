@@ -1,6 +1,6 @@
 """Where did a supervised run's time go? Game time, wall time, and what blocked the frame loop.
 
-Usage: python tools/run_timing.py [EVENTS.jsonl]   (default: the newest /tmp/nuzbot-supervised/*.events.jsonl)
+Usage: python tools/run_timing.py [EVENTS.jsonl]   (default: the newest supervised_run_root()/*.events.jsonl)
 
 Reads the run's event log and, for battle time, the profile's ``nuzlocke_events.json`` (the profile has the same name as the log). It reports:
 
@@ -21,6 +21,8 @@ import json
 import re
 import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from modules.local_settings import supervised_run_root  # noqa: E402
 
 FRAMES_PER_SECOND = 60.0
 
@@ -178,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv:
         path = Path(argv[0])
     else:
-        candidates = sorted(Path("/tmp/nuzbot-supervised").glob("*.events.jsonl"), key=lambda item: item.stat().st_mtime)
+        candidates = sorted(supervised_run_root().glob("*.events.jsonl"), key=lambda item: item.stat().st_mtime)
         if not candidates:
             print("no event logs found")
             return 1

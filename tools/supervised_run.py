@@ -10,7 +10,7 @@ What it does:
   3. Watches the event log. It stops the run when no event has been written for ``--silent-seconds``, when a stall record
      appears (NO_PROGRESS, RECOVERY_STALLED, CONTROLLER_STALLED), or when ``--minutes`` is up.
   4. Prints ``tools/analyze_run.py``'s summary and the invariant verdict; the exit code is 0 only if every invariant holds.
-Nothing is deleted. The copy and its logs stay under ``/tmp/nuzbot-supervised``.
+Nothing is deleted. The copy and its logs stay under the supervised run root (``modules/local_settings.py``, default ``/tmp/nuzbot-supervised``).
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.analyze_run import load_events, number, summarize  # noqa: E402
+from modules.local_settings import supervised_run_root
 
 PYTHON = os.environ.get("POKEBOT_PYTHON", sys.executable)
 STOP_KINDS = {"CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_CONTROLLER_STALLED"}
@@ -199,7 +200,7 @@ def main(argv=None) -> int:
         print("INVARIANTS HELD" if not broken else "INVARIANTS BROKEN:\n  " + "\n  ".join(broken))
         return 0 if not broken else 1
 
-    root = Path("/tmp/nuzbot-supervised")
+    root = supervised_run_root()
     root.mkdir(exist_ok=True)
     profile = copy_profile(args.profile, root)
     event_log = root / f"{profile}.events.jsonl"

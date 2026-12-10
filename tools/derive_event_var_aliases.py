@@ -26,6 +26,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from modules.local_settings import pret_source_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -114,7 +115,7 @@ def derive(emerald_tree: Path, ruby_tree: Path, ruby_names: set[str] | None = No
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ruby-tree", required=True)
-    parser.add_argument("--emerald-tree", default="/private/tmp/pokeemerald_scan")
+    parser.add_argument("--emerald-tree", default=str(pret_source_tree("emerald")))
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args(argv)
 

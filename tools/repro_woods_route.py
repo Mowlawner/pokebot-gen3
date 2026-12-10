@@ -1,6 +1,6 @@
 """Ask the real cross-map planner for a route from the Petalburg Woods south exit to Rustboro, offline, in each trainer and encounter mode.
 
-Usage: PYTHONPATH=. python tools/repro_woods_route.py   (uses /tmp/pokeemerald_scan for the Woods tile data)
+Usage: PYTHONPATH=. python tools/repro_woods_route.py   (uses the pokeemerald tree from modules/local_settings.py for the Woods tile data)
 
 Supervised run 7 completed the Woods scene and then cycled between the Woods south exit and Route 104. This reproduces the planner side: trainers
 IGNORED gives a sensible route (Woods, Route 104, Rustboro); trainers AVOIDED gives "No legal route" even with no live trainer present, because
@@ -16,9 +16,10 @@ from modules.navigation import NavigationWorld, plan_with_world_navigation
 from modules.overworld import TriggerObservation
 from modules.nuzlocke.tile_geometry import load_world
 from modules.map_path import Direction
+from modules.local_settings import pret_source_tree
 
 WOODS=(24,11); R104=(0,19); RUSTBORO=(0,3)
-tg=load_world('/tmp/pokeemerald_scan',['PetalburgWoods']); g=tg.grids['MAP_PETALBURG_WOODS']
+tg=load_world(str(pret_source_tree('emerald')),['PetalburgWoods']); g=tg.grids['MAP_PETALBURG_WOODS']
 ALL=[(0,1),(0,-1),(1,0),(-1,0)]
 def sight(x,y,rng):
     out=set()

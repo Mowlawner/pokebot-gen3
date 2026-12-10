@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from modules.local_settings import pret_source_tree
 from modules.scene_battles import (
     derive_scene_battles,
     load_scene_battles,
@@ -13,7 +14,7 @@ from modules.scene_battles import (
     scene_battles_to_json,
 )
 
-PRET = Path(os.environ.get("POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan"))
+PRET = Path(str(pret_source_tree("emerald")))
 
 
 def write(path: Path, text: str) -> None:

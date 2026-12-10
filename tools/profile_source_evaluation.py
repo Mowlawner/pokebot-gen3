@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from modules.pokemon import get_move_by_name, get_species_by_name
 from modules.trainer_checkpoints import TrainerCheckpoint, TrainerPokemon
 from modules.trainer_readiness import TrainerReadinessMember, _trainer_battler, assess_trainer_checkpoint
+from modules.local_settings import pret_source_tree
 
 TRAINERS = ("BILLY", "CINDY_1", "DARIAN", "HALEY_1", "IVAN", "WINSTON_1")
 PARTY = (("Mudkip", 8), ("Poochyena", 3), ("Wurmple", 2), ("Ralts", 4), ("Marill", 4))
@@ -63,7 +64,7 @@ def build_party():
 
 
 def main() -> None:
-    root = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--pokeemerald=")), "/tmp/pokeemerald_scan"))
+    root = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--pokeemerald=")), str(pret_source_tree("emerald"))))
     budget = float(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--budget=")), 6.0))
     party = build_party()
     profiler = cProfile.Profile() if "--profile" in sys.argv else None
