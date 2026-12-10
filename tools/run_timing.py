@@ -56,6 +56,7 @@ def battle_report(events: list[dict], nuzlocke_events: list[dict]) -> dict:
     ends = [event["frame"] for event in nuzlocke_events if kind(event) == "BattleEnded"]
     decisions = sorted(int(row.get("frame") or 0) for row in events if row["kind"] == "BATTLE_ROOTS")
     totals: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0])  # battles, frames, decisions
+    counted: set[int] = set()
     for row in events:
         if row["kind"] != "BATTLE_KIND":
             continue
@@ -63,6 +64,11 @@ def battle_report(events: list[dict], nuzlocke_events: list[dict]) -> dict:
         index = bisect.bisect_right(starts, frame) - 1
         if index < 0 or index >= len(ends) or not (starts[index] <= frame <= ends[index] + 50):
             continue
+        # BATTLE_KIND is logged for each opposing Pokemon, not each battle: a trainer's second and third Pokemon repeat the line. A battle is
+        # counted once, under the kind of its first line (supervised run 112455: the Pewter gym's 4 trainer battles read as 12 lines).
+        if index in counted:
+            continue
+        counted.add(index)
         entry = totals[str(row.get("fields", {}).get("kind"))]
         entry[0] += 1
         entry[1] += ends[index] - starts[index]

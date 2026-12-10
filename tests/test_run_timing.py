@@ -81,3 +81,26 @@ def test_battle_plan_latency_is_summarised():
     assert report["plans"] == 3 and report["max_wall_seconds"] == 4.0 and report["median_wall_seconds"] == 0.4
     assert round(report["total_wall_seconds"], 2) == 4.6 and report["total_frames"] == 1380
     assert planning_report([]) == {"plans": 0}
+
+
+def test_a_trainer_battle_is_one_battle_however_many_pokemon_it_sends_out():
+    """Supervised run 112455: Liam's gym fight logged BATTLE_KIND for Geodude (frame 811918) and again for Sandshrew (814356)."""
+
+    events = [
+        ev("BATTLE_KIND", 811918, kind="trainer"),
+        ev("BATTLE_ROOTS", 812500),
+        ev("BATTLE_KIND", 814356, kind="trainer"),
+        ev("BATTLE_ROOTS", 815000),
+        ev("BATTLE_KIND", 900000, kind="wild_training"),
+    ]
+    nuzlocke = [
+        nuz("BattleStarted", 811800),
+        nuz("BattleEnded", 816600),
+        nuz("BattleStarted", 899900),
+        nuz("BattleEnded", 900500),
+    ]
+    report = battle_report(events, nuzlocke)
+    assert report["trainer"]["battles"] == 1
+    assert report["trainer"]["frames"] == 4800  # not 9600
+    assert report["trainer"]["decisions"] == 2
+    assert report["wild_training"]["battles"] == 1
