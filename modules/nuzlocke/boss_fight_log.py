@@ -2,7 +2,7 @@
 
 ``boss_plan`` says who should answer each boss Pokémon. This module notes, turn by turn, which of our members was on the field against each
 one, and at the end of the battle reports each boss Pokémon as ``as_planned`` (its planned answer fought it), ``fallback`` (only the planned
-fallback did), ``deviated`` (neither did) or ``not_fought``. A trainee that only opens and hands over does not make a fight deviate: the
+fallback did), ``deviated`` (neither did), ``unplanned`` (the slot had no answer to deviate from) or ``not_fought``. A trainee that only opens and hands over does not make a fight deviate: the
 planned answer must be among the members that fought. Pure bookkeeping; it never changes a decision.
 """
 
@@ -48,6 +48,8 @@ def outcomes(plan, fought: dict[int, list[tuple[int, str]]]) -> list[dict]:
             verdict = "as_planned"
         elif answer.fallback is not None and answer.fallback in indices:
             verdict = "fallback"
+        elif answer.primary is None:
+            verdict = "unplanned"  # nobody was planned for this slot, so nothing was departed from
         else:
             verdict = "deviated"
         records.append(

@@ -175,3 +175,65 @@ def test_a_boss_pokemon_nobody_planned_for_fought_is_a_deviation_and_an_unseen_o
     boss_fight_log.note_turn(plan, "Geodude", 12, 2, "Noel (Rattata)")
     geodude, onix = boss_fight_log.finish(plan)
     assert geodude["verdict"] == "deviated" and onix["verdict"] == "not_fought"
+
+
+def partial_line(species, level, win, loss, category="incomplete"):
+    return NS(
+        opponent_species=species,
+        opponent_level=level,
+        result=NS(
+            category=NS(value=category), win_probability=win, loss_probability=loss, active_faint_probability=loss
+        ),
+    )
+
+
+def test_an_unfinished_line_is_scored_not_called_nobody():
+    """Run 164651: every Onix line was an unfinished search, yet Rattata won it. The plan names the best partial line."""
+
+    readiness = NS(
+        lead_party_index=0,
+        lead_name="Joe",
+        lead_assessments=(
+            # Joe finished Geodude (so his win rate over finished lines is high) and left Onix unfinished with a small loss.
+            lead(0, "Joe", line("Geodude", 12, 1.0, 0.003), partial_line("Onix", 14, 0.0, 0.05)),
+            # Jimmy's Onix line measured some wins and left most of the mass unresolved.
+            lead(1, "Jimmy", line("Geodude", 12, 0.4, 0.2), partial_line("Onix", 14, 0.2, 0.1, "horizon_projection")),
+            lead(2, "Minnie", partial_line("Geodude", 12, 0.0, 0.0), partial_line("Onix", 14, 0.0, 0.0)),
+        ),
+    )
+    plan = build_boss_plan("defeat_brock", readiness, ROSTER)
+    onix = plan.answers[1]
+    assert onix.primary is None and plan.uncovered == (1,)  # still not a finished answer
+    assert (onix.partial, onix.partial_name) == (1, "Jimmy")
+    assert onix.partial_win == pytest.approx(0.2)
+    assert onix.partial_estimate == pytest.approx(
+        0.2 + 0.7 * 0.4
+    )  # unresolved mass at the lesser of his finished win rate and his decided split
+    text = plan.describe()
+    assert "NOBODY" not in text.split(";")[1]
+    assert "best partial Jimmy" in text and "unresolved" in text
+
+
+def test_a_line_that_measured_nothing_stays_nobody():
+    readiness = NS(
+        lead_party_index=0,
+        lead_name="Joe",
+        lead_assessments=(
+            lead(0, "Joe", NS(opponent_species="Onix", opponent_level=14, result=NS(category="incomplete"))),
+        ),
+    )
+    plan = build_boss_plan("b", readiness, ROSTER)
+    assert plan.answers[1].partial is None and "NOBODY" in plan.describe()
+
+
+def test_an_uncovered_slot_that_was_fought_reads_unplanned():
+    from modules.nuzlocke.boss_fight_log import outcomes
+
+    readiness = NS(
+        lead_party_index=0,
+        lead_name="Joe",
+        lead_assessments=(lead(0, "Joe", line("Geodude", 12, 1.0, 0.0), partial_line("Onix", 14, 0.0, 0.05)),),
+    )
+    plan = build_boss_plan("defeat_brock", readiness, ROSTER)
+    records = outcomes(plan, {0: [(0, "Joe")], 1: [(1, "Jimmy")]})
+    assert [r["verdict"] for r in records] == ["as_planned", "unplanned"]
