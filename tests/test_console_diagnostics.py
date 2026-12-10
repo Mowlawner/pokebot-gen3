@@ -57,6 +57,19 @@ class TestDiagnosticPrint(unittest.TestCase):
         self.assertEqual(format_campaign_objective_id("obtain_encounter:0:17"), "obtain_encounter:Route 102")
         self.assertEqual(format_campaign_objective_id("restock_recovery_items"), "restock_recovery_items")
 
+    def test_campaign_objective_ids_use_the_running_games_map_names(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from modules.console import format_campaign_objective_id
+
+        with patch("modules.context.context", SimpleNamespace(rom=SimpleNamespace(is_frlg=True))):
+            # (1, 0) is Emerald's Brendan's House 1F; in FireRed it is Viridian Forest, and Route 2 has no Emerald name at all.
+            self.assertEqual(format_campaign_objective_id("obtain_encounter:1:0"), "obtain_encounter:Viridian Forest")
+            self.assertEqual(format_campaign_objective_id("obtain_encounter:3:20"), "obtain_encounter:Route 2")
+        with patch("modules.context.context", SimpleNamespace(rom=SimpleNamespace(is_frlg=False))):
+            self.assertEqual(format_campaign_objective_id("obtain_encounter:0:17"), "obtain_encounter:Route 102")
+
     def test_campaign_frontier_is_normal_rich_output(self):
         from modules.console import print_campaign_frontier
 

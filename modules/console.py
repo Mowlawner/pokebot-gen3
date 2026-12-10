@@ -14,7 +14,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.theme import Theme
 
-from modules.map_data import MapRSE
+from modules.map_data import MapFRLG, MapRSE
 from modules.map_formatting import format_location, format_map_ids_in_text
 from modules.battle_readiness import established_search_probability
 
@@ -961,9 +961,19 @@ def format_campaign_objective_id(objective_id: str) -> str:
     if len(parts) != 3:
         return objective_id
     try:
-        return f"obtain_encounter:{MapRSE((int(parts[1]), int(parts[2]))).pretty_name}"
+        return f"obtain_encounter:{_map_table()((int(parts[1]), int(parts[2]))).pretty_name}"
     except (TypeError, ValueError):
         return objective_id
+
+
+def _map_table():
+    """The running game's map enum: a FireRed run named Viridian Forest (1, 0) after Emerald's "Littleroot Town, Brendan's House (1F)" and
+    showed Route 2 and Route 22 as bare ids. Hoenn when no ROM is loaded (the previous behaviour)."""
+
+    from modules.context import context
+
+    rom = getattr(context, "rom", None)
+    return MapFRLG if getattr(rom, "is_frlg", False) is True else MapRSE
 
 
 _announced_completed_objectives: set[str] = set()
