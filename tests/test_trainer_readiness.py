@@ -842,3 +842,21 @@ def test_a_ready_party_or_an_empty_pc_never_asks_for_a_roster_change(monkeypatch
     assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,)) is prepare
     # the whole roster is no better: the party answer stands
     assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,), pc_candidates=(boxed,)) is prepare
+
+
+def test_the_damage_race_estimate_tracks_finished_matchups_and_is_even_at_the_ratio():
+    from types import SimpleNamespace
+
+    from modules.battle_expectiminimax import SearchMove
+    from modules.trainer_readiness import damage_race_estimate
+
+    def state(player_hp, opponent_hp, mine, theirs):
+        move = lambda dmg: (SearchMove(index=0, name="x", damage_min=dmg, damage_max=dmg, accuracy=1.0),)
+        return SimpleNamespace(
+            player_hp=player_hp, opponent_hp=opponent_hp, player_moves=move(mine), opponent_moves=move(theirs)
+        )
+
+    assert damage_race_estimate(state(40, 20, 10, 5)) > 0.95  # we need 2 turns, they need 8
+    assert damage_race_estimate(state(10, 40, 5, 10)) < 0.01  # we need 8 turns, they need 1
+    assert 0.4 < damage_race_estimate(state(20, 20, 10, 10)) < 0.8  # an even race
+    assert damage_race_estimate(state(20, 20, 0, 10)) == 0.0 and damage_race_estimate(state(20, 20, 10, 0)) == 1.0

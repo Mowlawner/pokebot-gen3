@@ -35,7 +35,7 @@ class SlotAnswer:
     primary_species: str | None = None
     fallback_species: str | None = None
     # With no finished answer, the best unfinished line: unknown is not "nobody". ``partial_win`` is the measured lower bound,
-    # ``partial_estimate`` adds the unresolved mass at the member's win rate over its finished lines (None when nothing calibrates it).
+    # ``partial_estimate`` is the assessment's damage-race estimate (``trainer_readiness.damage_race_estimate``), None when it has none.
     partial: int | None = None
     partial_name: str | None = None
     partial_species: str | None = None
@@ -142,17 +142,6 @@ def _partial(result) -> tuple[float, float, float] | None:
     return win, loss, max(0.0, 1.0 - win - loss)
 
 
-def _finished_win_rates(leads) -> dict[int, float]:
-    """Each member's mean win probability over its finished lines: what the finished searches say about how it fares."""
-
-    rates = {}
-    for lead in leads:
-        wins = [o[0] for o in (_finished(line.result) for line in lead.lines) if o is not None]
-        if wins:
-            rates[lead.party_index] = sum(wins) / len(wins)
-    return rates
-
-
 def build_boss_plan(
     boss: str, readiness, roster: Sequence, members: dict[int, tuple[str, int]] | None = None, lead_decision=None
 ) -> BossPlan | None:
@@ -175,7 +164,6 @@ def build_boss_plan(
         return None
     names = {lead.party_index: lead.name for lead in leads}
     answers = []
-    rates = _finished_win_rates(leads)
     for slot, foe in enumerate(roster):
         options = []
         for lead in leads:
@@ -200,13 +188,10 @@ def build_boss_plan(
                     if measured is None or _finished(line.result) is not None:
                         continue
                     win, loss, unresolved = measured
-                    # The unresolved mass splits like the line's own decided outcomes, and no better than the member fares in the
-                    # searches that did finish; with neither, there is no estimate beyond the measured lower bound.
-                    shares = [rates[lead.party_index]] if lead.party_index in rates else []
-                    if win + loss > 0:
-                        shares.append(win / (win + loss))
-                    rate = min(shares) if shares else None
-                    estimate = None if rate is None else min(1.0 - loss, win + unresolved * rate)
+                    # The search left this line unfinished, so its win probability is only a lower bound (often 0 for a horizon cut). The
+                    # damage-race estimate the assessment attached stands in for the rest; with none, only the lower bound is known.
+                    race = getattr(line, "race_estimate", None)
+                    estimate = None if race is None else min(1.0 - loss, max(win, float(race)))
                     candidates.append(
                         (
                             estimate if estimate is not None else win,

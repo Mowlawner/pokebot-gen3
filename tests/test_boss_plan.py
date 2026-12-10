@@ -177,10 +177,11 @@ def test_a_boss_pokemon_nobody_planned_for_fought_is_a_deviation_and_an_unseen_o
     assert geodude["verdict"] == "deviated" and onix["verdict"] == "not_fought"
 
 
-def partial_line(species, level, win, loss, category="incomplete"):
+def partial_line(species, level, win, loss, category="incomplete", race=None):
     return NS(
         opponent_species=species,
         opponent_level=level,
+        race_estimate=race,
         result=NS(
             category=NS(value=category), win_probability=win, loss_probability=loss, active_faint_probability=loss
         ),
@@ -194,10 +195,15 @@ def test_an_unfinished_line_is_scored_not_called_nobody():
         lead_party_index=0,
         lead_name="Joe",
         lead_assessments=(
-            # Joe finished Geodude (so his win rate over finished lines is high) and left Onix unfinished with a small loss.
-            lead(0, "Joe", line("Geodude", 12, 1.0, 0.003), partial_line("Onix", 14, 0.0, 0.05)),
+            # Joe finished Geodude and left Onix unfinished with a small loss and a poor damage race.
+            lead(0, "Joe", line("Geodude", 12, 1.0, 0.003), partial_line("Onix", 14, 0.0, 0.05, race=0.02)),
             # Jimmy's Onix line measured some wins and left most of the mass unresolved.
-            lead(1, "Jimmy", line("Geodude", 12, 0.4, 0.2), partial_line("Onix", 14, 0.2, 0.1, "horizon_projection")),
+            lead(
+                1,
+                "Jimmy",
+                line("Geodude", 12, 0.4, 0.2),
+                partial_line("Onix", 14, 0.2, 0.1, "horizon_projection", race=0.45),
+            ),
             lead(2, "Minnie", partial_line("Geodude", 12, 0.0, 0.0), partial_line("Onix", 14, 0.0, 0.0)),
         ),
     )
@@ -207,8 +213,8 @@ def test_an_unfinished_line_is_scored_not_called_nobody():
     assert (onix.partial, onix.partial_name) == (1, "Jimmy")
     assert onix.partial_win == pytest.approx(0.2)
     assert onix.partial_estimate == pytest.approx(
-        0.2 + 0.7 * 0.4
-    )  # unresolved mass at the lesser of his finished win rate and his decided split
+        0.45
+    )  # the assessment's damage-race estimate, never below the measured win
     text = plan.describe()
     assert "NOBODY" not in text.split(";")[1]
     assert "best partial Jimmy" in text and "unresolved" in text
@@ -237,3 +243,14 @@ def test_an_uncovered_slot_that_was_fought_reads_unplanned():
     plan = build_boss_plan("defeat_brock", readiness, ROSTER)
     records = outcomes(plan, {0: [(0, "Joe")], 1: [(1, "Jimmy")]})
     assert [r["verdict"] for r in records] == ["as_planned", "unplanned"]
+
+
+def test_an_unfinished_line_without_a_race_estimate_reports_only_its_lower_bound():
+    readiness = NS(
+        lead_party_index=0,
+        lead_name="Joe",
+        lead_assessments=(lead(0, "Joe", partial_line("Onix", 14, 0.1, 0.0)),),
+    )
+    onix = build_boss_plan("b", readiness, ROSTER).answers[1]
+    assert onix.partial == 0 and onix.partial_estimate is None and onix.partial_win == pytest.approx(0.1)
+    assert "at least 10%" in build_boss_plan("b", readiness, ROSTER).describe()

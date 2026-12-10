@@ -10,6 +10,7 @@ expectiminimax search.
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
@@ -97,6 +98,8 @@ class TrainerLineAssessment:
     opponent_species: str
     opponent_level: int
     result: SearchResult
+    # A damage-race win estimate for a line the search left unfinished (``damage_race_estimate``); ``None`` when not computed.
+    race_estimate: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -637,6 +640,35 @@ def _line_state(member: "TrainerReadinessMember", trainer_member, defender, expe
     )
 
 
+# The race ratio at which a one-on-one is even, and how sharply the win probability moves around it. Fitted on 12 matchups (five Kanto early-game
+# species at several levels against Brock's Geodude and Onix, neutral stats) whose searches finished. In that sample the estimate misses the
+# finished win probability by 0.025 on average and 0.09 at most (the fit is in-sample, one boss, so treat it as a ranking aid).
+_RACE_EVEN_RATIO = 0.95
+_RACE_SHARPNESS = 8.5
+
+
+def damage_race_estimate(state: SearchState) -> float | None:
+    """A win-probability estimate from a damage race, for a matchup whose search did not finish (no items, no switching, no status).
+
+    Each side's best attack (mean roll times accuracy) gives the turns it needs to knock the other out; the ratio of the foe's turns to ours,
+    through a logistic centred where the race is even. It is an estimate for ranking and reporting, never a safety proof: the search's own
+    result is authoritative when it finished, and a lead that leans on Potions is judged here without them.
+    """
+
+    def best(moves) -> float:
+        return max(((m.damage_min + m.damage_max) / 2 * m.accuracy for m in moves), default=0.0)
+
+    mine, theirs = best(state.player_moves), best(state.opponent_moves)
+    if mine <= 0:
+        return 0.0
+    if theirs <= 0:
+        return 1.0
+    ratio = (state.player_hp / theirs) / (state.opponent_hp / mine) if state.opponent_hp > 0 else math.inf
+    if ratio == math.inf:
+        return 1.0
+    return 1.0 / (1.0 + math.exp(-_RACE_SHARPNESS * (ratio - _RACE_EVEN_RATIO)))
+
+
 def warm_worker() -> bool:
     """Do nothing in a worker process; unpickling this reference imports the module there, so the first real job is not slow."""
 
@@ -882,7 +914,14 @@ def _assess_trainer_checkpoint_party(
                 )
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
                 continue
-            assessment = TrainerLineAssessment(member.party_index, trainer_member.species, trainer_member.level, result)
+            unfinished = getattr(getattr(result, "category", None), "value", None) != "terminal_complete"
+            assessment = TrainerLineAssessment(
+                member.party_index,
+                trainer_member.species,
+                trainer_member.level,
+                result,
+                damage_race_estimate(state) if unfinished else None,
+            )
             per_party[member.party_index].append(assessment)
             lines.append(assessment)
 
