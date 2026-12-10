@@ -348,3 +348,47 @@ class TestTrainerClassLabels:
         assert rec._is_boss(calvin) is False
         assert rec._class_label(calvin) == "Bug Catcher"
         assert rec._is_boss({"name": "X", "class_id": 0x20}) is True  # a bare record falls back to Emerald's table
+
+
+class TestExperiencePerBattle:
+    """Experience gained in each battle is in the chronicle, so rates are read directly instead of from level-ups (supervised run 181116)."""
+
+    def setup_method(self):
+        battle_plan_log.clear()
+
+    @staticmethod
+    def with_exp(person, experience):
+        person.experience = experience
+        return person
+
+    def run_battle(self, store, outcome, before, after, *, trainer=None):
+        rec = recorder(store)
+        start = self.with_exp(member(ALICE, "Linda", "Mudkip", 14), before)
+        rec.observe(snapshot(100, [start]))
+        rec.observe(
+            snapshot(110, [start], own=[battler("Mudkip", 40, 40)], opponent=[battler("Seedot", 18, 18)]),
+            events=[started(110, trainer=trainer is not None, species=("Seedot",))],
+        )
+        end = self.with_exp(member(ALICE, "Linda", "Mudkip", 14), after)
+        rec.observe(snapshot(300, [end]), events=[ended(300, outcome, trainer=trainer is not None)])
+
+    def test_a_won_wild_battle_records_who_gained_how_much(self, store):
+        self.run_battle(store, "Won", 2000, 2043)
+        entry = of(store, "wild_battle_ended")[0]["details"]
+        assert entry["outcome"] == "Won" and entry["experience"] == {"total": 43, "by_member": {"Linda": 43}}
+
+    def test_a_flight_records_zero_experience_not_a_missing_value(self, store):
+        self.run_battle(store, "RanAway", 2000, 2000)
+        assert of(store, "battle_fled")[0]["details"]["experience"] == {"total": 0, "by_member": {}}
+        assert of(store, "wild_battle_ended") == []  # a flight has its own entry
+
+    def test_unreadable_experience_is_unknown_not_zero(self, store):
+        rec = recorder(store)
+        plain = member(ALICE, "Linda", "Mudkip", 14)  # no experience attribute: the snapshot could not read it
+        rec.observe(snapshot(100, [plain]))
+        rec.observe(
+            snapshot(110, [plain], own=[battler("Mudkip", 40, 40)], opponent=[battler("Seedot", 18, 18)]),
+            events=[started(110, species=("Seedot",))],
+        )
+        rec.observe(snapshot(300, [plain]), events=[ended(300, "Won")])
+        assert of(store, "wild_battle_ended")[0]["details"]["experience"] is None

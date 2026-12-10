@@ -60,6 +60,9 @@ class PokemonSnapshot:
     # excluded from equality so a transient unreadable value can never look
     # like a change to the Pokémon, and ``None`` means unknown, not "traded".
     met_location: str | None = dataclass_field(default=None, kw_only=True, compare=False)
+    # Total experience points (``None`` when unreadable). Excluded from equality like ``met_location``: the chronicle diffs it across a battle to
+    # record the experience each member gained, and a change in it alone is not a change to the Pokémon.
+    experience: int | None = dataclass_field(default=None, kw_only=True, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,6 +323,10 @@ def _build_pokemon_snapshot(pokemon) -> PokemonSnapshot:
         met_location = pokemon.location_met
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         met_location = None
+    try:
+        experience = int(pokemon.total_exp)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        experience = None
     return PokemonSnapshot(
         species=pokemon.species.name,
         nickname=pokemon.nickname,
@@ -337,6 +344,7 @@ def _build_pokemon_snapshot(pokemon) -> PokemonSnapshot:
         egg=pokemon.is_egg,
         identity=PokemonIdentity.from_pokemon(pokemon),
         met_location=met_location,
+        experience=experience,
     )
 
 

@@ -308,6 +308,7 @@ class _Battle:
     knockouts: dict = field(default_factory=dict)  # side -> count
     status_events: list = field(default_factory=list)  # permanent and temporary status changes seen on the field
     healed: dict = field(default_factory=dict)  # (side, member key...) -> HP seen regained
+    experience_start: dict = field(default_factory=dict)  # party identity -> total experience when the battle began
 
 
 class ChronicleRecorder:
@@ -472,6 +473,7 @@ class ChronicleRecorder:
                 trainer=trainer,
                 opponent_species=tuple(event.opponent_species),
                 battle_type=tuple(str(name) for name in getattr(event, "battle_type", ()) or ()),
+                experience_start=self._party_experience(snapshot),
             )
             self._previous_hp = {}
             self._previous_status = {}
@@ -557,6 +559,36 @@ class ChronicleRecorder:
         except Exception:
             return None
 
+    @staticmethod
+    def _party_experience(snapshot) -> dict:
+        """Total experience by party identity (members whose experience cannot be read are left out: unknown is not zero)."""
+
+        result = {}
+        for member in getattr(snapshot, "party", ()):
+            experience = getattr(member, "experience", None)
+            if member.egg or member.identity is None or experience is None:
+                continue
+            result[member.identity] = (member.nickname, int(experience))
+        return result
+
+    def _battle_experience(self, snapshot, battle) -> dict | None:
+        """Experience each party member gained during ``battle`` (``None`` when it could not be measured).
+
+        ``total`` is the party's gain, ``by_member`` names who got it (members that gained nothing are omitted), so experience rates can be read
+        straight from the chronicle instead of being inferred from level-ups.
+        """
+
+        before = battle.experience_start
+        after = self._party_experience(snapshot)
+        if not before or not after:
+            return None
+        gained = {
+            after[identity][0]: after[identity][1] - before[identity][1]
+            for identity in before
+            if identity in after and after[identity][1] > before[identity][1]
+        }
+        return {"total": sum(gained.values()), "by_member": gained}
+
     def _on_battle_ended(self, snapshot, event) -> None:
         battle = self._battle
         self._battle = None
@@ -567,6 +599,7 @@ class ChronicleRecorder:
             return
         outcome = str(event.outcome)
         trainer = battle.trainer
+        experience = self._battle_experience(snapshot, battle)
         is_boss = self._is_boss(trainer)
         facts = BattleFacts(battle.is_trainer, is_boss, battle.encounter_eligible, outcome)
         opponent_knockouts = [hit for hit in battle.hits if hit.target_side == "opponent" and hit.fainted]
@@ -596,6 +629,7 @@ class ChronicleRecorder:
                     ),
                     "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
                     "items_used": list(battle.items_used),
+                    "experience": experience,
                     "battle_report": report,
                     "battle_plan": plan,
                 },
@@ -609,6 +643,7 @@ class ChronicleRecorder:
                     "trainer": (trainer or {}).get("name"),
                     "outcome": outcome,
                     "boss": is_boss,
+                    "experience": experience,
                     "battle_report": report,
                     "battle_plan": plan,
                 },
@@ -627,11 +662,25 @@ class ChronicleRecorder:
                     "opponent_level": battle.opponent_level,
                     "reason": (flee or {}).get("reason") if fled_by == "player" else None,
                     "detail": (flee or {}).get("rationale") if fled_by == "player" else None,
+                    "experience": experience,
                     "balls_thrown": sum(
                         int(entry.get("quantity", 0) or 0)
                         for entry in battle.items_used
                         if str(entry.get("item", "")).endswith("Ball")
                     ),
+                },
+                frame=event.frame,
+            )
+        if not event.is_trainer and fled_by is None:
+            # A wild battle that was fought to an end (won, caught, or lost): its own record, so experience per battle is measurable.
+            self._entry(
+                "wild_battle_ended",
+                snapshot,
+                {
+                    "outcome": outcome,
+                    "opponent_species": list(battle.opponent_species),
+                    "opponent_level": battle.opponent_level,
+                    "experience": experience,
                 },
                 frame=event.frame,
             )
