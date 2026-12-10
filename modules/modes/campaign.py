@@ -1291,6 +1291,41 @@ def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
 _BOSS_ASSESSMENT_WAIT_SECONDS = 180.0
 
 
+def _boss_cap_crossing_text(checkpoint) -> str:
+    """Who would pass the level cap on the first experience of the boss fight (allowed, and a valid option); empty when unknown."""
+
+    try:
+        from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap
+        from modules.nuzlocke.boss_plan import cap_crossing_options
+        from modules.nuzlocke.experience import gen3_battle_experience_reward
+        from modules.nuzlocke.level_cap import experience_remaining_in_cap
+
+        cap = _active_level_cap()
+        roster = tuple(getattr(checkpoint, "party", ()) or ())
+        if cap is None or not roster:
+            return ""
+        first = roster[0]
+        reward = gen3_battle_experience_reward(
+            int(getattr(first.species, "base_experience_yield", 0) or 0), int(first.level), trainer_battle=True
+        )
+        members = [
+            (
+                index,
+                str(getattr(p, "nickname", None) or p.species.name),
+                int(p.level),
+                experience_remaining_in_cap(p, cap),
+            )
+            for index, p in enumerate(get_party())
+            if not getattr(p, "is_egg", False) and getattr(p, "current_hp", 0) > 0
+        ]
+        return "; ".join(
+            f"{o.name} L{o.level} room {o.room} < first KO ~{o.first_reward}"
+            for o in cap_crossing_options(members, cap, reward)
+        )
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return ""
+
+
 def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
     """Log who leads, who answers each boss Pokémon and who is the fallback (``CAMPAIGN_BOSS_PLAN``); how the fight then went is in the battle plan log."""
 
@@ -1301,10 +1336,11 @@ def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
         if plan is None:
             return
         context.campaign_boss_plan = plan
+        crossing = _boss_cap_crossing_text(checkpoint)
         print_always(
             lambda: (
                 f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.lead_name!r} uncovered={plan.uncovered!r} "
-                f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}]"
+                f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}] cap_crossing=[{crossing}]"
             )
         )
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):

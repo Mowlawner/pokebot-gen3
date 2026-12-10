@@ -68,3 +68,37 @@ def test_within_the_band_the_counter_trains_first_even_with_a_smaller_deficit():
 def test_without_boss_priority_the_largest_deficit_still_goes_first():
     members = [TrainingMember("rattata", 0, 8, 12), TrainingMember("mankey", 1, 10, 12)]
     assert maintain(None, members).assignment.identity == "rattata"
+
+
+@pytest.mark.unit
+def test_cap_crossing_options_list_only_members_inside_the_cap_that_the_first_experience_would_carry_over():
+    from modules.nuzlocke.boss_plan import cap_crossing_options
+
+    members = [
+        (0, "Joshua", 14, 3),  # inside the cap, 3 exp from passing it: crosses on the first KO
+        (1, "Gregory", 12, 400),  # plenty of room
+        (2, "Michell", 15, 0),  # above the cap already (room 0 is at the cap's edge; level > cap is benched)
+        (3, "Amy", 14, None),  # unknown room is never read as a crossing
+    ]
+    options = cap_crossing_options(members, cap=14, first_reward=40)
+    assert [(o.party_index, o.room) for o in options] == [(0, 3)]
+    assert cap_crossing_options(members, cap=14, first_reward=0) == ()
+
+
+@pytest.mark.unit
+def test_the_boss_plan_log_names_who_would_cross_the_cap(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules.modes import campaign
+
+    species = SimpleNamespace(name="Geodude", base_experience_yield=60)
+    checkpoint = SimpleNamespace(party=(SimpleNamespace(species=species, level=12),))
+    close = SimpleNamespace(nickname="Joshua", species=species, level=14, current_hp=30, is_egg=False)
+    far = SimpleNamespace(nickname="Gregory", species=species, level=10, current_hp=30, is_egg=False)
+    monkeypatch.setattr("modules.battle_strategies.nuzlocke_level_balancing._active_level_cap", lambda: 14)
+    monkeypatch.setattr(campaign, "get_party", lambda: [close, far])
+    monkeypatch.setattr(
+        "modules.nuzlocke.level_cap.experience_remaining_in_cap", lambda p, cap: 5 if p is close else 900
+    )
+    assert campaign._boss_cap_crossing_text(checkpoint).startswith("Joshua L14 room 5 < first KO ~")
+    assert "Gregory" not in campaign._boss_cap_crossing_text(checkpoint)

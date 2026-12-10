@@ -118,6 +118,37 @@ def build_boss_plan(boss: str, readiness, roster: Sequence) -> BossPlan | None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class CrossingOption:
+    """A member that enters the fight within the level cap and would pass it on the fight's first experience (owner, 2026-12-10)."""
+
+    party_index: int
+    name: str
+    level: int
+    room: int  # experience it can still take without reaching cap + 1
+    first_reward: int  # the experience the first boss Pokémon's defeat awards one participant
+
+
+def cap_crossing_options(
+    members: Iterable[tuple[int, str, int, int | None]], cap: int, first_reward: int
+) -> tuple[CrossingOption, ...]:
+    """Members positioned to cross the cap on the boss fight's first experience: a valid option, never a requirement.
+
+    ``members`` are ``(party_index, name, level, room)`` for living members, ``room`` from ``experience_remaining_in_cap`` (``None`` when
+    unknown). Crossing during the fight is allowed and intended; entering already above the cap is not (those members are benched), so only
+    members at or below the cap whose room is smaller than the first reward count. Unknown room is never read as a crossing.
+    """
+
+    if first_reward <= 0:
+        return ()
+    options = [
+        CrossingOption(int(index), str(name), int(level), int(room), int(first_reward))
+        for index, name, level, room in members
+        if room is not None and int(level) <= cap and int(room) < first_reward
+    ]
+    return tuple(sorted(options, key=lambda option: (option.room, option.party_index)))
+
+
 def counter_weights(slot_scores: Iterable[dict[int, float]]) -> dict[int, float]:
     """Experience priority per party index from per-boss-slot matchup scores (each ``{party_index: 0..1}``).
 
