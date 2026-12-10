@@ -84,6 +84,7 @@ from modules.console import (
 from modules.tasks import task_is_active
 from .campaign_status import recovery_status
 from .preparation_status import describe_preparation_target
+from .ready_gate import ReadyGate
 from modules.goals import SemanticTarget
 from .capture_policy import EncounterMethod
 from .trainer_policy import TrainerPolicyInput, choose_trainer_mode
@@ -4468,10 +4469,11 @@ def trainer_checkpoint_guaranteed_check(checkpoint):
 
     from modules.trainer_readiness import guaranteed_win
 
-    last = {"answer": None}
+    last = {"answer": None, "readiness": None}
 
     def check() -> bool:
         readiness = assess_live_trainer_checkpoint(checkpoint, get_party(), assume_healed=True)
+        last["readiness"] = readiness
         guaranteed, why = guaranteed_win(readiness, checkpoint)
         answer = (guaranteed, why)
         if answer != last["answer"]:
@@ -4485,6 +4487,7 @@ def trainer_checkpoint_guaranteed_check(checkpoint):
             )
         return guaranteed
 
+    check.settled = lambda: assessment_is_settled(last["readiness"])
     return check
 
 
@@ -4718,6 +4721,7 @@ def boss_guaranteed_check(objective_id):
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return False
 
+    check.settled = lambda: bool(getattr(cache["check"], "settled", lambda: False)())
     return check
 
 
@@ -5409,7 +5413,7 @@ def _execute_campaign_preparation(
             return True  # the whole party is within a level of the cap and the gym is cleared: initiate the fight
         return trainer_line_ready(living)
 
-    ready_state = {"signature": None, "ready": False}
+    ready_gate = ReadyGate()
 
     def trainer_line_ready(living) -> bool:
         """Whether the live party already has a ready line against the trainer."""
@@ -5434,21 +5438,17 @@ def _execute_campaign_preparation(
                 for pokemon in living
             ),
         )
-        if signature != ready_state["signature"]:
-            ready_state["signature"] = signature
-            try:
-                ready_state["ready"] = bool(check())
-            except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
-                ready_state["ready"] = False
-            if ready_state["ready"]:
-                print_always(
-                    lambda: (
-                        "CAMPAIGN_PREPARATION_READY: the party already has a ready line against the trainer; "
-                        f"ending preparation before every member reaches target_level={target_level} "
-                        f"levels={[getattr(pokemon, 'level', None) for pokemon in living]!r}"
-                    )
+        was_ready = ready_gate.ready
+        ready = ready_gate.ask(signature, check, int(getattr(context, "frame", 0) or 0))
+        if ready and not was_ready:
+            print_always(
+                lambda: (
+                    "CAMPAIGN_PREPARATION_READY: the party already has a ready line against the trainer; "
+                    f"ending preparation before every member reaches target_level={target_level} "
+                    f"levels={[getattr(pokemon, 'level', None) for pokemon in living]!r}"
                 )
-        return ready_state["ready"]
+            )
+        return ready
 
     if target_reached():
         return
