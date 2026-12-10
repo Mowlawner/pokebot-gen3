@@ -1155,6 +1155,9 @@ _TACTICAL_FAILURE_BACKOFF_AFTER = 3
 # An OPTIONAL objective (a new route's first encounter) that fails the same way this many times in a row is given up until the campaign
 # makes progress, so the frontier returns to the required path (live run 50 retried Route 115 until the no-progress watchdog ended the run).
 _OPTIONAL_OBJECTIVE_ABANDON_AFTER = 4
+# The same ``No legal route`` this many times in a row is a planning dead end (see ``_note_planning_dead_end``), and how long one may stand before the run stops.
+_PLANNING_DEAD_END_AFTER = 4
+_PLANNING_DEAD_END_SECONDS = 120.0
 _TACTICAL_FAILURE_BACKOFF_MAX_SECONDS = 30.0
 # No physical progress (avatar, party EXP, objective, game state) for this long is reported whatever the controller says.
 _NO_PROGRESS_REPORT_SECONDS = 240.0
@@ -6246,6 +6249,8 @@ class CampaignController:
                     f"{_stall_context(self)}"
                 )
             )
+        if count >= _PLANNING_DEAD_END_AFTER and self._note_planning_dead_end(signature, error, count):
+            pass
         if count >= _OPTIONAL_OBJECTIVE_ABANDON_AFTER and _block_failing_optional_objective(self, error, count):
             return
         if count >= _TACTICAL_FAILURE_BACKOFF_AFTER:
@@ -6256,6 +6261,59 @@ class CampaignController:
                 f"tactical execution failed {count} times with the same error; retrying in {delay:.0f}s: "
                 f"{type(error).__name__}: {str(error)[:120]}"
             )
+
+    def _note_planning_dead_end(self, signature, error: BaseException, count: int) -> bool:
+        """Record, once per failure, that the planner has no legal route and nothing else is changing: a planning dead end, not a stall.
+
+        ``NavigationError: No legal route`` repeating for one objective is a fact about the plan (a route cut the planner has not turned into a
+        decision), not about the emulator, so a soft reset cannot change it. Supervised run 160054 sat 650 s and soft-reset twice on exactly that.
+        The record names the route-cut evidence the planner holds, so a missing promotion is visible; ``_observe_planning_dead_end`` ends the wait.
+        """
+
+        if not (isinstance(error, NavigationError) and str(error).startswith("No legal route")):
+            return False
+        existing = getattr(self, "_planning_dead_end", None)
+        if existing is not None and existing["signature"] == signature:
+            return True
+        evidence = getattr(context, "campaign_scripted_route", None)
+        self._planning_dead_end = {
+            "signature": signature,
+            "since": active_game_seconds(),
+            "sample": getattr(self, "_progress_sample", None),
+            "reported": False,
+        }
+        print_always(
+            lambda: (
+                "CAMPAIGN_PLANNING_DEAD_END: "
+                f"objective={self.current_objective_id!r} repeats={count} error={str(error)[:200]!r} "
+                f"route_cut_evidence={getattr(evidence, 'forced_trainer_ids', None)!r} "
+                f"evidence_travel={getattr(evidence, 'travel', None)!r} "
+                "action='no soft reset (it cannot change a plan); stopping if nothing changes within "
+                f"{_PLANNING_DEAD_END_SECONDS:.0f} game seconds'"
+            )
+        )
+        return True
+
+    def _observe_planning_dead_end(self) -> bool:
+        """End a planning dead end that nothing has changed for ``_PLANNING_DEAD_END_SECONDS``; ``True`` when it stopped the run.
+
+        The dead end is dropped as soon as the failure changes, the objective changes or the player/party/state sample moves, so a promoted
+        trainer engagement (the route-cut evidence) that starts work clears it.
+        """
+
+        dead_end = getattr(self, "_planning_dead_end", None)
+        if dead_end is None:
+            return False
+        last = self._current_tactical_failure()
+        sample = getattr(self, "_progress_sample", None)
+        if last != dead_end["signature"] or sample != dead_end["sample"]:
+            self._planning_dead_end = None
+            return False
+        if dead_end["reported"] or active_game_seconds() - dead_end["since"] < _PLANNING_DEAD_END_SECONDS:
+            return False
+        dead_end["reported"] = True
+        self._report_no_valid_action("planning_dead_end", active_game_seconds() - dead_end["since"], 0)
+        return True
 
     def _observe_no_progress(self) -> None:
         """Report when the avatar, party experience, objective and game state have not changed for minutes.
@@ -6283,6 +6341,8 @@ class CampaignController:
                 _live_game_state(),
                 self.current_objective_id,
             )
+        if self._observe_planning_dead_end():
+            return
         seconds = watchdog.observe(self._progress_sample, active=True)
         confined = False
         revisiting = False
@@ -6355,6 +6415,10 @@ class CampaignController:
         sample = getattr(self, "_progress_sample", None)
         game_state = sample[2] if sample is not None and len(sample) > 2 else None
         if str(getattr(game_state, "name", game_state)) != "OVERWORLD":
+            return False
+        dead_end = getattr(self, "_planning_dead_end", None)
+        if dead_end is not None and dead_end["signature"] == self._current_tactical_failure():
+            # A planning dead end is reported by ``_observe_planning_dead_end``; a reset forgets the failure and the plan comes back the same.
             return False
         now = active_game_seconds()
         last = getattr(self, "_last_soft_reset_at", None)
@@ -6464,7 +6528,32 @@ class CampaignController:
             trace["last_hunt_engagement"] = _hunt_state.get("engaged")
         except Exception:
             pass
+        trace["trainers_on_map"] = CampaignController._trainer_flags_on_map()
         return trace
+
+    @staticmethod
+    def _trainer_flags_on_map() -> dict:
+        """Every trainer on the current map with the game's own defeat flag (``True`` defeated, ``False`` not, ``None`` unreadable).
+
+        Read from the ROM's map templates and the live flags, not from the chronicle, so a stall report says which trainers were skipped even when
+        no ``trainer_defeated`` entry exists for them (supervised run 160054: Sammy was never fought and cut the only way out of the Forest).
+        """
+
+        try:
+            from modules.map_data import get_map_data_for_current_position
+
+            found = {}
+            for template in getattr(get_map_data_for_current_position(), "objects", ()):
+                if getattr(template, "trainer_type", None) in (None, "None", "???"):
+                    continue
+                try:
+                    defeated = bool(template.is_trainer_defeated)
+                except Exception:
+                    defeated = None
+                found[f"{template.local_id}:{getattr(template, 'script_symbol', '')}"] = defeated
+            return found
+        except Exception:
+            return {}
 
     def _sticky_objective(self, objective):
         """The objective for the loop watchdogs: a moment with no objective (a fight, a handoff) is not a different objective.

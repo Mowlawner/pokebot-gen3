@@ -548,6 +548,10 @@ def test_the_stall_records_carry_the_largest_gap_between_controller_steps():
 
 class FakeFailureController:
     _note_tactical_failure = cc.CampaignController._note_tactical_failure
+    _note_planning_dead_end = cc.CampaignController._note_planning_dead_end
+    _observe_planning_dead_end = cc.CampaignController._observe_planning_dead_end
+    _report_no_valid_action = cc.CampaignController._report_no_valid_action
+    _no_valid_action_trace = cc.CampaignController._no_valid_action_trace
     _current_tactical_failure = cc.CampaignController._current_tactical_failure
     _observe_no_progress = cc.CampaignController._observe_no_progress
     _observe_confinement = cc.CampaignController._observe_confinement
@@ -1015,3 +1019,65 @@ def test_a_stall_outside_the_overworld_is_never_soft_reset():
     controller = SoftResetController()
     controller._progress_sample = (("route104", (10, 38)), 100, "BATTLE", "prepare_roxanne")
     assert _soft_reset(controller, [1000.0])[0] is False
+
+
+# --- a planning dead end is a plan fact, not a stall (supervised run 160054: 650 s and two soft resets on "No legal route") ---
+
+
+def _dead_end_controller(clock):
+    from modules.navigation import NavigationError
+
+    controller = FakeFailureController()
+    controller.current_objective_id = "defeat_brock"
+    controller._progress_sample = (("forest", (25, 55)), 7796, "OVERWORLD", "defeat_brock")
+    controller.stopped = []
+    controller._report_no_valid_action = lambda kind, seconds, resets: controller.stopped.append((kind, resets))
+    error = NavigationError("No legal route from ((1, 0), (25, 55)) to Brock")
+    printed = []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "active_game_seconds", lambda: clock[0]),
+    ):
+        for _ in range(4):
+            controller._note_tactical_failure(error)
+    return controller, printed
+
+
+def test_the_same_no_legal_route_four_times_is_logged_once_as_a_planning_dead_end():
+    controller, printed = _dead_end_controller([0.0])
+    dead_ends = [line for line in printed if line.startswith("CAMPAIGN_PLANNING_DEAD_END")]
+    assert len(dead_ends) == 1 and "objective='defeat_brock'" in dead_ends[0] and "repeats=4" in dead_ends[0]
+    assert "no soft reset" in dead_ends[0]
+
+
+def test_a_planning_dead_end_stops_the_run_after_its_window_without_any_soft_reset():
+    clock = [0.0]
+    controller, _ = _dead_end_controller(clock)
+    with patch.object(cc, "active_game_seconds", lambda: clock[0]):
+        assert controller._observe_planning_dead_end() is False  # inside the window
+        clock[0] = cc._PLANNING_DEAD_END_SECONDS + 1
+        assert cc.CampaignController._try_soft_reset_for_stall(controller, "no_progress", 130.0) is False
+        assert controller._observe_planning_dead_end() is True
+        assert controller._observe_planning_dead_end() is False  # reported once
+    assert controller.stopped == [("planning_dead_end", 0)]
+
+
+def test_a_planning_dead_end_clears_when_the_avatar_moves_or_the_failure_changes():
+    clock = [0.0]
+    controller, _ = _dead_end_controller(clock)
+    with patch.object(cc, "active_game_seconds", lambda: clock[0]):
+        controller._progress_sample = (
+            ("forest", (20, 40)),
+            7796,
+            "OVERWORLD",
+            "defeat_brock",
+        )  # a trainer engagement started walking
+        clock[0] = cc._PLANNING_DEAD_END_SECONDS + 1
+        assert controller._observe_planning_dead_end() is False
+    assert controller._planning_dead_end is None and controller.stopped == []
+
+
+def test_a_runtime_error_that_is_not_a_navigation_error_is_not_a_planning_dead_end():
+    controller = FakeFailureController()
+    printed = _failures(controller, 6)  # RuntimeError("No legal route ..."), as the older tests raise it
+    assert not any(line.startswith("CAMPAIGN_PLANNING_DEAD_END") for line in printed)
