@@ -1371,11 +1371,47 @@ def _hazard_may_not_own_boss_preparation(trainer_id, route_analysis=None) -> boo
     return declinable
 
 
-def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset()):
+def _engage_all_trainers() -> bool:
+    """Config ``nuzlocke_rules.trainer_policy``: ``engage`` (the default) fights every reachable trainer the planner rates safe."""
+
+    try:
+        return getattr(context.config.nuzlocke_rules, "trainer_policy", "engage") == "engage"
+    except (AttributeError, TypeError):
+        return True
+
+
+def _hunt_readiness_of(trainer_id):
+    """The planner's readiness verdict for one reachable trainer against the party as it stands now (``None`` when it cannot be assessed)."""
+
+    try:
+        checkpoint = next(
+            (
+                fact
+                for fact in tuple(getattr(context, "campaign_trainer_facts", ()) or ())
+                if trainer_ids_match(getattr(fact, "trainer_affordance_id", None), trainer_id)
+            ),
+            None,
+        ) or trainer_checkpoint_for_id(trainer_id)
+        if checkpoint is None or not getattr(checkpoint, "party", ()):
+            return None
+        return assess_live_trainer_checkpoint(
+            checkpoint,
+            get_party(),
+            expected_exp=projected_trainer_experience(checkpoint),
+            pc_candidates=_pc_trainer_readiness_candidates(),
+        )
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
+def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset(), readiness_of=None):
     """Choose the strongest route risk promoted by campaign policy.
 
     ``exclude_trainer_ids`` drops trainers the objective itself owns: a scripted battle's own trainer is the
     objective, not a route risk to prepare for first.
+
+    Under ``trainer_policy: engage`` every known risk is a candidate; the ones the route does not require are taken only when ``readiness_of``
+    rates them READY and are otherwise deferred (``CAMPAIGN_TRAINER_HUNT``), see ``trainer_hunt``.
     """
 
     if route_analysis is None:
@@ -1397,15 +1433,37 @@ def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, excl
         "unavoidable": 3,
         "imminent": 4,
     }
-    selected = max(
+    ranked = sorted(
         candidates,
         key=lambda risk: (
             order.get(getattr(getattr(risk, "avoidability", None), "value", None), -1),
             -(getattr(risk, "detour", None) or 0),
             str(getattr(risk, "trainer_id", "")),
         ),
+        reverse=True,
     )
-    return getattr(selected, "trainer_id", None)
+    from modules.nuzlocke.trainer_hunt import select_engagement
+
+    def log(decision) -> None:
+        log_once(
+            ("trainer_hunt", decision.trainer_id, decision.action, decision.reason),
+            f"CAMPAIGN_TRAINER_HUNT: decision={decision.action!r} trainer={decision.trainer_id!r} reason={decision.reason!r}",
+        )
+
+    selected = select_engagement(
+        ranked,
+        is_optional=getattr(readiness_policy, "trainer_risk_is_optional", lambda _: False),
+        readiness_of=readiness_of or (lambda _trainer_id: None),
+        declined=trainer_engagement_declined,
+        log=log,
+    )
+    chosen = getattr(selected, "trainer_id", None)
+    # Remembered for the boss-preparation ownership rule below: a trainer the planner has just rated safe to fight is not a mere hazard.
+    _hunt_state["engaged"] = chosen if chosen is not None and getattr(readiness_policy, "trainer_risk_is_optional", lambda _: False)(selected) else None
+    return chosen
+
+
+_hunt_state: dict = {"engaged": None}
 
 
 def _scripted_route_evidence_risks(overworld, objective=None) -> tuple[TrainerRouteRisk, ...]:
@@ -2298,7 +2356,7 @@ class CampaignProgressionMode(BotMode):
     def __init__(self):
         """Create the campaign controller and readiness scheduler."""
 
-        self._readiness_policy = CampaignReadinessPolicy()
+        self._readiness_policy = CampaignReadinessPolicy(engage_all_trainers=_engage_all_trainers())
         self._readiness_scheduler = ReadinessObservationScheduler(
             self._readiness_input,
             self._cheap_readiness_context,
@@ -3989,6 +4047,7 @@ class CampaignProgressionMode(BotMode):
             route_analysis,
             readiness_policy,
             exclude_trainer_ids=own_trainer_ids,
+            readiness_of=_hunt_readiness_of,
         )
         # An encounter route owns movement only while it can avoid the
         # trainer. A route risk that reaches the preparation threshold changes
@@ -4009,6 +4068,7 @@ class CampaignProgressionMode(BotMode):
         if (
             selected_route_trainer_id is not None
             and str(getattr(objective, "objective_id", "")).startswith("prepare_")
+            and not trainer_ids_match(_hunt_state["engaged"], selected_route_trainer_id)
             and _hazard_may_not_own_boss_preparation(selected_route_trainer_id, route_analysis)
         ):
             # A boss preparation is judged against the BOSS (cap, gym trainers, near-cap hand-off). A trainer that is only a hazard on the

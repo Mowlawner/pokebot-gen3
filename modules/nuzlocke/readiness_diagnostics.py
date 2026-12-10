@@ -496,6 +496,8 @@ class CampaignReadinessPolicy:
     # threshold promotes only the high-cost route cases to deliberate
     # preparation and engagement.
     trainer_risk_prepare_at: str = "practically_unavoidable"
+    # Config ``trainer_policy: engage``: every known trainer risk is a fight to take (when the planner rates it safe), not only those that are costly to avoid.
+    engage_all_trainers: bool = False
     _RESTOCK_OBJECTIVE_IDS = frozenset(
         {
             "restock_pokeballs",
@@ -513,9 +515,21 @@ class CampaignReadinessPolicy:
         "imminent": 4,
     }
 
+    def trainer_risk_is_optional(self, risk) -> bool:
+        """Whether engaging ``risk`` is the engage-all policy's choice rather than something the route requires (so it is deferred, not prepared for)."""
+
+        if not self.engage_all_trainers:
+            return False
+        avoidability = getattr(getattr(risk, "avoidability", None), "value", None)
+        threshold = self._TRAINER_RISK_ORDER.get(getattr(self.trainer_risk_prepare_at, "value", self.trainer_risk_prepare_at))
+        value = self._TRAINER_RISK_ORDER.get(avoidability)
+        return value is not None and (threshold is None or value < threshold)
+
     def trainer_risk_requires_engagement(self, risk) -> bool:
         """Return whether route risk justifies mounting trainer preparation."""
 
+        if self.engage_all_trainers and getattr(getattr(risk, "avoidability", None), "value", None) in self._TRAINER_RISK_ORDER:
+            return True
         avoidability = getattr(getattr(risk, "avoidability", None), "value", None)
         threshold_name = getattr(self.trainer_risk_prepare_at, "value", self.trainer_risk_prepare_at)
         threshold = self._TRAINER_RISK_ORDER.get(threshold_name)

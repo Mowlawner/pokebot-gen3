@@ -130,6 +130,12 @@ class NuzlockeRules(BaseConfig):
     # A faint against the first rival (Route 103 in Ruby/Sapphire/Emerald, Oak's Lab in FireRed/LeafGreen) is a death like any other, so losing that fight ends the
     # run and the game is reset. Set false to ignore faints in that one battle (and the whiteout after it).
     intro_rival_loss_counts_as_death: bool = True
+    # "engage": fight every reachable trainer the battle planner rates safe for the party (trainers are finite, pay money and give experience);
+    # one that is not safe yet is deferred and revisited once the party is ready. "avoid": the older behaviour, trainers are fought only when the
+    # route or a checkpoint requires it.
+    trainer_policy: Literal["engage", "avoid"] = "engage"
+    # How far apart (in levels) the active team's members may be before the weakest is brought up and the strongest stops taking every fight.
+    party_level_band: Annotated[int, Field(ge=1, le=20)] = 4
 
     @field_validator("capture_min_odds")
     @classmethod
