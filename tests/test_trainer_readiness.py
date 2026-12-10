@@ -526,10 +526,17 @@ def test_a_time_budget_result_is_not_cached(monkeypatch):
     assert len(calls) == 2
 
 
-def test_a_line_the_short_horizon_cannot_finish_is_searched_deeper_and_can_be_ready():
+def test_a_line_the_short_horizon_cannot_finish_is_searched_deeper_and_can_be_ready(monkeypatch):
     """Live runs 19 and 20: a Lv7 Mudkip vs Calvin's Lv5 Poochyena was an unresolved horizon at
     five turns ("prepare", so the bot trained for a fight it wins 99.8% of the time). The deeper
-    second search resolves it."""
+    second search resolves it.
+
+    The deeper search is also bounded by wall-clock time (6 s). A slow or loaded machine (CI) ran out of time before the node budget and the
+    line stayed unresolved, so the test gives it all the time it wants and lets the deterministic node budget decide."""
+
+    from modules import trainer_readiness as tr
+
+    monkeypatch.setattr(tr, "_PRE_BATTLE_DEEP_SECONDS", 600.0)
 
     species = get_species_by_name("Mudkip")
     stats = _neutral_stats(species, 7)
