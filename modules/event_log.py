@@ -22,6 +22,7 @@ _PAIR = re.compile(r"(\w+)=('[^']*'|\"[^\"]*\"|\([^)]*\)|\[[^\]]*\]|[^\s,;|]+)")
 _MAX_TEXT = 4000
 
 _lock = threading.Lock()
+_listeners: list = []  # callables ``(kind, fields, text)`` told about every ``KIND:`` record, whether or not a log file is open
 _handle = None
 _path: Path | None = None
 _started = monotonic()
@@ -57,6 +58,18 @@ def configure_from_environment(default_directory: Path | None = None) -> Path | 
     return None
 
 
+def add_listener(listener) -> None:
+    """Call ``listener(kind, fields, text)`` for every ``KIND: ...`` record (the narrator uses this). Listener errors are swallowed."""
+
+    if listener not in _listeners:
+        _listeners.append(listener)
+
+
+def remove_listener(listener) -> None:
+    if listener in _listeners:
+        _listeners.remove(listener)
+
+
 def parse_fields(text: str) -> dict[str, str]:
     return {key: value.strip("'\"") for key, value in _PAIR.findall(text)}
 
@@ -65,10 +78,20 @@ def record_text(text: str, frame: int | None = None) -> bool:
     """Record ``text`` if it is a ``KIND: ...`` event and logging is enabled. Returns whether a line was written."""
 
     handle = _handle
-    if handle is None:
+    if handle is None and not _listeners:
         return False
     match = _KIND.match(text)
     if match is None:
+        return False
+    if _listeners:
+        flat_text = " ".join(text.split())
+        fields = parse_fields(flat_text[match.end():])
+        for listener in tuple(_listeners):
+            try:
+                listener(match.group(1), fields, flat_text[:_MAX_TEXT])
+            except Exception:  # a listener must never break the run
+                pass
+    if handle is None:
         return False
     try:
         if frame is None:
@@ -94,4 +117,4 @@ def record_text(text: str, frame: int | None = None) -> bool:
         return False
 
 
-__all__ = ["configure", "configure_from_environment", "parse_fields", "record_text"]
+__all__ = ["add_listener", "configure", "configure_from_environment", "parse_fields", "record_text", "remove_listener"]

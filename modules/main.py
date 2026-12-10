@@ -4,6 +4,8 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
+
+from rich.markup import escape
 from typing import Generator
 
 from modules.console import console, diagnostic_print, profile_print
@@ -140,6 +142,12 @@ def main_loop() -> None:
                 context.frame_time_threshold_ms,
                 describe=describe_bot_state,
             )
+        if not context.verbose_console:
+            from modules import event_log
+            from modules.narrator import Narrator, game_map_label
+
+            narrator = Narrator(lambda sentence: console.print(escape(sentence), style="bold cyan"), map_label=game_map_label)
+            event_log.add_listener(narrator.observe)
         previous_frame_info: FrameInfo | None = None
         last_controller_boundary: tuple | None = None
         last_nurse_script_state = None

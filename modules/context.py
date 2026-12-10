@@ -68,6 +68,8 @@ class BotContext:
         self.debug_frame_time_log: bool = False
         self.frame_time_threshold_ms: float = 16.7
         self.frame_time_log = None
+        # ``--verbose-console``: also print the Rich panels and ``KIND:`` diagnostics (default: the narrator's plain lines only).
+        self.verbose_console: bool = False
         self.testing: bool = False
         self.battle_decision_source: str | None = None
         self.battle_decision_detail: str | None = None

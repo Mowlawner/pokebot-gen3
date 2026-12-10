@@ -42,6 +42,7 @@ class TestHeadlessLifecycle(unittest.TestCase):
                 stutter_threshold_ms=50.0,
                 frame_time_log=False,
                 frame_time_threshold_ms=16.7,
+                verbose_console=False,
                 bot_mode="Manual",
                 no_save_state=False,
             )

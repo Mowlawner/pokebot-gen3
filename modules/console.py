@@ -275,7 +275,34 @@ def _tolerate_unencodable_output(*streams) -> None:
 
 
 _tolerate_unencodable_output(sys.stdout, sys.stderr)
-console = Console(theme=theme)
+# Panels and tables that stay visible in the default (narrated) console: failures that need a human, and the encounter announcement. Every other
+# Rich panel is a diagnostic; it is skipped unless ``--verbose-console`` is given (the same facts are in the event log and the narrator's lines).
+_ALWAYS_VISIBLE_PANEL_TITLES = ("Battle Safety Stop", "Recovery Failure", "Restock Failure", "Money Trainer Failure", "encountered")
+# ``KIND: ...`` diagnostics from ``print_always`` that stay visible in the narrated console.
+_ALWAYS_VISIBLE_DIAGNOSTIC = re.compile(r"(FAILED|EXCEPTION|ERROR|ABORT)")
+
+
+def _console_is_verbose() -> bool:
+    try:
+        from modules.context import context
+
+        return bool(getattr(context, "verbose_console", False))
+    except Exception:  # noqa: BLE001 - import-time or test contexts without a context: behave as before
+        return True
+
+
+class NarratedConsole(Console):
+    """The bot's console. In the default narrated mode it drops diagnostic Rich panels and tables (see ``_ALWAYS_VISIBLE_PANEL_TITLES``)."""
+
+    def print(self, *objects, **kwargs):  # noqa: A003
+        if objects and isinstance(objects[0], (Panel, Table)) and not _console_is_verbose():
+            title = str(getattr(objects[0], "title", "") or "")
+            if not any(visible in title for visible in _ALWAYS_VISIBLE_PANEL_TITLES):
+                return None
+        return super().print(*objects, **kwargs)
+
+
+console = NarratedConsole(theme=theme)
 
 
 _ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
@@ -2072,6 +2099,8 @@ def print_always(message: str | Callable[[], str]) -> None:
     from modules import event_log
 
     event_log.record_text(rendered)
+    if not _console_is_verbose() and not _ALWAYS_VISIBLE_DIAGNOSTIC.search(rendered.split(":", 1)[0]):
+        return  # in the event log, and the narrator says the important ones in plain words
     # Diagnostic text is plain: a bracketed list such as ``[none uncovered]`` or a ``[map=(…)]`` suffix
     # would otherwise be parsed as Rich markup and silently dropped from the log.
     console.print(escape(format_map_ids_in_text(rendered)))

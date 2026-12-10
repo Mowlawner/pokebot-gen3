@@ -44,6 +44,7 @@ class PokebotHeadless:
             context.stutter_trace_threshold_ms = startup_settings.stutter_threshold_ms
             context.debug_frame_time_log = startup_settings.frame_time_log
             context.frame_time_threshold_ms = startup_settings.frame_time_threshold_ms
+            context.verbose_console = startup_settings.verbose_console
             context.bot_mode = startup_settings.bot_mode
 
             try:

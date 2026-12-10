@@ -11,6 +11,13 @@ from rich.console import Console
 
 
 @pytest.fixture(autouse=True)
+def _verbose_console(monkeypatch):
+    """These tests check what the diagnostic printers write; the default (narrated) console drops them, ``--verbose-console`` keeps them."""
+
+    monkeypatch.setattr("modules.console._console_is_verbose", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def _calvin_registered(monkeypatch):
     """These tests exercise the registry mechanisms with a hand-built Calvin; production derives him from geometry."""
 

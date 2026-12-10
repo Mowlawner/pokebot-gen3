@@ -49,7 +49,7 @@ def build_command(
     trace: bool = False,
     battle_animations: bool = True,
 ) -> tuple[list[str], dict]:
-    command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "-s", str(speed)]
+    command = [PYTHON, "pokebot.py", profile, "-m", "Campaign Progression", "-na", "-nt", "--no-save-state", "--verbose-console", "-s", str(speed)]
     if trace:
         command.append("--trace")
     if headless:

@@ -42,6 +42,18 @@ _OBJECTIVE_NAMES = {
 }
 
 
+def game_map_label(pair: tuple[int, int]) -> str:
+    """The active game's name for a ``(group, number)`` map id (Hoenn and Kanto ids collide, so the game decides)."""
+
+    try:
+        from modules.context import context
+        from modules.map_data import MapFRLG, MapRSE
+
+        return (MapFRLG if context.rom.is_frlg else MapRSE)(pair).pretty_name
+    except Exception:  # noqa: BLE001 - an unknown id or no ROM: say the raw id
+        return f"map {pair}"
+
+
 def _map_name(token: str | None, map_label: Callable[[tuple[int, int]], str]) -> str:
     match = re.search(r"\((\d+),\s*(\d+)\)", token or "")
     if not match:
