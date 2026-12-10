@@ -433,3 +433,36 @@ def test_a_connection_edge_whose_every_tile_is_a_wall_is_not_an_exit_rather_than
 
     unknown = WorldEdge(route22, route23, "connection", ((50, 0),), ((0, 9),))  # a tile the world has no record of
     assert reachability._edge_sources(route22, unknown, frozenset()) is None
+
+
+def test_every_walk_over_a_map_shares_one_neighbour_computation_per_tile():
+    """The Viridian Forest freeze (9 s, 2026-12-09 profile): many walks from different arrival sets each recomputed every tile's neighbours."""
+
+    from types import SimpleNamespace
+
+    from modules.map_connectivity import StaticPortReachability
+
+    map_id = (1, 0)
+    width = 6
+    tiles = {(map_id, (x, 0)): SimpleNamespace(blocked=False) for x in range(width)}
+    calls = []
+
+    class World:
+        def __init__(self):
+            self.tiles = tiles
+
+        def neighbors(self, location):
+            calls.append(location)
+            x = location[1][0]
+            return [("Right", (map_id, (x + 1, 0)), False)] * (x + 1 < width) + [("Left", (map_id, (x - 1, 0)), False)] * (x > 0)
+
+    reachability = StaticPortReachability()
+    reachability._worlds[(map_id, False)] = (World(), {})
+    first = reachability._distances(map_id, ((0, 0),), frozenset())
+    after_first = len(calls)
+    second = reachability._distances(map_id, ((5, 0),), frozenset())  # a different arrival set: a new walk, but no new neighbour work
+    third = reachability._distances(map_id, ((0, 0), (5, 0)), frozenset())
+    assert first == {(x, 0): x for x in range(width)}
+    assert second == {(x, 0): width - 1 - x for x in range(width)}
+    assert third == {(x, 0): min(x, width - 1 - x) for x in range(width)}
+    assert len(calls) == after_first == width
