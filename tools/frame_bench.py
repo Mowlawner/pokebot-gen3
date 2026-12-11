@@ -337,12 +337,17 @@ def event_kinds(path: Path) -> dict:
 
 def summarize(works: list[float], ends: list[float], warmup: int = 0) -> dict:
     cold = works[:warmup]
+    slow_all, _under_all, _windows_all = slow_windows(ends)
     works, ends = works[warmup:], ends[warmup:]
     ordered = sorted(works)
     slow, under, windows = slow_windows(ends)
+    cold_ordered = sorted(cold, reverse=True)
     return {
         "warmup_frames": len(cold),
         "warmup_max_ms": round(1000 * max(cold, default=0.0), 1),
+        "warmup_second_ms": round(1000 * cold_ordered[1], 1) if len(cold_ordered) > 1 else 0.0,
+        "warmup_over_100ms": sum(1 for w in cold if w > 0.1),
+        "slow_windows_incl_warmup": slow_all,
         "warmup_total_s": round(sum(cold), 2),
         "frames": len(works),
         "median_ms": round(1000 * statistics.median(ordered), 3) if ordered else 0.0,
@@ -398,6 +403,9 @@ def command_run(args) -> int:
 
 TABLE_KEYS = (
     "warmup_max_ms",
+    "warmup_second_ms",
+    "warmup_over_100ms",
+    "slow_windows_incl_warmup",
     "median_ms",
     "p95_ms",
     "p99_ms",
@@ -435,8 +443,10 @@ def command_compare(args) -> int:
         if state not in after["states"]:
             continue
         for key in TABLE_KEYS:
-            b = statistics.median(run[key] for run in runs)
-            a = statistics.median(run[key] for run in after["states"][state])
+            values_b = [run[key] for run in runs if key in run]
+            values_a = [run[key] for run in after["states"][state] if key in run]
+            b = statistics.median(values_b) if values_b else "-"
+            a = statistics.median(values_a) if values_a else "-"
             print(f"{state[:58]:58} {key:18} {b:10} {a:10}")
         print()
     return 0

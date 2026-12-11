@@ -192,6 +192,16 @@ def main_loop() -> None:
             map_warmer = MapWarmer(report=lambda text: print_always(lambda: text))
         else:
             map_warmer = None
+        from modules import background_warmer
+        from modules.player import get_player_location
+
+        # Cold static caches (map models, port-check worlds, walks from encounter tiles) are built on a worker when a state loads and
+        # on each map entry, so the planner finds them built instead of building them on the frame thread (``modules/background_warmer``).
+        map_warm_worker = (
+            background_warmer.BackgroundWarmer(report=lambda text: print_always(lambda: text))
+            if background_warmer.enabled()
+            else None
+        )
 
         from modules import event_log
 
@@ -564,6 +574,12 @@ def main_loop() -> None:
             trace_emulator_start = trace.now() if trace is not None else 0
             if trace is not None and trace.enabled:
                 trace.mark("emulator_advance_start_wall_ns", time.time_ns())
+            if map_warm_worker is not None and context.frame % 30 == 0 and context.bot_mode == "Campaign Progression":
+                try:
+                    current_map = get_player_location()[0]
+                    map_warm_worker.note_map(getattr(current_map, "value", current_map))
+                except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+                    pass  # mid-transition or unreadable: noted on a later frame
             if map_warmer is not None and map_warmer.ready() and context.bot_mode == "Campaign Progression":
                 try:
                     current_map = get_player_location()[0]
