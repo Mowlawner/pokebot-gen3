@@ -1991,6 +1991,29 @@ class CampaignController:
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 
+    def _give_up_unstageable_trainer(self, trainer_id) -> bool:
+        """End a trainer approach that has had no reachable staging tile for ``_ExposureDeferralLog.STUCK_FRAMES``; whether it did.
+
+        Only an optional engagement (preparation or an encounter hunt) is given up: the trainer is declined for the current party, exactly as a
+        preparation that cannot make the fight a good one declines it, and the controller re-selects, so training or the next trainer takes over. A
+        mandatory battle's trainer is never declined here. Validation run 034721 (Emerald) stood on Route 116 for 440 s, ``state='stuck'`` logged at 1800
+        frames and nothing done about it, until the supervisor stopped the run.
+        """
+
+        objective_id = str(self.current_objective_id or "")
+        if not (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter:")):
+            return False
+        decline_trainer_engagement(trainer_id, _preparation_party_signature())
+        self._refresh_required = True
+        self._refresh_required_reason = "trainer_exposure_unstageable"
+        print_always(
+            lambda: (
+                f"CAMPAIGN_TRAINER_EXPOSURE_GIVEN_UP: trainer={trainer_id!r} objective={objective_id!r} "
+                "reason='no staging tile reachable for 1800 frames' action='decline this trainer for the current party and re-select'"
+            )
+        )
+        return True
+
     def _trainer_exposure_tactical_loop(self, goal: Goal) -> Iterator[object]:
         """Own the final approach, lead rotation, and trainer engagement."""
 
@@ -2167,6 +2190,8 @@ class CampaignController:
                             "meaning='no staging tile is reachable; the loop is standing still'"
                         )
                     )
+                    if note == "stuck" and self._give_up_unstageable_trainer(trainer_id):
+                        return
                 yield
                 continue
             deferral_log.reset()

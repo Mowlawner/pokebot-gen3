@@ -603,6 +603,67 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertIsNone(controller._tactical_loop)
         emulator.reset_held_buttons.assert_called_once_with()
 
+    def _unstageable_exposure(self, objective_id, frames):
+        """Run the exposure loop where no staging tile is ever found; returns (controller, finished)."""
+
+        from modules.nuzlocke import campaign_controller as cc
+
+        trainer_id = "trainer:(0, 31):24"
+        world = SimpleNamespace(triggers=(), tiles={}, neighbors=lambda location: ())
+        engagement_plan = SimpleNamespace(
+            mode=TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset(), reason="fixture sight line"
+        )
+        observation = SimpleNamespace(
+            overworld=SimpleNamespace(map_id=(0, 31), player_coordinates=(0, 12), controllable=True)
+        )
+        controller = self.controller()
+        controller.current_objective_id = objective_id
+        controller._refresh_required = False
+        finished = False
+        with (
+            patch.object(controller, "_trainer_map_for_goal", return_value=(0, 31)),
+            patch.object(controller, "_trainer_staging_location", return_value=None),
+            patch("modules.nuzlocke.campaign_controller.observe_agent", return_value=observation),
+            patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
+            patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+            patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
+            patch("modules.nuzlocke.campaign_controller.print_always"),
+        ):
+            loop = controller._trainer_exposure_tactical_loop(NavigationGoal(EngageTrainer(trainer_id)))
+            try:
+                for _ in range(frames):
+                    next(loop)
+            except StopIteration:
+                finished = True
+        return controller, finished, trainer_id
+
+    def test_an_optional_trainer_with_no_reachable_staging_tile_is_declined_after_the_stuck_window(self):
+        """Validation run 034721: Emerald stood on Route 116 for 440 s with the exposure loop logging 'stuck' at 1800 frames and doing nothing."""
+
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        stuck = cc._ExposureDeferralLog.STUCK_FRAMES
+        controller, finished, trainer_id = self._unstageable_exposure("prepare_roxanne", stuck + 5)
+        self.assertTrue(finished)
+        self.assertTrue(controller._refresh_required)
+        self.assertEqual(controller._refresh_required_reason, "trainer_exposure_unstageable")
+        self.assertTrue(cc.trainer_engagement_declined(trainer_id))
+        cc._declined_trainer_engagements.clear()
+
+    def test_the_loop_keeps_waiting_before_the_stuck_window_and_never_declines_a_mandatory_battle(self):
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        stuck = cc._ExposureDeferralLog.STUCK_FRAMES
+        controller, finished, trainer_id = self._unstageable_exposure("prepare_roxanne", stuck - 10)
+        self.assertFalse(finished)
+        self.assertFalse(cc.trainer_engagement_declined(trainer_id))
+        controller, finished, trainer_id = self._unstageable_exposure("defeat_roxanne", stuck + 5)
+        self.assertFalse(finished)  # a mandatory objective's trainer is not given up
+        self.assertFalse(cc.trainer_engagement_declined(trainer_id))
+        cc._declined_trainer_engagements.clear()
+
     def test_trainer_exposure_asks_for_fresh_readiness_when_no_lead_is_selected_yet(self):
         """Supervised run 6: readiness flipped to pending (lead none) after the party healed, the assessment finished
         ready, and nothing re-read it, so the exposure loop spun on the stale lead for 180 s."""
