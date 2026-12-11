@@ -141,11 +141,11 @@ class OscillationGuard:
             return None
         distinct = sorted(self._run_objectives)
         last = max(self._run_objectives, key=self._run_objectives.get)
-        # The one to keep is the highest priority (ties: the one chosen last). A lone objective is kept only when it is mandatory: an optional
-        # or resource objective that is the only thing happening with nothing changing is the thing to set aside.
+        # The one to keep is the highest priority (ties: the one chosen last). A lone objective is the work being done, so it is kept (the dead
+        # end is still on record) unless it is a restock, which already gives itself up when it cannot be completed.
         keep = max(distinct, key=lambda name: (priority(name), name == last))
         give_ups = tuple(name for name in distinct if name != keep)
-        if len(distinct) == 1 and priority(keep) < 4:
+        if len(distinct) == 1 and str(keep).startswith("restock_"):
             give_ups = (keep,)
         count = self._run_count
         self._history.clear()

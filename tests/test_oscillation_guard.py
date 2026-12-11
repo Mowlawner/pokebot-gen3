@@ -62,9 +62,13 @@ def test_the_controller_blocks_the_pickup_and_keeps_preparation_when_they_swap(m
     monkeypatch.setattr(context, "campaign_blocked_objectives", {}, raising=False)
     monkeypatch.setattr(context, "campaign_blocked_reasons", {}, raising=False)
     fake = SimpleNamespace(_progress_signature=("badges", ()), _refresh_required=False, _tactical_loop=object())
-    with patch.object(controller_module, "_party_experience_total", lambda: 1234), patch(
+    with patch.object(controller_module, "_party_experience_total", lambda: 1234), patch.object(
+        controller_module, "_battle_in_progress", lambda: False
+    ), patch.object(controller_module, "_resource_progress_key", lambda: "same"), patch(
         "modules.state_capture.capture_stall_state"
-    ) as capture, patch.object(controller_module, "print_always") as log:
+    ) as capture, patch.object(
+        controller_module, "print_always"
+    ) as log:
         for index in range(12):
             objective = SimpleNamespace(objective_id=PICKUP if index % 2 else PREPARE)
             CampaignController._observe_objective_oscillation(fake, SimpleNamespace(objective=objective))
@@ -84,9 +88,16 @@ def test_one_objective_repeating_with_nothing_changing_is_a_dead_end():
     assert found is None
     found = guard.observe("restock_recovery_items", ("same",))
     assert found is not None and found.kind == "no_progress"
-    assert found.give_ups == (
-        "restock_recovery_items",
-    )  # a resource objective alone with nothing changing is the thing to set aside
+    assert found.give_ups == ("restock_recovery_items",)  # a restock alone with nothing changing gives itself up
+
+
+def test_a_lone_preparation_objective_is_the_work_being_done_and_is_not_set_aside():
+    """Run 201408: prepare_brock alone, training in the Forest, was set aside nine times."""
+
+    from modules.nuzlocke.oscillation_guard import DEFAULT_STALL_WINDOW
+
+    found = feed(OscillationGuard(), ["prepare_brock"] * DEFAULT_STALL_WINDOW)
+    assert found is not None and found.commit_to == "prepare_brock" and found.give_ups == ()
 
 
 def test_a_lone_mandatory_objective_is_kept_not_set_aside():
@@ -130,7 +141,13 @@ def test_the_controller_defers_a_lone_restock_that_makes_no_progress(monkeypatch
     fake = SimpleNamespace(_progress_signature=("badges", ()), _refresh_required=False, _tactical_loop=object())
     with patch.object(controller_module, "_party_experience_total", lambda: 1234), patch.object(
         controller_module, "_player_position_key", lambda: ((1, 0), (7, 13))
-    ), patch("modules.state_capture.capture_stall_state") as capture, patch.object(controller_module, "print_always"):
+    ), patch.object(controller_module, "_battle_in_progress", lambda: False), patch.object(
+        controller_module, "_resource_progress_key", lambda: "same"
+    ), patch(
+        "modules.state_capture.capture_stall_state"
+    ) as capture, patch.object(
+        controller_module, "print_always"
+    ):
         selection = SimpleNamespace(objective=SimpleNamespace(objective_id="restock_recovery_items"))
         for index in range(DEFAULT_STALL_WINDOW):
             monkeypatch.setattr(context, "frame", index * 60, raising=False)  # sixty selections over an hour of frames
@@ -158,3 +175,56 @@ def test_the_same_selections_spread_over_half_a_minute_are_a_dead_end():
     for index in range(DEFAULT_STALL_WINDOW):
         found = guard.observe("restock_recovery_items", ("same",), index * (DEFAULT_STALL_FRAMES // 30)) or found
     assert found is not None and found.kind == "no_progress"
+
+
+def _run_controller(
+    monkeypatch, selections, *, battle=False, resources=lambda frame: "same", objective="restock_recovery_items"
+):
+    """Feed ``selections`` frames of one objective through the real controller hook; returns how many dead ends were captured."""
+
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from modules.context import context
+    from modules.nuzlocke import campaign_controller as controller_module
+    from modules.nuzlocke.campaign_controller import CampaignController
+
+    monkeypatch.setattr(context, "campaign_restock_deferral", None, raising=False)
+    monkeypatch.setattr(context, "campaign_blocked_objectives", {}, raising=False)
+    monkeypatch.setattr(context, "campaign_blocked_reasons", {}, raising=False)
+    fake = SimpleNamespace(_progress_signature=("badges", ()), _refresh_required=False, _tactical_loop=object())
+    current = {"frame": 0}
+    with patch.object(controller_module, "_party_experience_total", lambda: 1234), patch.object(
+        controller_module, "_player_position_key", lambda: ((1, 0), (7, 13))
+    ), patch.object(controller_module, "_battle_in_progress", lambda: battle), patch.object(
+        controller_module, "_resource_progress_key", lambda: resources(current["frame"])
+    ), patch(
+        "modules.state_capture.capture_stall_state"
+    ) as capture, patch.object(
+        controller_module, "print_always"
+    ):
+        selection = SimpleNamespace(objective=SimpleNamespace(objective_id=objective))
+        for index in range(selections):
+            current["frame"] = index * 60
+            monkeypatch.setattr(context, "frame", index * 60, raising=False)
+            CampaignController._observe_objective_oscillation(fake, selection)
+    return capture.call_count
+
+
+def test_a_viridian_center_visit_changes_hp_pp_money_and_bag_so_it_is_not_a_dead_end(monkeypatch):
+    """Run 201408 fired twice in the Viridian Center: healing and buying move none of EXP, position or story, only HP/PP, money and the bag."""
+
+    assert _run_controller(monkeypatch, 200, resources=lambda frame: frame // 600) == 0
+
+
+def test_selections_made_during_a_battle_are_not_observed(monkeypatch):
+    """Run 201408 fired nine times on prepare_brock standing still in battle: EXP only changes when the battle ends."""
+
+    assert _run_controller(monkeypatch, 200, battle=True, objective="prepare_brock") == 0
+
+
+def test_a_training_objective_with_nothing_changing_outside_battle_is_recorded_but_kept(monkeypatch):
+    from modules.context import context
+
+    assert _run_controller(monkeypatch, 80, objective="prepare_brock") == 1
+    assert context.campaign_blocked_objectives == {}  # the lone objective being done is not set aside

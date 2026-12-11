@@ -356,6 +356,36 @@ def _party_experience_total() -> int | None:
         return None
 
 
+def _resource_progress_key():
+    """What a Center visit, a purchase or a bag change alters: each party member's HP and move PP, the wallet, and the bag contents.
+
+    Healing or shopping changes none of experience, position or story progress, so without this the no-progress detector read a Center visit as a dead end.
+    """
+
+    try:
+        from modules.items import get_item_bag
+        from modules.player import get_player_avatar
+        from modules.pokemon_party import get_party
+
+        party = tuple(
+            (int(pokemon.current_hp), tuple(int(move.pp) for move in pokemon.moves if move is not None))
+            for pokemon in get_party()
+            if not getattr(pokemon, "is_egg", False)
+        )
+        return (party, get_player_avatar().money, hash(bytes(get_item_bag()._data)))
+    except Exception:  # a progress key is only an aid
+        return None
+
+
+def _battle_in_progress() -> bool:
+    try:
+        from modules.battle_state import battle_is_active
+
+        return bool(battle_is_active())
+    except Exception:
+        return False
+
+
 class CampaignControllerStatus(Enum):
     """Lifecycle status exposed by the campaign controller."""
 
@@ -6340,9 +6370,11 @@ class CampaignController:
 
                 guard = self._oscillation_guard = OscillationGuard()
             objective_id = getattr(getattr(selection, "objective", None), "objective_id", None)
+            if _battle_in_progress():
+                return  # a battle is the work being done: experience only changes when it ends, so selections during it say nothing
             found = guard.observe(
                 objective_id,
-                (self._progress_signature, _party_experience_total(), _player_position_key()),
+                (self._progress_signature, _party_experience_total(), _player_position_key(), _resource_progress_key()),
                 getattr(context, "frame", None),
             )
             if found is None:
