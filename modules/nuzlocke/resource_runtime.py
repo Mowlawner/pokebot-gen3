@@ -597,6 +597,24 @@ def party_is_restored() -> bool:
     )
 
 
+def party_needs_center() -> bool:
+    """Whether a Center visit would restore anything: missing HP, a status, or damaging-move PP short for the road.
+
+    ``party_is_restored`` sees HP and status only. A recovery planned because the party's damaging-move PP is short (readiness counts
+    that as a reason to heal) found a "restored" party at the start of its own execution, returned without moving, and was reported as
+    a success, so the objective that asked for it asked again, 438 times in supervised run 190802 (Viridian Forest, PP 19/35 on Peck).
+    """
+
+    if not party_is_restored():
+        return True
+    try:
+        from .healing_benefit import PERMISSIVE_DIFFICULTY, heal_benefit, supplies_from_pokemon
+
+        return heal_benefit(supplies_from_pokemon(get_party()), PERMISSIVE_DIFFICULTY).should_heal
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        return False
+
+
 def execute_heal_party() -> Iterator[object]:
     """Observation/action slice for HEAL_PARTY.
 
@@ -604,7 +622,7 @@ def execute_heal_party() -> Iterator[object]:
     source's concrete location is only used to reach it; the interaction is
     then handled one bounded action at a time by the common agent executor.
     """
-    if party_is_restored():
+    if not party_needs_center():
         # A full party does not need a nurse interaction, but a Center visit
         # is still a useful opportunity to collect medicine from Emerald's
         # item PC. The helper is a no-op outside a Center, so this does not
@@ -5751,7 +5769,7 @@ def execute_planned_recovery(
         yield from _execute_recovery_pc_cleanup()
         context.campaign_recovery_phase = None
         return
-    if party_is_restored():
+    if not party_needs_center():
         # Recovery can be requested for a supply/readiness boundary after the
         # party has already been restored by an intervening action. Continue
         # only when stored medicine makes the already-selected Center visit

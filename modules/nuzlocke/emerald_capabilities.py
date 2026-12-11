@@ -4248,6 +4248,11 @@ def _undefeated_money_trainer(observation):
 
 
 _FUNDING_HEAL_WAIT_FRAMES = 240
+# A funding fight waits on a heal it asked for. When the heal has been requested this many times in a row and the party still would benefit,
+# the prerequisite is not being satisfied (it ran and changed nothing, or it never runs): release the funding attempt rather than ask again.
+# Supervised run 190802 asked 438 times; each recovery returned at once because the party was at full HP with short PP.
+_FUNDING_HEAL_MAX_REQUESTS = 3
+_funding_heal_requests = 0
 
 
 def _party_needs_healing_before_funding() -> bool:
@@ -4274,8 +4279,17 @@ def _await_healing_before_funding() -> Iterator[object]:
     for money anyway is the run-18 failure, so the funding attempt is released instead.
     """
 
+    global _funding_heal_requests
     if not _party_needs_healing_before_funding():
+        _funding_heal_requests = 0
         return
+    if _funding_heal_requests >= _FUNDING_HEAL_MAX_REQUESTS:
+        _funding_heal_requests = 0
+        raise RuntimeError(
+            f"The party still needs healing after {_FUNDING_HEAL_MAX_REQUESTS} requests for a Center before a funding fight; "
+            "the heal is not being satisfied, so funding is released"
+        )
+    _funding_heal_requests += 1
     controller = getattr(getattr(context, "bot_mode_instance", None), "controller", None)
     request = getattr(controller, "request_recovery_after_wild_battle", None)
     if callable(request):

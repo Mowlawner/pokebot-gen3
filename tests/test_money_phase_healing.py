@@ -85,6 +85,13 @@ def _drive(generator, limit=400):
     raise AssertionError("the generator did not finish")
 
 
+@pytest.fixture(autouse=True)
+def _fresh_funding_request_count():
+    capabilities._funding_heal_requests = 0
+    yield
+    capabilities._funding_heal_requests = 0
+
+
 def _gate(needs_sequence):
     controller = _Controller()
     answers = iter(needs_sequence)
