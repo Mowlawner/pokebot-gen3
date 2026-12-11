@@ -1,0 +1,44 @@
+#!/bin/bash
+# Five-game first-badge validation, one game at a time (never two emulators at once).
+#
+# Usage: tools/run_validation_chain.sh ROUND_LABEL FREEZE_COMMIT
+#   e.g. nohup tools/run_validation_chain.sh r8 bbe3641c &
+#
+# FireRed, LeafGreen stop after defeat_brock; Emerald, Ruby, Sapphire after defeat_roxanne (150 minutes each). The chain stops at the first game
+# that does not complete. Output goes to ${NUZBOT_SUPERVISED_ROOT:-$HOME/nuzbot-supervised}: per-game <label>_<game>.out, one summary line per
+# game in <label>_chain.log (CHAIN_DONE at the end), and the supervised run events/stdout/profile logs. Refuses to run unless HEAD descends from FREEZE_COMMIT with modules/ unchanged.
+set -u
+if [ $# -ne 2 ]; then
+  echo "usage: $0 ROUND_LABEL FREEZE_COMMIT" >&2
+  exit 2
+fi
+LABEL=$1
+FREEZE=$2
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+export NUZBOT_SUPERVISED_ROOT=${NUZBOT_SUPERVISED_ROOT:-$HOME/nuzbot-supervised}
+OUT=$NUZBOT_SUPERVISED_ROOT
+PYTHON=${PYTHON:-python}
+mkdir -p "$OUT"
+cd "$REPO" || exit 2
+HEAD_SHA=$(git rev-parse HEAD)
+if ! git merge-base --is-ancestor "$FREEZE" HEAD || ! git diff --quiet "$FREEZE" HEAD -- modules; then
+  echo "HEAD $HEAD_SHA differs from freeze commit $FREEZE under modules/ (or is not a descendant); refusing to validate a different bot" >&2
+  exit 2
+fi
+LOG="$OUT/${LABEL}_chain.log"
+echo "round $LABEL freeze $HEAD_SHA started $(date)" >> "$LOG"
+rm -f "$OUT/stall_watch.fired"
+"$PYTHON" tools/stall_watch.py "$OUT" >/dev/null 2>&1 &
+WATCH=$!
+trap 'kill $WATCH 2>/dev/null' EXIT
+run() { # name profile stop-objective
+  "$PYTHON" tools/supervised_run.py --profile "$2" --speed 0 --minutes 150 --stop-after "$3" --frame-time-log > "$OUT/${LABEL}_$1.out" 2>&1
+  echo "$1 $(grep '^stopped' "$OUT/${LABEL}_$1.out")" >> "$LOG"
+  grep -q "^stopped: objective $3 completed" "$OUT/${LABEL}_$1.out"
+}
+run firered diag_firered_random defeat_brock || exit 1
+run leafgreen diag_leafgreen_boot defeat_brock || exit 1
+run emerald diag_emerald_boot defeat_roxanne || exit 1
+run ruby diag_ruby_boot defeat_roxanne || exit 1
+run sapphire diag_sapphire_boot defeat_roxanne || exit 1
+echo CHAIN_DONE >> "$LOG"
