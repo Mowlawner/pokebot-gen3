@@ -2749,7 +2749,57 @@ _BEYOND_ANY_CENTER = 10**9
 _NO_WAY_OUT = {"no_way_out": True}
 
 
-def _walking_cost_to_nearest_center(world, start, training_map, candidates) -> dict | None:
+_CENTER_COST_JOB: dict = {}
+_CENTER_COST_HOLD_LIMIT_SECONDS = 20.0
+
+
+def _walking_cost_to_nearest_center(world, start, training_map, candidates, *, snapshot=None) -> dict | None:
+    """``_walking_cost_now``, on a worker while an asynchronous planning pass waits for it.
+
+    The trainer-safe search to each Center door and the walk from every grass tile took 0.6-0.8 s of the frame thread at every preparation
+    goal (frame bench 2026-12-11). In an ``"async"`` pass with the overworld ``snapshot`` the world was built from, the same function runs on
+    a worker with the same arguments (its routes from the route tables, built in the call as in a synchronous pass) and the pass is held
+    (``PlanningRoutePending``) until it is done; the retried pass, from the same snapshot, takes its answer. Otherwise it runs here.
+    """
+
+    from modules.world_navigation import planning_pass_mode
+
+    if snapshot is None or planning_pass_mode() != "async":
+        return _walking_cost_now(world, start, training_map, candidates)
+    from modules.world_navigation import PlanningRoutePending
+
+    key = (start, _map_id_value(training_map), tuple(candidates))
+    job = _CENTER_COST_JOB
+    if job.get("snapshot") is snapshot and job.get("key") == key:
+        future = job["future"]
+        if future.done():
+            return future.result()
+        if monotonic() - job["started"] < _CENTER_COST_HOLD_LIMIT_SECONDS:
+            raise PlanningRoutePending("nearest-Center pricing is running on the worker")
+        return _walking_cost_now(
+            world, start, training_map, candidates
+        )  # a worker this slow is not waited for any longer
+    executor = job.get("executor")
+    if executor is None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nuzbot-centercost")
+
+    def run():
+        from modules.stutter_trace import suppress_background_instrumentation
+        from modules.world_navigation import planning_pass
+
+        with suppress_background_instrumentation(), planning_pass("sync"):
+            return _walking_cost_now(world, start, training_map, candidates)
+
+    _CENTER_COST_JOB.clear()
+    _CENTER_COST_JOB.update(
+        executor=executor, snapshot=snapshot, key=key, started=monotonic(), future=executor.submit(run)
+    )
+    raise PlanningRoutePending("nearest-Center pricing started on the worker")
+
+
+def _walking_cost_now(world, start, training_map, candidates) -> dict | None:
     """Walking cost from each grass tile to the nearest Center a trainer-safe route can reach, or ``None`` when it cannot be judged.
 
     Owner, 2026-11-24: a grass spot should be as close to a Center as the safety rules allow, because every heal is a round trip.
@@ -2886,7 +2936,9 @@ def _preparation_navigation_goal(
         )
         return None, f"{trainer_id}: {reason}"
     center_costs = (
-        _walking_cost_to_nearest_center(world, start, training_map, training_candidates) if allow_wild else None
+        _walking_cost_to_nearest_center(world, start, training_map, training_candidates, snapshot=overworld)
+        if allow_wild
+        else None
     )
     require_a_way_out(center_costs, training_map)
     candidates = sorted(

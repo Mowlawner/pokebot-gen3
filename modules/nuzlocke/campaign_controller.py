@@ -3551,7 +3551,8 @@ class CampaignController:
 
         A planning pass that needs a route table still being built (``PlanningRoutePending``) is abandoned whole: the refresh stays required
         with the reason it was serving and ``planning_held`` is set, so ``step`` idles (no input, no tactical step) and the same refresh runs
-        again on a later frame, from the same campaign state because nothing moved in between.
+        again on a later frame. The bot does nothing in between, so the pass then reads the state the game settled into on its own (a step
+        already in progress finishing, facts read after a load or a battle), never one the bot moved.
         """
 
         self.planning_held = False
@@ -3560,17 +3561,13 @@ class CampaignController:
         except PlanningRoutePending as pending:
             self.planning_held = True
             self._refresh_required = True
-            self.transition_reason = "planning waits for a route table"
             if getattr(self, "_planning_hold_reported", None) is None:
                 self._planning_hold_reported = getattr(context, "frame", None)
                 # Idle means idle: a walking loop holds its direction button across frames, and while nothing steps the loop the game
                 # would keep walking it. The buttons come back when the hold ends, if the same loop is still mounted.
                 emulator = getattr(context, "emulator", None)
                 held = emulator.reset_held_buttons() if emulator is not None else 0
-                self._planning_hold_buttons = (
-                    id(self._tactical_loop) if self._tactical_loop is not None else None,
-                    held,
-                )
+                self._planning_hold_buttons = (self._tactical_loop, held)
                 print_always(
                     lambda: (
                         "CAMPAIGN_PLANNING_HELD: "
@@ -7247,10 +7244,10 @@ class CampaignController:
                 held_since = getattr(self, "_planning_hold_reported", None)
                 if held_since is not None:
                     self._planning_hold_reported = None
-                    loop_id, held = getattr(self, "_planning_hold_buttons", (None, 0))
+                    held_loop, held = getattr(self, "_planning_hold_buttons", None) or (None, 0)
                     self._planning_hold_buttons = None
                     emulator = getattr(context, "emulator", None)
-                    if held and emulator is not None and loop_id is not None and id(self._tactical_loop) == loop_id:
+                    if held and emulator is not None and held_loop is not None and self._tactical_loop is held_loop:
                         emulator.restore_held_buttons(held)
                     print_always(
                         lambda: (

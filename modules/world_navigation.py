@@ -103,8 +103,8 @@ def defer_unready_routes():
 class PlanningRoutePending(BaseException):
     """A campaign planning pass needs a port-checked route whose table is still being built on the route-table worker.
 
-    The pass is abandoned whole and run again, from the same campaign state, once the table is there: the controller idles (no input, no
-    tactical step) in the meantime, so no decision is ever made on a partial answer. A ``BaseException`` on purpose: planning code that
+    The pass is abandoned whole and run again once the table is there: the controller idles (no input, no tactical step) in the meantime,
+    so no decision is ever made on a partial answer. A ``BaseException`` on purpose: planning code that
     catches ``Exception`` (or ``RuntimeError``, which ``RouteNotReady`` is) to fall back to "cannot judge" must not turn "no answer yet"
     into an answer, or cache it as one.
     """
@@ -542,7 +542,9 @@ class WorldMapGraph:
             # does not cover (a destination tile, an interior preference, the same map) and for the moments before a background table is ready.
             pass_mode = getattr(_planning, "mode", None)
             table_key = (source_map, from_coordinate, capabilities, id(self.reachability))
-            if pass_mode == "sync" and table_key not in self._table_failed:
+            if pass_mode is not None and table_key in self._table_failed:
+                table = None  # a planning pass answers a table that cannot be built with the per-destination search
+            elif pass_mode == "sync":
                 # A synchronous planning pass reads the same table an asynchronous one waits for, built here when it is missing.
                 table = self._port_tables.get(table_key)
                 if table is None:
@@ -601,6 +603,15 @@ class WorldMapGraph:
     ) -> "_PortTable | None":
         """The built route table for a route from this tile (its walking area's representative), or ``None``; ``request`` queues a missing one."""
 
+        key = self._table_key(source_map, from_coordinate, capabilities)
+        table = self._port_tables.get(key)
+        if table is None and request:
+            table = self._port_table(key[0], key[1], key[2])
+        return table
+
+    def _table_key(self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> tuple:
+        """The route-table key ``route`` uses for a port-checked route from this tile: its walking area's representative tile."""
+
         capabilities = frozenset(capabilities)
         if from_coordinate is not None and self.reachability is not None:
             representative = getattr(self.reachability, "region_representative", None)
@@ -609,11 +620,7 @@ class WorldMapGraph:
                     from_coordinate = representative(source_map, from_coordinate, capabilities)
                 except Exception:  # an unreadable map keeps the exact tile, as ``route`` does
                     pass
-        key = (source_map, from_coordinate, capabilities, id(self.reachability))
-        table = self._port_tables.get(key)
-        if table is None and request:
-            table = self._port_table(source_map, from_coordinate, capabilities)
-        return table
+        return (source_map, from_coordinate, capabilities, id(self.reachability))
 
     def planning_need_not_wait(
         self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset
@@ -621,15 +628,7 @@ class WorldMapGraph:
         """Whether a planning pass should stop waiting for this tile's table: its build failed, or the wait reached the hold limit (``route``
         then answers without it, as it would in a synchronous pass)."""
 
-        capabilities = frozenset(capabilities)
-        if from_coordinate is not None and self.reachability is not None:
-            representative = getattr(self.reachability, "region_representative", None)
-            if callable(representative):
-                try:
-                    from_coordinate = representative(source_map, from_coordinate, capabilities)
-                except Exception:
-                    pass
-        key = (source_map, from_coordinate, capabilities, id(self.reachability))
+        key = self._table_key(source_map, from_coordinate, capabilities)
         if key in self._table_failed:
             return True
         now = time.monotonic()
@@ -682,6 +681,9 @@ class WorldMapGraph:
         started = time.perf_counter()
         table = _PortTable.build(self, source_map, from_coordinate, capabilities)
         self._port_tables[key] = table
+        self._table_waits.pop(
+            key, None
+        )  # a later wait for this key (after the table cache is cleared) starts its own clock
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         if elapsed_ms >= 5.0:
             try:

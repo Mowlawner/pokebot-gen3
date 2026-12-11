@@ -175,15 +175,20 @@ def record_decisions(decisions: list) -> None:
         )
 
     def state_key(state, *a, **k):
-        # The session id is minted per process; it names the run, it is not a game input (and is the same in both modes).
+        # The session id is minted per process; it names the run, it is not a game input (and is the same in both modes). The selection
+        # also reads two controller facts outside the state, the ones ``_select_campaign`` adds to its own cache key.
+        extra = (
+            repr(getattr(context, "campaign_restock_deferral", None)),
+            repr(sorted(getattr(context, "campaign_blocked_objectives", None) or ())),
+        )
         if dataclasses.is_dataclass(state):
             fields = [
                 (field.name, getattr(state, field.name))
                 for field in dataclasses.fields(state)
                 if field.name not in ("session_id", "known_session_ids")
             ]
-            return (repr(fields), a, k)
-        return (repr(state), a, k)
+            return (repr(fields), extra, a, k)
+        return (repr(state), extra, a, k)
 
     wrap(campaign_mode, "plan_campaign", "plan_campaign", state_key, selection_summary)
     for name in ("_preparation_navigation_goal", "_preparation_goal_for_area"):

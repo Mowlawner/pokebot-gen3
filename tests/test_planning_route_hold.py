@@ -239,7 +239,7 @@ def test_refresh_turns_a_pending_planning_pass_into_a_hold_with_the_reason_kept(
         assert controller._refresh_required is True
         assert controller._refresh_required_reason == "objective_completed"  # the refresh it was serving runs again
         assert emulator.held == 0
-        assert controller._planning_hold_buttons == (id(loop), 0b100)
+        assert controller._planning_hold_buttons == (loop, 0b100)
         done = controller.refresh()
     assert controller.planning_held is False
     assert done.status == "ready"
@@ -323,3 +323,36 @@ def test_a_hold_that_reaches_its_limit_builds_the_table_in_the_call():
     gate.set()
     if world._table_executor is not None:
         world._table_executor.shutdown(wait=True)
+
+
+def test_nearest_center_pricing_runs_on_a_worker_while_an_async_pass_holds_and_answers_like_the_call():
+    from modules.nuzlocke import resource_runtime
+
+    gate = threading.Event()
+    seen = []
+
+    def priced(world, start, training_map, candidates):
+        seen.append((threading.current_thread().name, planning_pass_mode()))
+        gate.wait(5.0)
+        return {tile: 10 * tile[0] for tile in candidates}
+
+    snapshot = object()
+    arguments = (object(), ((1, 0), (5, 9)), (1, 0), ((1, 2), (3, 4)))
+    resource_runtime._CENTER_COST_JOB.clear()
+    with patch.object(resource_runtime, "_walking_cost_now", side_effect=priced):
+        with planning_pass("async"):
+            with pytest.raises(PlanningRoutePending):
+                resource_runtime._walking_cost_to_nearest_center(*arguments, snapshot=snapshot)
+            with pytest.raises(PlanningRoutePending):  # still running: the retried pass is held again
+                resource_runtime._walking_cost_to_nearest_center(*arguments, snapshot=snapshot)
+            gate.set()
+            resource_runtime._CENTER_COST_JOB["future"].result(5.0)
+            held = resource_runtime._walking_cost_to_nearest_center(*arguments, snapshot=snapshot)
+        called = resource_runtime._walking_cost_to_nearest_center(*arguments)
+    assert held == called == {(1, 2): 10, (3, 4): 30}
+    assert (
+        seen[0][0].startswith("nuzbot-centercost") and seen[0][1] == "sync"
+    )  # the worker reads tables like a synchronous pass
+    assert len(seen) == 2  # once on the worker, once in the plain call; the held retries reused the worker's answer
+    resource_runtime._CENTER_COST_JOB["executor"].shutdown(wait=True)
+    resource_runtime._CENTER_COST_JOB.clear()
