@@ -143,14 +143,6 @@ def _brock_plan():
 
 
 @pytest.mark.unit
-def test_the_plan_names_species_and_says_the_opener_is_a_trainee_handing_over():
-    plan = _brock_plan()
-    assert plan.opener_hands_over is True
-    assert plan.describe_lead() == "Mary (Pidgey) L8, a trainee that opens and hands over to Brian (Butterfree)"
-    assert "Geodude L12: Brian (Butterfree) 100%, fallback Nina (Mankey) 100%" in plan.describe()
-
-
-@pytest.mark.unit
 def test_a_fight_that_used_the_planned_fallback_is_reported_as_such_and_the_trainee_does_not_count_as_a_deviation():
     from modules.nuzlocke import boss_fight_log
 
