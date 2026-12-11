@@ -261,3 +261,18 @@ def test_sigusr1_asks_for_a_state_when_the_handler_is_installed(monkeypatch):
     finally:
         signal.signal(signal.SIGUSR1, previous)
         state_capture.reset()
+
+
+def test_guard_captures_do_not_use_up_the_budget_of_a_real_stall():
+    """Run 000912: two objective_oscillation captures were on disk when the controller stalled for good, and the stall itself saved nothing."""
+
+    emulator = MagicMock()
+    with patch("modules.context.context", SimpleNamespace(emulator=emulator, frame=9)), patch(
+        "modules.console.print_always"
+    ):
+        assert state_capture.capture_stall_state("objective_oscillation") is True
+        assert state_capture.capture_stall_state("objective_oscillation") is True
+        assert state_capture.capture_stall_state("objective_oscillation") is False
+        assert state_capture.capture_stall_state("controller_stalled") is True
+        assert state_capture.capture_stall_state("soft_reset_no_progress") is True
+        assert state_capture.capture_stall_state("controller_stalled") is False

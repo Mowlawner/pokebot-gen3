@@ -59,6 +59,11 @@ def capture_state_for(objective_id) -> bool:
 STALL_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_STALL"
 _MAX_STALL_CAPTURES = 2
 _stall_captures = 0
+# The no-progress guard's own captures (``objective_oscillation``) are a diagnostic of planning noise, not a stall. They have their own budget so
+# they cannot use up the one meant for a real stall (validation run 000912 stalled for good with two guard captures already on disk and nothing
+# saved of the stall itself).
+_GUARD_CAPTURE_REASONS = frozenset({"objective_oscillation"})
+_guard_captures = 0
 
 
 def capture_stall_state(reason: str) -> bool:
@@ -69,10 +74,17 @@ def capture_stall_state(reason: str) -> bool:
     existed only for the minutes the run was alive; with the state on disk the planners can be re-run against it from a prompt.
     """
 
-    global _stall_captures
-    if os.environ.get(STALL_ENVIRONMENT_VARIABLE, "1") == "0" or _stall_captures >= _MAX_STALL_CAPTURES:
+    global _stall_captures, _guard_captures
+    if os.environ.get(STALL_ENVIRONMENT_VARIABLE, "1") == "0":
         return False
-    _stall_captures += 1
+    if reason in _GUARD_CAPTURE_REASONS:
+        if _guard_captures >= _MAX_STALL_CAPTURES:
+            return False
+        _guard_captures += 1
+    else:
+        if _stall_captures >= _MAX_STALL_CAPTURES:
+            return False
+        _stall_captures += 1
     try:
         from modules.console import print_always
         from modules.context import context
@@ -229,11 +241,12 @@ def poll_capture_request() -> bool:
 def reset() -> None:
     """Forget what was captured (a test)."""
 
-    global _stall_captures, _battle_captures, _boss_plan_captures, _requested, _poll_frames
+    global _stall_captures, _guard_captures, _battle_captures, _boss_plan_captures, _requested, _poll_frames
     _requested = False
     _poll_frames = 0
     _boss_plan_captures = 0
     _boss_plan_signatures.clear()
     _captured.clear()
     _stall_captures = 0
+    _guard_captures = 0
     _battle_captures = 0
