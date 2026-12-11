@@ -310,6 +310,43 @@ def _block_optional_objective_id(controller, objective_id: str, reason: str) -> 
     return True
 
 
+def _set_aside_objective(controller, objective_id: str, reason: str) -> str | None:
+    """Set one objective aside so the frontier moves on; returns how (``blocked`` or ``deferred``) or ``None`` when it is mandatory.
+
+    An optional objective is blocked until the campaign next makes progress. A restock is deferred on the current map (a map change reopens
+    it), which is how a restock that cannot be funded already gives itself up. Mandatory work is never set aside.
+    """
+
+    if _block_optional_objective_id(controller, objective_id, reason):
+        return "blocked"
+    if objective_id in _RESTOCK_OBJECTIVE_IDS:
+        position = _player_position_key()
+        if position is None:
+            return None
+        # The marker ``campaign_objectives._restock_is_deferred_on_current_map`` reads; a map change clears it.
+        context.campaign_restock_deferral = (objective_id, position[0])
+        print_always(
+            lambda: f"CAMPAIGN_RESTOCK_DEFERRED: objective={objective_id!r} map={position[0]!r} reason={reason!r} marker_set=True"
+        )
+        context.campaign_restock_phase = "campaign_resume"
+        context.campaign_restock_owner = None
+        controller._tactical_loop = None
+        controller._refresh_required = True
+        controller._refresh_required_reason = "restock_deferred_by_no_progress_guard"
+        return "deferred"
+    return None
+
+
+def _player_position_key():
+    try:
+        from modules.player import get_player_avatar
+
+        avatar = get_player_avatar()
+        return (avatar.map_group_and_number, avatar.local_coordinates)
+    except Exception:  # a progress key is only an aid
+        return None
+
+
 def _party_experience_total() -> int | None:
     try:
         from modules.pokemon_party import get_party
@@ -6303,14 +6340,30 @@ class CampaignController:
 
                 guard = self._oscillation_guard = OscillationGuard()
             objective_id = getattr(getattr(selection, "objective", None), "objective_id", None)
-            found = guard.observe(objective_id, (self._progress_signature, _party_experience_total()))
+            found = guard.observe(
+                objective_id,
+                (self._progress_signature, _party_experience_total(), _player_position_key()),
+                getattr(context, "frame", None),
+            )
             if found is None:
                 return
-            blocked = _block_optional_objective_id(self, found.give_up, f"oscillated with {found.commit_to}")
+            resolved = {
+                name: _set_aside_objective(self, name, f"{found.kind} with {found.commit_to}")
+                for name in found.give_ups
+            }
             print_always(
                 lambda: (
-                    "CAMPAIGN_OBJECTIVE_OSCILLATION: "
-                    f"{found.describe()} blocked={blocked!r} action='planning problem: the frontier was alternating, not failing'"
+                    f"CAMPAIGN_OBJECTIVE_OSCILLATION: kind={found.kind!r} {found.describe()} resolved={resolved!r} "
+                    + (
+                        "action='planning problem: the frontier was alternating, not failing'"
+                        if found.kind == "swap"
+                        else "action='planning dead end: handoffs repeated with no progress'"
+                    )
+                    + (
+                        ""
+                        if any(resolved.values())
+                        else " unresolved='nothing optional to set aside; the dead end is on record'"
+                    )
                 )
             )
             from modules.state_capture import capture_stall_state
