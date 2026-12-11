@@ -141,11 +141,12 @@ class OscillationGuard:
             return None
         distinct = sorted(self._run_objectives)
         last = max(self._run_objectives, key=self._run_objectives.get)
-        # The one to keep is the highest priority (ties: the one chosen last). A lone objective is the work being done, so it is kept (the dead
-        # end is still on record) unless it is a restock, which already gives itself up when it cannot be completed.
+        # The one to keep is the highest priority (ties: the one chosen last). A lone preparation objective is the work being done, so it is kept
+        # (the dead end is still on record). A lone restock, pickup or encounter hunt is optional errand work: stuck alone with nothing changing
+        # it is set aside (validation run 000912: a Poké Ball pickup alone for 1801 selections was kept and stayed stuck).
         keep = max(distinct, key=lambda name: (priority(name), name == last))
         give_ups = tuple(name for name in distinct if name != keep)
-        if len(distinct) == 1 and str(keep).startswith("restock_"):
+        if len(distinct) == 1 and (str(keep).startswith("restock_") or priority(keep) <= 2):
             give_ups = (keep,)
         count = self._run_count
         self._history.clear()

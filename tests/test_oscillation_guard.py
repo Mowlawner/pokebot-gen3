@@ -91,6 +91,17 @@ def test_one_objective_repeating_with_nothing_changing_is_a_dead_end():
     assert found.give_ups == ("restock_recovery_items",)  # a restock alone with nothing changing gives itself up
 
 
+def test_a_lone_pickup_or_hunt_with_nothing_changing_is_set_aside():
+    """Run 000912: collect_item for a Poké Ball alone, 1801 selections in Viridian Forest, was kept and stayed stuck until a restock moved it."""
+
+    from modules.nuzlocke.oscillation_guard import DEFAULT_STALL_WINDOW
+
+    pickup = "collect_item:MAP_VIRIDIAN_FOREST:ground:5,41:ITEM_POKE_BALL"
+    for lone in (pickup, "obtain_encounter:3:20"):
+        found = feed(OscillationGuard(), [lone] * DEFAULT_STALL_WINDOW)
+        assert found is not None and found.give_ups == (lone,)
+
+
 def test_a_lone_preparation_objective_is_the_work_being_done_and_is_not_set_aside():
     """Run 201408: prepare_brock alone, training in the Forest, was set aside nine times."""
 
