@@ -1230,7 +1230,14 @@ def _stall_context(controller) -> str:
         )
     except Exception as error:  # diagnostics must never break the controller
         interaction_facts = f"interaction=unavailable:{type(error).__name__}"
+    try:
+        from modules.player import player_avatar_uncontrollable_reason
+
+        avatar_blocker = player_avatar_uncontrollable_reason()
+    except Exception as error:  # diagnostics must never break the controller
+        avatar_blocker = f"unavailable:{type(error).__name__}"
     return (
+        f"avatar_blocker={avatar_blocker!r} "
         f"restock_phase={getattr(context, 'campaign_restock_phase', None)!r} "
         f"restock_owner={getattr(context, 'campaign_restock_owner', None)!r} "
         f"restock_deferral={getattr(context, 'campaign_restock_deferral', None)!r} {interaction_facts} "
