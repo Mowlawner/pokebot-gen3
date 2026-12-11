@@ -151,16 +151,82 @@ def _clamp_to_level_band(party, targets: dict) -> dict:
     return {identity: min(int(target), clamped.get(identity, int(target))) for identity, target in targets.items()}
 
 
-def trainer_engagement_declined(trainer_id) -> bool:
-    """Whether ``trainer_id`` was declined with the party as it is now (a level gained since lifts the refusal).
+# Trainers the campaign could not reach: no staging tile exists for them on their map. That is a fact about the map, not about readiness, so it is
+# remembered against the map's state (its trainers' defeat flags) and the field moves the party can use, and a level gained does not lift it.
+# Emerald round 6 retried the unreachable Route 116 trainers 20 times, ~1800 frames each, because every level-up lifted a party-keyed refusal.
+_unreachable_trainer_engagements: TrainerKeyedDict = TrainerKeyedDict()
 
-    The store is a ``TrainerKeyedDict``, so either spelling of the id finds the same record.
+_FIELD_MOVES = ("Cut", "Surf", "Strength", "Rock Smash", "Flash", "Dive", "Waterfall", "Fly")
+
+
+def _field_move_signature() -> tuple:
+    """The field moves the party can use now: which it knows, and which badges are held. A change here can open a route that was closed."""
+
+    try:
+        from modules.pokemon_party import get_party
+
+        party = get_party()
+        known = tuple(move for move in _FIELD_MOVES if party.has_pokemon_with_move(move))
+    except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
+        known = ()
+    badges = []
+    try:
+        from modules.memory import get_event_flag
+
+        badges = [index for index in range(1, 9) if get_event_flag(f"BADGE0{index}_GET")]
+    except Exception:  # an aid: unreadable flags leave the signature to the moves alone
+        badges = []
+    return known, tuple(badges)
+
+
+def _trainer_map_state_signature(map_id) -> tuple | None:
+    """The defeat flags of every trainer on the current map, or ``None`` when the player is not on ``map_id`` (the map cannot be observed from elsewhere)."""
+
+    current = _sample_player_map()
+    if current is None or current != tuple(getattr(map_id, "value", map_id) or ()):
+        return None
+    flags = CampaignController._trainer_flags_on_map()
+    return tuple(sorted(flags.items()))
+
+
+def decline_unreachable_trainer(trainer_id, map_id) -> None:
+    """Remember that ``trainer_id`` has no staging tile on ``map_id`` given the map's trainer flags and the party's field moves."""
+
+    if trainer_id is None:
+        return
+    _unreachable_trainer_engagements[trainer_id] = (
+        getattr(map_id, "value", map_id),
+        _trainer_map_state_signature(map_id),
+        _field_move_signature(),
+    )
+
+
+def _unreachable_still_holds(trainer_id) -> bool:
+    record = _unreachable_trainer_engagements.get(trainer_id)
+    if record is None:
+        return False
+    map_id, map_state, field_moves = record
+    if field_moves != _field_move_signature():
+        return False  # a new field move or badge can open the way
+    if map_state is None:
+        return True  # declined from off the map: nothing observed about the map can have changed yet
+    current_state = _trainer_map_state_signature(map_id)
+    return current_state is None or current_state == map_state  # off the map again: still the state it was declined in
+
+
+def trainer_engagement_declined(trainer_id) -> bool:
+    """Whether ``trainer_id`` is refused now: declined with the party as it is (a level gained since lifts that), or unreachable on a map whose
+    state and the party's field moves are unchanged (a level gained does not lift that).
+
+    The stores are ``TrainerKeyedDict``s, so either spelling of the id finds the same record.
     """
 
     if trainer_id is None:
         return False
     declined = _declined_trainer_engagements.get(trainer_id)
-    return declined is not None and declined == tuple(_preparation_party_signature())
+    if declined is not None and declined == tuple(_preparation_party_signature()):
+        return True
+    return _unreachable_still_holds(trainer_id)
 
 
 def _escalated_preparation_target(last_target: int) -> int:
@@ -1991,7 +2057,7 @@ class CampaignController:
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 
-    def _give_up_unstageable_trainer(self, trainer_id) -> bool:
+    def _give_up_unstageable_trainer(self, trainer_id, map_id=None) -> bool:
         """End a trainer approach that has had no reachable staging tile for ``_ExposureDeferralLog.STUCK_FRAMES``; whether it did.
 
         Only an optional engagement (preparation or an encounter hunt) is given up: the trainer is declined for the current party, exactly as a
@@ -2005,13 +2071,13 @@ class CampaignController:
         # crosses the route to a free HP Up (``collect_item:``), found no staging tile and stood still until the supervisor stopped the run.
         if not objective_id.startswith(("prepare_", "obtain_encounter:", "collect_item:")):
             return False
-        decline_trainer_engagement(trainer_id, _preparation_party_signature())
+        decline_unreachable_trainer(trainer_id, map_id)
         self._refresh_required = True
         self._refresh_required_reason = "trainer_exposure_unstageable"
         print_always(
             lambda: (
                 f"CAMPAIGN_TRAINER_EXPOSURE_GIVEN_UP: trainer={trainer_id!r} objective={objective_id!r} "
-                "reason='no staging tile reachable for 1800 frames' action='decline this trainer for the current party and re-select'"
+                "reason='no staging tile reachable for 1800 frames' action='decline this trainer until the map state or the party's field moves change, and re-select'"
             )
         )
         return True
@@ -2109,7 +2175,7 @@ class CampaignController:
                         # Even the relaxed staging route is gone (validation run 065920, Ruby, Route 116: trainer 18, a retry
                         # backoff that grew until the planning dead end stopped the run). An optional engagement is declined for this
                         # party and re-selected; a mandatory one still raises.
-                        if self._give_up_unstageable_trainer(trainer_id):
+                        if self._give_up_unstageable_trainer(trainer_id, target_map):
                             return
                         raise
                     staging_constraints = narrow_staging_constraints
@@ -2197,7 +2263,7 @@ class CampaignController:
                             "meaning='no staging tile is reachable; the loop is standing still'"
                         )
                     )
-                    if note == "stuck" and self._give_up_unstageable_trainer(trainer_id):
+                    if note == "stuck" and self._give_up_unstageable_trainer(trainer_id, target_map):
                         return
                 yield
                 continue
@@ -2228,7 +2294,7 @@ class CampaignController:
                         # Even the relaxed staging route is gone (validation run 065920, Ruby, Route 116: trainer 18, a retry
                         # backoff that grew until the planning dead end stopped the run). An optional engagement is declined for this
                         # party and re-selected; a mandatory one still raises.
-                        if self._give_up_unstageable_trainer(trainer_id):
+                        if self._give_up_unstageable_trainer(trainer_id, target_map):
                             return
                         raise
                     staging_constraints = narrow_staging_constraints

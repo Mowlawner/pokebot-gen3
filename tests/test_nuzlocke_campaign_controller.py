@@ -646,6 +646,8 @@ class CampaignControllerTests(unittest.TestCase):
         from modules.nuzlocke import campaign_controller as cc
 
         cc._declined_trainer_engagements.clear()
+
+        cc._unreachable_trainer_engagements.clear()
         stuck = cc._ExposureDeferralLog.STUCK_FRAMES
         controller, finished, trainer_id = self._unstageable_exposure("prepare_roxanne", stuck + 5)
         self.assertTrue(finished)
@@ -653,6 +655,7 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertEqual(controller._refresh_required_reason, "trainer_exposure_unstageable")
         self.assertTrue(cc.trainer_engagement_declined(trainer_id))
         cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
 
     def test_an_optional_pickup_whose_route_crosses_an_unstageable_trainer_is_declined_too(self):
         """Validation run 090623 (Emerald): collect_item for an HP Up mounted an exposure loop for a Route 116 trainer and stood still."""
@@ -660,6 +663,8 @@ class CampaignControllerTests(unittest.TestCase):
         from modules.nuzlocke import campaign_controller as cc
 
         cc._declined_trainer_engagements.clear()
+
+        cc._unreachable_trainer_engagements.clear()
         stuck = cc._ExposureDeferralLog.STUCK_FRAMES
         controller, finished, trainer_id = self._unstageable_exposure(
             "collect_item:MAP_ROUTE116:ground:80,8:ITEM_HP_UP", stuck + 5
@@ -667,11 +672,78 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertTrue(finished)
         self.assertTrue(cc.trainer_engagement_declined(trainer_id))
         cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
+
+    def _declined_unreachable(self):
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
+        cc.decline_unreachable_trainer("trainer:(0, 31):24", (0, 31))
+        return cc
+
+    def test_an_unreachable_trainer_stays_declined_when_the_party_levels_up(self):
+        """Emerald round 6 retried the unreachable Route 116 trainers 20 times (~1800 frames each): every level-up lifted the refusal."""
+
+        cc = self._declined_unreachable()
+        self.assertTrue(cc.trainer_engagement_declined("trainer:(0, 31):24"))
+        with patch.object(cc, "_preparation_party_signature", return_value=(("Mudkip", 15, 50),)):
+            self.assertTrue(cc.trainer_engagement_declined("trainer:(0, 31):24"))
+        cc._unreachable_trainer_engagements.clear()
+
+    def test_a_party_keyed_decline_is_still_lifted_by_a_level_gained(self):
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
+        with patch.object(cc, "_preparation_party_signature", return_value=(("Mudkip", 14, 48),)):
+            cc.decline_trainer_engagement("trainer:(0, 31):24", cc._preparation_party_signature())
+            self.assertTrue(cc.trainer_engagement_declined("trainer:(0, 31):24"))
+        with patch.object(cc, "_preparation_party_signature", return_value=(("Mudkip", 15, 50),)):
+            self.assertFalse(cc.trainer_engagement_declined("trainer:(0, 31):24"))
+        cc._declined_trainer_engagements.clear()
+
+    def test_an_unreachable_trainer_is_retried_when_the_party_gains_a_field_move_or_a_badge(self):
+        cc = self._declined_unreachable()
+        with patch.object(cc, "_field_move_signature", return_value=(("Cut",), (1,))):
+            self.assertFalse(cc.trainer_engagement_declined("trainer:(0, 31):24"))
+        cc._unreachable_trainer_engagements.clear()
+
+    def test_an_unreachable_trainer_is_retried_when_the_maps_trainer_state_changes_and_not_when_it_is_elsewhere(self):
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
+        with patch.object(cc, "_trainer_map_state_signature", return_value=(("24:a", False), ("18:b", False))):
+            cc.decline_unreachable_trainer("trainer:(0, 31):24", (0, 31))
+            self.assertTrue(cc.trainer_engagement_declined("trainer:(0, 31):24"))  # on the map, nothing changed
+        with patch.object(cc, "_trainer_map_state_signature", return_value=(("24:a", False), ("18:b", True))):
+            self.assertFalse(cc.trainer_engagement_declined("trainer:(0, 31):24"))  # a neighbouring trainer was beaten
+        with patch.object(cc, "_trainer_map_state_signature", return_value=None):
+            self.assertTrue(
+                cc.trainer_engagement_declined("trainer:(0, 31):24")
+            )  # elsewhere: the map cannot have changed unseen
+        cc._unreachable_trainer_engagements.clear()
+
+    def test_an_unreachable_trainer_is_not_retried_by_leaving_and_returning_to_the_same_map_state(self):
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
+        state = (("24:a", False),)
+        with patch.object(cc, "_trainer_map_state_signature", return_value=state):
+            cc.decline_unreachable_trainer("trainer:(0, 31):24", (0, 31))
+        for observed in (None, state):
+            with patch.object(cc, "_trainer_map_state_signature", return_value=observed):
+                self.assertTrue(cc.trainer_engagement_declined("trainer:(0, 31):24"))
+        cc._unreachable_trainer_engagements.clear()
 
     def test_the_loop_keeps_waiting_before_the_stuck_window_and_never_declines_a_mandatory_battle(self):
         from modules.nuzlocke import campaign_controller as cc
 
         cc._declined_trainer_engagements.clear()
+
+        cc._unreachable_trainer_engagements.clear()
         stuck = cc._ExposureDeferralLog.STUCK_FRAMES
         controller, finished, trainer_id = self._unstageable_exposure("prepare_roxanne", stuck - 10)
         self.assertFalse(finished)
@@ -680,6 +752,7 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertFalse(finished)  # a mandatory objective's trainer is not given up
         self.assertFalse(cc.trainer_engagement_declined(trainer_id))
         cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
 
     def _staging_route_gone(self, objective_id):
         """Run the exposure loop where a staging tile exists but navigation to it always fails (strict and relaxed)."""
@@ -733,15 +806,19 @@ class CampaignControllerTests(unittest.TestCase):
         from modules.nuzlocke import campaign_controller as cc
 
         cc._declined_trainer_engagements.clear()
+
+        cc._unreachable_trainer_engagements.clear()
         controller, outcome, trainer_id = self._staging_route_gone("prepare_roxanne")
         self.assertEqual(outcome, "finished")
         self.assertTrue(cc.trainer_engagement_declined(trainer_id))
         self.assertTrue(controller._refresh_required)
         cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
         controller, outcome, trainer_id = self._staging_route_gone("defeat_roxanne")
         self.assertEqual(outcome, "raised")  # a mandatory battle's trainer is never declined here
         self.assertFalse(cc.trainer_engagement_declined(trainer_id))
         cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
 
     def test_trainer_exposure_asks_for_fresh_readiness_when_no_lead_is_selected_yet(self):
         """Supervised run 6: readiness flipped to pending (lead none) after the party healed, the assessment finished
