@@ -193,3 +193,14 @@ def _emulator_modules_leave_no_emulator_behind(request):
         return
     with _global_state_restored():
         yield
+
+
+@pytest.fixture(autouse=True)
+def _repeated_log_lines_are_per_test():
+    """``print_always`` writes an identical line once per window; a line printed by an earlier test must not hide the same line here."""
+
+    from modules import console
+
+    console._repeat_table.clear()
+    yield
+    console._repeat_table.clear()

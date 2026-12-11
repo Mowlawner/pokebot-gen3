@@ -2118,6 +2118,30 @@ def diagnostic_print(message: str | Callable[[], str], *, trace: bool = False, p
             file.flush()
 
 
+# The same line, character for character, inside this window is written once and counted. A line that repeats identically is one fact being
+# re-stated (supervised run 190802 wrote one funding-heal line 5,318 times), and it buries the lines around it.
+_REPEAT_WINDOW_SECONDS = 30.0
+_REPEAT_TABLE_LIMIT = 512
+_repeat_table: dict[str, list] = {}
+
+
+def _repeat_suffix(rendered: str, now: float) -> str | None:
+    """``""`` for a line to write as is, ``" [repeated N times ...]"`` for the first line after a run of repeats, ``None`` to drop it."""
+
+    entry = _repeat_table.get(rendered)
+    if entry is None:
+        if len(_repeat_table) >= _REPEAT_TABLE_LIMIT:
+            _repeat_table.clear()
+        _repeat_table[rendered] = [now, 0]
+        return ""
+    if now - entry[0] < _REPEAT_WINDOW_SECONDS:
+        entry[1] += 1
+        return None
+    suffix = f" [repeated {entry[1]} more times in the last {now - entry[0]:.0f}s]" if entry[1] else ""
+    entry[0], entry[1] = now, 0
+    return suffix
+
+
 def print_always(message: str | Callable[[], str]) -> None:
     """Print a rare, decisive diagnostic regardless of the debug flags.
 
@@ -2131,6 +2155,12 @@ def print_always(message: str | Callable[[], str]) -> None:
     """
 
     rendered = message() if callable(message) else message
+    from time import monotonic
+
+    suffix = _repeat_suffix(rendered, monotonic())
+    if suffix is None:
+        return
+    rendered += suffix
     from modules import event_log
 
     event_log.record_text(rendered)
