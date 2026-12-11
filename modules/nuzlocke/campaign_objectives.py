@@ -813,6 +813,36 @@ def _objective_is_blocked(state: CampaignState, objective_id: str) -> bool:
     return False
 
 
+def record_restock_deferral(objective_id: str, map_id, owner=None) -> None:
+    """Remember that ``objective_id`` is deferred on ``map_id``, alongside every other restock already deferred there.
+
+    The marker ``campaign_restock_deferral`` holds one ``(objective, map)`` pair, but there are two restock objectives. Deferring
+    ``restock_recovery_items`` made ``restock_pokeballs`` eligible, whose deferral overwrote the marker and made the first eligible again: validation
+    run 015125 swapped them every ~116 frames inside the Viridian Mart for 750,000 frames. The set below keeps both deferred together; the marker
+    stays as the latest pair (it is what the session saves and what the planning cache keys on).
+    """
+
+    owner = context if owner is None else owner  # the caller's own context object (a test patches it per module)
+    deferred = getattr(owner, "campaign_restock_deferred", None)
+    if not isinstance(deferred, dict) or any(known != map_id for known in deferred.values()):
+        deferred = {}
+    deferred[objective_id] = map_id
+    owner.campaign_restock_deferred = deferred
+    owner.campaign_restock_deferral = (objective_id, map_id)
+
+
+def _deferred_restock_map(objective_id: str):
+    """The map ``objective_id`` is deferred on, from the deferred set or the latest marker; ``None`` when it is not deferred."""
+
+    deferred = getattr(context, "campaign_restock_deferred", None)
+    if isinstance(deferred, dict) and objective_id in deferred:
+        return deferred[objective_id]
+    marker = getattr(context, "campaign_restock_deferral", None)
+    if isinstance(marker, tuple) and len(marker) == 2 and marker[0] == objective_id:
+        return marker[1]
+    return None
+
+
 def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str) -> bool:
     """Return whether a failed funding attempt should yield this map to travel.
 
@@ -824,12 +854,10 @@ def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str)
     that produced it, and a map transition clears it.
     """
 
-    marker = getattr(context, "campaign_restock_deferral", None)
-    if not isinstance(marker, tuple) or len(marker) != 2:
+    deferred_map = _deferred_restock_map(objective_id)
+    if deferred_map is None:
         return False
-    deferred_objective, deferred_map = marker
-    if deferred_objective != objective_id:
-        return False
+    deferred_objective = objective_id
     # A transient map-unavailable observation does not establish that the
     # player left the map. Preserve the marker until the next coherent map
     # observation; otherwise the controller can remount the same unfundable
@@ -839,6 +867,7 @@ def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str)
     if state.raw_map.value != deferred_map:
         try:
             context.campaign_restock_deferral = None
+            context.campaign_restock_deferred = {}
         except AttributeError:
             pass
         print_always(

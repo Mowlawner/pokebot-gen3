@@ -67,6 +67,7 @@ class ObjectiveState:
     tactical_owner: str | None = None
     capability_completion_latch: str | None = None
     restock_deferral: tuple | None = None
+    restock_deferred: dict | None = None
     continuation_route: Any = None
     # The funding/restock capability's phase, its owner, and the objective it interrupted (carried across a recovery or a hand-off).
     restock_phase: str | None = None
@@ -185,6 +186,7 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_tactical_owner": ("objective", "tactical_owner"),
     "campaign_capability_completion_latch": ("objective", "capability_completion_latch"),
     "campaign_restock_deferral": ("objective", "restock_deferral"),
+    "campaign_restock_deferred": ("objective", "restock_deferred"),
     "campaign_continuation_route": ("objective", "continuation_route"),
     "campaign_recovery_phase": ("recovery", "phase"),
     "campaign_recovery_observed_triggers": ("recovery", "observed_triggers"),

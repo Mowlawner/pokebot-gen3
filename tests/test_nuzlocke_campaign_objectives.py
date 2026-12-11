@@ -70,6 +70,37 @@ class CampaignObjectiveTests(unittest.TestCase):
         campaign_objectives_module.context = self._previous_objectives_context
         encounter_catalog_module.context = self._previous_catalog_context
 
+    def test_two_restocks_deferred_on_one_map_stay_deferred_together(self):
+        """Validation run 015125: deferring restock_recovery_items made restock_pokeballs eligible, whose deferral overwrote the one-pair marker and made
+        the first eligible again; they swapped every ~116 frames in the Viridian Mart for 750,000 frames."""
+
+        from modules.nuzlocke.campaign_objectives import _restock_is_deferred_on_current_map, record_restock_deferral
+
+        mart = (5, 3)
+        state = SimpleNamespace(raw_map=Fact.known(mart))
+        record_restock_deferral("restock_recovery_items", mart)
+        self.assertTrue(_restock_is_deferred_on_current_map(state, "restock_recovery_items"))
+        self.assertFalse(_restock_is_deferred_on_current_map(state, "restock_pokeballs"))
+        record_restock_deferral("restock_pokeballs", mart)
+        self.assertTrue(_restock_is_deferred_on_current_map(state, "restock_pokeballs"))
+        self.assertTrue(
+            _restock_is_deferred_on_current_map(state, "restock_recovery_items")
+        )  # still deferred, not overwritten
+        # leaving the map releases both
+        outside = SimpleNamespace(raw_map=Fact.known((3, 1)))
+        self.assertFalse(_restock_is_deferred_on_current_map(outside, "restock_pokeballs"))
+        self.assertFalse(_restock_is_deferred_on_current_map(outside, "restock_recovery_items"))
+        self.assertFalse(_restock_is_deferred_on_current_map(state, "restock_recovery_items"))
+
+    def test_a_deferral_recorded_on_another_map_replaces_the_old_set(self):
+        from modules.nuzlocke.campaign_objectives import _restock_is_deferred_on_current_map, record_restock_deferral
+
+        record_restock_deferral("restock_recovery_items", (5, 3))
+        record_restock_deferral("restock_pokeballs", (3, 1))
+        here = SimpleNamespace(raw_map=Fact.known((3, 1)))
+        self.assertTrue(_restock_is_deferred_on_current_map(here, "restock_pokeballs"))
+        self.assertFalse(_restock_is_deferred_on_current_map(here, "restock_recovery_items"))
+
     def test_a_blocked_optional_encounter_drops_out_of_the_frontier_and_a_required_task_never_does(self):
         """Live run 50: an optional encounter its capability kept failing on was handed back to the frontier forever."""
 

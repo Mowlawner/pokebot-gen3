@@ -4632,7 +4632,9 @@ def _defer_restock_on_current_map(objective_id: str, reason: str) -> None:
         map_id = None
     if not isinstance(map_id, tuple) or len(map_id) != 2:
         return
-    context.campaign_restock_deferral = (objective_id, map_id)
+    from .campaign_objectives import record_restock_deferral
+
+    record_restock_deferral(objective_id, map_id, context)
     # Always on: live run 42 repeated an unaffordable restock 49 times in a Poké Mart and the log could not say whether the deferral had
     # been set, cleared or ignored.
     print_always(

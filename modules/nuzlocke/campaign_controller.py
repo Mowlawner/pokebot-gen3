@@ -324,7 +324,9 @@ def _set_aside_objective(controller, objective_id: str, reason: str) -> str | No
         if position is None:
             return None
         # The marker ``campaign_objectives._restock_is_deferred_on_current_map`` reads; a map change clears it.
-        context.campaign_restock_deferral = (objective_id, position[0])
+        from .campaign_objectives import record_restock_deferral
+
+        record_restock_deferral(objective_id, position[0], context)
         print_always(
             lambda: f"CAMPAIGN_RESTOCK_DEFERRED: objective={objective_id!r} map={position[0]!r} reason={reason!r} marker_set=True"
         )
