@@ -321,6 +321,24 @@ def _normalized_status(status: str | None) -> str:
     }.get(normalized, normalized)
 
 
+def _status_deals_residual_damage(status) -> bool:
+    """Poison and burn hurt at the end of every turn. The live game spells them ``poisoned`` / ``burned`` / ``badly poisoned`` (the enum value) while
+    move effects set ``POISON`` / ``BURN``; comparing against only the second spelling meant the search never saw a poisoned Pidgey lose HP
+    (validation run 223601: a poisoned level-5 Pidgey Tackled a Kakuna from 9 HP to 0 with four Antidotes in the bag).
+    """
+
+    value = getattr(status, "value", status)
+    return str(value or "").strip().casefold().replace("_", " ") in {
+        "poison",
+        "poisoned",
+        "badly poisoned",
+        "toxic",
+        "burn",
+        "burned",
+        "burnt",
+    }
+
+
 def _status_is_healthy(status: str | None) -> bool:
     return _normalized_status(status) in {"", "none"}
 
@@ -1881,7 +1899,7 @@ def _apply_residual_damage(state: SearchState) -> SearchState:
     """Apply modeled end-of-turn residual damage as another known branch fact."""
 
     def residual(status: str | None, maximum: int) -> int:
-        return max(1, maximum // 8) if str(status or "").upper() in {"BURN", "POISON"} else 0
+        return max(1, maximum // 8) if _status_deals_residual_damage(status) else 0
 
     player_damage = residual(state.player_status, state.player_max_hp)
     opponent_damage = residual(state.opponent_status, state.opponent_max_hp)
@@ -4802,7 +4820,7 @@ class Expectiminimax:
             state.player_hp > response_ceiling
             and state.battle_objective not in {"avoid", "transit"}
             and state.opponent_hp < progress_baseline
-            and str(state.player_status or "").upper() not in {"BURN", "POISON"}
+            and not _status_deals_residual_damage(state.player_status)
         )
         return _Value(
             score,

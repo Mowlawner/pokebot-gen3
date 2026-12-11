@@ -2617,3 +2617,49 @@ def test_mean_look_holds_without_a_timer_or_damage():
     held = _apply_secondary(_bound_state(), "MEAN_LOOK", target_is_player=True)
     assert held.player_trapped and held.player_bound_turns == 0
     assert _apply_residual_damage(held).player_hp == 32 and _apply_residual_damage(held).player_trapped
+
+
+def _poisoned_pidgey(hp, *, status="poisoned", reserve=True, antidote=True):
+    """Validation run 223601: a level-5 Pidgey (max HP 19) poisoned by Doug's Weedle, Tackling a Kakuna that only Hardens."""
+
+    return SearchState(
+        player_hp=hp,
+        player_max_hp=19,
+        opponent_hp=23,
+        opponent_max_hp=23,
+        player_moves=(SearchMove(0, "Tackle", 4, 4),),
+        opponent_moves=(SearchMove(0, "Harden", 0, 0),),
+        player_status=status,
+        player_party_index=1,
+        player_switches=(
+            (SearchSwitch(0, "Bulbasaur", 30, 30, (SearchMove(0, "Tackle", 4, 4),), 12, "none"),) if reserve else ()
+        ),
+        player_items=(
+            (SearchItem(0, "Antidote", 4, cures_status=True, status_healed=frozenset({"poison", "badly poisoned"})),)
+            if antidote
+            else ()
+        ),
+        battle_objective="defeat",
+    )
+
+
+def test_poison_in_the_games_own_spelling_ticks_at_the_end_of_every_turn():
+    """The live status value is ``poisoned``; the residual-damage check only knew ``POISON``, so a poisoned 1 HP Pidgey 'won' by Tackling."""
+
+    result = Expectiminimax(SearchConfig(max_turns=8)).evaluate(_poisoned_pidgey(1))
+    tackle = next(item for item in result.root_evaluations if item.action_kind == "move")
+    assert tackle.win_probability == 0.0 and tackle.active_faint_probability == 1.0
+    assert result.action_kind in {"switch", "item"}
+
+
+def test_a_poisoned_active_with_an_antidote_and_no_reserve_uses_the_antidote_instead_of_attacking_to_death():
+    for status in ("poisoned", "badly poisoned", "POISON", "poison"):
+        result = Expectiminimax(SearchConfig(max_turns=8)).evaluate(_poisoned_pidgey(5, status=status, reserve=False))
+        assert (result.action_kind, result.action_name) == ("item", "Antidote"), status
+
+
+def test_a_burned_active_loses_hp_each_turn_in_the_games_spelling():
+    state = _poisoned_pidgey(1, status="burned", reserve=True, antidote=False)
+    result = Expectiminimax(SearchConfig(max_turns=8)).evaluate(state)
+    tackle = next(item for item in result.root_evaluations if item.action_kind == "move")
+    assert tackle.active_faint_probability == 1.0
