@@ -654,6 +654,20 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertTrue(cc.trainer_engagement_declined(trainer_id))
         cc._declined_trainer_engagements.clear()
 
+    def test_an_optional_pickup_whose_route_crosses_an_unstageable_trainer_is_declined_too(self):
+        """Validation run 090623 (Emerald): collect_item for an HP Up mounted an exposure loop for a Route 116 trainer and stood still."""
+
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        stuck = cc._ExposureDeferralLog.STUCK_FRAMES
+        controller, finished, trainer_id = self._unstageable_exposure(
+            "collect_item:MAP_ROUTE116:ground:80,8:ITEM_HP_UP", stuck + 5
+        )
+        self.assertTrue(finished)
+        self.assertTrue(cc.trainer_engagement_declined(trainer_id))
+        cc._declined_trainer_engagements.clear()
+
     def test_the_loop_keeps_waiting_before_the_stuck_window_and_never_declines_a_mandatory_battle(self):
         from modules.nuzlocke import campaign_controller as cc
 

@@ -2001,7 +2001,9 @@ class CampaignController:
         """
 
         objective_id = str(self.current_objective_id or "")
-        if not (objective_id.startswith("prepare_") or objective_id.startswith("obtain_encounter:")):
+        # An optional pickup is declined the same way: validation run 090623 (Emerald) mounted an exposure loop for a trainer whose sight line
+        # crosses the route to a free HP Up (``collect_item:``), found no staging tile and stood still until the supervisor stopped the run.
+        if not objective_id.startswith(("prepare_", "obtain_encounter:", "collect_item:")):
             return False
         decline_trainer_engagement(trainer_id, _preparation_party_signature())
         self._refresh_required = True
