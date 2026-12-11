@@ -197,7 +197,7 @@ def _decode_typed(value: Any, annotation: Any) -> Any:
         )
 
     if isinstance(annotation, type) and is_dataclass(annotation) and isinstance(value, dict):
-        hints = get_type_hints(annotation)
+        hints = _type_hints(annotation)
         return annotation(
             **{
                 field.name: _decode_typed(value[field.name], hints.get(field.name, field.type))
@@ -207,6 +207,20 @@ def _decode_typed(value: Any, annotation: Any) -> Any:
         )
 
     return _decode(value)
+
+
+_type_hints_cache: dict[type, dict[str, Any]] = {}
+
+
+def _type_hints(cls: type) -> dict[str, Any]:
+    """``typing.get_type_hints`` per class, computed once: classes do not change while the bot runs, and replaying a campaign's history called it
+    for every event (and every nested dataclass), 0.1-0.3 s frames when the history is hydrated (frame bench 2026-12-11). A failure is not cached,
+    so it raises every time, as before. Callers only read the returned mapping."""
+
+    hints = _type_hints_cache.get(cls)
+    if hints is None:
+        hints = _type_hints_cache[cls] = get_type_hints(cls)
+    return hints
 
 
 def serialize_event(event: Event) -> dict[str, Any]:
@@ -225,7 +239,7 @@ def deserialize_event(data: dict[str, Any]) -> Event:
         raise EventStoreCorruptionError("Unknown or malformed event type")
     try:
         arguments = {}
-        type_hints = get_type_hints(event_type)
+        type_hints = _type_hints(event_type)
         for field in fields(event_type):
             if field.name in data["payload"]:
                 arguments[field.name] = _decode_typed(
