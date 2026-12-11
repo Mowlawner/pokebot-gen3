@@ -2104,6 +2104,11 @@ class CampaignController:
                     ).run()
                 except NavigationError:
                     if staging_constraints is not strict_staging_constraints:
+                        # Even the relaxed staging route is gone (validation run 065920, Ruby, Route 116: trainer 18, a retry
+                        # backoff that grew until the planning dead end stopped the run). An optional engagement is declined for this
+                        # party and re-selected; a mandatory one still raises.
+                        if self._give_up_unstageable_trainer(trainer_id):
+                            return
                         raise
                     staging_constraints = narrow_staging_constraints
                     print_always(
@@ -2218,6 +2223,11 @@ class CampaignController:
                     ).run()
                 except NavigationError:
                     if staging_constraints is not strict_staging_constraints:
+                        # Even the relaxed staging route is gone (validation run 065920, Ruby, Route 116: trainer 18, a retry
+                        # backoff that grew until the planning dead end stopped the run). An optional engagement is declined for this
+                        # party and re-selected; a mandatory one still raises.
+                        if self._give_up_unstageable_trainer(trainer_id):
+                            return
                         raise
                     staging_constraints = narrow_staging_constraints
                     print_always(

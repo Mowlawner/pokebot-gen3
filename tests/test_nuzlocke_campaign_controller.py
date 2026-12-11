@@ -64,6 +64,9 @@ from modules.memory import GameState
 from tests.test_nuzlocke_campaign_objectives import CampaignObjectiveTests
 
 
+from modules.navigation import NavigationError
+
+
 class CampaignControllerTests(unittest.TestCase):
     def setUp(self):
         self.fixture = CampaignObjectiveTests()
@@ -661,6 +664,68 @@ class CampaignControllerTests(unittest.TestCase):
         self.assertFalse(cc.trainer_engagement_declined(trainer_id))
         controller, finished, trainer_id = self._unstageable_exposure("defeat_roxanne", stuck + 5)
         self.assertFalse(finished)  # a mandatory objective's trainer is not given up
+        self.assertFalse(cc.trainer_engagement_declined(trainer_id))
+        cc._declined_trainer_engagements.clear()
+
+    def _staging_route_gone(self, objective_id):
+        """Run the exposure loop where a staging tile exists but navigation to it always fails (strict and relaxed)."""
+
+        from modules.nuzlocke import campaign_controller as cc
+
+        trainer_id = "trainer:(0, 31):18"
+        world = SimpleNamespace(triggers=(), tiles={}, neighbors=lambda location: ())
+        engagement_plan = SimpleNamespace(
+            mode=TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset(), reason="fixture sight line"
+        )
+        observation = SimpleNamespace(
+            overworld=SimpleNamespace(map_id=(0, 31), player_coordinates=(0, 12), controllable=True)
+        )
+
+        class _FailingLoop:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self):
+                raise NavigationError("No legal route")
+                yield  # pragma: no cover
+
+        controller = self.controller()
+        controller.current_objective_id = objective_id
+        controller._refresh_required = False
+        outcome = "running"
+        with (
+            patch.object(controller, "_trainer_map_for_goal", return_value=(0, 31)),
+            patch.object(controller, "_trainer_staging_location", return_value=((0, 31), (30, 8))),
+            patch("modules.nuzlocke.campaign_controller.AgentControlLoop", _FailingLoop),
+            patch("modules.nuzlocke.campaign_controller.observe_agent", return_value=observation),
+            patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
+            patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=engagement_plan),
+            patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
+            patch("modules.nuzlocke.campaign_controller.print_always"),
+        ):
+            loop = controller._trainer_exposure_tactical_loop(NavigationGoal(EngageTrainer(trainer_id)))
+            try:
+                for _ in range(20):
+                    next(loop)
+            except StopIteration:
+                outcome = "finished"
+            except NavigationError:
+                outcome = "raised"
+        return controller, outcome, trainer_id
+
+    def test_an_optional_trainer_whose_relaxed_staging_route_is_gone_is_declined_not_retried(self):
+        """Validation run 065920 (Ruby, Route 116): the relaxed staging route failed too and the error was retried with a growing backoff."""
+
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        controller, outcome, trainer_id = self._staging_route_gone("prepare_roxanne")
+        self.assertEqual(outcome, "finished")
+        self.assertTrue(cc.trainer_engagement_declined(trainer_id))
+        self.assertTrue(controller._refresh_required)
+        cc._declined_trainer_engagements.clear()
+        controller, outcome, trainer_id = self._staging_route_gone("defeat_roxanne")
+        self.assertEqual(outcome, "raised")  # a mandatory battle's trainer is never declined here
         self.assertFalse(cc.trainer_engagement_declined(trainer_id))
         cc._declined_trainer_engagements.clear()
 
