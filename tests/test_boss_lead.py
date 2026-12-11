@@ -198,7 +198,7 @@ def test_no_assigned_trainee_leads_with_the_best_opener():
     assert (decision.method, decision.lead_name) == ("no_trainee", "George")
 
 
-def _live(species, level, name):
+def _live(species, level, name, *, attacks=True):
     from modules.trainer_readiness import _trainer_battler
 
     battler = _trainer_battler(species, level)
@@ -211,11 +211,15 @@ def _live(species, level, name):
         current_hp=battler.stats.hp,
         total_hp=battler.stats.hp,
         is_egg=False,
-        moves=(),
+        moves=(
+            (NS(move=NS(name="Tackle", base_power=40), pp=35),)
+            if attacks
+            else (NS(move=NS(name="Harden", base_power=0), pp=30),)
+        ),
     )
 
 
-def _run_the_three_readers(trainee_geodude, *, finisher_level, others_safe=True):
+def _run_the_three_readers(trainee_geodude, *, finisher_level, others_safe=True, trainee_attacks=True):
     """The field-lead rule and the plan's log both ask for the decision; they must get the same object."""
 
     from unittest.mock import patch
@@ -226,7 +230,7 @@ def _run_the_three_readers(trainee_geodude, *, finisher_level, others_safe=True)
         _live("Pidgey", 11, "Mary"),
         _live("Butterfree", finisher_level, "George"),
         _live("Squirtle", 14, "Benjamin"),
-        _live("Rattata", 11, "Rattata"),
+        _live("Rattata", 11, "Rattata", attacks=trainee_attacks),
     )
     checkpoint = NS(
         party=(NS(species="Geodude", level=12, moves=("Tackle",)), NS(species="Onix", level=14, moves=("Tackle",)))
@@ -284,6 +288,20 @@ def test_a_hand_over_leaves_the_opening_swap_marker_for_the_battle():
     assert (logged.method, field_lead, plan.lead) == ("trainee_hands_over", 3, 3)
     assert plan.opener_hands_over
     assert fake_context.campaign_trainee_first_rotation == (3, 1, "defeat_brock")
+
+
+def test_a_trainee_with_no_attack_is_not_named_the_opener_the_field_lead_would_refuse():
+    """Validation run 032723 (LeafGreen): the plan said Mary (a Metapod with only Harden) opens and hands over to Keith; the field lead refused Mary
+    and Keith opened, so the outcome line read ``deviated``. The decision now only names members the field lead can put in front.
+    """
+
+    logged, again, field_lead, plan, fake_context = _run_the_three_readers(
+        result(0.2, 0.6), finisher_level=14, trainee_attacks=False
+    )
+    assert logged is not None and logged.trainee is None and logged.method != "trainee_hands_over"
+    assert 3 not in (logged.lead, field_lead, plan.lead)  # the tag-only trainee (slot 3) never leads
+    assert (field_lead, plan.lead) == (logged.lead, logged.lead)  # the plan and the executed lead are one decision
+    assert fake_context.campaign_trainee_first_rotation is None
 
 
 def test_the_outcome_line_reports_the_decision_and_whether_the_opener_followed_it():

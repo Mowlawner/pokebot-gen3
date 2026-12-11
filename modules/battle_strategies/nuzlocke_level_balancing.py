@@ -117,6 +117,17 @@ def _boss_counter_priorities(party, indices) -> dict[int, float]:
 _boss_lead_memo: dict = {}
 
 
+def _can_open_a_boss_fight(pokemon) -> bool:
+    """Whether the field-lead rule can put this member in front for a mandatory fight: alive, not an egg, with an attack it can use."""
+
+    from modules.nuzlocke.tag_only import has_attack
+
+    if getattr(pokemon, "is_egg", False):
+        return False
+    banned = getattr(getattr(getattr(context, "config", None), "battle", None), "banned_moves", ()) or ()
+    return has_attack(pokemon, banned)
+
+
 def boss_lead_decision(objective_id, readiness, checkpoint):
     """The one lead decision for a mandatory fight (``nuzlocke.boss_lead``), shared by the plan log, readiness and the field lead.
 
@@ -132,7 +143,10 @@ def boss_lead_decision(objective_id, readiness, checkpoint):
         roster = tuple(getattr(checkpoint, "party", ()) or ())
         if readiness is None or not roster:
             return None
-        eligible = [index for index in _eligible_indices(only_non_fainted=True)]
+        # Only members the field-lead rule can actually put in front: it drops anyone ``pokemon_can_battle`` refuses, so a decision naming a member
+        # without a usable attack (a Metapod that knows only Harden) was never executed (validation run 032723, LeafGreen: the plan said Mary opens and
+        # hands over to Keith, the field lead fell back to Keith, and the outcome line read ``verdict=deviated``).
+        eligible = [index for index in _eligible_indices(only_non_fainted=True) if _can_open_a_boss_fight(party[index])]
         assignment = getattr(context, "campaign_training_assignment", None)
         trainee = next(
             (
