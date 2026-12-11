@@ -265,6 +265,21 @@ class LibmgbaEmulator:
             trace=True,
         )
 
+    @staticmethod
+    def _export_nuzlocke_companion(state_path) -> None:
+        """Write the campaign's event history beside a diagnostic state (``<state>.nuzlocke_events.json``) so the state can be replayed as the
+        campaign it came from; copy it over the profile's ``nuzlocke_events.json`` (and ``.provenance``) first. Never raises.
+        """
+
+        try:
+            runtime = getattr(context, "nuzlocke_runtime", None)
+            export = getattr(runtime, "export_events_snapshot", None)
+            if callable(export):
+                written = export(state_path.with_name(state_path.name + ".nuzlocke_events.json"))
+                console.print(f"Nuzlocke events companion written ({written} pending events).")
+        except Exception as error:  # a diagnostic aid must not stop a run
+            console.print(f"Nuzlocke events companion not written: {type(error).__name__}: {error}")
+
     def create_save_state(self, suffix: str = "", *, diagnostic: bool = False) -> None:
         """Save a state into ``states/``. ``diagnostic`` writes only that file: ``current_state.ss1`` stays as it is and no Nuzlocke events are committed
         (a state requested from a live run must not change what the run resumes from or when its events persist)."""
@@ -291,6 +306,7 @@ class LibmgbaEmulator:
 
         console.print(f"Save state {backup_path} created!")
         if diagnostic:
+            self._export_nuzlocke_companion(backup_path)
             return
 
         # Once that succeeds, override `current_state.ss1` (which is what the bot loads on startup.)

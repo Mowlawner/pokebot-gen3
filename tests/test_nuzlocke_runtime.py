@@ -442,6 +442,24 @@ class TestNuzlockeRuntime(unittest.TestCase):
             self.assertEqual(runtime.pending_durable_event_count, 0)
             self.assertEqual(runtime.commit_pending_events("manual_save_state"), 0)
 
+    def test_a_state_captured_from_a_live_run_carries_the_campaign_events_beside_it(self):
+        """Supervised run 190802: the captured state replayed as a fresh campaign because the profile's sidecar held none of the run's events."""
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = JsonEventStore(Path(directory) / "events.json")
+            runtime = NuzlockeRuntime(event_sink=store, defer_event_persistence=True)
+            inventory = InventorySnapshot((), (ItemQuantity("Poké Ball", 1),), ())
+            runtime.update(replace(snapshot(1, pokedex_received=True), inventory=inventory))
+            runtime.update(self.wild_battle(2, inventory=inventory, pokedex_received=True))
+            self.assertEqual(runtime.pending_durable_event_count, 1)
+
+            companion = Path(directory) / "state.ss1.nuzlocke_events.json"
+            self.assertEqual(runtime.export_events_snapshot(companion), 1)
+
+            self.assertEqual(JsonEventStore(companion, create_on_open=False).last_sequence(), 1)
+            self.assertEqual(store.last_sequence(), 0)  # the live store and the pending queue are untouched
+            self.assertEqual(runtime.pending_durable_event_count, 1)
+
     def test_battle_boundaries_reach_the_normal_log_even_when_persistence_is_deferred(self):
         from unittest.mock import patch
 

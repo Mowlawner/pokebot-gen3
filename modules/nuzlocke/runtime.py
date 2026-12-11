@@ -881,6 +881,36 @@ class NuzlockeRuntime:
 
         return len(self._pending_durable_events)
 
+    def export_events_snapshot(self, destination) -> int:
+        """Write the event history as the next save boundary would leave it to ``destination``; the profile's own store is not touched.
+
+        A state captured from a live run is only replayable beside the campaign history it was taken with. With persistence deferred (and
+        ``--no-save-state``) the profile's sidecar holds none of it, so a replay from that state alone starts a fresh campaign (supervised run
+        190802). Copy the store and its provenance, then deliver the pending events to the copy. Returns the number of pending events written.
+        """
+
+        import shutil
+        from pathlib import Path
+
+        from .persistence import JsonEventStore
+
+        destination = Path(destination)
+        source = getattr(self._event_store, "path", None)
+        if source is not None and Path(source).exists():
+            for suffix in ("", ".append", ".provenance"):
+                original = Path(str(source) + suffix)
+                if original.exists():
+                    shutil.copy2(original, Path(str(destination) + suffix))
+        store = JsonEventStore(destination, session_id=self._session_id, create_on_open=True)
+        written = 0
+        for event, session_id in list(self._pending_durable_events):
+            store(event, session_id)
+            written += 1
+        if self._latest_snapshot is not None and self._latest_campaign_facts is not None:
+            observation = self._campaign_provenance_observation(self._latest_snapshot, self._latest_campaign_facts)
+            store.campaign_history_compatible(observation, enforce=False, persist=True)
+        return written
+
     def commit_pending_events(self, boundary: str = "save") -> int:
         """Persist events observed since the previous successful save.
 
