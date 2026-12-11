@@ -4301,6 +4301,9 @@ def execute_campaign_encounter(
 _SOURCE_EVALUATION_POLL_SECONDS = 0.25
 
 
+_PLANNING_ROUTE_POLL_SECONDS = 0.05
+
+
 def _poll_until_evaluated(call):
     """Run ``call``; while its trainer sources are still evaluating on the worker pool, yield frames between retries.
 
@@ -4309,15 +4312,35 @@ def _poll_until_evaluated(call):
     """
 
     from modules import game_clock
+    from modules.world_navigation import PlanningRoutePending, planning_pass
 
+    held_buttons = None
     try:
         while True:
             try:
-                return call()
+                # The call is a planning pass: its port-checked routes come from the route tables, and in a live run it is held
+                # (``PlanningRoutePending``) while one is built, then run again with the same arguments, so it never answers from part of them.
+                with planning_pass():
+                    result = call()
+                if held_buttons:
+                    emulator = getattr(context, "emulator", None)
+                    if emulator is not None:
+                        emulator.restore_held_buttons(held_buttons)
+                return result
             except SourceEvaluationPending:
                 # The pool is working; the emulator keeps running frames meanwhile. That wait is not stalled game time.
                 game_clock.worker_wait_started()
                 retry_at = monotonic() + _SOURCE_EVALUATION_POLL_SECONDS
+                while monotonic() < retry_at:
+                    yield
+            except PlanningRoutePending:
+                # Idle at full speed while the route worker builds the table (no wait pacing: the frame thread is free, and a paced
+                # second would read as a slow-rate window). Held buttons are released for the wait and restored after it.
+                if held_buttons is None:
+                    emulator = getattr(context, "emulator", None)
+                    held_buttons = emulator.reset_held_buttons() if emulator is not None else 0
+                retry_at = monotonic() + _PLANNING_ROUTE_POLL_SECONDS
+                yield  # at least one frame per retry
                 while monotonic() < retry_at:
                     yield
     finally:

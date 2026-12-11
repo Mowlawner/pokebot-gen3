@@ -73,6 +73,7 @@ from modules.console import (
 from .campaign_status import CampaignStatus, recovery_status
 from .campaign_state import CampaignState, Fact, FactStatus
 from .snapshots import CampaignObservationLifecycle
+from modules.world_navigation import PlanningRoutePending
 from .readiness_diagnostics import (
     CampaignReadinessPolicy,
     ProgressionReadinessDiagnostic,
@@ -1669,6 +1670,8 @@ class CampaignController:
 
         self._state_provider = state_provider
         self._selector = selector
+        # Set by ``refresh`` when its planning pass waits for a route table (``PlanningRoutePending``): ``step`` then idles.
+        self.planning_held = False
         self._adapter = adapter
         self._campaign_boundary_handler = campaign_boundary_handler
         self._tactical_loop_factory = tactical_loop_factory or self._default_tactical_loop
@@ -3544,7 +3547,40 @@ class CampaignController:
         return _navigation_transition_probe(active_loop) if active_loop is not None else False
 
     def refresh(self) -> CampaignControllerState:
-        """Rebuild state, select, adapt, and mount work if needed."""
+        """Rebuild state, select, adapt, and mount work if needed.
+
+        A planning pass that needs a route table still being built (``PlanningRoutePending``) is abandoned whole: the refresh stays required
+        with the reason it was serving and ``planning_held`` is set, so ``step`` idles (no input, no tactical step) and the same refresh runs
+        again on a later frame, from the same campaign state because nothing moved in between.
+        """
+
+        self.planning_held = False
+        try:
+            return self._refresh_impl()
+        except PlanningRoutePending as pending:
+            self.planning_held = True
+            self._refresh_required = True
+            self.transition_reason = "planning waits for a route table"
+            if getattr(self, "_planning_hold_reported", None) is None:
+                self._planning_hold_reported = getattr(context, "frame", None)
+                # Idle means idle: a walking loop holds its direction button across frames, and while nothing steps the loop the game
+                # would keep walking it. The buttons come back when the hold ends, if the same loop is still mounted.
+                emulator = getattr(context, "emulator", None)
+                held = emulator.reset_held_buttons() if emulator is not None else 0
+                self._planning_hold_buttons = (
+                    id(self._tactical_loop) if self._tactical_loop is not None else None,
+                    held,
+                )
+                print_always(
+                    lambda: (
+                        "CAMPAIGN_PLANNING_HELD: "
+                        f"frame={getattr(context, 'frame', None)!r} objective={self.current_objective_id!r} "
+                        f"refresh_reason={self._refresh_required_reason!r} reason={str(pending)!r}"
+                    )
+                )
+            return self.state
+
+    def _refresh_impl(self) -> CampaignControllerState:
         if self._navigation_transition_owned():
             # A map/door transition is already owned by the mounted tactical
             # loop. Do not ask campaign readiness to inspect the transient
@@ -7205,6 +7241,24 @@ class CampaignController:
             if self._refresh_required or self._readiness_recheck_pending:
                 refresh_reason = self._refresh_required_reason
                 current = self.refresh()
+                if getattr(self, "planning_held", False):
+                    # Idle until the route table is built: nothing is advanced, so the refresh that runs next reads the same state.
+                    return current
+                held_since = getattr(self, "_planning_hold_reported", None)
+                if held_since is not None:
+                    self._planning_hold_reported = None
+                    loop_id, held = getattr(self, "_planning_hold_buttons", (None, 0))
+                    self._planning_hold_buttons = None
+                    emulator = getattr(context, "emulator", None)
+                    if held and emulator is not None and loop_id is not None and id(self._tactical_loop) == loop_id:
+                        emulator.restore_held_buttons(held)
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_PLANNING_RELEASED: "
+                            f"held_from_frame={held_since!r} frame={getattr(context, 'frame', None)!r} "
+                            f"objective={self.current_objective_id!r}"
+                        )
+                    )
                 # refresh() reads the reason it is serving, so it cannot be masked
                 # while it runs. A different reason afterwards means refresh()
                 # itself asked to be refreshed again.

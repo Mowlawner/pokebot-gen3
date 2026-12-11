@@ -25,6 +25,8 @@ The numbers are this machine's; compare runs made here, before and after a chang
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import hashlib
 import json
 import os
 import shutil
@@ -114,6 +116,86 @@ def slow_windows(ends: list[float]) -> tuple[int, int, list[float]]:
 # --- the bot process ------------------------------------------------------------------------------------------------------------------
 
 
+def _digest(value) -> str:
+    return hashlib.sha256(repr(value).encode()).hexdigest()[:20]
+
+
+def record_decisions(decisions: list) -> None:
+    """Record every campaign planning decision with a digest of its whole input (``POKEBOT_BENCH_DECISIONS=1``).
+
+    ``plan_campaign(state)`` is keyed by the full ``CampaignState``; the preparation goals (the grass tile or trainer a preparation walks to)
+    by their arguments, with the overworld snapshot they read. Two runs of one state, one per planning-route mode, then agree when every
+    input digest they share maps to the same decision; the frames at which the decisions were made are not compared.
+    """
+
+    from modules.context import context
+    from modules.modes import campaign as campaign_mode
+    from modules.nuzlocke import resource_runtime
+    from modules.world_navigation import planning_route_mode
+
+    def wrap(module, name, kind, key_of, summary_of):
+        original = getattr(module, name)
+
+        def wrapped(*args, **kwargs):
+            result = original(*args, **kwargs)  # a held pass raises out of here: only finished decisions are recorded
+            entry = {
+                "kind": kind,
+                "mode": planning_route_mode(),
+                "frame": getattr(context, "frame", None),
+                "input": _digest(key_of(*args, **kwargs)),
+                "decision": summary_of(result),
+            }
+            if args and dataclasses.is_dataclass(args[0]):
+                # Per-field digests of the first argument, to see which input differs when two runs share none.
+                entry["fields"] = {
+                    field.name: _digest(getattr(args[0], field.name)) for field in dataclasses.fields(args[0])
+                }
+            decisions.append(entry)
+            return result
+
+        setattr(module, name, wrapped)
+
+    def selection_summary(selection):
+        objective = getattr(selection, "objective", None)
+        return {
+            "objective": getattr(objective, "objective_id", None),
+            "status": getattr(getattr(selection, "status", None), "value", None),
+            "reason": getattr(selection, "reason", None),
+            "frontier": list(getattr(selection, "frontier_objective_ids", ()) or ()),
+            "portfolio": _digest(getattr(selection, "encounter_portfolio", ())),
+            "diagnostics": _digest(getattr(selection, "selection_diagnostics", ())),
+        }
+
+    def overworld_key(overworld):
+        return (
+            getattr(overworld, "map_id", None),
+            getattr(overworld, "player_coordinates", None),
+            getattr(overworld, "facing", None),
+            repr(getattr(overworld, "objects", None)),
+        )
+
+    def state_key(state, *a, **k):
+        # The session id is minted per process; it names the run, it is not a game input (and is the same in both modes).
+        if dataclasses.is_dataclass(state):
+            fields = [
+                (field.name, getattr(state, field.name))
+                for field in dataclasses.fields(state)
+                if field.name not in ("session_id", "known_session_ids")
+            ]
+            return (repr(fields), a, k)
+        return (repr(state), a, k)
+
+    wrap(campaign_mode, "plan_campaign", "plan_campaign", state_key, selection_summary)
+    for name in ("_preparation_navigation_goal", "_preparation_goal_for_area"):
+        wrap(
+            resource_runtime,
+            name,
+            name,
+            lambda overworld, *a, **k: (overworld_key(overworld), a, sorted(k.items())),
+            lambda result: repr(result),
+        )
+
+
 def child(out: Path, frames: int, attribute: bool, bot_args: list[str]) -> int:
     """Run pokebot.py in this process with a recorder on the frame-time log's hooks; stop after ``frames`` frames."""
 
@@ -161,10 +243,14 @@ def child(out: Path, frames: int, attribute: bool, bot_args: list[str]) -> int:
         # The frame-time log's own sampler and SLOW_FRAME rows stay off: this recorder keeps every frame instead.
         original_init(self, output, 10_000_000.0, **{**kwargs, "sample": False})
 
+    decisions: list[dict] = []
+
     def start_frame(self, frame_number):  # noqa: ANN001
         now = time.perf_counter()
         if state["main"] is None:
             state["main"] = threading.get_ident()
+            if os.environ.get("POKEBOT_BENCH_DECISIONS") == "1":
+                record_decisions(decisions)
             if attribute:
                 threading.Thread(target=sampler, name="frame-bench-sampler", daemon=True).start()
         if state["start"] is not None:
@@ -186,6 +272,8 @@ def child(out: Path, frames: int, attribute: bool, bot_args: list[str]) -> int:
 
     def finish() -> None:
         result = {"frames": len(works), "works": works, "ends": ends, "wall_s": time.perf_counter() - state["began"]}
+        if decisions:
+            result["decisions"] = decisions
         if attribute:
             result.update(attribute_samples(slow_frames, samples))
         out.write_text(json.dumps(result))
@@ -282,7 +370,13 @@ def prepare_profile(state: Path, source_profile: Path) -> str:
 
 
 def run_once(
-    state: Path, source_profile: Path, frames: int, attribute: bool, timeout_s: float, keep_events: Path | None = None
+    state: Path,
+    source_profile: Path,
+    frames: int,
+    attribute: bool,
+    timeout_s: float,
+    keep_events: Path | None = None,
+    extra_env: dict | None = None,
 ) -> dict:
     name = prepare_profile(state, source_profile)
     out = ROOT / "profiles" / name / "bench_result.json"
@@ -295,6 +389,7 @@ def run_once(
         POKEBOT_CAPTURE_STALL="0",
         POKEBOT_CAPTURE_BOSS_PLAN="0",
         POKEBOT_CAPTURE_REQUESTS="0",
+        **(extra_env or {}),
     )
     command = [
         sys.executable,

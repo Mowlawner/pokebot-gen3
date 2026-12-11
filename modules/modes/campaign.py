@@ -99,7 +99,13 @@ from modules.navigation import (
     TrainerRouteRisk,
 )
 from modules.stutter_trace import suppress_background_instrumentation
-from modules.world_navigation import get_world_map_graph
+from modules.world_navigation import (
+    PlanningRoutePending,
+    get_world_map_graph,
+    planning_pass,
+    planning_pass_mode,
+    planning_tables_ready,
+)
 from modules.modes.util.map import pokemon_center_candidates
 from modules.battle_strategies.nuzlocke_level_balancing import (
     EmeraldIntroRivalBattleStrategy,
@@ -2392,6 +2398,27 @@ def _report_incoherent_position(overworld) -> None:
         pass
 
 
+def _require_planning_route_tables(state) -> None:
+    """Raise ``PlanningRoutePending`` (requesting the builds) when an asynchronous planning pass would need a route table from the player's tile
+    that is not built yet: with and without Surf, the two sets ``_walkable_route`` asks for. Nothing to check outside an ``"async"`` pass.
+    """
+
+    if planning_pass_mode() != "async":
+        return
+    try:
+        if not state.coordinates.is_known or not state.raw_map.is_known:
+            return
+        from modules.nuzlocke.walking_capabilities import walking_capabilities
+
+        source_map = state.raw_map.value
+        coordinate = tuple(state.coordinates.value)
+        capabilities = frozenset(walking_capabilities(state))
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return  # the planner itself decides what an unreadable position means
+    if not planning_tables_ready(source_map, coordinate, (capabilities, capabilities | {"surf"})):
+        raise PlanningRoutePending(f"route tables from {source_map!r} {coordinate!r} are still being built")
+
+
 class CampaignProgressionMode(BotMode):
     """Bot mode that delegates each frame to observation-driven campaign planning."""
 
@@ -2648,7 +2675,11 @@ class CampaignProgressionMode(BotMode):
             )
             self._campaign_selection_key = None
             self._campaign_selection = None
-        selection = plan_campaign(state)
+        with planning_pass():
+            # The planner's port-checked routes start from the player's tile; while their tables are still building the whole pass waits
+            # (``PlanningRoutePending``, handled by the controller), instead of searching them one destination at a time on this thread.
+            _require_planning_route_tables(state)
+            selection = plan_campaign(state)
         self._campaign_selection_key = key
         self._campaign_selection = selection
         return selection

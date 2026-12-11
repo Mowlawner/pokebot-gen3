@@ -167,6 +167,11 @@ def main_loop() -> None:
         # Live runs compute trainer readiness off the frame thread (set POKEBOT_SYNC_ASSESSMENT=1 to restore the
         # old synchronous behavior for a comparison run).
         _trainer_readiness.BACKGROUND_ASSESSMENT = os.environ.get("POKEBOT_SYNC_ASSESSMENT") != "1"
+        # Campaign planning waits for its route tables instead of searching routes on the frame thread (set POKEBOT_SYNC_PLANNING_ROUTES=1
+        # to build them in the planning call instead, the path tests and replays use; both read the same tables).
+        from modules.world_navigation import set_planning_route_mode
+
+        set_planning_route_mode("sync" if os.environ.get("POKEBOT_SYNC_PLANNING_ROUTES") == "1" else "async")
 
         if os.environ.get("POKEBOT_SOURCE_POOL") != "0":
             # Trainer-source evaluation runs on worker processes so a preparation choice never freezes the frame loop.
