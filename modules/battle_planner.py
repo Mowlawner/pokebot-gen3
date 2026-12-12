@@ -3243,6 +3243,63 @@ def _damage_taken_by_current_opponent(knowledge) -> int | None:
     )
 
 
+_last_bide_observation: dict = {}
+
+
+def bide_release_check(
+    previous: dict | None, *, opponent_species, opponent_turns, active_species, active_hp
+) -> str | None:
+    """Compare the release a Bide was predicted to deal with what the active Pokémon then lost; ``None`` when there is nothing to compare.
+
+    ``previous`` is the last observation with one Bide turn left (the release is next). The record is for diagnosis only: validation run 065920 (Ruby)
+    lost a level 3 Wingull with 15/15 HP to a release the bot had put at 4, and the log held no HP after the move to say why.
+    """
+
+    if not previous or previous.get("opponent") != opponent_species or opponent_turns == 1:
+        return None  # nothing to compare, or the same Bide is still one turn from its release
+    predicted = int(previous.get("release_damage", 0))
+    before = previous.get("active_hp")
+    if previous.get("active") != active_species:
+        return (
+            f"BATTLE_BIDE_RELEASE_CHECK: opponent={opponent_species!r} predicted_release={predicted!r} active_before={previous.get('active')!r}/"
+            f"{before!r} active_now={active_species!r} outcome='the active Pokémon changed (it fainted or was replaced); the release is unmeasured'"
+        )
+    lost = None if not isinstance(before, int) or not isinstance(active_hp, int) else before - active_hp
+    verdict = "unmeasured" if lost is None else ("matches" if lost <= predicted else "EXCEEDS the prediction")
+    return (
+        f"BATTLE_BIDE_RELEASE_CHECK: opponent={opponent_species!r} active={active_species!r} predicted_release={predicted!r} "
+        f"hp_before={before!r} hp_now={active_hp!r} lost={lost!r} outcome={verdict!r}"
+    )
+
+
+def _record_bide_release_check(*, opponent_species, opponent_turns, release_damage, active_species, active_hp) -> None:
+    """Log how the last predicted Bide release compared with the HP actually lost, and remember the next release's prediction."""
+
+    try:
+        line = bide_release_check(
+            _last_bide_observation.get("last"),
+            opponent_species=opponent_species,
+            opponent_turns=opponent_turns,
+            active_species=active_species,
+            active_hp=active_hp,
+        )
+        if line is not None:
+            print_always(lambda: line)
+        if opponent_turns == 1:
+            _last_bide_observation["last"] = {
+                "opponent": opponent_species,
+                "release_damage": release_damage,
+                "active": active_species,
+                "active_hp": active_hp,
+            }
+        else:
+            _last_bide_observation.pop(
+                "last", None
+            )  # the release has happened (a new Bide may already be charging) or the foe is another
+    except (AttributeError, TypeError, ValueError):  # a diagnostic must never fail a battle turn
+        return
+
+
 def _bide_facts(battler: Any) -> tuple[int, int]:
     """Read the optional live Bide timer and stored damage."""
 
@@ -3710,6 +3767,13 @@ def plan_battle_state(
                 f"unreadable; assuming stored_damage={opponent_bide_damage!r}"
             ),
         )
+    _record_bide_release_check(
+        opponent_species=getattr(getattr(opponent, "species", None), "name", None),
+        opponent_turns=opponent_bide_turns,
+        release_damage=opponent_bide_damage * 2,
+        active_species=getattr(getattr(active, "species", None), "name", None),
+        active_hp=active_hp,
+    )
     if opponent_bide_turns > 0:
         print_always(
             lambda: (
