@@ -1,19 +1,23 @@
 #!/bin/bash
 # Five-game first-badge validation, one game at a time (never two emulators at once).
 #
-# Usage: tools/run_validation_chain.sh ROUND_LABEL FREEZE_COMMIT
+# Usage: tools/run_validation_chain.sh ROUND_LABEL FREEZE_COMMIT [START_GAME]
+#   START_GAME (firered|leafgreen|emerald|ruby|sapphire) skips the games before it, e.g. to rerun from the first failure.
 #   e.g. nohup tools/run_validation_chain.sh r8 bbe3641c &
 #
 # FireRed, LeafGreen stop after defeat_brock; Emerald, Ruby, Sapphire after defeat_roxanne (150 minutes each). The chain stops at the first game
 # that does not complete. Output goes to ${NUZBOT_SUPERVISED_ROOT:-$HOME/nuzbot-supervised}: per-game <label>_<game>.out, one summary line per
 # game in <label>_chain.log (CHAIN_DONE at the end), and the supervised run events/stdout/profile logs. Refuses to run unless HEAD descends from FREEZE_COMMIT with modules/ unchanged.
 set -u
-if [ $# -ne 2 ]; then
-  echo "usage: $0 ROUND_LABEL FREEZE_COMMIT" >&2
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+  echo "usage: $0 ROUND_LABEL FREEZE_COMMIT [firered|leafgreen|emerald|ruby|sapphire]" >&2
   exit 2
 fi
 LABEL=$1
 FREEZE=$2
+START=${3:-firered}
+case $START in firered|leafgreen|emerald|ruby|sapphire) ;; *) echo "unknown start game $START" >&2; exit 2 ;; esac
+STARTED=0
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 export NUZBOT_SUPERVISED_ROOT=${NUZBOT_SUPERVISED_ROOT:-$HOME/nuzbot-supervised}
 OUT=$NUZBOT_SUPERVISED_ROOT
@@ -32,6 +36,8 @@ rm -f "$OUT/stall_watch.fired"
 WATCH=$!
 trap 'kill $WATCH 2>/dev/null' EXIT
 run() { # name profile stop-objective
+  if [ "$STARTED" = 0 ] && [ "$1" != "$START" ]; then return 0; fi
+  STARTED=1
   "$PYTHON" tools/supervised_run.py --profile "$2" --speed 0 --minutes 150 --stop-after "$3" --frame-time-log > "$OUT/${LABEL}_$1.out" 2>&1
   echo "$1 $(grep '^stopped' "$OUT/${LABEL}_$1.out")" >> "$LOG"
   grep -q "^stopped: objective $3 completed" "$OUT/${LABEL}_$1.out"

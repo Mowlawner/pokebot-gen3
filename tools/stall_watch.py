@@ -13,14 +13,20 @@ import time
 
 def main() -> None:
     root = sys.argv[1]
-    timeout = float(sys.argv[2]) if len(sys.argv) > 2 else 9000.0
+    timeout = (
+        float(sys.argv[2]) if len(sys.argv) > 2 else 6 * 3600.0
+    )  # the whole five-game chain (round 8's watch expired mid-Emerald at 9000 s)
     start = time.time()
     while time.time() - start < timeout:
         files = sorted(glob.glob(os.path.join(root, "*.events.jsonl")), key=os.path.getmtime)
         if files and os.path.getmtime(files[-1]) > start - 5:
             try:
-                with open(files[-1]) as handle:
-                    stalled = "CAMPAIGN_CONTROLLER_STALLED" in handle.read()
+                with open(
+                    files[-1], "rb"
+                ) as handle:  # the tail only: a 40 MB events file re-read five times a second is itself a load
+                    handle.seek(0, os.SEEK_END)
+                    handle.seek(max(0, handle.tell() - 2_000_000))
+                    stalled = b"CAMPAIGN_CONTROLLER_STALLED" in handle.read()
                 if stalled:
                     pids = subprocess.run(["pgrep", "-f", "pokebot.py"], capture_output=True, text=True).stdout.split()
                     for pid in pids:
