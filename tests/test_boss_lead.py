@@ -329,3 +329,53 @@ def test_the_outcome_line_reports_the_decision_and_whether_the_opener_followed_i
         in text
     )
     assert "lead=" not in boss_fight_log.describe(records[1])
+
+
+def test_a_party_reordered_after_the_plan_does_not_make_the_followed_lead_read_as_deviated():
+    """FireRed smoke run 181100: the decided Rattata was moved from slot 3 to slot 0 and opened, Mankey took over, and the outcome line still read
+    ``deviated`` (and a finisher whose slot shifted would have read as not the planned answer): the plan's indices are those of the party before the
+    reorder, so the members are matched by species too."""
+
+    from modules.nuzlocke import boss_fight_log
+
+    decision = decide(result(0.2, 0.6))  # hands over: Rattata (slot 3) opens, George (slot 1) takes over
+    assert decision.method == "trainee_hands_over" and decision.lead == 3
+    plan = build_boss_plan(
+        "defeat_brock",
+        readiness(
+            lead(1, "George", result(1.0), result(0.2, 0.7), (True, 1.0)),
+            lead(2, "Benjamin", result(1.0), result(1.0), (True, 0.9)),
+        ),
+        ROSTER,
+        PARTY,
+        decision,
+    )
+    boss_fight_log.clear()
+    boss_fight_log.note_turn(plan, "Geodude", 12, 0, "Rattata (Rattata)")  # slot 3 moved to the front
+    boss_fight_log.note_turn(plan, "Geodude", 12, 2, "George (Butterfree)")  # the finisher's slot shifted
+    boss_fight_log.note_turn(plan, "Onix", 14, 3, "Benjamin (Squirtle)")
+    records = boss_fight_log.finish(plan)
+    assert "verdict=followed" in records[0]["lead"]
+    assert records[0]["verdict"] == "as_planned"
+
+
+def test_a_different_member_opening_is_still_a_deviation_after_the_species_match_was_added():
+    from modules.nuzlocke import boss_fight_log
+
+    decision = decide(result(0.2, 0.6))
+    plan = build_boss_plan(
+        "defeat_brock",
+        readiness(
+            lead(1, "George", result(1.0), result(0.2, 0.7), (True, 1.0)),
+            lead(2, "Benjamin", result(1.0), result(1.0), (True, 0.9)),
+        ),
+        ROSTER,
+        PARTY,
+        decision,
+    )
+    boss_fight_log.clear()
+    boss_fight_log.note_turn(
+        plan, "Geodude", 12, 0, "Benjamin (Squirtle)"
+    )  # Squirtle opened instead of the decided Rattata
+    records = boss_fight_log.finish(plan)
+    assert "verdict=deviated" in records[0]["lead"]

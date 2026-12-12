@@ -35,18 +35,39 @@ def note_turn(plan, foe_species: str, foe_level: int, party_index: int, label: s
         members.append((int(party_index), str(label)))
 
 
+def _label_species(label: str) -> str | None:
+    """The species in a ``"nickname (Species)"`` label."""
+
+    text = str(label)
+    return text[text.rfind("(") + 1 : -1] if text.endswith(")") and "(" in text else None
+
+
+def _is_member(expected_index, expected_species, members: list[tuple[int, str]]) -> bool:
+    """Whether the planned member is among ``members``: by party index, or by species when the party was reordered between the plan and the fight.
+
+    The plan names members by the party order it was made in, and the lead rule may then reorder the party (``party reordered before the fight``), so an
+    index can name a different member by the time of the fight. FireRed smoke run 181100 opened with the decided Rattata, moved from slot 3 to slot 0, and the
+    outcome line read ``deviated``.
+    """
+
+    if expected_index is not None and any(index == expected_index for index, _ in members):
+        return True
+    return bool(expected_species) and any(_label_species(label) == expected_species for _, label in members)
+
+
 def outcomes(plan, fought: dict[int, list[tuple[int, str]]]) -> list[dict]:
     """One record per boss Pokémon: planned answers, who fought, and whether the fight followed the plan."""
 
     records = []
     for answer in plan.answers:
         members = fought.get(answer.opponent_index, [])
-        indices = [index for index, _ in members]
         if not members:
             verdict = "not_fought"
-        elif answer.primary is not None and answer.primary in indices:
+        elif answer.primary is not None and _is_member(answer.primary, answer.primary_species, members):
             verdict = "as_planned"
-        elif answer.fallback is not None and answer.fallback in indices:
+        elif answer.fallback is not None and _is_member(
+            answer.fallback, getattr(answer, "fallback_species", None), members
+        ):
             verdict = "fallback"
         elif answer.primary is None:
             verdict = "unplanned"  # nobody was planned for this slot, so nothing was departed from
@@ -81,10 +102,11 @@ def lead_outcome(plan, fought: dict[int, list[tuple[int, str]]]) -> str:
     """Whether the member that opened the fight is the lead the decision made (``followed``/``deviated``/``unknown``)."""
 
     decision = getattr(plan, "lead_decision", None)
-    opener = (fought.get(0) or [(None, "")])[0][0]
+    first = (fought.get(0) or [(None, "")])[0]
+    opener = first[0]
     if decision is None or opener is None or decision.lead is None:
         return "unknown"
-    return "followed" if opener == decision.lead else "deviated"
+    return "followed" if _is_member(decision.lead, getattr(decision, "lead_species", None), [first]) else "deviated"
 
 
 def finish(plan) -> list[dict] | None:
