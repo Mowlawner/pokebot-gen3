@@ -51,7 +51,7 @@ def _by_input(entries) -> dict:
 @pytest.mark.skipif(
     not _states() or not SOURCE_PROFILE.is_dir(), reason="perf-bench states or the perf_firered profile are not here"
 )
-@pytest.mark.parametrize("state", _states(), ids=lambda path: path.stem)
+@pytest.mark.parametrize("state", _states(), ids=lambda path: getattr(path, "stem", "no-perf-states"))
 def test_async_and_sync_planning_reach_the_same_decision_for_every_shared_input(state):
     held = _decisions(state, sync=False)
     called = _decisions(state, sync=True)
