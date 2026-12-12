@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-STILL_HANDOFFS = 4000
+STILL_HANDOFFS = 2000  # ~600 bytes each: the 2 MB tail holds about 3400
 STOP_AFTER_CAPTURE_SECONDS = 20
 _HANDOFF_AT = re.compile(r"CAMPAIGN_HANDOFF: frame=\d+ at=(\([^)]*\)[^ ]*)")
 
