@@ -2060,7 +2060,31 @@ class CampaignController:
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             return None
 
-    def _give_up_unstageable_trainer(self, trainer_id, map_id=None) -> bool:
+    # A trainer whose final engagement ended this many times in a row without any battle is not going to start one (validation run 230031, Emerald,
+    # Route 116: the walk reached the staging tile, the engagement goal ended without a battle, the trainer was re-selected 120 times and the run stood
+    # on one tile for ~7000 s). Counted per trainer, cleared by any battle.
+    _ENGAGEMENTS_WITHOUT_BATTLE_BEFORE_DECLINE = 3
+
+    def _note_engagement_ended_without_battle(self, trainer_id, map_id, battle_epoch_before) -> bool:
+        """Count a finished engagement that fought nothing; once it keeps happening, decline the trainer (optional engagements only). Whether it did."""
+
+        counts = self.__dict__.setdefault("_engagements_without_battle", {})
+        if self._battle_epoch != battle_epoch_before:
+            counts.pop(trainer_id, None)
+            return False
+        counts[trainer_id] = counts.get(trainer_id, 0) + 1
+        if counts[trainer_id] < self._ENGAGEMENTS_WITHOUT_BATTLE_BEFORE_DECLINE:
+            return False
+        counts.pop(trainer_id, None)
+        return self._give_up_unstageable_trainer(
+            trainer_id,
+            map_id,
+            reason=f"engagement ended without a battle {self._ENGAGEMENTS_WITHOUT_BATTLE_BEFORE_DECLINE} times in a row",
+        )
+
+    def _give_up_unstageable_trainer(
+        self, trainer_id, map_id=None, reason="no staging tile reachable for 1800 frames"
+    ) -> bool:
         """End a trainer approach that has had no reachable staging tile for ``_ExposureDeferralLog.STUCK_FRAMES``; whether it did.
 
         Only an optional engagement (preparation or an encounter hunt) is given up: the trainer is declined for the current party, exactly as a
@@ -2080,7 +2104,7 @@ class CampaignController:
         print_always(
             lambda: (
                 f"CAMPAIGN_TRAINER_EXPOSURE_GIVEN_UP: trainer={trainer_id!r} objective={objective_id!r} "
-                "reason='no staging tile reachable for 1800 frames' action='decline this trainer until the map state or the party's field moves change, and re-select'"
+                f"reason={reason!r} action='decline this trainer until the map state or the party's field moves change, and re-select'"
             )
         )
         return True
@@ -2381,7 +2405,9 @@ class CampaignController:
                 trace=True,
                 prefix="CAMPAIGN_TRAINER_EXPOSURE",
             )
+            battle_epoch_before = self._battle_epoch
             yield from AgentControlLoop(lambda: observe_agent(goal=goal), goal=goal).run()
+            self._note_engagement_ended_without_battle(trainer_id, target_map, battle_epoch_before)
             return
 
     def _default_tactical_loop(self, goal: Goal) -> Iterator[object]:

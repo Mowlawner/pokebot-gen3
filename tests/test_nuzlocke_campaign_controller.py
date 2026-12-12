@@ -674,6 +674,92 @@ class CampaignControllerTests(unittest.TestCase):
         cc._declined_trainer_engagements.clear()
         cc._unreachable_trainer_engagements.clear()
 
+    def _controller_on_objective(self, objective_id):
+        from modules.nuzlocke import campaign_controller as cc
+
+        cc._declined_trainer_engagements.clear()
+        cc._unreachable_trainer_engagements.clear()
+        controller = self.controller()
+        controller.current_objective_id = objective_id
+        controller._battle_epoch = 0
+        return cc, controller
+
+    def test_an_engagement_that_keeps_ending_without_a_battle_declines_the_trainer(self):
+        """Emerald round 8: Route 116 trainer 28 was re-engaged 120 times; each engagement ended on the staging tile with nothing fought."""
+
+        cc, controller = self._controller_on_objective("prepare_roxanne")
+        trainer = "trainer:(0, 31):28"
+        with patch("modules.nuzlocke.campaign_controller.print_always"):
+            self.assertFalse(controller._note_engagement_ended_without_battle(trainer, (0, 31), 0))
+            self.assertFalse(controller._note_engagement_ended_without_battle(trainer, (0, 31), 0))
+            self.assertFalse(cc.trainer_engagement_declined(trainer))
+            self.assertTrue(controller._note_engagement_ended_without_battle(trainer, (0, 31), 0))
+        self.assertTrue(cc.trainer_engagement_declined(trainer))
+
+    def test_a_battle_between_engagements_resets_the_count(self):
+        cc, controller = self._controller_on_objective("prepare_roxanne")
+        trainer = "trainer:(0, 31):28"
+        with patch("modules.nuzlocke.campaign_controller.print_always"):
+            controller._note_engagement_ended_without_battle(trainer, (0, 31), 0)
+            controller._note_engagement_ended_without_battle(trainer, (0, 31), 0)
+            controller._battle_epoch = 1  # a battle ended since this engagement began
+            self.assertFalse(controller._note_engagement_ended_without_battle(trainer, (0, 31), 0))
+            self.assertFalse(controller._note_engagement_ended_without_battle(trainer, (0, 31), 1))
+            self.assertFalse(controller._note_engagement_ended_without_battle(trainer, (0, 31), 1))
+        self.assertFalse(cc.trainer_engagement_declined(trainer))
+
+    def test_a_mandatory_objectives_trainer_is_never_declined_for_ending_without_a_battle(self):
+        cc, controller = self._controller_on_objective("defeat_roxanne")
+        trainer = "trainer:(0, 31):28"
+        with patch("modules.nuzlocke.campaign_controller.print_always"):
+            for _ in range(5):
+                self.assertFalse(controller._note_engagement_ended_without_battle(trainer, (0, 31), 0))
+        self.assertFalse(cc.trainer_engagement_declined(trainer))
+
+    def test_the_exposure_loop_counts_an_engagement_that_ends_without_a_battle(self):
+        cc, controller = self._controller_on_objective("prepare_roxanne")
+        trainer_id = "trainer:(0, 17):2"
+        staging = ((0, 17), (4, 5))
+        target = ((0, 17), (5, 5))
+        world = SimpleNamespace(
+            triggers=(SimpleNamespace(affordance_id=trainer_id, hazard_locations=frozenset({target})),),
+            tiles={staging: SimpleNamespace(blocked=False), target: SimpleNamespace(blocked=False)},
+            neighbors=lambda location: (("East", target, False),) if location == staging else (),
+        )
+        plan = SimpleNamespace(
+            mode=TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset({target}), reason="fixture"
+        )
+        observation = SimpleNamespace(
+            overworld=SimpleNamespace(map_id=(0, 17), player_coordinates=staging[1], controllable=True)
+        )
+
+        def rotate_lead(*_args, **_kwargs):
+            return True
+            yield
+
+        class EndsAtOnce:
+            def run(self):
+                return iter(())
+
+        previous = getattr(context, "campaign_trainer_readiness", None)
+        context.campaign_trainer_readiness = SimpleNamespace(lead_party_index=1)
+        try:
+            for _ in range(3):
+                with (
+                    patch.object(controller, "_trainer_map_for_goal", return_value=(0, 17)),
+                    patch("modules.nuzlocke.campaign_controller.observe_agent", return_value=observation),
+                    patch("modules.nuzlocke.campaign_controller.NavigationWorld.from_overworld", return_value=world),
+                    patch("modules.nuzlocke.campaign_controller.resolve_trainer_engagement_plan", return_value=plan),
+                    patch("modules.nuzlocke.campaign_controller.ensure_campaign_trainer_lead", new=rotate_lead),
+                    patch("modules.nuzlocke.campaign_controller.AgentControlLoop", return_value=EndsAtOnce()),
+                    patch("modules.nuzlocke.campaign_controller.diagnostic_print"),
+                    patch("modules.nuzlocke.campaign_controller.print_always"),
+                ):
+                    list(controller._trainer_exposure_tactical_loop(NavigationGoal(EngageTrainer(trainer_id))))
+        finally:
+            context.campaign_trainer_readiness = previous
+        self.assertTrue(cc.trainer_engagement_declined(trainer_id))
+
     def _declined_unreachable(self):
         from modules.nuzlocke import campaign_controller as cc
 
