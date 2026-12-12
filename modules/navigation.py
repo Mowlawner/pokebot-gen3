@@ -1546,6 +1546,10 @@ def navigation_candidate_key(metrics: NavigationMetrics, encounter_mode: Encount
     )
 
 
+# "No cost recorded yet" for a search state (was rebuilt as ``(float("inf"),) * 6`` for every comparison).
+_NO_COST = (float("inf"),) * 6
+
+
 def encounter_cost_components(mode: EncounterMode, penalty: int = 8) -> tuple[int, int]:
     """Return (lexicographic exposure cost, weighted cost) per opportunity."""
     if mode in (EncounterMode.AVOID, EncounterMode.NORMAL):
@@ -4336,6 +4340,11 @@ class GoalAwareNavigator:
                 )
             return known
 
+        # A pure function of the goal, which does not change inside the search (it was recomputed for every neighbour).
+        search_exposure_cost, search_opportunity_cost = encounter_cost_components(
+            navigation_goal.encounter_mode, navigation_goal.encounter_penalty
+        )
+
         while queue:
             check_cancel()
             if max_expansions is not None and expanded >= max_expansions:
@@ -4422,23 +4431,30 @@ class GoalAwareNavigator:
             # goal that is already on a valid source tile still produces the
             # required TURN before INTERACT/WARP.
             if emit_orientation_actions and executable_orientation and current in self.world.tiles:
+                # The same arithmetic as before (current cost + (exposure * encounter, 1, 0, 0, encounter, not encounter)), written out and
+                # with the per-search constants hoisted: this loop ran on the frame thread in 0.4-0.7 s frames (frame bench 2026-12-11).
+                turn_on_encounter = int(self.world.tiles[current].has_encounters)
+                turn_on_non_encounter = int(not turn_on_encounter)
+                turn_cost_0 = turn_on_encounter * search_exposure_cost
                 for turn_direction in Direction:
                     if turn_direction is facing:
                         continue
-                    turn_on_encounter = int(self.world.tiles[current].has_encounters)
-                    turn_on_non_encounter = int(not turn_on_encounter)
-                    exposure_cost, opportunity_cost = encounter_cost_components(
-                        navigation_goal.encounter_mode, navigation_goal.encounter_penalty
-                    )
-                    turn_cost = (turn_on_encounter * exposure_cost, 1, 0, 0, turn_on_encounter, turn_on_non_encounter)
                     next_state = (current, turn_direction)
-                    new_cost = tuple(current_cost[i] + turn_cost[i] for i in range(6))
-                    if new_cost < costs.get(next_state, (float("inf"),) * 6):
+                    new_cost = (
+                        current_cost[0] + turn_cost_0,
+                        current_cost[1] + 1,
+                        current_cost[2] + 0,
+                        current_cost[3] + 0,
+                        current_cost[4] + turn_on_encounter,
+                        current_cost[5] + turn_on_non_encounter,
+                    )
+                    if new_cost < costs.get(next_state, _NO_COST):
                         costs[next_state] = new_cost
                         came_from[next_state] = (state, turn_direction, False, False, True)
                         heapq.heappush(queue, (priority(new_cost, next_state), next(sequence), next_state, new_cost))
                         generated += 1
                         frontier_max = max(frontier_max, len(queue))
+            current_has_encounters = None
             for direction, neighbour, is_warp in self.world.neighbors(current):
                 diagnostic_successors += 1
                 diagnostic_movement_successors += int(not is_warp)
@@ -4487,12 +4503,15 @@ class GoalAwareNavigator:
                 # state too, even though it does not set tookStep.
                 encounter = int(not is_warp and tile.has_encounters)
                 encounter_terrain_move = encounter
-                turn_on_encounter = int(turn_cost and self.world.tiles[current].has_encounters)
-                turn_on_non_encounter = int(turn_cost and not self.world.tiles[current].has_encounters)
-                exposure_cost, opportunity_cost = encounter_cost_components(
-                    navigation_goal.encounter_mode, navigation_goal.encounter_penalty
-                )
-                turn_opportunity = turn_cost * int(self.world.tiles[current].has_encounters)
+                # The current tile is the same for every neighbour: read it once per expansion (it was read three times per neighbour, and a
+                # dynamic tile mapping builds a new tile object for each read of a blocked tile). Lazily, so an expansion with no neighbours
+                # still never reads it, as before.
+                if current_has_encounters is None:
+                    current_has_encounters = self.world.tiles[current].has_encounters
+                turn_on_encounter = int(turn_cost and current_has_encounters)
+                turn_on_non_encounter = int(turn_cost and not current_has_encounters)
+                exposure_cost, opportunity_cost = search_exposure_cost, search_opportunity_cost
+                turn_opportunity = turn_cost * int(current_has_encounters)
                 new_cost = (
                     current_cost[0] + exposure_cost * (encounter + turn_opportunity),
                     current_cost[1]
@@ -4503,7 +4522,7 @@ class GoalAwareNavigator:
                     current_cost[4] + turn_on_encounter,
                     current_cost[5] + turn_on_non_encounter,
                 )
-                if new_cost >= costs.get(next_state, (float("inf"),) * 6):
+                if new_cost >= costs.get(next_state, _NO_COST):
                     continue
                 costs[next_state] = new_cost
                 came_from[next_state] = (state, direction, is_warp, turn_cost, False)
@@ -4672,6 +4691,9 @@ class GoalAwareNavigator:
                 known = expansion_memo[location] = self._is_undesirable(location, expansion_constraints)
             return known
 
+        # A pure function of the search's arguments (it was recomputed for every neighbour).
+        shared_exposure_cost, shared_opportunity_cost = encounter_cost_components(encounter_mode, encounter_penalty)
+
         while queue:
             if cancel_check is not None:
                 cancel_check()
@@ -4722,7 +4744,7 @@ class GoalAwareNavigator:
                 turn_on_encounter = 0
                 turn_on_non_encounter = 0
                 opportunity = encounter
-                exposure_cost, opportunity_cost = encounter_cost_components(encounter_mode, encounter_penalty)
+                exposure_cost, opportunity_cost = shared_exposure_cost, shared_opportunity_cost
                 new_cost = (
                     current_cost[0] + exposure_cost * opportunity,
                     current_cost[1] + step_cost + turn_cost + opportunity_cost * opportunity,
@@ -4732,7 +4754,7 @@ class GoalAwareNavigator:
                     current_cost[5] + turn_on_non_encounter,
                 )
                 next_state = (neighbour, None)
-                if new_cost >= costs.get(next_state, (float("inf"),) * 6):
+                if new_cost >= costs.get(next_state, _NO_COST):
                     continue
                 costs[next_state] = new_cost
                 came_from[next_state] = (state, direction, is_warp, turn_cost, False)

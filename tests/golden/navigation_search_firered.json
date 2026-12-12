@@ -1,0 +1,994 @@
+{
+"PEWTER_CITY/pair0/AVOID/astar": {
+"sha256": "5febb237f6b4445d7e8d2172f8912ba487141740d32ae48c336b02a2812b050e",
+"summary": "10 actions to ((3, 2), (35, 19))"
+},
+"PEWTER_CITY/pair0/AVOID/dijkstra": {
+"sha256": "5febb237f6b4445d7e8d2172f8912ba487141740d32ae48c336b02a2812b050e",
+"summary": "10 actions to ((3, 2), (35, 19))"
+},
+"PEWTER_CITY/pair0/MOSTLY_AVOID/astar": {
+"sha256": "5febb237f6b4445d7e8d2172f8912ba487141740d32ae48c336b02a2812b050e",
+"summary": "10 actions to ((3, 2), (35, 19))"
+},
+"PEWTER_CITY/pair0/MOSTLY_AVOID/dijkstra": {
+"sha256": "5febb237f6b4445d7e8d2172f8912ba487141740d32ae48c336b02a2812b050e",
+"summary": "10 actions to ((3, 2), (35, 19))"
+},
+"PEWTER_CITY/pair0/SEEK/astar": {
+"sha256": "5febb237f6b4445d7e8d2172f8912ba487141740d32ae48c336b02a2812b050e",
+"summary": "10 actions to ((3, 2), (35, 19))"
+},
+"PEWTER_CITY/pair0/SEEK/dijkstra": {
+"sha256": "5febb237f6b4445d7e8d2172f8912ba487141740d32ae48c336b02a2812b050e",
+"summary": "10 actions to ((3, 2), (35, 19))"
+},
+"PEWTER_CITY/pair0/many": {
+"sha256": "8a2e03d6a7a7781a6289337ff3afa60b63531bee567d2e6dc4d5895470b88953",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair1/AVOID/astar": {
+"sha256": "da0e57b32b8b34392de527684e1ba802d181128149a04a74ca17ef1a34d161dd",
+"summary": "10 actions to ((3, 2), (19, 31))"
+},
+"PEWTER_CITY/pair1/AVOID/dijkstra": {
+"sha256": "da0e57b32b8b34392de527684e1ba802d181128149a04a74ca17ef1a34d161dd",
+"summary": "10 actions to ((3, 2), (19, 31))"
+},
+"PEWTER_CITY/pair1/MOSTLY_AVOID/astar": {
+"sha256": "da0e57b32b8b34392de527684e1ba802d181128149a04a74ca17ef1a34d161dd",
+"summary": "10 actions to ((3, 2), (19, 31))"
+},
+"PEWTER_CITY/pair1/MOSTLY_AVOID/dijkstra": {
+"sha256": "da0e57b32b8b34392de527684e1ba802d181128149a04a74ca17ef1a34d161dd",
+"summary": "10 actions to ((3, 2), (19, 31))"
+},
+"PEWTER_CITY/pair1/SEEK/astar": {
+"sha256": "da0e57b32b8b34392de527684e1ba802d181128149a04a74ca17ef1a34d161dd",
+"summary": "10 actions to ((3, 2), (19, 31))"
+},
+"PEWTER_CITY/pair1/SEEK/dijkstra": {
+"sha256": "da0e57b32b8b34392de527684e1ba802d181128149a04a74ca17ef1a34d161dd",
+"summary": "10 actions to ((3, 2), (19, 31))"
+},
+"PEWTER_CITY/pair1/many": {
+"sha256": "6799b17d4e7ca7a3632a4ccb2887457db1641c805b2ccbe16d997027ecc8e570",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair2/AVOID/astar": {
+"sha256": "d791f6369703dd9174663ae7054b17657eeeef78ddd4441b9955fb2fcfe5285d",
+"summary": "27 actions to ((3, 2), (32, 35))"
+},
+"PEWTER_CITY/pair2/AVOID/dijkstra": {
+"sha256": "d791f6369703dd9174663ae7054b17657eeeef78ddd4441b9955fb2fcfe5285d",
+"summary": "27 actions to ((3, 2), (32, 35))"
+},
+"PEWTER_CITY/pair2/MOSTLY_AVOID/astar": {
+"sha256": "d791f6369703dd9174663ae7054b17657eeeef78ddd4441b9955fb2fcfe5285d",
+"summary": "27 actions to ((3, 2), (32, 35))"
+},
+"PEWTER_CITY/pair2/MOSTLY_AVOID/dijkstra": {
+"sha256": "d791f6369703dd9174663ae7054b17657eeeef78ddd4441b9955fb2fcfe5285d",
+"summary": "27 actions to ((3, 2), (32, 35))"
+},
+"PEWTER_CITY/pair2/SEEK/astar": {
+"sha256": "d791f6369703dd9174663ae7054b17657eeeef78ddd4441b9955fb2fcfe5285d",
+"summary": "27 actions to ((3, 2), (32, 35))"
+},
+"PEWTER_CITY/pair2/SEEK/dijkstra": {
+"sha256": "d791f6369703dd9174663ae7054b17657eeeef78ddd4441b9955fb2fcfe5285d",
+"summary": "27 actions to ((3, 2), (32, 35))"
+},
+"PEWTER_CITY/pair2/many": {
+"sha256": "adb77b4442d97a426a8d718bd4facb937ee4db21938e3e19807e621cbaa51ea6",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair3/AVOID/astar": {
+"sha256": "f310915af8728e3000ca8f1e39dec105d8bf8005ab7fe39194e7f4c87c355560",
+"summary": "23 actions to ((3, 2), (9, 11))"
+},
+"PEWTER_CITY/pair3/AVOID/dijkstra": {
+"sha256": "f310915af8728e3000ca8f1e39dec105d8bf8005ab7fe39194e7f4c87c355560",
+"summary": "23 actions to ((3, 2), (9, 11))"
+},
+"PEWTER_CITY/pair3/MOSTLY_AVOID/astar": {
+"sha256": "f310915af8728e3000ca8f1e39dec105d8bf8005ab7fe39194e7f4c87c355560",
+"summary": "23 actions to ((3, 2), (9, 11))"
+},
+"PEWTER_CITY/pair3/MOSTLY_AVOID/dijkstra": {
+"sha256": "f310915af8728e3000ca8f1e39dec105d8bf8005ab7fe39194e7f4c87c355560",
+"summary": "23 actions to ((3, 2), (9, 11))"
+},
+"PEWTER_CITY/pair3/SEEK/astar": {
+"sha256": "f310915af8728e3000ca8f1e39dec105d8bf8005ab7fe39194e7f4c87c355560",
+"summary": "23 actions to ((3, 2), (9, 11))"
+},
+"PEWTER_CITY/pair3/SEEK/dijkstra": {
+"sha256": "f310915af8728e3000ca8f1e39dec105d8bf8005ab7fe39194e7f4c87c355560",
+"summary": "23 actions to ((3, 2), (9, 11))"
+},
+"PEWTER_CITY/pair3/many": {
+"sha256": "cac2ebd995ccab3125a3c665f74c45785c62435cbb3d535be6d68810289df8a9",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair4/AVOID/astar": {
+"sha256": "7c1a75bbb621a02d9a1cda8390384fd88312cb4e2a40e755a9651afba60c8e80",
+"summary": "33 actions to ((3, 2), (28, 34))"
+},
+"PEWTER_CITY/pair4/AVOID/dijkstra": {
+"sha256": "7c1a75bbb621a02d9a1cda8390384fd88312cb4e2a40e755a9651afba60c8e80",
+"summary": "33 actions to ((3, 2), (28, 34))"
+},
+"PEWTER_CITY/pair4/MOSTLY_AVOID/astar": {
+"sha256": "7c1a75bbb621a02d9a1cda8390384fd88312cb4e2a40e755a9651afba60c8e80",
+"summary": "33 actions to ((3, 2), (28, 34))"
+},
+"PEWTER_CITY/pair4/MOSTLY_AVOID/dijkstra": {
+"sha256": "7c1a75bbb621a02d9a1cda8390384fd88312cb4e2a40e755a9651afba60c8e80",
+"summary": "33 actions to ((3, 2), (28, 34))"
+},
+"PEWTER_CITY/pair4/SEEK/astar": {
+"sha256": "7c1a75bbb621a02d9a1cda8390384fd88312cb4e2a40e755a9651afba60c8e80",
+"summary": "33 actions to ((3, 2), (28, 34))"
+},
+"PEWTER_CITY/pair4/SEEK/dijkstra": {
+"sha256": "7c1a75bbb621a02d9a1cda8390384fd88312cb4e2a40e755a9651afba60c8e80",
+"summary": "33 actions to ((3, 2), (28, 34))"
+},
+"PEWTER_CITY/pair4/many": {
+"sha256": "8287cf7666c6d12f13407b049e3053d0bd29a7cdaaf69f8bd011c418db072e0c",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair5/AVOID/astar": {
+"sha256": "f4f8e1acd7091bb0cdd47ffcfab03efac1e0a26b1df3916e3ba067330a6ebfc0",
+"summary": "38 actions to ((3, 2), (8, 16))"
+},
+"PEWTER_CITY/pair5/AVOID/dijkstra": {
+"sha256": "9d4b84fbc18aac2e831545db34641eaa615382505a913063951cfba0908acd17",
+"summary": "38 actions to ((3, 2), (8, 16))"
+},
+"PEWTER_CITY/pair5/MOSTLY_AVOID/astar": {
+"sha256": "f4f8e1acd7091bb0cdd47ffcfab03efac1e0a26b1df3916e3ba067330a6ebfc0",
+"summary": "38 actions to ((3, 2), (8, 16))"
+},
+"PEWTER_CITY/pair5/MOSTLY_AVOID/dijkstra": {
+"sha256": "9d4b84fbc18aac2e831545db34641eaa615382505a913063951cfba0908acd17",
+"summary": "38 actions to ((3, 2), (8, 16))"
+},
+"PEWTER_CITY/pair5/SEEK/astar": {
+"sha256": "f4f8e1acd7091bb0cdd47ffcfab03efac1e0a26b1df3916e3ba067330a6ebfc0",
+"summary": "38 actions to ((3, 2), (8, 16))"
+},
+"PEWTER_CITY/pair5/SEEK/dijkstra": {
+"sha256": "9d4b84fbc18aac2e831545db34641eaa615382505a913063951cfba0908acd17",
+"summary": "38 actions to ((3, 2), (8, 16))"
+},
+"PEWTER_CITY/pair5/many": {
+"sha256": "91803ceb19fc80b8b73b44ab547c5037211a339afa994362d32ab83776fdb7bd",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair6/AVOID/astar": {
+"sha256": "fd5d5ce52b85f0007abe4b905182150a9eb63f9a77e3c23c53ff37edcce38562",
+"summary": "3 actions to ((3, 2), (39, 7))"
+},
+"PEWTER_CITY/pair6/AVOID/dijkstra": {
+"sha256": "fd5d5ce52b85f0007abe4b905182150a9eb63f9a77e3c23c53ff37edcce38562",
+"summary": "3 actions to ((3, 2), (39, 7))"
+},
+"PEWTER_CITY/pair6/MOSTLY_AVOID/astar": {
+"sha256": "fd5d5ce52b85f0007abe4b905182150a9eb63f9a77e3c23c53ff37edcce38562",
+"summary": "3 actions to ((3, 2), (39, 7))"
+},
+"PEWTER_CITY/pair6/MOSTLY_AVOID/dijkstra": {
+"sha256": "fd5d5ce52b85f0007abe4b905182150a9eb63f9a77e3c23c53ff37edcce38562",
+"summary": "3 actions to ((3, 2), (39, 7))"
+},
+"PEWTER_CITY/pair6/SEEK/astar": {
+"sha256": "fd5d5ce52b85f0007abe4b905182150a9eb63f9a77e3c23c53ff37edcce38562",
+"summary": "3 actions to ((3, 2), (39, 7))"
+},
+"PEWTER_CITY/pair6/SEEK/dijkstra": {
+"sha256": "fd5d5ce52b85f0007abe4b905182150a9eb63f9a77e3c23c53ff37edcce38562",
+"summary": "3 actions to ((3, 2), (39, 7))"
+},
+"PEWTER_CITY/pair6/many": {
+"sha256": "977cb8724067487e4a8a0121f3cb719ac7e73ca9a685351fc58759012e5fb77a",
+"summary": "5 targets"
+},
+"PEWTER_CITY/pair7/AVOID/astar": {
+"sha256": "9f05855094c30d0a39b99e55dcb23f94c98a762acb4700c0afe42c2e500e82e0",
+"summary": "27 actions to ((3, 2), (30, 14))"
+},
+"PEWTER_CITY/pair7/AVOID/dijkstra": {
+"sha256": "9f05855094c30d0a39b99e55dcb23f94c98a762acb4700c0afe42c2e500e82e0",
+"summary": "27 actions to ((3, 2), (30, 14))"
+},
+"PEWTER_CITY/pair7/MOSTLY_AVOID/astar": {
+"sha256": "9f05855094c30d0a39b99e55dcb23f94c98a762acb4700c0afe42c2e500e82e0",
+"summary": "27 actions to ((3, 2), (30, 14))"
+},
+"PEWTER_CITY/pair7/MOSTLY_AVOID/dijkstra": {
+"sha256": "9f05855094c30d0a39b99e55dcb23f94c98a762acb4700c0afe42c2e500e82e0",
+"summary": "27 actions to ((3, 2), (30, 14))"
+},
+"PEWTER_CITY/pair7/SEEK/astar": {
+"sha256": "9f05855094c30d0a39b99e55dcb23f94c98a762acb4700c0afe42c2e500e82e0",
+"summary": "27 actions to ((3, 2), (30, 14))"
+},
+"PEWTER_CITY/pair7/SEEK/dijkstra": {
+"sha256": "9f05855094c30d0a39b99e55dcb23f94c98a762acb4700c0afe42c2e500e82e0",
+"summary": "27 actions to ((3, 2), (30, 14))"
+},
+"PEWTER_CITY/pair7/many": {
+"sha256": "48164e6e20a4ce3dc83a54ffc56f7e3f7c1dfd8abdb5f7296619620789935cf8",
+"summary": "5 targets"
+},
+"PEWTER_CITY/warp0": {
+"sha256": "e89d2a84d2aa47eafe4e9845fb25f8af44b0ca817201235e42ff5399f2eddbe6",
+"summary": "48 actions to ((3, 20), (8, 0))"
+},
+"PEWTER_CITY/warp1": {
+"sha256": "fa7b087128e7b67a5ca39bb9844d236755886c1d10a0142805ab062232e99fde",
+"summary": "47 actions to ((3, 20), (9, 0))"
+},
+"PEWTER_CITY/warp2": {
+"sha256": "b584f212485edd412ccd0d4c2ae78b1ac572aa0eab94a853ab4cb1265d41fa1c",
+"summary": "45 actions to ((3, 20), (10, 0))"
+},
+"PEWTER_CITY/warp3": {
+"sha256": "9502e23867f3272feac69ff2ac434b4478232cf1ac328394705848579b8dc2ff",
+"summary": "44 actions to ((3, 20), (11, 0))"
+},
+"PEWTER_CITY/warp4": {
+"sha256": "3cd1ad7cb16062b5c0b4e4e9eeaa5e76cc41ac40ca39138b9645cc109aefbc7e",
+"summary": "20 actions to ((3, 21), (0, 10))"
+},
+"PEWTER_CITY/warp5": {
+"sha256": "d461eb350e2ef4913ef82d5c109e44d0e5d2f10b875f8cb61bd942e3920c3a39",
+"summary": "21 actions to ((3, 21), (0, 11))"
+},
+"ROUTE2/pair0/AVOID/astar": {
+"sha256": "4c3f7363074e248cab9a3c3f5f86a2cd5f4e9dd82b4e7d8332bcd4eb50c42b39",
+"summary": "24 actions to ((3, 20), (12, 57))"
+},
+"ROUTE2/pair0/AVOID/dijkstra": {
+"sha256": "4c3f7363074e248cab9a3c3f5f86a2cd5f4e9dd82b4e7d8332bcd4eb50c42b39",
+"summary": "24 actions to ((3, 20), (12, 57))"
+},
+"ROUTE2/pair0/MOSTLY_AVOID/astar": {
+"sha256": "a0582780ab090c7dedc5456dc5ac39713f8b20f6d588e89694ee71ff1f42ab69",
+"summary": "24 actions to ((3, 20), (12, 57))"
+},
+"ROUTE2/pair0/MOSTLY_AVOID/dijkstra": {
+"sha256": "a0582780ab090c7dedc5456dc5ac39713f8b20f6d588e89694ee71ff1f42ab69",
+"summary": "24 actions to ((3, 20), (12, 57))"
+},
+"ROUTE2/pair0/SEEK/astar": {
+"sha256": "685fc9e36e67b4acbef052e11941c9e6db3637d62d3e598be3c6d57969f64738",
+"summary": "24 actions to ((3, 20), (12, 57))"
+},
+"ROUTE2/pair0/SEEK/dijkstra": {
+"sha256": "685fc9e36e67b4acbef052e11941c9e6db3637d62d3e598be3c6d57969f64738",
+"summary": "24 actions to ((3, 20), (12, 57))"
+},
+"ROUTE2/pair0/many": {
+"sha256": "79598ade32d64fdfa996cc58208471c60078ae4b927ad3879ee4ac27b3d97fa4",
+"summary": "2 targets"
+},
+"ROUTE2/pair1/AVOID/astar": {
+"sha256": "498bc4b5600f726598382ac1a481742615c424d1c2ec924c2d1ee4532253000f",
+"summary": "22 actions to ((3, 20), (19, 32))"
+},
+"ROUTE2/pair1/AVOID/dijkstra": {
+"sha256": "498bc4b5600f726598382ac1a481742615c424d1c2ec924c2d1ee4532253000f",
+"summary": "22 actions to ((3, 20), (19, 32))"
+},
+"ROUTE2/pair1/MOSTLY_AVOID/astar": {
+"sha256": "498bc4b5600f726598382ac1a481742615c424d1c2ec924c2d1ee4532253000f",
+"summary": "22 actions to ((3, 20), (19, 32))"
+},
+"ROUTE2/pair1/MOSTLY_AVOID/dijkstra": {
+"sha256": "498bc4b5600f726598382ac1a481742615c424d1c2ec924c2d1ee4532253000f",
+"summary": "22 actions to ((3, 20), (19, 32))"
+},
+"ROUTE2/pair1/SEEK/astar": {
+"sha256": "498bc4b5600f726598382ac1a481742615c424d1c2ec924c2d1ee4532253000f",
+"summary": "22 actions to ((3, 20), (19, 32))"
+},
+"ROUTE2/pair1/SEEK/dijkstra": {
+"sha256": "498bc4b5600f726598382ac1a481742615c424d1c2ec924c2d1ee4532253000f",
+"summary": "22 actions to ((3, 20), (19, 32))"
+},
+"ROUTE2/pair1/many": {
+"sha256": "a1b58dc46cc97c042627fd8b472807b6d0e007a9d1e5e05f117c02ab2480d8d6",
+"summary": "3 targets"
+},
+"ROUTE2/pair2/AVOID/astar": {
+"sha256": "86aaa9c4dd39aecb54dd73fc68bf84fe66e79f573c6a9a71c7173dc65dea5d39",
+"summary": "52 actions to ((3, 20), (3, 6))"
+},
+"ROUTE2/pair2/AVOID/dijkstra": {
+"sha256": "86aaa9c4dd39aecb54dd73fc68bf84fe66e79f573c6a9a71c7173dc65dea5d39",
+"summary": "52 actions to ((3, 20), (3, 6))"
+},
+"ROUTE2/pair2/MOSTLY_AVOID/astar": {
+"sha256": "ea693d474116ba5ce929362ac1f40113baf31c5f8fd5d3d1a65aa8f5ec37483d",
+"summary": "52 actions to ((3, 20), (3, 6))"
+},
+"ROUTE2/pair2/MOSTLY_AVOID/dijkstra": {
+"sha256": "ea693d474116ba5ce929362ac1f40113baf31c5f8fd5d3d1a65aa8f5ec37483d",
+"summary": "52 actions to ((3, 20), (3, 6))"
+},
+"ROUTE2/pair2/SEEK/astar": {
+"sha256": "df64877a14a387315422d0b2ceb69cf53a0035f88843b1f3cc67762dad62d0f3",
+"summary": "52 actions to ((3, 20), (3, 6))"
+},
+"ROUTE2/pair2/SEEK/dijkstra": {
+"sha256": "df64877a14a387315422d0b2ceb69cf53a0035f88843b1f3cc67762dad62d0f3",
+"summary": "52 actions to ((3, 20), (3, 6))"
+},
+"ROUTE2/pair2/many": {
+"sha256": "c1d0e031df0a21d8bf992fe40d6887bd5d7f63f5b04832331bebf9859f0fd6b1",
+"summary": "3 targets"
+},
+"ROUTE2/pair3/AVOID/astar": {
+"sha256": "cc9eb5515a53131b84e8600b90e32b7f52c8ac6c95b70fae9ea465309ee2f8e9",
+"summary": "NavigationError: No legal route from ((3, 20), (19, 73)) to ReachLocation(location=((3, 20), (18, 5)))"
+},
+"ROUTE2/pair3/AVOID/dijkstra": {
+"sha256": "cc9eb5515a53131b84e8600b90e32b7f52c8ac6c95b70fae9ea465309ee2f8e9",
+"summary": "NavigationError: No legal route from ((3, 20), (19, 73)) to ReachLocation(location=((3, 20), (18, 5)))"
+},
+"ROUTE2/pair3/MOSTLY_AVOID/astar": {
+"sha256": "cc9eb5515a53131b84e8600b90e32b7f52c8ac6c95b70fae9ea465309ee2f8e9",
+"summary": "NavigationError: No legal route from ((3, 20), (19, 73)) to ReachLocation(location=((3, 20), (18, 5)))"
+},
+"ROUTE2/pair3/MOSTLY_AVOID/dijkstra": {
+"sha256": "cc9eb5515a53131b84e8600b90e32b7f52c8ac6c95b70fae9ea465309ee2f8e9",
+"summary": "NavigationError: No legal route from ((3, 20), (19, 73)) to ReachLocation(location=((3, 20), (18, 5)))"
+},
+"ROUTE2/pair3/SEEK/astar": {
+"sha256": "cc9eb5515a53131b84e8600b90e32b7f52c8ac6c95b70fae9ea465309ee2f8e9",
+"summary": "NavigationError: No legal route from ((3, 20), (19, 73)) to ReachLocation(location=((3, 20), (18, 5)))"
+},
+"ROUTE2/pair3/SEEK/dijkstra": {
+"sha256": "cc9eb5515a53131b84e8600b90e32b7f52c8ac6c95b70fae9ea465309ee2f8e9",
+"summary": "NavigationError: No legal route from ((3, 20), (19, 73)) to ReachLocation(location=((3, 20), (18, 5)))"
+},
+"ROUTE2/pair3/many": {
+"sha256": "1068b3cf495103fb5256f8f950b85bb98e33c7fb992fbb22e58a8fb922e69838",
+"summary": "2 targets"
+},
+"ROUTE2/pair4/AVOID/astar": {
+"sha256": "1055ed73e1cd1873182f7976f6f3ae172df825710ae7a625df2fbc8374828a1f",
+"summary": "4 actions to ((3, 20), (17, 73))"
+},
+"ROUTE2/pair4/AVOID/dijkstra": {
+"sha256": "1055ed73e1cd1873182f7976f6f3ae172df825710ae7a625df2fbc8374828a1f",
+"summary": "4 actions to ((3, 20), (17, 73))"
+},
+"ROUTE2/pair4/MOSTLY_AVOID/astar": {
+"sha256": "1055ed73e1cd1873182f7976f6f3ae172df825710ae7a625df2fbc8374828a1f",
+"summary": "4 actions to ((3, 20), (17, 73))"
+},
+"ROUTE2/pair4/MOSTLY_AVOID/dijkstra": {
+"sha256": "1055ed73e1cd1873182f7976f6f3ae172df825710ae7a625df2fbc8374828a1f",
+"summary": "4 actions to ((3, 20), (17, 73))"
+},
+"ROUTE2/pair4/SEEK/astar": {
+"sha256": "1055ed73e1cd1873182f7976f6f3ae172df825710ae7a625df2fbc8374828a1f",
+"summary": "4 actions to ((3, 20), (17, 73))"
+},
+"ROUTE2/pair4/SEEK/dijkstra": {
+"sha256": "1055ed73e1cd1873182f7976f6f3ae172df825710ae7a625df2fbc8374828a1f",
+"summary": "4 actions to ((3, 20), (17, 73))"
+},
+"ROUTE2/pair4/many": {
+"sha256": "6efe1ccd03e5dccbbf94a383009a28ed83d18cf337b4a126396294009bc7c7bc",
+"summary": "2 targets"
+},
+"ROUTE2/pair5/AVOID/astar": {
+"sha256": "0809ae92e6694f5e38528cacb61c4dcb7a59461a2bb4ecc68566478d69aaaaea",
+"summary": "NavigationError: No legal route from ((3, 20), (18, 72)) to ReachLocation(location=((3, 20), (13, 13)))"
+},
+"ROUTE2/pair5/AVOID/dijkstra": {
+"sha256": "0809ae92e6694f5e38528cacb61c4dcb7a59461a2bb4ecc68566478d69aaaaea",
+"summary": "NavigationError: No legal route from ((3, 20), (18, 72)) to ReachLocation(location=((3, 20), (13, 13)))"
+},
+"ROUTE2/pair5/MOSTLY_AVOID/astar": {
+"sha256": "0809ae92e6694f5e38528cacb61c4dcb7a59461a2bb4ecc68566478d69aaaaea",
+"summary": "NavigationError: No legal route from ((3, 20), (18, 72)) to ReachLocation(location=((3, 20), (13, 13)))"
+},
+"ROUTE2/pair5/MOSTLY_AVOID/dijkstra": {
+"sha256": "0809ae92e6694f5e38528cacb61c4dcb7a59461a2bb4ecc68566478d69aaaaea",
+"summary": "NavigationError: No legal route from ((3, 20), (18, 72)) to ReachLocation(location=((3, 20), (13, 13)))"
+},
+"ROUTE2/pair5/SEEK/astar": {
+"sha256": "0809ae92e6694f5e38528cacb61c4dcb7a59461a2bb4ecc68566478d69aaaaea",
+"summary": "NavigationError: No legal route from ((3, 20), (18, 72)) to ReachLocation(location=((3, 20), (13, 13)))"
+},
+"ROUTE2/pair5/SEEK/dijkstra": {
+"sha256": "0809ae92e6694f5e38528cacb61c4dcb7a59461a2bb4ecc68566478d69aaaaea",
+"summary": "NavigationError: No legal route from ((3, 20), (18, 72)) to ReachLocation(location=((3, 20), (13, 13)))"
+},
+"ROUTE2/pair5/many": {
+"sha256": "7fd6bdd316b69129259e8ea7609c7967eb5d2bae2975ae8663162325840658e5",
+"summary": "2 targets"
+},
+"ROUTE2/pair6/AVOID/astar": {
+"sha256": "9407f5ea742c52c5a6541ee901bb063b01947d30dd48055bd509ca64e43aaf08",
+"summary": "8 actions to ((3, 20), (18, 58))"
+},
+"ROUTE2/pair6/AVOID/dijkstra": {
+"sha256": "9407f5ea742c52c5a6541ee901bb063b01947d30dd48055bd509ca64e43aaf08",
+"summary": "8 actions to ((3, 20), (18, 58))"
+},
+"ROUTE2/pair6/MOSTLY_AVOID/astar": {
+"sha256": "9407f5ea742c52c5a6541ee901bb063b01947d30dd48055bd509ca64e43aaf08",
+"summary": "8 actions to ((3, 20), (18, 58))"
+},
+"ROUTE2/pair6/MOSTLY_AVOID/dijkstra": {
+"sha256": "9407f5ea742c52c5a6541ee901bb063b01947d30dd48055bd509ca64e43aaf08",
+"summary": "8 actions to ((3, 20), (18, 58))"
+},
+"ROUTE2/pair6/SEEK/astar": {
+"sha256": "9407f5ea742c52c5a6541ee901bb063b01947d30dd48055bd509ca64e43aaf08",
+"summary": "8 actions to ((3, 20), (18, 58))"
+},
+"ROUTE2/pair6/SEEK/dijkstra": {
+"sha256": "9407f5ea742c52c5a6541ee901bb063b01947d30dd48055bd509ca64e43aaf08",
+"summary": "8 actions to ((3, 20), (18, 58))"
+},
+"ROUTE2/pair6/many": {
+"sha256": "e3dbf4c269a2d0851a3e2c04a67ec7867d876a9d14c01654a98a9d10dc5be624",
+"summary": "2 targets"
+},
+"ROUTE2/pair7/AVOID/astar": {
+"sha256": "fe2a24b54ac77020eed3fa6dc215d7aa86bdade40cde7f69c7c56c582cd079bd",
+"summary": "2 actions to ((3, 20), (21, 16))"
+},
+"ROUTE2/pair7/AVOID/dijkstra": {
+"sha256": "fe2a24b54ac77020eed3fa6dc215d7aa86bdade40cde7f69c7c56c582cd079bd",
+"summary": "2 actions to ((3, 20), (21, 16))"
+},
+"ROUTE2/pair7/MOSTLY_AVOID/astar": {
+"sha256": "fe2a24b54ac77020eed3fa6dc215d7aa86bdade40cde7f69c7c56c582cd079bd",
+"summary": "2 actions to ((3, 20), (21, 16))"
+},
+"ROUTE2/pair7/MOSTLY_AVOID/dijkstra": {
+"sha256": "fe2a24b54ac77020eed3fa6dc215d7aa86bdade40cde7f69c7c56c582cd079bd",
+"summary": "2 actions to ((3, 20), (21, 16))"
+},
+"ROUTE2/pair7/SEEK/astar": {
+"sha256": "fe2a24b54ac77020eed3fa6dc215d7aa86bdade40cde7f69c7c56c582cd079bd",
+"summary": "2 actions to ((3, 20), (21, 16))"
+},
+"ROUTE2/pair7/SEEK/dijkstra": {
+"sha256": "fe2a24b54ac77020eed3fa6dc215d7aa86bdade40cde7f69c7c56c582cd079bd",
+"summary": "2 actions to ((3, 20), (21, 16))"
+},
+"ROUTE2/pair7/many": {
+"sha256": "814c9f4cba4f51340982b680bd6190007be994abc10699da0d26b25a9b361af4",
+"summary": "3 targets"
+},
+"ROUTE2/warp0": {
+"sha256": "ae749e1d1e9338b4732c6ade3de85402f59b37d5888a30198058d11c7597304e",
+"summary": "NavigationError: No legal route from ((3, 20), (17, 74)) to ReachWarp(destination_map=(3, 2), destination=((3, 2), (22, "
+},
+"ROUTE2/warp1": {
+"sha256": "5e2891d487141783529bb068ed48131741b8ae4f91573b10cf909b428032e501",
+"summary": "28 actions to ((3, 1), (22, 0))"
+},
+"ROUTE2/warp2": {
+"sha256": "a08a5b929ec6f3d0fc859b5637a5102e62159fbc9775e2c929836cd7bad9dce4",
+"summary": "NavigationError: No legal route from ((3, 20), (17, 74)) to ReachWarp(destination_map=(3, 2), destination=((3, 2), (23, "
+},
+"ROUTE2/warp3": {
+"sha256": "34284ee1862c7daa15efb256838c4cc3ab60393453362e0f027f6958105a178c",
+"summary": "26 actions to ((3, 1), (23, 0))"
+},
+"ROUTE2/warp4": {
+"sha256": "771f4cae533dbe8e6d5dc4933064c2b9699adc44424e4766d54414bdf58470e4",
+"summary": "31 actions to ((3, 1), (19, 0))"
+},
+"ROUTE2/warp5": {
+"sha256": "9a39a9cf9976f5c7e219c2e170df1dbeee69f44e98997d4d22a9bea8a249ae8f",
+"summary": "NavigationError: No legal route from ((3, 20), (17, 74)) to ReachWarp(destination_map=(3, 2), destination=((3, 2), (20, "
+},
+"VIRIDIAN_CITY/pair0/AVOID/astar": {
+"sha256": "95004e4dab88fec7ec3b246b4906f8115226ef7678fa0fb593b96f5ad78d8e12",
+"summary": "4 actions to ((3, 1), (39, 25))"
+},
+"VIRIDIAN_CITY/pair0/AVOID/dijkstra": {
+"sha256": "95004e4dab88fec7ec3b246b4906f8115226ef7678fa0fb593b96f5ad78d8e12",
+"summary": "4 actions to ((3, 1), (39, 25))"
+},
+"VIRIDIAN_CITY/pair0/MOSTLY_AVOID/astar": {
+"sha256": "95004e4dab88fec7ec3b246b4906f8115226ef7678fa0fb593b96f5ad78d8e12",
+"summary": "4 actions to ((3, 1), (39, 25))"
+},
+"VIRIDIAN_CITY/pair0/MOSTLY_AVOID/dijkstra": {
+"sha256": "95004e4dab88fec7ec3b246b4906f8115226ef7678fa0fb593b96f5ad78d8e12",
+"summary": "4 actions to ((3, 1), (39, 25))"
+},
+"VIRIDIAN_CITY/pair0/SEEK/astar": {
+"sha256": "95004e4dab88fec7ec3b246b4906f8115226ef7678fa0fb593b96f5ad78d8e12",
+"summary": "4 actions to ((3, 1), (39, 25))"
+},
+"VIRIDIAN_CITY/pair0/SEEK/dijkstra": {
+"sha256": "95004e4dab88fec7ec3b246b4906f8115226ef7678fa0fb593b96f5ad78d8e12",
+"summary": "4 actions to ((3, 1), (39, 25))"
+},
+"VIRIDIAN_CITY/pair0/many": {
+"sha256": "f897d7c1e679342aec5eb4b10fdf00f9b9ead351489e5fe47fa11f8fed4ef7cd",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair1/AVOID/astar": {
+"sha256": "abd866ea03f15f7f46c78e540c1a80cbe0c1844d3861e6db2694973af2a3eca3",
+"summary": "43 actions to ((3, 1), (9, 33))"
+},
+"VIRIDIAN_CITY/pair1/AVOID/dijkstra": {
+"sha256": "abd866ea03f15f7f46c78e540c1a80cbe0c1844d3861e6db2694973af2a3eca3",
+"summary": "43 actions to ((3, 1), (9, 33))"
+},
+"VIRIDIAN_CITY/pair1/MOSTLY_AVOID/astar": {
+"sha256": "abd866ea03f15f7f46c78e540c1a80cbe0c1844d3861e6db2694973af2a3eca3",
+"summary": "43 actions to ((3, 1), (9, 33))"
+},
+"VIRIDIAN_CITY/pair1/MOSTLY_AVOID/dijkstra": {
+"sha256": "abd866ea03f15f7f46c78e540c1a80cbe0c1844d3861e6db2694973af2a3eca3",
+"summary": "43 actions to ((3, 1), (9, 33))"
+},
+"VIRIDIAN_CITY/pair1/SEEK/astar": {
+"sha256": "abd866ea03f15f7f46c78e540c1a80cbe0c1844d3861e6db2694973af2a3eca3",
+"summary": "43 actions to ((3, 1), (9, 33))"
+},
+"VIRIDIAN_CITY/pair1/SEEK/dijkstra": {
+"sha256": "abd866ea03f15f7f46c78e540c1a80cbe0c1844d3861e6db2694973af2a3eca3",
+"summary": "43 actions to ((3, 1), (9, 33))"
+},
+"VIRIDIAN_CITY/pair1/many": {
+"sha256": "3d1af24fbec4fe6ffe05f6e553b696f2e834fa05f062b932760fc14a7f3e4291",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair2/AVOID/astar": {
+"sha256": "b6db3a9e0b57bdf76141fa2e17f9932200d00275fb6780096209862a91d64250",
+"summary": "25 actions to ((3, 1), (21, 14))"
+},
+"VIRIDIAN_CITY/pair2/AVOID/dijkstra": {
+"sha256": "b6db3a9e0b57bdf76141fa2e17f9932200d00275fb6780096209862a91d64250",
+"summary": "25 actions to ((3, 1), (21, 14))"
+},
+"VIRIDIAN_CITY/pair2/MOSTLY_AVOID/astar": {
+"sha256": "b6db3a9e0b57bdf76141fa2e17f9932200d00275fb6780096209862a91d64250",
+"summary": "25 actions to ((3, 1), (21, 14))"
+},
+"VIRIDIAN_CITY/pair2/MOSTLY_AVOID/dijkstra": {
+"sha256": "b6db3a9e0b57bdf76141fa2e17f9932200d00275fb6780096209862a91d64250",
+"summary": "25 actions to ((3, 1), (21, 14))"
+},
+"VIRIDIAN_CITY/pair2/SEEK/astar": {
+"sha256": "b6db3a9e0b57bdf76141fa2e17f9932200d00275fb6780096209862a91d64250",
+"summary": "25 actions to ((3, 1), (21, 14))"
+},
+"VIRIDIAN_CITY/pair2/SEEK/dijkstra": {
+"sha256": "b6db3a9e0b57bdf76141fa2e17f9932200d00275fb6780096209862a91d64250",
+"summary": "25 actions to ((3, 1), (21, 14))"
+},
+"VIRIDIAN_CITY/pair2/many": {
+"sha256": "eee50508163e16b24e87e6d61c0e714f67cede023896ca4997d8c2c85595ef84",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair3/AVOID/astar": {
+"sha256": "77bab9e4bb6d0fc0e449cd11c403b7c992c590d60b6c7613b9acfa00a0ebf99c",
+"summary": "27 actions to ((3, 1), (19, 26))"
+},
+"VIRIDIAN_CITY/pair3/AVOID/dijkstra": {
+"sha256": "77bab9e4bb6d0fc0e449cd11c403b7c992c590d60b6c7613b9acfa00a0ebf99c",
+"summary": "27 actions to ((3, 1), (19, 26))"
+},
+"VIRIDIAN_CITY/pair3/MOSTLY_AVOID/astar": {
+"sha256": "77bab9e4bb6d0fc0e449cd11c403b7c992c590d60b6c7613b9acfa00a0ebf99c",
+"summary": "27 actions to ((3, 1), (19, 26))"
+},
+"VIRIDIAN_CITY/pair3/MOSTLY_AVOID/dijkstra": {
+"sha256": "77bab9e4bb6d0fc0e449cd11c403b7c992c590d60b6c7613b9acfa00a0ebf99c",
+"summary": "27 actions to ((3, 1), (19, 26))"
+},
+"VIRIDIAN_CITY/pair3/SEEK/astar": {
+"sha256": "77bab9e4bb6d0fc0e449cd11c403b7c992c590d60b6c7613b9acfa00a0ebf99c",
+"summary": "27 actions to ((3, 1), (19, 26))"
+},
+"VIRIDIAN_CITY/pair3/SEEK/dijkstra": {
+"sha256": "77bab9e4bb6d0fc0e449cd11c403b7c992c590d60b6c7613b9acfa00a0ebf99c",
+"summary": "27 actions to ((3, 1), (19, 26))"
+},
+"VIRIDIAN_CITY/pair3/many": {
+"sha256": "c6014b77edb26e1897e38c0aa0b5ab9e519ff6a73d368a2777024bffaae03b86",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair4/AVOID/astar": {
+"sha256": "fd06cb0c5a13c8a363c74a630493e9830b4ae18e4336ad1d36cfd77b33b27ef4",
+"summary": "17 actions to ((3, 1), (36, 28))"
+},
+"VIRIDIAN_CITY/pair4/AVOID/dijkstra": {
+"sha256": "fd06cb0c5a13c8a363c74a630493e9830b4ae18e4336ad1d36cfd77b33b27ef4",
+"summary": "17 actions to ((3, 1), (36, 28))"
+},
+"VIRIDIAN_CITY/pair4/MOSTLY_AVOID/astar": {
+"sha256": "fd06cb0c5a13c8a363c74a630493e9830b4ae18e4336ad1d36cfd77b33b27ef4",
+"summary": "17 actions to ((3, 1), (36, 28))"
+},
+"VIRIDIAN_CITY/pair4/MOSTLY_AVOID/dijkstra": {
+"sha256": "fd06cb0c5a13c8a363c74a630493e9830b4ae18e4336ad1d36cfd77b33b27ef4",
+"summary": "17 actions to ((3, 1), (36, 28))"
+},
+"VIRIDIAN_CITY/pair4/SEEK/astar": {
+"sha256": "fd06cb0c5a13c8a363c74a630493e9830b4ae18e4336ad1d36cfd77b33b27ef4",
+"summary": "17 actions to ((3, 1), (36, 28))"
+},
+"VIRIDIAN_CITY/pair4/SEEK/dijkstra": {
+"sha256": "fd06cb0c5a13c8a363c74a630493e9830b4ae18e4336ad1d36cfd77b33b27ef4",
+"summary": "17 actions to ((3, 1), (36, 28))"
+},
+"VIRIDIAN_CITY/pair4/many": {
+"sha256": "62180992ba87ee5f12c6a91c07a6fcd82bce3bb1f59cb437eb1193b13dbda574",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair5/AVOID/astar": {
+"sha256": "567ea808846fcb1b794816ac32854245f24dbff601eea07afc25f4f34d8d2f19",
+"summary": "29 actions to ((3, 1), (31, 24))"
+},
+"VIRIDIAN_CITY/pair5/AVOID/dijkstra": {
+"sha256": "b0f24ba2341a0303bbf979f41991545de6fd42ad375297706b7d532019334c2c",
+"summary": "29 actions to ((3, 1), (31, 24))"
+},
+"VIRIDIAN_CITY/pair5/MOSTLY_AVOID/astar": {
+"sha256": "567ea808846fcb1b794816ac32854245f24dbff601eea07afc25f4f34d8d2f19",
+"summary": "29 actions to ((3, 1), (31, 24))"
+},
+"VIRIDIAN_CITY/pair5/MOSTLY_AVOID/dijkstra": {
+"sha256": "b0f24ba2341a0303bbf979f41991545de6fd42ad375297706b7d532019334c2c",
+"summary": "29 actions to ((3, 1), (31, 24))"
+},
+"VIRIDIAN_CITY/pair5/SEEK/astar": {
+"sha256": "567ea808846fcb1b794816ac32854245f24dbff601eea07afc25f4f34d8d2f19",
+"summary": "29 actions to ((3, 1), (31, 24))"
+},
+"VIRIDIAN_CITY/pair5/SEEK/dijkstra": {
+"sha256": "b0f24ba2341a0303bbf979f41991545de6fd42ad375297706b7d532019334c2c",
+"summary": "29 actions to ((3, 1), (31, 24))"
+},
+"VIRIDIAN_CITY/pair5/many": {
+"sha256": "8087840cf78aead66b1ca7214b873f2804a570562f4b5e3fda3f88665121a97f",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair6/AVOID/astar": {
+"sha256": "36cc0bded7df67539d22edf1466fe2cb7b8474703adfe3527e4f0a95bb78ca5e",
+"summary": "16 actions to ((3, 1), (17, 22))"
+},
+"VIRIDIAN_CITY/pair6/AVOID/dijkstra": {
+"sha256": "36cc0bded7df67539d22edf1466fe2cb7b8474703adfe3527e4f0a95bb78ca5e",
+"summary": "16 actions to ((3, 1), (17, 22))"
+},
+"VIRIDIAN_CITY/pair6/MOSTLY_AVOID/astar": {
+"sha256": "36cc0bded7df67539d22edf1466fe2cb7b8474703adfe3527e4f0a95bb78ca5e",
+"summary": "16 actions to ((3, 1), (17, 22))"
+},
+"VIRIDIAN_CITY/pair6/MOSTLY_AVOID/dijkstra": {
+"sha256": "36cc0bded7df67539d22edf1466fe2cb7b8474703adfe3527e4f0a95bb78ca5e",
+"summary": "16 actions to ((3, 1), (17, 22))"
+},
+"VIRIDIAN_CITY/pair6/SEEK/astar": {
+"sha256": "36cc0bded7df67539d22edf1466fe2cb7b8474703adfe3527e4f0a95bb78ca5e",
+"summary": "16 actions to ((3, 1), (17, 22))"
+},
+"VIRIDIAN_CITY/pair6/SEEK/dijkstra": {
+"sha256": "36cc0bded7df67539d22edf1466fe2cb7b8474703adfe3527e4f0a95bb78ca5e",
+"summary": "16 actions to ((3, 1), (17, 22))"
+},
+"VIRIDIAN_CITY/pair6/many": {
+"sha256": "27628fdc74d93b0ff28371e822a3d26809c1f07818fb8f66735ec076fe3d0905",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/pair7/AVOID/astar": {
+"sha256": "bd7529075b31d0a14efaa60167935e5ab16ad458f33a7e9ed057af23b827bcd2",
+"summary": "8 actions to ((3, 1), (18, 20))"
+},
+"VIRIDIAN_CITY/pair7/AVOID/dijkstra": {
+"sha256": "bd7529075b31d0a14efaa60167935e5ab16ad458f33a7e9ed057af23b827bcd2",
+"summary": "8 actions to ((3, 1), (18, 20))"
+},
+"VIRIDIAN_CITY/pair7/MOSTLY_AVOID/astar": {
+"sha256": "bd7529075b31d0a14efaa60167935e5ab16ad458f33a7e9ed057af23b827bcd2",
+"summary": "8 actions to ((3, 1), (18, 20))"
+},
+"VIRIDIAN_CITY/pair7/MOSTLY_AVOID/dijkstra": {
+"sha256": "bd7529075b31d0a14efaa60167935e5ab16ad458f33a7e9ed057af23b827bcd2",
+"summary": "8 actions to ((3, 1), (18, 20))"
+},
+"VIRIDIAN_CITY/pair7/SEEK/astar": {
+"sha256": "bd7529075b31d0a14efaa60167935e5ab16ad458f33a7e9ed057af23b827bcd2",
+"summary": "8 actions to ((3, 1), (18, 20))"
+},
+"VIRIDIAN_CITY/pair7/SEEK/dijkstra": {
+"sha256": "bd7529075b31d0a14efaa60167935e5ab16ad458f33a7e9ed057af23b827bcd2",
+"summary": "8 actions to ((3, 1), (18, 20))"
+},
+"VIRIDIAN_CITY/pair7/many": {
+"sha256": "bd793879f85c179bd111928f4db8307d39f456a5f4f5d72099865930f45988d8",
+"summary": "5 targets"
+},
+"VIRIDIAN_CITY/warp0": {
+"sha256": "05d6d78c0ebdcb9614f88ad5c4650123b4e635a60e85b4262efad5610ca2a5d2",
+"summary": "48 actions to ((3, 41), (47, 6))"
+},
+"VIRIDIAN_CITY/warp1": {
+"sha256": "991e3579849fe32dcbb78db4d39add0b78fb4c1e15e2b3b7f0742e0acde69936",
+"summary": "47 actions to ((3, 41), (47, 7))"
+},
+"VIRIDIAN_CITY/warp2": {
+"sha256": "683c22d3df1ae577688a85e04d004abf4aacd7a0fb5c6f5a28e28703d741dbf7",
+"summary": "46 actions to ((3, 41), (47, 8))"
+},
+"VIRIDIAN_CITY/warp3": {
+"sha256": "bb37d401e273e341c9701bdc31e0c630d19033b3f3fa2d3b0d3675ddc2875a8d",
+"summary": "44 actions to ((3, 41), (47, 9))"
+},
+"VIRIDIAN_CITY/warp4": {
+"sha256": "9dc9b111876bd0b11672a2711abc979a1def295a265ab5e12a0a47daa3fb4a6a",
+"summary": "45 actions to ((3, 20), (7, 79))"
+},
+"VIRIDIAN_CITY/warp5": {
+"sha256": "abd07820868acabd596172b9efa3021f946d7d8e7831175b19d795fd85d41290",
+"summary": "44 actions to ((3, 20), (8, 79))"
+},
+"VIRIDIAN_FOREST/pair0/AVOID/astar": {
+"sha256": "cbc7d52b7d92962400cf772b836f63777af224554034c760eaf22f52bc6de3cf",
+"summary": "15 actions to ((1, 0), (20, 60))"
+},
+"VIRIDIAN_FOREST/pair0/AVOID/dijkstra": {
+"sha256": "cbc7d52b7d92962400cf772b836f63777af224554034c760eaf22f52bc6de3cf",
+"summary": "15 actions to ((1, 0), (20, 60))"
+},
+"VIRIDIAN_FOREST/pair0/MOSTLY_AVOID/astar": {
+"sha256": "cbc7d52b7d92962400cf772b836f63777af224554034c760eaf22f52bc6de3cf",
+"summary": "15 actions to ((1, 0), (20, 60))"
+},
+"VIRIDIAN_FOREST/pair0/MOSTLY_AVOID/dijkstra": {
+"sha256": "cbc7d52b7d92962400cf772b836f63777af224554034c760eaf22f52bc6de3cf",
+"summary": "15 actions to ((1, 0), (20, 60))"
+},
+"VIRIDIAN_FOREST/pair0/SEEK/astar": {
+"sha256": "cbc7d52b7d92962400cf772b836f63777af224554034c760eaf22f52bc6de3cf",
+"summary": "15 actions to ((1, 0), (20, 60))"
+},
+"VIRIDIAN_FOREST/pair0/SEEK/dijkstra": {
+"sha256": "cbc7d52b7d92962400cf772b836f63777af224554034c760eaf22f52bc6de3cf",
+"summary": "15 actions to ((1, 0), (20, 60))"
+},
+"VIRIDIAN_FOREST/pair0/many": {
+"sha256": "71031d9552cc95b298c3b7e6ba4ce58d527d160efa86df001db57ac658edcf87",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair1/AVOID/astar": {
+"sha256": "7e20518b69941db82ac9b44497336e7bbcb984660281c14ff0d2b8816f57fda1",
+"summary": "105 actions to ((1, 0), (10, 60))"
+},
+"VIRIDIAN_FOREST/pair1/AVOID/dijkstra": {
+"sha256": "f40cb82db64983cf58b1fc318a82f48cc79bed8f8069d78fead4af2854cbe38b",
+"summary": "105 actions to ((1, 0), (10, 60))"
+},
+"VIRIDIAN_FOREST/pair1/MOSTLY_AVOID/astar": {
+"sha256": "aa3af73ea600128a3add8bcdcb48eed0600c365a53387db2db5944df015a220f",
+"summary": "105 actions to ((1, 0), (10, 60))"
+},
+"VIRIDIAN_FOREST/pair1/MOSTLY_AVOID/dijkstra": {
+"sha256": "9781e60f06f8bf6145a2bff886d141ee2a8f0b697c0e2d406e1c17b66a8c0293",
+"summary": "105 actions to ((1, 0), (10, 60))"
+},
+"VIRIDIAN_FOREST/pair1/SEEK/astar": {
+"sha256": "c4250ee6aa6ada0b17cd98d2e11c8b364b442869457b2f2e8744e5e0e2631afd",
+"summary": "97 actions to ((1, 0), (10, 60))"
+},
+"VIRIDIAN_FOREST/pair1/SEEK/dijkstra": {
+"sha256": "e5fbe4f2e79ceb0c0b69a19447123782112f354e7d4b940cbeffc0dfdc0ea241",
+"summary": "97 actions to ((1, 0), (10, 60))"
+},
+"VIRIDIAN_FOREST/pair1/many": {
+"sha256": "c608a1412fff1be09c9060c94acaa775a2d6c7181d97ca3d770ed2f2421d28fd",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair2/AVOID/astar": {
+"sha256": "88003a31577e762bcb204a9badb46bf03631417fa1f73e28559e5e2bb8e692d6",
+"summary": "69 actions to ((1, 0), (3, 16))"
+},
+"VIRIDIAN_FOREST/pair2/AVOID/dijkstra": {
+"sha256": "88003a31577e762bcb204a9badb46bf03631417fa1f73e28559e5e2bb8e692d6",
+"summary": "69 actions to ((1, 0), (3, 16))"
+},
+"VIRIDIAN_FOREST/pair2/MOSTLY_AVOID/astar": {
+"sha256": "8d193abd7618f61a0a094c458d5f127e61a76da6042f2d90f8b8e15da8dde971",
+"summary": "69 actions to ((1, 0), (3, 16))"
+},
+"VIRIDIAN_FOREST/pair2/MOSTLY_AVOID/dijkstra": {
+"sha256": "8d193abd7618f61a0a094c458d5f127e61a76da6042f2d90f8b8e15da8dde971",
+"summary": "69 actions to ((1, 0), (3, 16))"
+},
+"VIRIDIAN_FOREST/pair2/SEEK/astar": {
+"sha256": "7d3960e404e5cfead862d58a66d60a271478d5160eccda9b6efa87967a9910b1",
+"summary": "67 actions to ((1, 0), (3, 16))"
+},
+"VIRIDIAN_FOREST/pair2/SEEK/dijkstra": {
+"sha256": "7d3960e404e5cfead862d58a66d60a271478d5160eccda9b6efa87967a9910b1",
+"summary": "67 actions to ((1, 0), (3, 16))"
+},
+"VIRIDIAN_FOREST/pair2/many": {
+"sha256": "5c7360707584df0b193b95b9847a507a2dee710d1052036a0db21cb9acc53832",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair3/AVOID/astar": {
+"sha256": "97442f77f9efa11cceb4bf0a8b37cb5dbe895a96b55535e7fdd365f0b3ab8840",
+"summary": "48 actions to ((1, 0), (47, 30))"
+},
+"VIRIDIAN_FOREST/pair3/AVOID/dijkstra": {
+"sha256": "97442f77f9efa11cceb4bf0a8b37cb5dbe895a96b55535e7fdd365f0b3ab8840",
+"summary": "48 actions to ((1, 0), (47, 30))"
+},
+"VIRIDIAN_FOREST/pair3/MOSTLY_AVOID/astar": {
+"sha256": "97442f77f9efa11cceb4bf0a8b37cb5dbe895a96b55535e7fdd365f0b3ab8840",
+"summary": "48 actions to ((1, 0), (47, 30))"
+},
+"VIRIDIAN_FOREST/pair3/MOSTLY_AVOID/dijkstra": {
+"sha256": "97442f77f9efa11cceb4bf0a8b37cb5dbe895a96b55535e7fdd365f0b3ab8840",
+"summary": "48 actions to ((1, 0), (47, 30))"
+},
+"VIRIDIAN_FOREST/pair3/SEEK/astar": {
+"sha256": "1eb232bec41b20e8e7c568ce3a45184b400bbd4da689ae49424580a48a60807d",
+"summary": "42 actions to ((1, 0), (47, 30))"
+},
+"VIRIDIAN_FOREST/pair3/SEEK/dijkstra": {
+"sha256": "1eb232bec41b20e8e7c568ce3a45184b400bbd4da689ae49424580a48a60807d",
+"summary": "42 actions to ((1, 0), (47, 30))"
+},
+"VIRIDIAN_FOREST/pair3/many": {
+"sha256": "63be1d63cf68e835db309fa98c8d315175440a968acb128fd0cafc1f95334320",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair4/AVOID/astar": {
+"sha256": "8144a92188c73cdd625718d962bd0857b91d0dec8bfe9500dc2a21ef95233ac8",
+"summary": "8 actions to ((1, 0), (32, 57))"
+},
+"VIRIDIAN_FOREST/pair4/AVOID/dijkstra": {
+"sha256": "8144a92188c73cdd625718d962bd0857b91d0dec8bfe9500dc2a21ef95233ac8",
+"summary": "8 actions to ((1, 0), (32, 57))"
+},
+"VIRIDIAN_FOREST/pair4/MOSTLY_AVOID/astar": {
+"sha256": "59c0d03a8504e00b4534c029780a7579ae96a0d5eae19833ba6ee5fe1be763f3",
+"summary": "8 actions to ((1, 0), (32, 57))"
+},
+"VIRIDIAN_FOREST/pair4/MOSTLY_AVOID/dijkstra": {
+"sha256": "59c0d03a8504e00b4534c029780a7579ae96a0d5eae19833ba6ee5fe1be763f3",
+"summary": "8 actions to ((1, 0), (32, 57))"
+},
+"VIRIDIAN_FOREST/pair4/SEEK/astar": {
+"sha256": "16e3942d87722d0bcea627ab3ed5bbec31edab286313d8c8d32b5540089cfb96",
+"summary": "8 actions to ((1, 0), (32, 57))"
+},
+"VIRIDIAN_FOREST/pair4/SEEK/dijkstra": {
+"sha256": "16e3942d87722d0bcea627ab3ed5bbec31edab286313d8c8d32b5540089cfb96",
+"summary": "8 actions to ((1, 0), (32, 57))"
+},
+"VIRIDIAN_FOREST/pair4/many": {
+"sha256": "f63e9f8cd9f5ae32f6134c5a94bbfb74d206346120a42d4f962da8f4e54a494b",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair5/AVOID/astar": {
+"sha256": "62fb40fd984e7bec4cba36e8787879ce181b10e28feb44f2c95c0fbaf65c5ac7",
+"summary": "9 actions to ((1, 0), (14, 31))"
+},
+"VIRIDIAN_FOREST/pair5/AVOID/dijkstra": {
+"sha256": "62fb40fd984e7bec4cba36e8787879ce181b10e28feb44f2c95c0fbaf65c5ac7",
+"summary": "9 actions to ((1, 0), (14, 31))"
+},
+"VIRIDIAN_FOREST/pair5/MOSTLY_AVOID/astar": {
+"sha256": "62fb40fd984e7bec4cba36e8787879ce181b10e28feb44f2c95c0fbaf65c5ac7",
+"summary": "9 actions to ((1, 0), (14, 31))"
+},
+"VIRIDIAN_FOREST/pair5/MOSTLY_AVOID/dijkstra": {
+"sha256": "62fb40fd984e7bec4cba36e8787879ce181b10e28feb44f2c95c0fbaf65c5ac7",
+"summary": "9 actions to ((1, 0), (14, 31))"
+},
+"VIRIDIAN_FOREST/pair5/SEEK/astar": {
+"sha256": "62fb40fd984e7bec4cba36e8787879ce181b10e28feb44f2c95c0fbaf65c5ac7",
+"summary": "9 actions to ((1, 0), (14, 31))"
+},
+"VIRIDIAN_FOREST/pair5/SEEK/dijkstra": {
+"sha256": "62fb40fd984e7bec4cba36e8787879ce181b10e28feb44f2c95c0fbaf65c5ac7",
+"summary": "9 actions to ((1, 0), (14, 31))"
+},
+"VIRIDIAN_FOREST/pair5/many": {
+"sha256": "1e161864ead7f7768b42fd038f211e41bf21059b34dd8cb3dd46f5c093451577",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair6/AVOID/astar": {
+"sha256": "8e2e7ad37ea115340fd8552cefa4a5ceaf4d612228fc18aef143eb80a5a56ffa",
+"summary": "57 actions to ((1, 0), (30, 14))"
+},
+"VIRIDIAN_FOREST/pair6/AVOID/dijkstra": {
+"sha256": "8e2e7ad37ea115340fd8552cefa4a5ceaf4d612228fc18aef143eb80a5a56ffa",
+"summary": "57 actions to ((1, 0), (30, 14))"
+},
+"VIRIDIAN_FOREST/pair6/MOSTLY_AVOID/astar": {
+"sha256": "c6ac0af6f5c97e960c780a522d1c5143645ae5349c04f55154257354b08e18e1",
+"summary": "57 actions to ((1, 0), (30, 14))"
+},
+"VIRIDIAN_FOREST/pair6/MOSTLY_AVOID/dijkstra": {
+"sha256": "c6ac0af6f5c97e960c780a522d1c5143645ae5349c04f55154257354b08e18e1",
+"summary": "57 actions to ((1, 0), (30, 14))"
+},
+"VIRIDIAN_FOREST/pair6/SEEK/astar": {
+"sha256": "f23196b8d1538af44d8b19937737ad5378c1d5a055e8f3a50b8fab4ce42db999",
+"summary": "57 actions to ((1, 0), (30, 14))"
+},
+"VIRIDIAN_FOREST/pair6/SEEK/dijkstra": {
+"sha256": "f23196b8d1538af44d8b19937737ad5378c1d5a055e8f3a50b8fab4ce42db999",
+"summary": "57 actions to ((1, 0), (30, 14))"
+},
+"VIRIDIAN_FOREST/pair6/many": {
+"sha256": "905494f0f36f5f3ef96a04154f036f847fdd62c5fbaee1e8cc63238d8b9764ee",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/pair7/AVOID/astar": {
+"sha256": "f71817fe997216961fa5be31ccb898d2369f240901628300487688eb677c3ace",
+"summary": "26 actions to ((1, 0), (31, 51))"
+},
+"VIRIDIAN_FOREST/pair7/AVOID/dijkstra": {
+"sha256": "44df86acf273c1968fb6b3018faa8dce3013781bc333e277bb506968dff4de94",
+"summary": "26 actions to ((1, 0), (31, 51))"
+},
+"VIRIDIAN_FOREST/pair7/MOSTLY_AVOID/astar": {
+"sha256": "54413d23a4cf0c5ad29e367bc94df31b332bba67e7d781954c6b9dbdfbef6d69",
+"summary": "26 actions to ((1, 0), (31, 51))"
+},
+"VIRIDIAN_FOREST/pair7/MOSTLY_AVOID/dijkstra": {
+"sha256": "dbc1d00a35ab3700837ada576195c299a5360383833a5505a75d391dc0bc8805",
+"summary": "26 actions to ((1, 0), (31, 51))"
+},
+"VIRIDIAN_FOREST/pair7/SEEK/astar": {
+"sha256": "713520aab142577ff498e44f728efb2060c6ef9c16036a48146246ef6fede0ff",
+"summary": "14 actions to ((1, 0), (31, 51))"
+},
+"VIRIDIAN_FOREST/pair7/SEEK/dijkstra": {
+"sha256": "713520aab142577ff498e44f728efb2060c6ef9c16036a48146246ef6fede0ff",
+"summary": "14 actions to ((1, 0), (31, 51))"
+},
+"VIRIDIAN_FOREST/pair7/many": {
+"sha256": "96928519660b8b98671bf7f8593ee1e2e0be75a289a1aa2c43e32624317b130f",
+"summary": "5 targets"
+},
+"VIRIDIAN_FOREST/warp0": {
+"sha256": "abe7df8e3aaf62dd942f5bf60f929cee71362eef4f05b576e63927c8bff584a5",
+"summary": "10 actions to ((15, 0), (7, 1))"
+},
+"VIRIDIAN_FOREST/warp1": {
+"sha256": "636149c4f51b88da5f70a4e9d443bf4186acf5b33fe8d8550b3900b23c5ba981",
+"summary": "9 actions to ((15, 0), (7, 1))"
+},
+"VIRIDIAN_FOREST/warp2": {
+"sha256": "a7a7739c701126a55c26c76e3708ffcb78579e7e76f210e40f285c8058e7155f",
+"summary": "8 actions to ((15, 0), (7, 1))"
+},
+"VIRIDIAN_FOREST/warp3": {
+"sha256": "e0d2c65182057dbd90334d3f9d3433b0cd6a22b1ccd4ab82e9b4dd1930770291",
+"summary": "166 actions to ((15, 3), (7, 10))"
+},
+"VIRIDIAN_FOREST/warp4": {
+"sha256": "470a3109a33d11b175058ada5996b03cc9f17fe00d35d0e94ce6a070d0b76dfc",
+"summary": "165 actions to ((15, 3), (7, 10))"
+},
+"VIRIDIAN_FOREST/warp5": {
+"sha256": "eb872c3962c6f20b152b45a67e3b019d6db3cb3eb893aca19ce1ae4c568e516c",
+"summary": "166 actions to ((15, 3), (7, 10))"
+}
+}
