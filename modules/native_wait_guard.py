@@ -85,3 +85,45 @@ def live_guard() -> NativeWaitGuard:
         )
 
     return NativeWaitGuard(live_native_wait, press, report=report)
+
+
+ORPHANED_START_MENU_RELEASE_AFTER_FRAMES = 600
+ORPHANED_START_MENU_PRESS_EVERY_FRAMES = 60
+
+
+def live_start_menu_open() -> bool:
+    """Whether the overworld start menu is open, read from the live game (the cheap check first: this runs every frame)."""
+
+    from modules.memory import GameState, get_game_state
+    from modules.menu_parsers import parse_start_menu
+
+    return get_game_state() is GameState.OVERWORLD and bool(parse_start_menu()["open"])
+
+
+def live_start_menu_guard() -> NativeWaitGuard:
+    """Close a start menu that stays open with nothing acting on it, with B.
+
+    Validation round 12a (Emerald, Petalburg Woods): a poison cure from the bag failed (``Bag menu did not become input-ready``) and dropped the
+    recovery that had opened the start menu. The menu stayed open on the BAG entry for 33,000 frames: the avatar cannot move under it, the script
+    wait guard above sees no script, and the stall detector soft-reset without touching the game. A menu the navigators use is never open for
+    ``ORPHANED_START_MENU_RELEASE_AFTER_FRAMES`` (ten seconds) without a press; one that is, is orphaned.
+    """
+
+    from modules.console import print_always
+    from modules.context import context
+
+    def press() -> None:
+        (getattr(context.emulator, "press_button_fresh", None) or context.emulator.press_button)("B")
+
+    def report(frames: int, presses: int) -> None:
+        print_always(
+            lambda: f"CAMPAIGN_START_MENU_RELEASE: the start menu has been open for {frames} frames with nothing acting on it; pressed B {presses} time(s)"
+        )
+
+    return NativeWaitGuard(
+        live_start_menu_open,
+        press,
+        release_after=ORPHANED_START_MENU_RELEASE_AFTER_FRAMES,
+        press_every=ORPHANED_START_MENU_PRESS_EVERY_FRAMES,
+        report=report,
+    )

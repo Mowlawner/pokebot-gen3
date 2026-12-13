@@ -105,3 +105,21 @@ def test_the_captured_viridian_forest_sign_wait_is_released_by_the_guard():
             break
     assert guard.presses >= 1
     assert live_native_wait() is False, "the sign message was never dismissed"
+
+
+def test_an_orphaned_start_menu_is_closed_with_b_after_ten_seconds():
+    from modules.native_wait_guard import (
+        ORPHANED_START_MENU_PRESS_EVERY_FRAMES,
+        ORPHANED_START_MENU_RELEASE_AFTER_FRAMES,
+    )
+
+    guard, _, presses = make(
+        True,
+        release_after=ORPHANED_START_MENU_RELEASE_AFTER_FRAMES,
+        press_every=ORPHANED_START_MENU_PRESS_EVERY_FRAMES,
+    )
+    for _ in range(ORPHANED_START_MENU_RELEASE_AFTER_FRAMES - 1):
+        guard.step()
+    assert presses == []
+    guard.step()
+    assert len(presses) == 1
