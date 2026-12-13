@@ -307,6 +307,9 @@ class LibmgbaEmulator:
         console.print(f"Save state {backup_path} created!")
         if diagnostic:
             self._export_nuzlocke_companion(backup_path)
+            from modules.replay_bookkeeping import write_companion
+
+            write_companion(backup_path, backup_path.with_name(backup_path.name + ".nuzlocke_events.json"))
             return
 
         # Once that succeeds, override `current_state.ss1` (which is what the bot loads on startup.)

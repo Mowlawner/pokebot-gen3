@@ -1,0 +1,62 @@
+"""The replay companion: what a stalled state needs beyond the save and the sidecar (rounds 8, 9 and 11: Emerald, Route 116)."""
+
+import json
+
+import pytest
+
+from modules import replay_bookkeeping
+from modules.context import context
+from modules.nuzlocke import campaign_controller as cc
+
+
+@pytest.fixture(autouse=True)
+def clean():
+    replay_bookkeeping.reset()
+    saved = (
+        getattr(context, "campaign_blocked_objectives", None),
+        getattr(context, "campaign_blocked_reasons", None),
+    )
+    cc._declined_trainer_engagements.clear()
+    cc._unreachable_trainer_engagements.clear()
+    yield
+    context.campaign_blocked_objectives, context.campaign_blocked_reasons = saved
+    cc._declined_trainer_engagements.clear()
+    cc._unreachable_trainer_engagements.clear()
+    replay_bookkeeping.reset()
+
+
+def test_a_restored_block_holds_against_any_progress_signature():
+    block = replay_bookkeeping.RestoredProgressSignature()
+    assert block == ("anything", 1) and block == None  # noqa: E711 - equality with anything is the point
+
+
+def test_the_blocked_objectives_and_declined_trainers_round_trip():
+    context.campaign_blocked_objectives = {"collect_item:MAP_ROUTE104:gift:5,26:ITEM_TM_BULLET_SEED": ("sig", 1)}
+    context.campaign_blocked_reasons = {"collect_item:MAP_ROUTE104:gift:5,26:ITEM_TM_BULLET_SEED": "set aside"}
+    cc._declined_trainer_engagements["trainer:(0, 31):24"] = (("Mudkip", 15, 50),)
+    data = json.loads(json.dumps(replay_bookkeeping.snapshot(None), default=repr))
+
+    context.campaign_blocked_objectives = {}
+    context.campaign_blocked_reasons = {}
+    cc._declined_trainer_engagements.clear()
+    replay_bookkeeping.apply(data, None)
+
+    assert set(context.campaign_blocked_objectives) == {"collect_item:MAP_ROUTE104:gift:5,26:ITEM_TM_BULLET_SEED"}
+    assert context.campaign_blocked_reasons["collect_item:MAP_ROUTE104:gift:5,26:ITEM_TM_BULLET_SEED"] == "set aside"
+    assert cc._declined_trainer_engagements.get("trainer:(0, 31):24") == (("Mudkip", 15, 50),)
+
+
+def test_a_replay_that_starts_another_objective_or_another_sidecar_is_a_mismatch(tmp_path):
+    sidecar = tmp_path / "nuzlocke_events.json"
+    sidecar.write_text("captured")
+    data = {"objective_id": "prepare_roxanne", "sidecar_sha256": replay_bookkeeping.sha256_of(sidecar)}
+    assert replay_bookkeeping.mismatches(data, objective_id="prepare_roxanne", sidecar_path=sidecar) == []
+    assert replay_bookkeeping.mismatches(data, objective_id=None, sidecar_path=sidecar) == []  # no objective chosen yet
+    wrong_objective = replay_bookkeeping.mismatches(
+        data, objective_id="collect_item:MAP_ROUTE116:ground:80,8:ITEM_HP_UP", sidecar_path=sidecar
+    )
+    assert wrong_objective and wrong_objective[0].startswith("objective")
+    sidecar.write_text("another campaign")
+    assert replay_bookkeeping.mismatches(data, objective_id="prepare_roxanne", sidecar_path=sidecar)[0].startswith(
+        "sidecar"
+    )

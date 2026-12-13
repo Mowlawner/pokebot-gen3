@@ -4982,6 +4982,9 @@ class CampaignProgressionMode(BotMode):
                 self.controller.request_refresh("whiteout_continuation_completed")
                 self._lead_handoff_pending = True
             controller = self._campaign_controller()
+            from modules.replay_bookkeeping import on_step as _replay_bookkeeping_on_step
+
+            _replay_bookkeeping_on_step(controller)
             self._observe_campaign_boundary(controller)
             state = controller.step()
             marker = (state.status, state.objective_id, state.reason)
