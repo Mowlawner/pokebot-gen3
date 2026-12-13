@@ -3,6 +3,7 @@
 #
 # Usage: tools/run_validation_chain.sh ROUND_LABEL FREEZE_COMMIT [START_GAME]
 #   START_GAME (firered|leafgreen|emerald|ruby|sapphire) skips the games before it, e.g. to rerun from the first failure.
+#   ONLY_START_GAME=1 stops after START_GAME (a one-game diagnostic run).
 #   e.g. nohup tools/run_validation_chain.sh r8 bbe3641c &
 #
 # FireRed, LeafGreen stop after defeat_brock; Emerald, Ruby, Sapphire after defeat_roxanne (150 minutes each). The chain stops at the first game
@@ -40,7 +41,8 @@ run() { # name profile stop-objective
   STARTED=1
   "$PYTHON" tools/supervised_run.py --profile "$2" --speed 0 --minutes 150 --stop-after "$3" --frame-time-log > "$OUT/${LABEL}_$1.out" 2>&1
   echo "$1 $(grep '^stopped' "$OUT/${LABEL}_$1.out")" >> "$LOG"
-  grep -q "^stopped: objective $3 completed" "$OUT/${LABEL}_$1.out"
+  grep -q "^stopped: objective $3 completed" "$OUT/${LABEL}_$1.out" || return 1
+  if [ "${ONLY_START_GAME:-0}" = 1 ]; then echo CHAIN_DONE >> "$LOG"; exit 0; fi
 }
 run firered diag_firered_random defeat_brock || exit 1
 run leafgreen diag_leafgreen_boot defeat_brock || exit 1
