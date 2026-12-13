@@ -3243,6 +3243,14 @@ class CampaignController:
         self.last_execution = execution
         self.status = status
         self.transition_reason = execution.reason
+        # Normal log, not trace: a controller that ends here every few frames (Emerald round 13a, Route 116: a fresh mode every 4 frames, no
+        # reason in the log) is otherwise invisible. The console's repeat collapsing keeps a loop of these to one line and a count.
+        print_always(
+            lambda: (
+                "CAMPAIGN_CONTROLLER_TERMINAL: "
+                f"status={status.value!r} reason={execution.reason!r} objective={getattr(execution.objective, 'objective_id', None)!r}"
+            )
+        )
         diagnostic_print(
             lambda: (
                 "CAMPAIGN_STATUS_TRANSITION: "

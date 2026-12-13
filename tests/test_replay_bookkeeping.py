@@ -60,3 +60,13 @@ def test_a_replay_that_starts_another_objective_or_another_sidecar_is_a_mismatch
     assert replay_bookkeeping.mismatches(data, objective_id="prepare_roxanne", sidecar_path=sidecar)[0].startswith(
         "sidecar"
     )
+
+
+def test_the_companion_records_the_campaign_session_for_diagnosis():
+    context.campaign.reset()
+    context.campaign.preparation.capture_prep_attempts = 7
+    try:
+        data = json.loads(json.dumps(replay_bookkeeping.snapshot(None), default=repr))
+    finally:
+        context.campaign.reset()
+    assert data["campaign_session"]["preparation"]["capture_prep_attempts"] == "7"

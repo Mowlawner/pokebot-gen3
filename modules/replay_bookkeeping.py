@@ -126,6 +126,12 @@ def snapshot(controller=None, *, sidecar=None) -> dict:
     except Exception:
         pass
     try:
+        # Diagnosis only (not restored): the session's non-default fields. Round 13a stalled with every store above empty, so the state that
+        # kept the live controller failing lives somewhere this file did not look.
+        data["campaign_session"] = context.campaign.snapshot()
+    except Exception:
+        pass
+    try:
         from modules.map import get_map_data_for_current_position
 
         here = get_map_data_for_current_position()
