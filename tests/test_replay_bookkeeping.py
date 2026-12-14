@@ -70,3 +70,17 @@ def test_the_companion_records_the_campaign_session_for_diagnosis():
     finally:
         context.campaign.reset()
     assert data["campaign_session"]["preparation"]["capture_prep_attempts"] == "7"
+
+
+def test_the_defeated_trainer_set_round_trips_and_survives_the_session_check():
+    context.campaign_defeated_trainer_ids = {("trainer_affordance_id", "trainer:(0, 31):28"), ("rom_trainer_id", 320)}
+    data = json.loads(json.dumps(replay_bookkeeping.snapshot(None), default=repr))
+    context.campaign_defeated_trainer_ids = set()
+    try:
+        replay_bookkeeping.apply(data, None)
+        assert context.campaign_defeated_trainer_ids == {
+            ("trainer_affordance_id", "trainer:(0, 31):28"),
+            ("rom_trainer_id", 320),
+        }
+    finally:
+        context.campaign_defeated_trainer_ids = set()

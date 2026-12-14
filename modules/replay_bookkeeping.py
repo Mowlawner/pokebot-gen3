@@ -132,6 +132,14 @@ def snapshot(controller=None, *, sidecar=None) -> dict:
     except Exception:
         pass
     try:
+        # The whole set, restorable (the session view above cuts each value at 120 characters): a trainer recorded as defeated that the ROM
+        # still has undefeated ends every loop mounted for it at once (round 13c, Route 116, trainer 28).
+        data["defeated_trainer_ids"] = sorted(
+            repr(key) for key in (getattr(context, "campaign_defeated_trainer_ids", None) or ())
+        )
+    except Exception:
+        pass
+    try:
         from modules.map import get_map_data_for_current_position
 
         here = get_map_data_for_current_position()
@@ -185,6 +193,19 @@ def apply(data: dict, controller=None) -> None:
         parsed = _literal(value)
         if parsed is not None and controller is not None:
             controller._trainer_staging_memory[trainer] = parsed
+    restored_defeated = [_literal(text) for text in data.get("defeated_trainer_ids", ())]
+    restored_defeated = [key for key in restored_defeated if key is not None]
+    if restored_defeated:
+        defeated = getattr(context, "campaign_defeated_trainer_ids", None)
+        if not isinstance(defeated, set):
+            defeated = set(defeated or ())
+            context.campaign_defeated_trainer_ids = defeated
+        defeated.update(restored_defeated)
+        # The campaign clears the set when the runtime's session id differs from the one it was recorded under, and a replay is always a new
+        # session: adopt the replay's own id, or the restored set is wiped at the first readiness input.
+        session_id = getattr(getattr(context, "nuzlocke_runtime", None), "session_id", None)
+        if session_id is not None:
+            context.campaign_defeated_trainer_session_id = session_id
     from modules.modes import campaign as campaign_mode
 
     now = time.monotonic()
