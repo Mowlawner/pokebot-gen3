@@ -11,10 +11,10 @@ from modules.nuzlocke.level_cap import (
 from modules.nuzlocke.rule_config import CampaignRulesConfig
 
 
-def facts(first_badge=False):
+def facts(first_badge=False, second_badge=False):
     values = [Fact.unavailable() for _ in range(15)]
     values[-1] = Fact.known(first_badge)
-    return CampaignFacts(*values)
+    return CampaignFacts(*values, second_badge_obtained=Fact.known(second_badge))
 
 
 class LevelCapTests(unittest.TestCase):
@@ -50,8 +50,17 @@ class LevelCapTests(unittest.TestCase):
         self.assertFalse(decision.allowed)
         self.assertEqual(decision.assessment.status, FactStatus.UNAVAILABLE)
 
-    def test_defeated_roxanne_advances_past_implemented_cap(self):
-        decision = evaluate_battle_entry(facts(True), [SimpleNamespace(level=99)], objective_id="defeat_roxanne")
+    def test_defeated_roxanne_advances_to_brawlys_cap(self):
+        assessment = assess_level_cap(
+            facts(True), [SimpleNamespace(level=16, party_index=0)], objective_id="defeat_brawly"
+        )
+
+        self.assertEqual(assessment.active_boss.boss_id, "brawly")
+        self.assertEqual(assessment.level_cap, 19)
+        self.assertTrue(assessment.legal)
+
+    def test_both_badges_advance_past_implemented_cap(self):
+        decision = evaluate_battle_entry(facts(True, True), [SimpleNamespace(level=99)], objective_id="defeat_brawly")
 
         self.assertTrue(decision.allowed)
         self.assertIsNone(decision.assessment.active_boss)
