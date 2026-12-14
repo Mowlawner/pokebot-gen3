@@ -5524,6 +5524,13 @@ class AgentControlLoop:
                         continue
                     raise
                 if result.result_type is ActionResultType.GOAL_COMPLETE:
+                    # Recorded so a controller that finds a loop ended without its objective done can say what ended it (round 13d: four
+                    # "tactical execution stopped" terminals with nothing in the log about which goal finished, or why).
+                    context.last_agent_loop_completion = (
+                        getattr(context, "frame", None),
+                        repr(_goal_target(self._goal)),
+                        result.message,
+                    )
                     return
                 if result.result_type in (ActionResultType.UNREACHABLE, ActionResultType.UNSUPPORTED):
                     # A generator returning here is indistinguishable from a

@@ -455,6 +455,18 @@ def _battle_in_progress() -> bool:
         return False
 
 
+def _recent_loop_completion_note(window_frames: int = 5) -> str:
+    """Name the goal whose control loop finished just before a controller reports its tactical loop as stopped early, or ''."""
+
+    recorded = getattr(context, "last_agent_loop_completion", None)
+    frame = getattr(context, "frame", None)
+    if not recorded or not isinstance(frame, int) or not isinstance(recorded[0], int):
+        return ""
+    if frame - recorded[0] > window_frames:
+        return ""
+    return f" (a control loop finished its goal {recorded[1]} at frame {recorded[0]}: {recorded[2]})"
+
+
 class CampaignControllerStatus(Enum):
     """Lifecycle status exposed by the campaign controller."""
 
@@ -7591,7 +7603,7 @@ class CampaignController:
                 CampaignExecutionResult(
                     self.last_selection.objective if self.last_selection else None,
                     CampaignExecutionStatus.FAILED,
-                    "tactical execution stopped before objective completion",
+                    "tactical execution stopped before objective completion" + _recent_loop_completion_note(),
                     self.last_execution.execution_id if self.last_execution else None,
                 ),
                 CampaignControllerStatus.FAILED,
