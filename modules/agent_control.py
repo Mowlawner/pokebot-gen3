@@ -1324,6 +1324,49 @@ def _campaign_trainer_goal_is_defeated(goal: Goal | None) -> bool:
     return bool(aliases.intersection(defeated))
 
 
+# How many consecutive evaluations the ROM may show a trainer undefeated, against a campaign record that says defeated, before the record is
+# dropped. The object table can lag a won battle by a few frames; a second of it cannot be lag.
+_DEFEAT_CONTRADICTION_FRAMES = 60
+_defeat_contradictions: dict[str, int] = {}
+
+
+def _campaign_defeat_record_is_contradicted(observation: AgentObservation) -> bool:
+    """Whether the ROM has shown the goal's trainer undefeated for ``_DEFEAT_CONTRADICTION_FRAMES`` evaluations while the campaign calls it defeated.
+
+    Emerald round 13c (Route 116, trainer 28): the campaign recorded a defeat the ROM never flagged, so every loop mounted to engage that trainer
+    was "complete" on its first evaluation, the controller failed, and a fresh mode did the same four frames later, for as long as the run lasted.
+    A trainer the ROM positively shows undefeated (``trainer_defeated is False`` on its live trigger) overrules the campaign's record: the record
+    is dropped, so the trainer is engaged. Absent or unreadable ROM facts never overrule it (the object can be missing right after a won battle).
+    """
+
+    target = _goal_target(observation.goal)
+    trainer_id = getattr(target, "trainer_id", None)
+    world = observation.overworld
+    if trainer_id is None or world is None:
+        return False
+    matching = [trigger for trigger in world.triggers if trainer_ids_match(trigger.affordance_id, trainer_id)]
+    undefeated = bool(matching) and all(getattr(trigger, "trainer_defeated", None) is False for trigger in matching)
+    if not undefeated:
+        _defeat_contradictions.pop(trainer_id, None)
+        return False
+    count = _defeat_contradictions.get(trainer_id, 0) + 1
+    _defeat_contradictions[trainer_id] = count
+    if count < _DEFEAT_CONTRADICTION_FRAMES:
+        return False
+    recorded = context.campaign_defeated_trainer_ids
+    dropped = sorted(repr(key) for key in recorded if trainer_id in key)
+    for key in [key for key in recorded if trainer_id in key]:
+        recorded.discard(key)
+    _defeat_contradictions.pop(trainer_id, None)
+    print_always(
+        lambda: (
+            "CAMPAIGN_DEFEAT_RECORD_DROPPED: "
+            f"trainer={trainer_id!r} reason='the ROM shows this trainer undefeated while the campaign recorded a defeat' dropped={dropped!r}"
+        )
+    )
+    return True
+
+
 def _map_goal_completion_reason(observation: AgentObservation) -> str | None:
     """Return a completion reason when a local navigation goal is already visible.
 
@@ -1446,7 +1489,9 @@ def _evaluate_goal_instrumented(
         return GoalEvaluation(GoalStatus.NOT_APPLICABLE, reason="goal requires an overworld observation")
 
     goal_target = _goal_target(observation.goal)
-    if _campaign_trainer_goal_is_defeated(observation.goal):
+    if _campaign_trainer_goal_is_defeated(observation.goal) and not _campaign_defeat_record_is_contradicted(
+        observation
+    ):
         return GoalEvaluation(
             GoalStatus.COMPLETE,
             reason="campaign trainer clearance recorded",
