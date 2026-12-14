@@ -225,6 +225,8 @@ class NuzlockeRuntime:
                     "devon_corp_3f_scene_complete",
                     "visited_rustboro",
                     "first_badge_obtained",
+                    "second_badge_obtained",
+                    "visited_dewford",
                     "oak_parcel_obtained",
                     "viridian_old_man_tutorial_complete",
                 )

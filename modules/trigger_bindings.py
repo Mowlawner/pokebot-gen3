@@ -162,6 +162,7 @@ TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = tuple(
             hazard_kind="trainer",
         ),
         _scene_binding("RustboroCity_Gym_EventScript_Roxanne", "roxanne"),
+        _scene_binding("DewfordTown_Gym_EventScript_Brawly", "brawly"),
     )
     if binding is not None
 ) + (
@@ -182,6 +183,11 @@ TRIGGER_BINDINGS: tuple[TriggerBinding, ...] = tuple(
         map_id=MapRSE.PETALBURG_CITY_GYM.value,
         script_symbol="PetalburgCity_Gym_EventScript_Norman",
         local_id=1,
+    ),
+    TriggerBinding(
+        trigger_id="sail_to_dewford_briney",
+        map_id=MapRSE.ROUTE104_MR_BRINEYS_HOUSE.value,
+        script_symbol="Route104_MrBrineysHouse_EventScript_Briney",
     ),
     TriggerBinding(
         trigger_id="rustboro_return_devon_goods",

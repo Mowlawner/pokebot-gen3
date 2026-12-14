@@ -281,8 +281,8 @@ def ultimate_emerald_campaign_goal() -> CampaignGoal:
     return CampaignGoal(
         "beat_elite_four",
         "Beat the Elite Four",
-        campaign_fact("first_badge_obtained"),
-        implemented_through="defeat_roxanne",
+        campaign_fact("second_badge_obtained"),
+        implemented_through="defeat_brawly",
     )
 
 
@@ -682,6 +682,46 @@ def initial_emerald_campaign() -> tuple[CampaignObjective, ...]:
             execution_id="meet_mr_stone",
             destination=MapRSE.RUSTBORO_CITY_DEVON_CORP_3F.value,
             task_kind="optional",
+        ),
+        CampaignObjective(
+            objective_id="sail_to_dewford",
+            description="Sail to Dewford Town with Mr. Briney",
+            # Briney's script (Route104_MrBrineysHouse_EventScript_Briney) tests no badge; the first sail needs only that he is spoken to. Dewford is an island, so
+            # the world graph has no walking edge to it: arriving is the objective, and the gym is walked to from there.
+            prerequisites=(campaign_fact("first_badge_obtained"),),
+            completion=campaign_fact("visited_dewford"),
+            execution_id="sail_to_dewford",
+            destination=MapRSE.ROUTE104_MR_BRINEYS_HOUSE.value,
+        ),
+        CampaignObjective(
+            objective_id="prepare_brawly",
+            description="Prepare the living party for Brawly",
+            prerequisites=(campaign_fact("visited_dewford"),),
+            completion=party_meets_level_target(
+                game_bosses()[1].preparation_level,
+                satisfied_by_fact="second_badge_obtained",
+                accepted_objective="prepare_brawly",
+            ),
+            execution_id="prepare_brawly",
+            destination=MapRSE.ROUTE106.value,
+        ),
+        CampaignObjective(
+            objective_id="defeat_brawly",
+            description="Defeat Brawly and earn the second badge",
+            prerequisites=(
+                party_meets_level_target(game_bosses()[1].preparation_level, accepted_objective="prepare_brawly"),
+                campaign_fact("visited_dewford"),
+            ),
+            completion=campaign_fact("second_badge_obtained"),
+            execution_id="defeat_brawly",
+            destination=MapRSE.DEWFORD_TOWN_GYM.value,
+            resource_policy=ResourceObjective(
+                "defeat_brawly",
+                readiness=ReadinessImportance.IMPORTANT,
+                encounters=EncounterPolicy.PRESERVE,
+                mandatory_battle=True,
+                minimum_hp_ratio=0.75,
+            ),
         ),
     )
 

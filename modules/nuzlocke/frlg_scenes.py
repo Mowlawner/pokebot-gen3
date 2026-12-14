@@ -528,10 +528,10 @@ def execute_complete_viridian_old_man() -> Iterator[object]:
         yield
 
 
-def _badge_earned() -> bool:
+def _badge_earned(flag: str = "BADGE01_GET") -> bool:
     from modules.memory import get_event_flag
 
-    return get_event_flag("BADGE01_GET")
+    return get_event_flag(flag)
 
 
 def _run_goal(goal) -> Iterator[object]:
@@ -554,10 +554,10 @@ def _run_goal(goal) -> Iterator[object]:
         loop.close()
 
 
-def execute_defeat_brock() -> Iterator[object]:
-    """Walk to Brock in the Pewter gym and fight him; ends when the Boulder Badge flag is set and his scene is over.
+def _execute_defeat_gym_leader(objective_id: str, badge_flag: str) -> Iterator[object]:
+    """Walk to a gym leader and fight them; ends when the badge flag is set and the leader's scene is over.
 
-    The goal is the capability definition's own (the interaction with ``PewterCity_Gym_EventScript_Brock``, other trainers avoided). The battle belongs to the campaign's
+    The goal is the capability definition's own (the interaction with the leader's script, other trainers avoided). The battle belongs to the campaign's
     battle layer (the executor yields during it); the executor presses A in the scripted text around it and in the badge ceremony.
     """
 
@@ -566,7 +566,7 @@ def execute_defeat_brock() -> Iterator[object]:
     from modules.player import player_avatar_is_controllable
     from modules.tasks import get_global_script_context
 
-    goal = frlg_capability_definition("defeat_brock").readiness_goal
+    goal = frlg_capability_definition(objective_id).readiness_goal
     quiet = frame = 0
     while True:
         frame += 1
@@ -584,13 +584,25 @@ def execute_defeat_brock() -> Iterator[object]:
         if quiet < QUIET_FRAMES_BEFORE_ACTING:
             yield
             continue
-        if _badge_earned():
+        if _badge_earned(badge_flag):
             return
         yield from _run_goal(goal)
-        if not get_global_script_context().is_active and not _badge_earned():
-            # The navigator stops beside Brock without sending the interaction input; the executor talks to him.
+        if not get_global_script_context().is_active and not _badge_earned(badge_flag):
+            # The navigator stops beside the leader without sending the interaction input; the executor talks to them.
             _press("A")
         yield
+
+
+def execute_defeat_brock() -> Iterator[object]:
+    """Walk to Brock in the Pewter gym and fight him; ends when the Boulder Badge flag is set."""
+
+    yield from _execute_defeat_gym_leader("defeat_brock", "BADGE01_GET")
+
+
+def execute_defeat_misty() -> Iterator[object]:
+    """Walk to Misty in the Cerulean gym and fight her; ends when the Cascade Badge flag is set."""
+
+    yield from _execute_defeat_gym_leader("defeat_misty", "BADGE02_GET")
 
 
 def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
@@ -616,5 +628,8 @@ def frlg_campaign_capability(objective_id: str) -> Iterator[object]:
         return
     if objective_id == "defeat_brock":
         yield from execute_defeat_brock()
+        return
+    if objective_id == "defeat_misty":
+        yield from execute_defeat_misty()
         return
     raise UnsupportedGameError(f"the FireRed/LeafGreen scene executor for {objective_id!r} is not written yet")

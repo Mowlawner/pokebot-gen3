@@ -523,6 +523,8 @@ _MONOTONIC_CAMPAIGN_FACTS = (
     "devon_corp_3f_scene_complete",
     "visited_rustboro",
     "first_badge_obtained",
+    "visited_dewford",
+    "second_badge_obtained",
 )
 
 # A ROM observation can briefly expose a later map variable or flag while a
@@ -548,6 +550,8 @@ _CAMPAIGN_FACT_PREREQUISITES = {
     "devon_goods_delivered": ("devon_goods_returned",),
     "devon_corp_3f_scene_complete": ("devon_goods_returned",),
     "first_badge_obtained": ("visited_rustboro",),
+    "visited_dewford": ("first_badge_obtained",),
+    "second_badge_obtained": ("visited_dewford",),
 }
 
 # FireRed and LeafGreen's story has its own causal chain (see ``frlg_campaign_facts``): the Emerald table above names Hoenn scenes that do not exist there, so applying
@@ -563,6 +567,7 @@ _FRLG_MONOTONIC_CAMPAIGN_FACTS = (
     "pokeballs_received",
     "viridian_old_man_tutorial_complete",
     "first_badge_obtained",
+    "second_badge_obtained",
 )
 _FRLG_CAMPAIGN_FACT_PREREQUISITES = {
     "starter_obtained": ("new_game_setup_complete",),
@@ -572,6 +577,7 @@ _FRLG_CAMPAIGN_FACT_PREREQUISITES = {
     "pokeballs_received": ("pokedex_received",),
     "viridian_old_man_tutorial_complete": ("pokedex_received",),
     "first_badge_obtained": ("viridian_old_man_tutorial_complete",),
+    "second_badge_obtained": ("first_badge_obtained",),
 }
 _FRLG_CAMPAIGN_FACTS_REQUIRING_CONFIRMATION = frozenset(
     {
@@ -581,6 +587,7 @@ _FRLG_CAMPAIGN_FACTS_REQUIRING_CONFIRMATION = frozenset(
         "pokeballs_received",
         "viridian_old_man_tutorial_complete",
         "first_badge_obtained",
+        "second_badge_obtained",
     }
 )
 
@@ -623,6 +630,8 @@ _CAMPAIGN_FACTS_REQUIRING_CONFIRMATION = frozenset(
         "devon_goods_delivered",
         "devon_corp_3f_scene_complete",
         "first_badge_obtained",
+        "visited_dewford",
+        "second_badge_obtained",
     }
 )
 

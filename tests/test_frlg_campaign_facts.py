@@ -116,6 +116,10 @@ def test_each_story_boundary_follows_its_script():
         known(facts(("BADGE01_GET",), {}).first_badge_obtained) is True
         and known(facts((), {}).first_badge_obtained) is False
     )
+    assert (
+        known(facts(("BADGE02_GET",), {}).second_badge_obtained) is True
+        and known(facts(("BADGE01_GET",), {}).second_badge_obtained) is False
+    )
 
 
 def test_the_pokedex_scene_alone_sets_the_flag_before_the_lab_variable_finishes():
@@ -168,6 +172,7 @@ def test_the_controller_uses_the_games_own_causal_chain(profile):
         monotonic, confirmation, prerequisites = campaign_controller._campaign_fact_tables()
     assert "first_badge_obtained" in monotonic and "oak_parcel_obtained" in monotonic
     assert prerequisites["first_badge_obtained"] == ("viridian_old_man_tutorial_complete",)
+    assert prerequisites["second_badge_obtained"] == ("first_badge_obtained",) and "second_badge_obtained" in monotonic
     assert "visited_rustboro" not in monotonic and "birch_rescued" not in str(prerequisites)
     assert confirmation <= set(monotonic)
     for name, needs in prerequisites.items():

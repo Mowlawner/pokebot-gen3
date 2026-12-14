@@ -12,19 +12,21 @@ from modules.goals import SemanticTargetKind, TrainerMode
 from modules.map_data import MapRSE
 
 
-def facts(*, first_badge=Fact.known(False)):
+def facts(*, first_badge=Fact.known(False), second_badge=Fact.known(False)):
     values = [Fact.unavailable() for _ in range(16)]
     values[-2] = first_badge
-    return CampaignFacts(*values)
+    return CampaignFacts(*values, second_badge_obtained=second_badge)
 
 
 class EmeraldCampaignRegistryTests(unittest.TestCase):
     def test_implemented_boss_data_is_ordered_and_rom_owned(self):
         bosses = emerald_bosses()
 
-        self.assertEqual(len(bosses), 1)
-        self.assertEqual(bosses[0].boss_id, "roxanne")
+        self.assertEqual([boss.boss_id for boss in bosses], ["roxanne", "brawly"])
         self.assertEqual(bosses[0].level_cap, 15)
+        # Brawly (Emerald): Machop 16, Meditite 16, Makuhita 19
+        self.assertEqual((bosses[1].level_cap, bosses[1].preparation_level, bosses[1].minimum_level), (19, 19, 16))
+        self.assertEqual(bosses[1].completion_fact, "second_badge_obtained")
 
     def test_active_boss_uses_authoritative_completion_fact(self):
         progression = active_emerald_boss(facts())
@@ -38,8 +40,14 @@ class EmeraldCampaignRegistryTests(unittest.TestCase):
         self.assertEqual(progression.status, FactStatus.UNAVAILABLE)
         self.assertIsNone(progression.active_boss)
 
-    def test_completed_implemented_slice_has_no_active_boss(self):
+    def test_the_second_boss_follows_the_first(self):
         progression = active_emerald_boss(facts(first_badge=Fact.known(True)))
+
+        self.assertEqual(progression.status, FactStatus.KNOWN)
+        self.assertEqual(progression.active_boss.boss_id, "brawly")
+
+    def test_completed_implemented_slice_has_no_active_boss(self):
+        progression = active_emerald_boss(facts(first_badge=Fact.known(True), second_badge=Fact.known(True)))
 
         self.assertEqual(progression.status, FactStatus.KNOWN)
         self.assertIsNone(progression.active_boss)

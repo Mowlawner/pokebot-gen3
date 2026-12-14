@@ -315,6 +315,22 @@ class CampaignFactsTests(unittest.TestCase):
         self.assertFalse(already_defeated.roxanne_available.value)
         self.assertEqual(missing_badge_observation.roxanne_available.status, FactStatus.UNKNOWN)
 
+    def test_second_badge_and_dewford_visit_read_their_own_flags(self):
+        """Brawly's script sets ``FLAG_DEFEATED_DEWFORD_GYM`` (with the badge); arriving by boat sets ``FLAG_VISITED_DEWFORD_TOWN``."""
+
+        before = self.state(
+            flags=(NamedFlag("VISITED_DEWFORD_TOWN", False), NamedFlag("DEFEATED_DEWFORD_GYM", False))
+        ).campaign_facts
+        after = self.state(
+            flags=(NamedFlag("VISITED_DEWFORD_TOWN", True), NamedFlag("DEFEATED_DEWFORD_GYM", True))
+        ).campaign_facts
+
+        self.assertFalse(before.visited_dewford.value)
+        self.assertFalse(before.second_badge_obtained.value)
+        self.assertTrue(after.visited_dewford.value)
+        self.assertTrue(after.second_badge_obtained.value)
+        self.assertNotEqual(self.state(flags=()).campaign_facts.second_badge_obtained.status, FactStatus.KNOWN)
+
     def test_petalburg_wally_completion_waits_for_gym_return_script(self):
         returning_to_gym = self.state(
             variables=(
@@ -365,6 +381,9 @@ class CampaignFactsTests(unittest.TestCase):
                 "recover_devon_goods",
                 "return_devon_goods",
                 "meet_mr_stone",
+                "sail_to_dewford",
+                "prepare_brawly",
+                "defeat_brawly",
             ),
         )
 

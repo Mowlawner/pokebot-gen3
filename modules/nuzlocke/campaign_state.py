@@ -130,6 +130,10 @@ class CampaignFacts:
     # interpreting party moves or badges themselves.
     basement_key_obtained: Fact[bool] = dataclass_field(default_factory=Fact.unavailable)
     surf_available: Fact[bool] = dataclass_field(default_factory=Fact.unavailable)
+    # The second badge: Brawly (``FLAG_DEFEATED_DEWFORD_GYM``) in Hoenn, Misty (``FLAG_BADGE02_GET``) in Kanto.
+    second_badge_obtained: Fact[bool] = dataclass_field(default_factory=Fact.unavailable)
+    # Dewford (an island reached by Mr. Briney's boat): ``FLAG_VISITED_DEWFORD_TOWN``, set on arrival.
+    visited_dewford: Fact[bool] = dataclass_field(default_factory=Fact.unavailable)
     # Raw early Emerald scene variables are retained as diagnostics and as
     # inputs for future source-backed local guards. They are deliberately not
     # campaign objectives by themselves.
@@ -351,6 +355,7 @@ def derive_campaign_facts(
     )
     visited_rustboro = _flag(observation.flags, "VISITED_RUSTBORO_CITY", available)
     first_badge = _flag(observation.flags, "DEFEATED_RUSTBORO_GYM", available)
+    second_badge = _flag(observation.flags, "DEFEATED_DEWFORD_GYM", available)
     if visited_rustboro.is_known and first_badge.is_known:
         roxanne_available = Fact.known(visited_rustboro.value and not first_badge.value)
     else:
@@ -401,6 +406,8 @@ def derive_campaign_facts(
         battle_style_set,
         basement_key_obtained=basement_key,
         surf_available=surf_available,
+        second_badge_obtained=second_badge,
+        visited_dewford=_flag(observation.flags, "VISITED_DEWFORD_TOWN", available),
         littleroot_intro_state=intro,
         littleroot_rival_state=rival,
         littleroot_town_state=littleroot_town,

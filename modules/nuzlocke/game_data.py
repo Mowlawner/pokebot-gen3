@@ -162,10 +162,17 @@ def _implementation(kind: str):
 # Where a game's boss differs from the Emerald table. Ruby's Roxanne has Geodude 14 and Nosepass 15, no pair of Geodude 12 (the ROM trainer catalog, read by
 # ``tools/verify_ruby_catalogs.py``: trainer 265, class 25, party [(74, 14), (320, 15)]), so nobody should enter below 14 there; her highest level, the cap, is 15 in both.
 _BOSS_OVERRIDES: dict[str, dict[str, dict[str, int]]] = {
-    "ruby": {"roxanne": {"minimum_level": 14}},
+    # Ruby's Brawly has no Meditite: Machop 17 and Makuhita 18 (pret/pokeruby ``gTrainerParty_Brawly``), so the cap and the preparation level are 18 and nobody should enter below 15.
+    "ruby": {
+        "roxanne": {"minimum_level": 14},
+        "brawly": {"level_cap": 18, "preparation_level": 18, "minimum_level": 15},
+    },
     "sapphire": {
-        "roxanne": {"minimum_level": 14}
-    },  # the Sapphire Rev 0 ROM trainer catalog gives the same party: [(74, 14), (320, 15)]
+        "roxanne": {
+            "minimum_level": 14
+        },  # the Sapphire Rev 0 ROM trainer catalog gives the same party: [(74, 14), (320, 15)]
+        "brawly": {"level_cap": 18, "preparation_level": 18, "minimum_level": 15},
+    },
 }
 
 

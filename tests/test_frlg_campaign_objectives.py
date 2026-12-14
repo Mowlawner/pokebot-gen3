@@ -18,6 +18,8 @@ ORDER = [
     "complete_viridian_old_man",
     "prepare_brock",
     "defeat_brock",
+    "prepare_misty",
+    "defeat_misty",
 ]
 
 

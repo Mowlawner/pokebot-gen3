@@ -110,6 +110,23 @@ def test_rubys_roxanne_has_her_own_minimum_level_and_the_same_cap():
     assert (ruby.minimum_level, ruby.level_cap, ruby.preparation_level) == (14, 15, 15)
 
 
+def test_the_second_badge_bosses_follow_each_games_own_party():
+    """Brawly: Emerald Machop 16, Meditite 16, Makuhita 19; Ruby and Sapphire Machop 17, Makuhita 18 (no Meditite). Misty: Staryu 18, Starmie 21."""
+
+    from modules.game_profile import FIRERED, LEAFGREEN, RUBY, SAPPHIRE
+
+    def second(profile):
+        with patch.object(game_data, "active_profile", lambda: profile):
+            boss = game_data.bosses()[1]
+        return boss.objective_id, boss.level_cap, boss.preparation_level, boss.minimum_level, boss.completion_fact
+
+    assert second(EMERALD) == ("defeat_brawly", 19, 19, 16, "second_badge_obtained")
+    assert second(RUBY) == ("defeat_brawly", 18, 18, 15, "second_badge_obtained")
+    assert second(SAPPHIRE) == ("defeat_brawly", 18, 18, 15, "second_badge_obtained")
+    assert second(FIRERED) == ("defeat_misty", 21, 21, 18, "second_badge_obtained")
+    assert second(LEAFGREEN) == ("defeat_misty", 21, 21, 18, "second_badge_obtained")
+
+
 def test_the_active_boss_follows_the_games_own_table():
     from modules.game_profile import RUBY
     from modules.nuzlocke.campaign_state import CampaignFacts, Fact

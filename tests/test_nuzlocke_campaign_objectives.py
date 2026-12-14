@@ -999,7 +999,9 @@ class CampaignObjectiveTests(unittest.TestCase):
                         False,
                         False,
                     )
-                )
+                ),
+                second_badge_obtained=Fact.known(False),
+                visited_dewford=Fact.known(False),
             )
         return CampaignState(
             raw_map=Fact.known(MapRSE.OLDALE_TOWN.value),
@@ -1074,7 +1076,9 @@ class CampaignObjectiveTests(unittest.TestCase):
                     )
                 )
                 for name in names
-            )
+            ),
+            second_badge_obtained=Fact.known(values.get("second_badge_obtained", False)),
+            visited_dewford=Fact.known(values.get("visited_dewford", False)),
         )
 
     @staticmethod
@@ -1203,8 +1207,8 @@ class CampaignObjectiveTests(unittest.TestCase):
     def test_ultimate_goal_is_explicitly_represented_by_current_slice_endpoint(self):
         goal = ultimate_emerald_campaign_goal()
         self.assertEqual(goal.goal_id, "beat_elite_four")
-        self.assertEqual(goal.completion.predicate_id, "campaign_fact:first_badge_obtained")
-        self.assertEqual(goal.implemented_through, "defeat_roxanne")
+        self.assertEqual(goal.completion.predicate_id, "campaign_fact:second_badge_obtained")
+        self.assertEqual(goal.implemented_through, "defeat_brawly")
 
     def test_planner_resolves_multi_level_chain_without_order_semantics(self):
         goal_predicate = self.predicate("goal_done", False)
@@ -1660,6 +1664,9 @@ class CampaignObjectiveTests(unittest.TestCase):
                 "recover_devon_goods",
                 "return_devon_goods",
                 "meet_mr_stone",
+                "sail_to_dewford",
+                "prepare_brawly",
+                "defeat_brawly",
             ),
         )
 
@@ -1907,7 +1914,10 @@ class CampaignObjectiveTests(unittest.TestCase):
             ("petalburg_wally_scene_complete", "complete_petalburg_woods"),
             ("petalburg_woods_scene_complete", "prepare_roxanne"),
             ("prepare_roxanne", "defeat_roxanne"),
-            ("first_badge_obtained", None),
+            ("first_badge_obtained", "sail_to_dewford"),
+            ("visited_dewford", "prepare_brawly"),
+            ("prepare_brawly", "defeat_brawly"),
+            ("second_badge_obtained", None),
         ):
             completed.append(fact)
             stages.append((tuple(completed), next_objective))
@@ -1918,9 +1928,10 @@ class CampaignObjectiveTests(unittest.TestCase):
                 campaign_facts=self.facts(**{name: True for name in completed}),
             )
             if "prepare_roxanne" in completed:
+                level = 19 if "prepare_brawly" in completed else 15
                 state = replace(
                     state,
-                    party=Fact.known(tuple(replace(pokemon, level=15) for pokemon in state.party.value)),
+                    party=Fact.known(tuple(replace(pokemon, level=level) for pokemon in state.party.value)),
                 )
             selection = plan_campaign(state, goal=ultimate_emerald_campaign_goal())
             if expected_id is None:

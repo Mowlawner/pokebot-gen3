@@ -28,7 +28,7 @@ from .campaign_objectives import (
 def initial_frlg_campaign() -> tuple[CampaignObjective, ...]:
     """The ordered FireRed/LeafGreen slice: new game, starter, lab rival, parcel, Pokédex, the old man's tutorial, preparation and Brock."""
 
-    brock = game_bosses()[0]
+    brock, misty = game_bosses()[:2]
     return (
         CampaignObjective(
             objective_id="complete_new_game_setup",
@@ -110,6 +110,36 @@ def initial_frlg_campaign() -> tuple[CampaignObjective, ...]:
             destination=MapFRLG.PEWTER_CITY_GYM.value,
             resource_policy=ResourceObjective(
                 "defeat_brock",
+                readiness=ReadinessImportance.IMPORTANT,
+                encounters=EncounterPolicy.PRESERVE,
+                mandatory_battle=True,
+                minimum_hp_ratio=0.75,
+            ),
+        ),
+        CampaignObjective(
+            objective_id="prepare_misty",
+            description="Prepare the living party for Misty",
+            prerequisites=(campaign_fact("first_badge_obtained"),),
+            completion=party_meets_level_target(
+                misty.preparation_level,
+                satisfied_by_fact="second_badge_obtained",
+                accepted_objective="prepare_misty",
+            ),
+            execution_id="prepare_misty",
+            destination=MapFRLG.ROUTE3.value,
+        ),
+        CampaignObjective(
+            objective_id="defeat_misty",
+            description="Defeat Misty and earn the Cascade Badge",
+            prerequisites=(
+                party_meets_level_target(misty.preparation_level, accepted_objective="prepare_misty"),
+                campaign_fact("first_badge_obtained"),
+            ),
+            completion=campaign_fact("second_badge_obtained"),
+            execution_id="defeat_misty",
+            destination=MapFRLG.CERULEAN_CITY_GYM.value,
+            resource_policy=ResourceObjective(
+                "defeat_misty",
                 readiness=ReadinessImportance.IMPORTANT,
                 encounters=EncounterPolicy.PRESERVE,
                 mandatory_battle=True,

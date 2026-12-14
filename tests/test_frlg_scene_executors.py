@@ -121,11 +121,11 @@ def test_the_capability_dispatcher_mounts_the_new_objectives(monkeypatch):
 def test_the_brock_executor_ends_on_the_badge_answers_scripts_and_leaves_battles(game, monkeypatch):
     from modules.memory import GameState
 
-    monkeypatch.setattr(scenes, "_badge_earned", lambda: True)
+    monkeypatch.setattr(scenes, "_badge_earned", lambda *_: True)
     steps, finished = run(scenes.execute_defeat_brock(), scenes.QUIET_FRAMES_BEFORE_ACTING + 5)
     assert finished and steps + 1 >= scenes.QUIET_FRAMES_BEFORE_ACTING  # only once the scene has gone quiet
 
-    monkeypatch.setattr(scenes, "_badge_earned", lambda: False)
+    monkeypatch.setattr(scenes, "_badge_earned", lambda *_: False)
     game.script_active = True
     run(scenes.execute_defeat_brock(), 40)
     assert game.presses and set(game.presses) == {"A"}
@@ -140,7 +140,7 @@ def test_the_brock_executor_ends_on_the_badge_answers_scripts_and_leaves_battles
 def test_the_brock_executor_walks_to_brock_with_the_capability_goal_and_then_talks(game, monkeypatch):
     from modules.nuzlocke.frlg_campaign_registry import frlg_capability_definition
 
-    monkeypatch.setattr(scenes, "_badge_earned", lambda: False)
+    monkeypatch.setattr(scenes, "_badge_earned", lambda *_: False)
     goals = []
 
     def fake_run_goal(goal):

@@ -233,7 +233,8 @@ class CampaignExecutionAdapter:
                 objective.execution_id,
                 capability=lambda: execute_campaign_preparation(
                     capability_definition.semantic_target.target_map,
-                    target_level=capability_definition.preparation_level,
+                    # The boss table is per game (Ruby's Brawly is not Emerald's), so its level, not the registry capability's, is the target.
+                    target_level=preparing_for.preparation_level or capability_definition.preparation_level,
                     ready_check=boss_ready_check(boss_objective_id),
                     guaranteed_check=boss_guaranteed_check(boss_objective_id),
                     extra_trainer_maps=_boss_gym_maps(),

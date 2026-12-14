@@ -241,6 +241,16 @@ EMERALD_BOSSES: tuple[EmeraldBossDefinition, ...] = (
         15,
         minimum_level=12,
     ),
+    # Brawly (pret/pokeemerald trainer 'BRAWLY_1'): Machop 16, Meditite 16, Makuhita 19. Ruby and Sapphire differ (``game_data._BOSS_OVERRIDES``).
+    EmeraldBossDefinition(
+        "brawly",
+        "defeat_brawly",
+        "Brawly",
+        19,
+        "second_badge_obtained",
+        19,
+        minimum_level=16,
+    ),
 )
 
 EMERALD_OBJECTIVES: tuple[EmeraldObjectiveDefinition, ...] = tuple(
@@ -262,6 +272,8 @@ EMERALD_OBJECTIVES: tuple[EmeraldObjectiveDefinition, ...] = tuple(
         ("devon_corp_3f_scene_complete", "devon_corp_3f"),
         ("visited_rustboro", "rustboro"),
         ("first_badge_obtained", "rustboro_gym"),
+        ("visited_dewford", "dewford"),
+        ("second_badge_obtained", "dewford_gym"),
     )
 )
 
@@ -373,6 +385,37 @@ EMERALD_CAPABILITY_DEFINITIONS: tuple[EmeraldCapabilityDefinition, ...] = (
         # interaction executor still resolves Roxanne from live perception.
         readiness_goal=NavigationGoal(
             SemanticTarget.interaction(MapRSE.RUSTBORO_CITY_GYM.value, interaction_id="roxanne"),
+            constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+            encounter_mode=EncounterMode.AVOID,
+        ),
+    ),
+)
+
+
+# Badge 2. Dewford is an island: the way there is Mr. Briney's boat (Route 104), which the world graph has no edge for, so reaching it is its own objective.
+# Preparation then runs from Dewford (Route 106 and the gym's other trainers), so nothing has to sail back.
+EMERALD_CAPABILITY_DEFINITIONS += (
+    EmeraldCapabilityDefinition(
+        "sail_to_dewford",
+        semantic_target=SemanticTarget.interaction(
+            MapRSE.ROUTE104_MR_BRINEYS_HOUSE.value,
+            interaction_id="Route104_MrBrineysHouse_EventScript_Briney",
+        ),
+    ),
+    EmeraldCapabilityDefinition(
+        "prepare_brawly",
+        capability_id="emerald_preparation",
+        semantic_target=SemanticTarget.map(MapRSE.ROUTE106.value),
+        preparation_level=EMERALD_BOSSES[1].preparation_level,
+    ),
+    EmeraldCapabilityDefinition(
+        "defeat_brawly",
+        semantic_target=SemanticTarget.interaction(
+            MapRSE.DEWFORD_TOWN_GYM.value,
+            interaction_id="brawly",
+        ),
+        readiness_goal=NavigationGoal(
+            SemanticTarget.interaction(MapRSE.DEWFORD_TOWN_GYM.value, interaction_id="brawly"),
             constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
             encounter_mode=EncounterMode.AVOID,
         ),

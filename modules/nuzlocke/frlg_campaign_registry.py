@@ -49,6 +49,16 @@ FRLG_BOSSES: tuple[EmeraldBossDefinition, ...] = (
         14,
         minimum_level=12,
     ),
+    # Misty (trainer LEADER_MISTY, pret/pokefirered ``ce6406d8``): Staryu 18, Starmie 21.
+    EmeraldBossDefinition(
+        "misty",
+        "defeat_misty",
+        "Misty",
+        21,
+        "second_badge_obtained",
+        21,
+        minimum_level=18,
+    ),
 )
 
 # (fact, semantic target name): the ordered story milestones of the slice.
@@ -61,6 +71,7 @@ FRLG_OBJECTIVES: tuple[EmeraldObjectiveDefinition, ...] = tuple(
         ("pokedex_received", "pokedex"),
         ("viridian_old_man_tutorial_complete", "viridian_old_man"),
         ("first_badge_obtained", "pewter_gym"),
+        ("second_badge_obtained", "cerulean_gym"),
     )
 )
 
@@ -106,6 +117,26 @@ FRLG_CAPABILITY_DEFINITIONS: tuple[EmeraldCapabilityDefinition, ...] = (
         readiness_goal=NavigationGoal(
             SemanticTarget.interaction(
                 MapFRLG.PEWTER_CITY_GYM.value, interaction_id="PewterCity_Gym_EventScript_Brock"
+            ),
+            constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+            encounter_mode=EncounterMode.AVOID,
+        ),
+    ),
+    EmeraldCapabilityDefinition(
+        "prepare_misty",
+        capability_id="frlg_preparation",
+        semantic_target=SemanticTarget.map(MapFRLG.ROUTE3.value),
+        preparation_level=FRLG_BOSSES[1].preparation_level,
+    ),
+    EmeraldCapabilityDefinition(
+        "defeat_misty",
+        semantic_target=SemanticTarget.interaction(
+            MapFRLG.CERULEAN_CITY_GYM.value,
+            interaction_id="CeruleanCity_Gym_EventScript_Misty",
+        ),
+        readiness_goal=NavigationGoal(
+            SemanticTarget.interaction(
+                MapFRLG.CERULEAN_CITY_GYM.value, interaction_id="CeruleanCity_Gym_EventScript_Misty"
             ),
             constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
             encounter_mode=EncounterMode.AVOID,

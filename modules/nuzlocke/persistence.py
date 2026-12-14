@@ -60,6 +60,8 @@ _PROVENANCE_CAMPAIGN_FACTS = (
     "devon_goods_recovered",
     "visited_rustboro",
     "first_badge_obtained",
+    "second_badge_obtained",
+    "visited_dewford",
     "oak_parcel_obtained",
     "viridian_old_man_tutorial_complete",
 )

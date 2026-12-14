@@ -9,7 +9,7 @@ read off the scripts that set it:
 * ``oak_parcel_obtained``: the Viridian Mart scene (``ViridianCity_Mart_EventScript_ParcelScene``) sets the lab variable to 5 and ``MAP_SCENE_VIRIDIAN_CITY_MART`` to 1.
 * ``pokedex_received``: ``FLAG_SYS_POKEDEX_GET``, set by ``..._EventScript_ReceiveDexScene`` together with the five Poké Balls. The lab variable is 6 once the whole scene has run.
 * ``viridian_old_man_tutorial_complete``: ``MAP_SCENE_VIRIDIAN_CITY_OLD_MAN`` is 2 (the Pokédex scene sets it to 1; the tutorial battle's script sets it to 2).
-* ``first_badge_obtained``: ``FLAG_BADGE01_GET``.
+* ``first_badge_obtained``: ``FLAG_BADGE01_GET``; ``second_badge_obtained``: ``FLAG_BADGE02_GET`` (Misty's script, ``CeruleanCity_Gym_EventScript_DefeatedMisty``).
 
 Facts that only exist in the Ruby, Sapphire and Emerald story stay unavailable. There is no real-time clock in these games, so ``wall_clock_set`` is true once the game runs
 (nothing to do). Text speed is written to FAST from the overworld (``battle_scene_option.apply_text_speed_preference``), so ``text_speed_fast`` turns true by itself.
@@ -74,6 +74,7 @@ def derive_frlg_campaign_facts(
     received_balls = _at_least(lab, 6)
     tutorial = _at_least(old_man, 2)
     first_badge = _flag(observation.flags, "BADGE01_GET", available)
+    second_badge = _flag(observation.flags, "BADGE02_GET", available)
 
     ball_count = (
         sum(item.quantity for item in inventory.value.poke_balls if item.name.casefold() != "master ball")
@@ -116,6 +117,7 @@ def derive_frlg_campaign_facts(
         Fact.unavailable(),  # devon_goods_recovered
         Fact.unavailable(),  # visited_rustboro
         first_badge,
+        second_badge_obtained=second_badge,
         pokeballs_received=received_balls,
         pokeballs_sufficient=sufficient,
         battle_style_set=battle_style_set,

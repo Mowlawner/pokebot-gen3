@@ -92,6 +92,9 @@ class CampaignExecutionAdapterTests(unittest.TestCase):
             "meet_mr_stone",
             "prepare_roxanne",
             "defeat_roxanne",
+            "sail_to_dewford",
+            "prepare_brawly",
+            "defeat_brawly",
             "complete_intro_rival",
         }
         for objective_id, objective in self.objectives.items():
