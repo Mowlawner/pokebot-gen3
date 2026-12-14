@@ -1728,6 +1728,44 @@ def _goal_description(goal) -> str:
     return f"{name}({trainer})" if trainer else name
 
 
+_CLEARANCE_REASONS = ("campaign trainer clearance recorded", "engaged trainer is defeated")
+
+
+def _decline_engagement_the_loop_found_cleared(*objective_ids, window_frames: int = 5):
+    """Decline the trainer whose engagement a control loop has just finished because they were already cleared; the trainer's id, or ``None``.
+
+    Round 15 (FireRed, Route 3): an optional ``obtain_encounter`` engagement of trainer 9, whom the ROM and the campaign's own record both showed
+    defeated, was mounted, ended on its first evaluation ("campaign trainer clearance recorded"), failed the controller, and was selected again by
+    the next mode, 2,257 times in 18,000 frames. Declining the trainer for the current party is the same way out an unstageable trainer takes: the
+    selection skips them, and the fight, if it is needed, is never one the campaign has to walk to again. Mandatory objectives are left alone.
+    """
+
+    objective_id = next(
+        (
+            str(item)
+            for item in objective_ids
+            if str(item or "").startswith(("prepare_", "obtain_encounter:", "collect_item:"))
+        ),
+        None,
+    )
+    if objective_id is None:
+        return None
+    recorded = getattr(context, "last_agent_loop_completion", None)
+    frame = getattr(context, "frame", None)
+    if not recorded or len(recorded) < 4 or not isinstance(frame, int) or not isinstance(recorded[0], int):
+        return None
+    if frame - recorded[0] > window_frames or recorded[3] is None or str(recorded[2]) not in _CLEARANCE_REASONS:
+        return None
+    decline_trainer_engagement(recorded[3], _preparation_party_signature())
+    print_always(
+        lambda: (
+            f"CAMPAIGN_CLEARED_ENGAGEMENT_DECLINED: trainer={recorded[3]!r} objective={objective_id!r} reason={recorded[2]!r} "
+            "action='decline this trainer for the current party and re-select'"
+        )
+    )
+    return recorded[3]
+
+
 class CampaignController:
     """Select and mount one tactical goal, reevaluating at event boundaries."""
 
@@ -7608,6 +7646,10 @@ class CampaignController:
                     trace=True,
                 )
                 return self.state
+            _decline_engagement_the_loop_found_cleared(
+                self.current_objective_id,
+                getattr(self.last_selection.objective, "objective_id", None) if self.last_selection else None,
+            )
             self._terminal(
                 CampaignExecutionResult(
                     self.last_selection.objective if self.last_selection else None,

@@ -5530,6 +5530,7 @@ class AgentControlLoop:
                         getattr(context, "frame", None),
                         repr(_goal_target(self._goal)),
                         result.message,
+                        getattr(_goal_target(self._goal), "trainer_id", None),
                     )
                     return
                 if result.result_type in (ActionResultType.UNREACHABLE, ActionResultType.UNSUPPORTED):
