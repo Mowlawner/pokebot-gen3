@@ -130,11 +130,17 @@ class NuzlockeRules(BaseConfig):
     # A faint against the first rival (Route 103 in Ruby/Sapphire/Emerald, Oak's Lab in FireRed/LeafGreen) is a death like any other, so losing that fight ends the
     # run and the game is reset. Set false to ignore faints in that one battle (and the whiteout after it).
     intro_rival_loss_counts_as_death: bool = True
+    # "engage": fight every reachable trainer the battle planner rates safe for the party (trainers are finite, pay money and give experience);
+    # one that is not safe yet is deferred and revisited once the party is ready. "avoid": the older behaviour, trainers are fought only when the
+    # route or a checkpoint requires it.
+    trainer_policy: Literal["engage", "avoid"] = "engage"
+    # How far apart (in levels) the active team's members may be before the weakest is brought up and the strongest stops taking every fight.
+    party_level_band: Annotated[int, Field(ge=1, le=20)] = 4
 
     @field_validator("capture_min_odds")
     @classmethod
     def validate_capture_min_odds(cls, value):
-        from modules.nuzlocke.capture_odds_policy import validate_setting
+        from modules.capture_odds_policy import validate_setting
 
         return validate_setting(value)
 
@@ -166,6 +172,8 @@ class StartGame(BaseConfig):
     # ``random`` selects a human first name; ``gibberish`` preserves the
     # character-string generator for deliberate novelty runs.
     player_name: str = "random"
+    # FireRed and LeafGreen only: ``random`` draws a male human first name (the rival is always male); anything else is typed as given (7 characters at most).
+    rival_name: str = "random"
     clock_time_mode: WallClockTimeMode = WallClockTimeMode.SYSTEM_TIME
     # Hoenn: Treecko, Torchic, Mudkip. Kanto (FireRed, LeafGreen): Bulbasaur, Charmander, Squirtle. "Random" is a draw among the loaded game's three.
     starter: Literal["Treecko", "Torchic", "Mudkip", "Bulbasaur", "Charmander", "Squirtle", "Random"] | None = None

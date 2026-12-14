@@ -60,7 +60,10 @@ def test_the_ladder_tries_each_rung_once_in_order_then_holds():
     facts = LadderFacts(objective_is_optional=True, assignment_active=True, area_known=True)
     assert next_rung(facts) is Rung.RELEASE_OPTIONAL_WORK
     assert next_rung(LadderFacts(True, True, True, frozenset({Rung.RELEASE_OPTIONAL_WORK}))) is Rung.REJECT_AREA
-    assert next_rung(LadderFacts(True, True, True, frozenset({Rung.RELEASE_OPTIONAL_WORK, Rung.REJECT_AREA}))) is Rung.HOLD_AND_REPORT
+    assert (
+        next_rung(LadderFacts(True, True, True, frozenset({Rung.RELEASE_OPTIONAL_WORK, Rung.REJECT_AREA})))
+        is Rung.HOLD_AND_REPORT
+    )
 
 
 def test_the_ladder_skips_a_rung_that_does_not_apply():

@@ -11,12 +11,16 @@ def test_a_warp_event_on_a_plain_tile_is_inert_on_kanto_only():
     """239 of Kanto's warp events sit on plain tiles beside the real doorway and do nothing when stepped on (``IsWarpMetatileBehavior``)."""
 
     warp = SimpleNamespace(local_coordinates=(5, 8))
-    with patch.object(world_navigation, "get_map_data", lambda map_id, coordinates: SimpleNamespace(tile_type="Normal")):
+    with patch.object(
+        world_navigation, "get_map_data", lambda map_id, coordinates: SimpleNamespace(tile_type="Normal")
+    ):
         with patch.object(world_navigation, "context", SimpleNamespace(rom=SimpleNamespace(is_frlg=True))):
             assert world_navigation._warp_event_is_inert((4, 0), warp) is True
         with patch.object(world_navigation, "context", SimpleNamespace(rom=SimpleNamespace(is_frlg=False))):
             assert world_navigation._warp_event_is_inert((4, 0), warp) is False  # the other games keep every warp event
-    with patch.object(world_navigation, "get_map_data", lambda map_id, coordinates: SimpleNamespace(tile_type="South Arrow Warp")):
+    with patch.object(
+        world_navigation, "get_map_data", lambda map_id, coordinates: SimpleNamespace(tile_type="South Arrow Warp")
+    ):
         with patch.object(world_navigation, "context", SimpleNamespace(rom=SimpleNamespace(is_frlg=True))):
             assert world_navigation._warp_event_is_inert((4, 0), warp) is False  # a real arrow warp is not
 
@@ -25,7 +29,9 @@ def test_an_unreadable_tile_never_hides_a_warp():
     def broken(map_id, coordinates):
         raise RuntimeError("no map data")
 
-    with patch.object(world_navigation, "get_map_data", broken), patch.object(world_navigation, "context", SimpleNamespace(rom=SimpleNamespace(is_frlg=True))):
+    with patch.object(world_navigation, "get_map_data", broken), patch.object(
+        world_navigation, "context", SimpleNamespace(rom=SimpleNamespace(is_frlg=True))
+    ):
         assert world_navigation._warp_event_is_inert((4, 0), SimpleNamespace(local_coordinates=(1, 1))) is False
 
 
@@ -59,7 +65,10 @@ _ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.mark.emulator
-@pytest.mark.parametrize("pattern,code,revision,profile", [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")])
+@pytest.mark.parametrize(
+    "pattern,code,revision,profile",
+    [("*FireRed*Rev 1*.gba", "BPR", 1, "_probe_firered"), ("*LeafGreen*.gba", "BPG", 0, "_probe_leafgreen")],
+)
 def test_a_kanto_counter_reads_as_the_raw_counter_behavior(pattern, code, revision, profile):
     """The Viridian Mart's counter (3, 3) is MB_COUNTER (0x80). It used to read 136 through ``sTileBitAttributes``, so no Kanto clerk had an activation tile across its counter."""
 
@@ -69,7 +78,9 @@ def test_a_kanto_counter_reads_as_the_raw_counter_behavior(pattern, code, revisi
     directory = _ROOT / "profiles" / profile
     if not (directory / "metadata.yml").exists():
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n")
+        (directory / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: {code}\n  revision: {revision}\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 

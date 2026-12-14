@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Callable
 
-
 TRAINER_RECORD_SIZE = 40
 TRAINER_PARTY_FLAGS_MASK = 0x03
 
@@ -74,9 +73,9 @@ def _party_entry_size(party_flags: int) -> int:
 
     layout = party_flags & TRAINER_PARTY_FLAGS_MASK
     return {
-        0: 8,   # default moves, no item
+        0: 8,  # default moves, no item
         1: 14,  # custom moves, no item
-        2: 8,   # default moves, held item
+        2: 8,  # default moves, held item
         3: 16,  # custom moves, held item
     }[layout]
 
@@ -210,7 +209,8 @@ def parse_trainer_catalog(
                 if len(raw_party) != party_count * entry_size:
                     continue
                 strict = [
-                    _parse_strict_entry(raw_party[index * entry_size : (index + 1) * entry_size], layout) for index in range(party_count)
+                    _parse_strict_entry(raw_party[index * entry_size : (index + 1) * entry_size], layout)
+                    for index in range(party_count)
                 ]
                 if any(entry is None for entry in strict):
                     continue
@@ -245,19 +245,17 @@ def parse_trainer_catalog(
                         break
                 if party is None:
                     continue
-            records[trainer_id] = (
-                CatalogTrainer(
-                    trainer_id,
-                    name,
-                    trainer_class,
-                    encounter_music,
-                    gender,
-                    party_flags,
-                    ai_flags,
-                    party,
-                    double_battle,
-                    items,
-                )
+            records[trainer_id] = CatalogTrainer(
+                trainer_id,
+                name,
+                trainer_class,
+                encounter_music,
+                gender,
+                party_flags,
+                ai_flags,
+                party,
+                double_battle,
+                items,
             )
         except (IndexError, TypeError, ValueError):
             continue
@@ -296,9 +294,7 @@ def resolve_trainerbattle_id(script_bytes: bytes, *, catalog_size: int | None = 
     return trainer_id
 
 
-def resolve_trainerbattle_id_from_script(
-    script_bytes: bytes, *, catalog_size: int | None = None
-) -> int | None:
+def resolve_trainerbattle_id_from_script(script_bytes: bytes, *, catalog_size: int | None = None) -> int | None:
     """Resolve a trainer battle from a short wrapper script.
 
     Object events often point at a wrapper that locks/faces the player or

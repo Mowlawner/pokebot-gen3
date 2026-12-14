@@ -13,15 +13,39 @@ def kind(name="Normal", physical=True, weak_to=()):
     )
 
 
-def move(name, power=0, accuracy=1.0, effect="HIT", physical=True, pp=20, type_name="Normal", secondary=0.0, weak_to=(), tm_hm=None):
+def move(
+    name,
+    power=0,
+    accuracy=1.0,
+    effect="HIT",
+    physical=True,
+    pp=20,
+    type_name="Normal",
+    secondary=0.0,
+    weak_to=(),
+    tm_hm=None,
+):
     return SimpleNamespace(
-        name=name, base_power=power, accuracy=accuracy, effect=effect if power or effect != "HIT" else "NONE", pp=pp,
-        type=kind(type_name, physical, weak_to), secondary_accuracy=secondary, tm_hm=tm_hm,
+        name=name,
+        base_power=power,
+        accuracy=accuracy,
+        effect=effect if power or effect != "HIT" else "NONE",
+        pp=pp,
+        type=kind(type_name, physical, weak_to),
+        secondary_accuracy=secondary,
+        tm_hm=tm_hm,
     )
 
 
 def fighter(name, hp, speed, types=("Normal",)):
-    return mr.Fighter(name, tuple(SimpleNamespace(name=t) for t in types), 10, hp, SimpleNamespace(speed=speed, attack=10, defence=10), None)
+    return mr.Fighter(
+        name,
+        tuple(SimpleNamespace(name=t) for t in types),
+        10,
+        hp,
+        SimpleNamespace(speed=speed, attack=10, defence=10),
+        None,
+    )
 
 
 def damage(table):
@@ -40,7 +64,9 @@ FOE_SLOW = fighter("Foe", 100, 20)
 
 
 def opponent(foe=FOE_SLOW, moves=None, weight=1.0, heavy=False, label=None):
-    return mr.Opponent(label or foe.name, foe, tuple(moves if moves is not None else (move("Foe Hit", 40),)), weight, heavy)
+    return mr.Opponent(
+        label or foe.name, foe, tuple(moves if moves is not None else (move("Foe Hit", 40),)), weight, heavy
+    )
 
 
 def value(my_moves, foe=FOE_SLOW, table=None, foe_moves=None):
@@ -57,7 +83,9 @@ def test_an_attack_is_worth_its_accuracy():
 def test_a_move_that_changes_nothing_is_worth_nothing():
     table = {("Me", "Hit"): 30, ("Foe", "Foe Hit"): 20}
     hit = move("Hit", 40)
-    assert value((hit, move("String Shot", effect="SPEED_DOWN")), foe=FOE_SLOW, table=table) == value((hit,), foe=FOE_SLOW, table=table)
+    assert value((hit, move("String Shot", effect="SPEED_DOWN")), foe=FOE_SLOW, table=table) == value(
+        (hit,), foe=FOE_SLOW, table=table
+    )
 
 
 def test_a_speed_drop_costs_the_turn_it_takes_even_when_it_flips_the_order():
@@ -79,7 +107,10 @@ def test_harden_pays_for_a_sturdy_fighter_in_a_long_fight_and_not_for_a_frail_on
 
 
 def test_sleep_pays_when_the_foe_hits_hard_and_the_fight_is_long():
-    table = {("Me", "Hit"): 25, ("Foe", "Foe Hit"): 25}  # four attacks to win; the faster foe would land the fourth hit first
+    table = {
+        ("Me", "Hit"): 25,
+        ("Foe", "Foe Hit"): 25,
+    }  # four attacks to win; the faster foe would land the fourth hit first
     hit, sleep = move("Hit", 40), move("Sleep Powder", effect="SLEEP", accuracy=0.75)
     assert value((hit, sleep), foe=FOE_FAST, table=table) > value((hit,), foe=FOE_FAST, table=table)
 
@@ -134,15 +165,34 @@ def test_hm_false_swipe_capture_status_and_the_only_attack_are_protected():
     pool = [opponent()]
     protected = mr.protected_slots((hm, swipe, sleep, move("Growl", effect="ATTACK_DOWN")), None, [], pool, ME)
     assert protected >= {0, 1, 2}
-    only_attack = mr.protected_slots((move("Tackle", 40), move("A", effect="SPEED_DOWN"), move("B", effect="DEFENSE_UP"), move("C", effect="ATTACK_DOWN")), None, [], pool, ME)
+    only_attack = mr.protected_slots(
+        (
+            move("Tackle", 40),
+            move("A", effect="SPEED_DOWN"),
+            move("B", effect="DEFENSE_UP"),
+            move("C", effect="ATTACK_DOWN"),
+        ),
+        None,
+        [],
+        pool,
+        ME,
+    )
     assert 0 in only_attack
 
 
 def test_a_new_move_that_does_not_help_is_declined():
     weak = move("Weak", 10)
     result = mr.choose_replacement(
-        (move("Hit", 40), move("A", effect="SPEED_DOWN"), move("B", effect="DEFENSE_UP"), move("Fire", 40, type_name="Fire")),
-        weak, ME, [opponent()], damage(hit_table()),
+        (
+            move("Hit", 40),
+            move("A", effect="SPEED_DOWN"),
+            move("B", effect="DEFENSE_UP"),
+            move("Fire", 40, type_name="Fire"),
+        ),
+        weak,
+        ME,
+        [opponent()],
+        damage(hit_table()),
     )
     assert result.replacement_index == 4 and "declined" in result.reason
 
@@ -150,7 +200,11 @@ def test_a_new_move_that_does_not_help_is_declined():
 def test_an_unmodelled_move_is_never_the_first_to_go():
     protect = move("Protect", effect="PROTECT")
     useless = move("Useless", effect="SPEED_DOWN")
-    result = choose((move("Hit", 40), protect, useless, move("Fire", 40, type_name="Fire")), move("New", 40, type_name="Water"), [opponent()])
+    result = choose(
+        (move("Hit", 40), protect, useless, move("Fire", 40, type_name="Fire")),
+        move("New", 40, type_name="Water"),
+        [opponent()],
+    )
     assert result.replacement_index == 2  # the speed drop goes, not Protect
     assert not mr.is_modelled(protect) and mr.is_modelled(useless)
 
@@ -160,7 +214,10 @@ def test_empty_slots_duplicates_and_bans_and_an_empty_pool():
     assert mr.choose_replacement((hit, hit, hit), move("New", 40), ME, [opponent()], damage({})).replacement_index == 3
     full = (move("A", 40), move("B", 40), move("C", 40), move("D", 40))
     assert mr.choose_replacement(full, move("A", 40), ME, [opponent()], damage({})).replacement_index == 4
-    assert mr.choose_replacement(full, move("New", 40), ME, [opponent()], damage({}), banned=("New",)).replacement_index == 4
+    assert (
+        mr.choose_replacement(full, move("New", 40), ME, [opponent()], damage({}), banned=("New",)).replacement_index
+        == 4
+    )
     assert mr.choose_replacement(full, move("New", 40), ME, [], damage({})).replacement_index == 4
 
 
@@ -181,7 +238,9 @@ def test_henry_the_beautifly_forgets_string_shot_first_not_tackle():
         real_opponent("wild Zigzagoon", "Zigzagoon", 5, 0.4),
         real_opponent("wild Wingull", "Wingull", 5, 0.3),
     ]
-    result = mr.choose_replacement(current, get_move_by_name("Absorb"), real_fighter("Beautifly", 10), pool, readiness._damage_range)
+    result = mr.choose_replacement(
+        current, get_move_by_name("Absorb"), real_fighter("Beautifly", 10), pool, readiness._damage_range
+    )
     assert result.replacement_index == 1, result.reason
     ranked = mr.rank_known_moves(current, real_fighter("Beautifly", 10), pool, readiness._damage_range)
     assert ranked[-1][0] == "String Shot" and ranked[0][0] in ("Tackle", "Harden")

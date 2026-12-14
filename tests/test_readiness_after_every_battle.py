@@ -32,7 +32,9 @@ def test_every_battle_end_counts_whatever_its_outcome_and_other_rechecks_do_not(
 def test_only_a_completed_evaluation_catches_the_readiness_up_with_the_battles():
     held = controller()
     held.request_readiness_recheck("battle_ended")
-    pending = SimpleNamespace(readiness_decision=ReadinessDecision.UNKNOWN, readiness_reason=ReadinessReason.TRAINER_BATTLE_UNKNOWN)
+    pending = SimpleNamespace(
+        readiness_decision=ReadinessDecision.UNKNOWN, readiness_reason=ReadinessReason.TRAINER_BATTLE_UNKNOWN
+    )
     with patch.object(cc, "_readiness_calculation_pending", lambda value: True):
         held._note_readiness_evaluated(pending)
     assert held._readiness_epoch == 0  # a pending calculation is not an answer
@@ -47,8 +49,12 @@ def run_exposure(held, steps):
         tiles={STAGING: SimpleNamespace(blocked=False), TARGET: SimpleNamespace(blocked=False)},
         neighbors=lambda location: (("East", TARGET, False),) if location == STAGING else (),
     )
-    plan = SimpleNamespace(mode=cc.TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset({TARGET}), reason="fixture")
-    observation = SimpleNamespace(overworld=SimpleNamespace(map_id=(0, 17), player_coordinates=STAGING[1], controllable=True))
+    plan = SimpleNamespace(
+        mode=cc.TrainerEngagementMode.SIGHTLINE, engagement_locations=frozenset({TARGET}), reason="fixture"
+    )
+    observation = SimpleNamespace(
+        overworld=SimpleNamespace(map_id=(0, 17), player_coordinates=STAGING[1], controllable=True)
+    )
     events, rechecks, printed = [], [], []
 
     def rotate(index, **kwargs):
@@ -93,7 +99,10 @@ def test_a_trainer_is_not_exposed_while_a_battle_has_ended_since_readiness_was_e
     events, rechecks, printed, _loop, _ = run_exposure(held, 3 * cc._LEAD_UNAVAILABLE_RECHECK_FRAMES + 5)
     assert events == []  # no lead rotation, no engagement
     assert rechecks.count("trainer_exposure_battle_boundary") >= 3  # asks again at each interval, not every frame
-    assert len([line for line in printed if "CAMPAIGN_TRAINER_EXPOSURE_HELD" in line]) >= 3 and "battles_ended=1" in printed[0]
+    assert (
+        len([line for line in printed if "CAMPAIGN_TRAINER_EXPOSURE_HELD" in line]) >= 3
+        and "battles_ended=1" in printed[0]
+    )
 
 
 def test_the_trainer_is_exposed_once_a_fresh_evaluation_has_seen_the_battle():

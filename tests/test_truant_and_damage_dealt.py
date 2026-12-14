@@ -65,10 +65,14 @@ class TestPlayerTruant:
         assert free.principal_variation[0] == "Pound"
 
     def test_the_counter_flips_at_the_end_of_every_turn(self):
-        after = _apply_residual_damage(duel(player_truant=True, player_loafing=False, opponent_truant=True, opponent_loafing=True))
+        after = _apply_residual_damage(
+            duel(player_truant=True, player_loafing=False, opponent_truant=True, opponent_loafing=True)
+        )
         assert (after.player_loafing, after.opponent_loafing) == (True, False)
         plain = duel(player_loafing=True)
-        assert _apply_residual_damage(plain) is plain  # nothing to flip, nothing to burn: the state is returned unchanged
+        assert (
+            _apply_residual_damage(plain) is plain
+        )  # nothing to flip, nothing to burn: the state is returned unchanged
 
     def test_a_member_switched_in_acts_on_the_turn_after_the_switch(self):
         truant = SearchSwitch(1, "Slakoth", 30, 30, (SearchMove(0, "Pound", 10, 10),), 5, truant=True)
@@ -122,7 +126,9 @@ def test_the_planner_context_carries_the_players_truant_state_into_the_search():
     )
     result = search_planner_context(context, config=CONFIG)
     assert result is not None
-    assert result.principal_variation[0] == "Switch(Sturdy)"  # the loafing turn is wasted on an attack; the replacement takes the hit
+    assert (
+        result.principal_variation[0] == "Switch(Sturdy)"
+    )  # the loafing turn is wasted on an attack; the replacement takes the hit
 
 
 # -- damage dealt in the battle summary ---------------------------------------------------------------------------------
@@ -155,7 +161,9 @@ def test_with_no_earlier_observation_the_first_known_active_member_is_credited()
 
 
 def test_nothing_known_credits_nobody_and_never_raises():
-    assert damage_dealt_by_party(SimpleNamespace(observations=(), damage_history=(damage(5, "opponent", 6),))) == {None: 6}
+    assert damage_dealt_by_party(SimpleNamespace(observations=(), damage_history=(damage(5, "opponent", 6),))) == {
+        None: 6
+    }
     assert damage_dealt_by_party(SimpleNamespace(observations=(), damage_history=())) == {}
 
 
@@ -218,7 +226,11 @@ def test_plan_battle_state_reads_the_active_and_party_truant_state_from_the_live
             self.moves = (SimpleNamespace(move=move, pp=10),)
             self.ability = SimpleNamespace(name=ability)
 
-    party = [PartyMember("Slakoth", 20, "Truant"), PartyMember("Slaking", 18, "Truant"), PartyMember("Treecko", 18, "Overgrow")]
+    party = [
+        PartyMember("Slakoth", 20, "Truant"),
+        PartyMember("Slaking", 18, "Truant"),
+        PartyMember("Treecko", 18, "Overgrow"),
+    ]
     damage_range = SimpleNamespace(min=3, max=4)
     util = SimpleNamespace(
         calculate_move_damage_range=lambda *args: damage_range, can_switch=lambda: True, get_escape_chance=lambda: 0
@@ -257,16 +269,34 @@ def test_bench_members_list_their_stat_moves_for_the_search():
 
     moves = {
         "Scratch": SimpleNamespace(name="Scratch", base_power=40, effect="HIT", accuracy=1.0, priority=0),
-        "Sand-attack": SimpleNamespace(name="Sand-attack", base_power=0, effect="ACCURACY_DOWN", accuracy=1.0, priority=0),
+        "Sand-attack": SimpleNamespace(
+            name="Sand-attack", base_power=0, effect="ACCURACY_DOWN", accuracy=1.0, priority=0
+        ),
         "Splash": SimpleNamespace(name="Splash", base_power=0, effect="SPLASH", accuracy=1.0, priority=0),
         "Tackle": SimpleNamespace(name="Tackle", base_power=35, effect="HIT", accuracy=1.0, priority=0),
     }
     active = SimpleNamespace(
-        party_index=0, species=SimpleNamespace(name="Wingull"), current_hp=20, total_hp=20, moves=(SimpleNamespace(move=moves["Scratch"], pp=10),),
-        disabled_move=None, ability=SimpleNamespace(name="Keen Eye"), is_loafing_around=False,
+        party_index=0,
+        species=SimpleNamespace(name="Wingull"),
+        current_hp=20,
+        total_hp=20,
+        moves=(SimpleNamespace(move=moves["Scratch"], pp=10),),
+        disabled_move=None,
+        ability=SimpleNamespace(name="Keen Eye"),
+        is_loafing_around=False,
     )
-    opponent = SimpleNamespace(species=SimpleNamespace(name="Nosepass"), current_hp=30, moves=(), ability=SimpleNamespace(name="Sturdy"), is_loafing_around=False)
-    battle_state = SimpleNamespace(own_side=SimpleNamespace(active_battler=active), opponent=SimpleNamespace(active_battler=opponent), is_trainer_battle=False)
+    opponent = SimpleNamespace(
+        species=SimpleNamespace(name="Nosepass"),
+        current_hp=30,
+        moves=(),
+        ability=SimpleNamespace(name="Sturdy"),
+        is_loafing_around=False,
+    )
+    battle_state = SimpleNamespace(
+        own_side=SimpleNamespace(active_battler=active),
+        opponent=SimpleNamespace(active_battler=opponent),
+        is_trainer_battle=False,
+    )
 
     class PartyMember:
         def __init__(self, name, learned):
@@ -275,14 +305,23 @@ def test_bench_members_list_their_stat_moves_for_the_search():
             self.ability = SimpleNamespace(name="Shed Skin")
 
     party = [PartyMember("Wingull", ["Scratch"]), PartyMember("Nincada", ["Scratch", "Sand-attack", "Splash"])]
-    util = SimpleNamespace(calculate_move_damage_range=lambda *args: SimpleNamespace(min=3, max=4), can_switch=lambda: True, get_escape_chance=lambda: 0)
+    util = SimpleNamespace(
+        calculate_move_damage_range=lambda *args: SimpleNamespace(min=3, max=4),
+        can_switch=lambda: True,
+        get_escape_chance=lambda: 0,
+    )
     captured = []
-    knowledge = BattleKnowledge("battle-2", KnowledgePolicy.HUMAN_KNOWLEDGE, revealed_opponent_moves=((("opponent", None, None), "Tackle"),))
+    knowledge = BattleKnowledge(
+        "battle-2", KnowledgePolicy.HUMAN_KNOWLEDGE, revealed_opponent_moves=((("opponent", None, None), "Tackle"),)
+    )
     with (
         patch("modules.pokemon_party.get_party", return_value=party),
         patch("modules.battle_strategies._util.BattleStrategyUtil", return_value=util),
         patch("modules.pokemon.get_move_by_name", side_effect=lambda name: moves[name]),
-        patch("modules.battle_planner.search_planner_context", side_effect=lambda context, config=None: captured.append(context)),
+        patch(
+            "modules.battle_planner.search_planner_context",
+            side_effect=lambda context, config=None: captured.append(context),
+        ),
     ):
         plan_battle_state(battle_state, knowledge)
 

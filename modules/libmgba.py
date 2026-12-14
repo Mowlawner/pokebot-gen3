@@ -1,6 +1,7 @@
 import atexit
 import inspect
 import queue
+import sys
 import time
 import zlib
 from collections import deque
@@ -49,8 +50,8 @@ def inputs_to_strings(inputs: int) -> list[str]:
     return [key for key in input_map if inputs & input_map[key]]
 
 
-
 _RECENT_A_PRESSES = 8
+
 
 class PerformanceTracker:
     """
@@ -101,6 +102,21 @@ class PerformanceTracker:
 # A wait is shown at real-time speed, but a frame held to exactly 1/60 s is measured at 58-59 fps over a two-second window once sleep granularity is counted (11
 # of 92 slow windows in one Roxanne fight, all 58-59 fps; owner, 2026-12-04: never below 60 fps). Pacing at 61 per second measures at 60 or more.
 WAIT_PACING_FRAME_SECONDS = 1 / 61
+
+
+def _caller_chain(limit: int) -> str:
+    """``name:line`` of the ``limit`` frames above the caller of the function that called this one, outermost first.
+
+    ``traceback.extract_stack`` stats every source file on the stack (``linecache.checkcache``); on every A press that was a 1 s outlier in the
+    2026-12-09 frame-time profile. Walking the live frames reads only code objects and line numbers.
+    """
+
+    names = []
+    frame = sys._getframe(2)  # skip this helper and the method that asked for the chain
+    while frame is not None and len(names) < limit:
+        names.append(f"{frame.f_code.co_name}:{frame.f_lineno}")
+        frame = frame.f_back
+    return " <- ".join(reversed(names))
 
 
 class LibmgbaEmulator:
@@ -249,7 +265,25 @@ class LibmgbaEmulator:
             trace=True,
         )
 
-    def create_save_state(self, suffix: str = "") -> None:
+    @staticmethod
+    def _export_nuzlocke_companion(state_path) -> None:
+        """Write the campaign's event history beside a diagnostic state (``<state>.nuzlocke_events.json``) so the state can be replayed as the
+        campaign it came from; copy it over the profile's ``nuzlocke_events.json`` (and ``.provenance``) first. Never raises.
+        """
+
+        try:
+            runtime = getattr(context, "nuzlocke_runtime", None)
+            export = getattr(runtime, "export_events_snapshot", None)
+            if callable(export):
+                written = export(state_path.with_name(state_path.name + ".nuzlocke_events.json"))
+                console.print(f"Nuzlocke events companion written ({written} pending events).")
+        except Exception as error:  # a diagnostic aid must not stop a run
+            console.print(f"Nuzlocke events companion not written: {type(error).__name__}: {error}")
+
+    def create_save_state(self, suffix: str = "", *, diagnostic: bool = False) -> None:
+        """Save a state into ``states/``. ``diagnostic`` writes only that file: ``current_state.ss1`` stays as it is and no Nuzlocke events are committed
+        (a state requested from a live run must not change what the run resumes from or when its events persist)."""
+
         states_directory = self._profile.path / "states"
         if not states_directory.exists():
             states_directory.mkdir()
@@ -271,6 +305,12 @@ class LibmgbaEmulator:
             screenshot.save(state_file, format="PNG", pnginfo=extra_chunks)
 
         console.print(f"Save state {backup_path} created!")
+        if diagnostic:
+            self._export_nuzlocke_companion(backup_path)
+            from modules.replay_bookkeeping import write_companion
+
+            write_companion(backup_path, backup_path.with_name(backup_path.name + ".nuzlocke_events.json"))
+            return
 
         # Once that succeeds, override `current_state.ss1` (which is what the bot loads on startup.)
         if backup_path.stat().st_size > 0:
@@ -615,18 +655,16 @@ class LibmgbaEmulator:
             if button == "A":
                 # Always on and bounded: which code pressed A is the one fact a stalled script (an interaction nothing meant to start)
                 # cannot be diagnosed without, and it is gone by the time a stall is noticed. Printed with a captured stall state.
-                import traceback as _traceback
-
                 recent = self.__dict__.setdefault("recent_a_presses", deque(maxlen=_RECENT_A_PRESSES))
                 recent.append(
                     (
                         getattr(context, "frame", None),
                         path,
-                        " <- ".join(f"{frame.name}:{frame.lineno}" for frame in _traceback.extract_stack(limit=8)[:-2]),
+                        _caller_chain(8),
                     )
                 )
             if button == "A" and getattr(context, "debug_trace", False):
-                callers = " <- ".join(f"{frame.name}:{frame.lineno}" for frame in traceback.extract_stack(limit=9)[:-2])
+                callers = _caller_chain(9)
                 diagnostic_print(
                     lambda: f"EMULATOR_INPUT_CALLERS: frame={getattr(context, 'frame', None)!r} "
                     f"button='A' path={path!r} callers={callers!r}",
@@ -932,6 +970,7 @@ class LibmgbaEmulator:
         # reliable, though, as the OS does not guarantee `sleep()` to return after the specified amount
         # of time. It just will sleep for _at least_ that time.
         trace_throttle_start = trace.now() if trace is not None else 0
+        pacing_started = time.perf_counter()
         if self._throttled:
             if self._audio_stream:
                 try:
@@ -954,6 +993,8 @@ class LibmgbaEmulator:
             if self._pace_deadline > pace_now:
                 time.sleep(self._pace_deadline - pace_now)
 
+        # How long this frame deliberately waited for the clock (audio-blocked throttling or the wait-pacing sleep), for the frame-time log.
+        self.last_pacing_seconds = time.perf_counter() - pacing_started
         if trace is not None:
             trace.duration("emulator_throttle_duration_ms", trace_throttle_start)
 

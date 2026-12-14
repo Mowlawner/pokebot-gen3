@@ -61,12 +61,7 @@ def move_outcomes(
         rolls = (damage_max,)
     else:
         rolls = tuple(
-            sorted(
-                {
-                    damage_min + round(index * (damage_max - damage_min) / (points - 1))
-                    for index in range(points)
-                }
-            )
+            sorted({damage_min + round(index * (damage_max - damage_min) / (points - 1)) for index in range(points)})
         )
 
     outcomes: list[DamageOutcome] = []

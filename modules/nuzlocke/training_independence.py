@@ -41,12 +41,22 @@ def can_finish_wild_fight(member, wild_species, wild_level: int, *, config: Capt
     level = max(1, int(wild_level))
     wild_stats = _conservative_wild_stats(wild_species, level)
     wild = SimpleNamespace(
-        species=wild_species, level=level, stats=wild_stats, types=wild_species.types, ability=None,
-        current_hp=wild_stats.hp, total_hp=wild_stats.hp,
+        species=wild_species,
+        level=level,
+        stats=wild_stats,
+        types=wild_species.types,
+        ability=None,
+        current_hp=wild_stats.hp,
+        total_hp=wild_stats.hp,
     )
     ours = SimpleNamespace(
-        species=member.species, level=member.level, stats=member.stats, types=member.species.types,
-        ability=getattr(member, "ability", None), current_hp=member.total_hp, total_hp=member.total_hp,
+        species=member.species,
+        level=member.level,
+        stats=member.stats,
+        types=member.species.types,
+        ability=getattr(member, "ability", None),
+        current_hp=member.total_hp,
+        total_hp=member.total_hp,
     )
     best_hit = None
     for move in wild_moveset(wild_species, level):
@@ -55,7 +65,10 @@ def can_finish_wild_fight(member, wild_species, wild_level: int, *, config: Capt
             continue
         if best_hit is None or (critical, high) > (best_hit.critical_damage_max, best_hit.damage_max):
             best_hit = PlannerOpponentMove(
-                move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0),
+                move.name,
+                int(low),
+                int(high),
+                accuracy=float(getattr(move, "accuracy", 1.0) or 1.0),
                 critical_damage_max=int(critical),
             )
     moves = []
@@ -66,7 +79,9 @@ def can_finish_wild_fight(member, wild_species, wild_level: int, *, config: Capt
         low, high, _ = _damage_range(move, ours, wild)
         if high > 0:
             moves.append(
-                PlannerMove(index, move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0))
+                PlannerMove(
+                    index, move.name, int(low), int(high), accuracy=float(getattr(move, "accuracy", 1.0) or 1.0)
+                )
             )
     if not moves:
         return False  # nothing to attack with: it can never finish a fight
@@ -74,11 +89,19 @@ def can_finish_wild_fight(member, wild_species, wild_level: int, *, config: Capt
         return True  # the wild Pokémon cannot hurt it
     context = PlannerContext(
         active_name=str(getattr(member, "nickname", None) or getattr(member.species, "name", "member")),
-        active_hp=int(member.total_hp), active_max_hp=int(member.total_hp),
-        opponent_name=wild_species.name, opponent_hp=wild.total_hp, opponent_max_hp=wild.total_hp,
-        moves=tuple(moves), opponent_moves=(best_hit,),
-        active_speed=int(getattr(member.stats, "speed", 10)), opponent_speed=int(wild_stats.speed),
-        is_wild=True, battle_objective="training", campaign_owned=True, opponent_response_facts_complete=True,
+        active_hp=int(member.total_hp),
+        active_max_hp=int(member.total_hp),
+        opponent_name=wild_species.name,
+        opponent_hp=wild.total_hp,
+        opponent_max_hp=wild.total_hp,
+        moves=tuple(moves),
+        opponent_moves=(best_hit,),
+        active_speed=int(getattr(member.stats, "speed", 10)),
+        opponent_speed=int(wild_stats.speed),
+        is_wild=True,
+        battle_objective="training",
+        campaign_owned=True,
+        opponent_response_facts_complete=True,
     )
     try:
         return choose_training_fight(context, config) is not None

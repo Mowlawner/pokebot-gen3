@@ -164,7 +164,9 @@ class FaintingRule:
 
         caught = state.caught_first_encounters
         all_caught_fainted = bool(caught) and all(identity in state.dead_pokemon for identity in caught)
-        return RuleAssessment(self.rule_id, not all_caught_fainted, ("all caught Pokémon fainted",) if all_caught_fainted else ())
+        return RuleAssessment(
+            self.rule_id, not all_caught_fainted, ("all caught Pokémon fainted",) if all_caught_fainted else ()
+        )
 
     def constrain(self, state: NuzlockeCampaignState, candidate):
         """Leave candidate selection unchanged for this observation rule."""

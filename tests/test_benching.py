@@ -83,7 +83,9 @@ def test_over_cap_members_are_boxed_only_while_a_usable_member_stays_in_the_part
     over, fine, hurt = mon(16), mon(12), mon(14, hp=0)
     assert members_to_bench([over, fine], 15) == [over]
     assert members_to_bench([over, hurt], 15) == []  # nobody usable would stay: the party is never emptied
-    assert members_to_bench([over, fine], 15, is_dead=lambda p: p is fine) == []  # a dead member does not count as staying
+    assert (
+        members_to_bench([over, fine], 15, is_dead=lambda p: p is fine) == []
+    )  # a dead member does not count as staying
     assert members_to_bench([over, fine], None) == []  # no cap, nobody benched
 
 
@@ -112,7 +114,9 @@ def test_the_bench_box_is_never_a_capture_box_and_is_not_the_graveyard():
     for blocked in (BENCHED_POKEMON_BOX, FAINTED_POKEMON_BOX):
         storage = SimpleNamespace(active_box_index=blocked, boxes=boxes)
         assert _safe_capture_box_index(storage) not in (BENCHED_POKEMON_BOX, FAINTED_POKEMON_BOX)
-    only_record_boxes_have_room = [SimpleNamespace(first_empty_slot_index=0 if i in (12, 13) else None) for i in range(14)]
+    only_record_boxes_have_room = [
+        SimpleNamespace(first_empty_slot_index=0 if i in (12, 13) else None) for i in range(14)
+    ]
     assert _safe_capture_box_index(SimpleNamespace(active_box_index=12, boxes=only_record_boxes_have_room)) is None
 
 
@@ -160,7 +164,9 @@ def test_the_bench_routine_boxes_an_over_cap_member_in_the_bench_box_never_the_g
     deposits = [a for a in actions if a.action is PCStorageActionType.Deposit]
     assert [(a.pokemon, a.target_box) for a in deposits] == [(over, BENCHED_POKEMON_BOX)]
     assert all(a.target_box != FAINTED_POKEMON_BOX for a in actions)
-    assert any(a.action is PCStorageActionType.Select and a.target_box == 3 for a in actions)  # the capture box is restored
+    assert any(
+        a.action is PCStorageActionType.Select and a.target_box == 3 for a in actions
+    )  # the capture box is restored
 
 
 def test_the_bench_routine_takes_a_boxed_member_back_once_the_cap_allows_it():
@@ -190,11 +196,20 @@ def test_a_boxed_member_above_the_cap_is_not_a_readiness_candidate_but_one_at_th
             )
         ]
     )
-    fake = lambda pokemon, index: SimpleNamespace(current_hp=10, moves=(1,), level=pokemon.level, party_index=index)  # noqa: E731
-    with patch.object(tr, "_party_member_from_live", fake), patch("modules.nuzlocke.benching.active_level_cap", return_value=15):
+    fake = lambda pokemon, index: SimpleNamespace(
+        current_hp=10, moves=(1,), level=pokemon.level, party_index=index
+    )  # noqa: E731
+    with patch.object(tr, "_party_member_from_live", fake), patch(
+        "modules.nuzlocke.benching.active_level_cap", return_value=15
+    ):
         assert [member.level for member in tr.live_storage_readiness_members(storage)] == [14]
-    with patch.object(tr, "_party_member_from_live", fake), patch("modules.nuzlocke.benching.active_level_cap", return_value=None):
-        assert [member.level for member in tr.live_storage_readiness_members(storage)] == [14, 16]  # no cap: nobody is benched
+    with patch.object(tr, "_party_member_from_live", fake), patch(
+        "modules.nuzlocke.benching.active_level_cap", return_value=None
+    ):
+        assert [member.level for member in tr.live_storage_readiness_members(storage)] == [
+            14,
+            16,
+        ]  # no cap: nobody is benched
 
 
 def test_a_double_battle_switch_in_that_would_pass_the_cap_ranks_below_an_equally_safe_one_that_would_not():
@@ -210,21 +225,37 @@ def test_a_double_battle_switch_in_that_would_pass_the_cap_ranks_below_an_equall
     entries = {
         (foe, "Scratch", target): (5, 6) for foe in ("A", "B") for target in ("Left", "Right", "NearCap", "Roomy")
     }
-    entries.update({(mine, move, foe): (3, 4) for mine, move in (("Left", "Tackle"), ("Right", "Pound")) for foe in ("A", "B")})
+    entries.update(
+        {(mine, move, foe): (3, 4) for mine, move in (("Left", "Tackle"), ("Right", "Pound")) for foe in ("A", "B")}
+    )
 
     def plan(risky):
         return plan_double_battle(
-            {0: left, 1: right}, {"left": foe_a, "right": foe_b}, bench=[(2, near_cap), (3, roomy)], damage=_table(entries), risky=risky
+            {0: left, 1: right},
+            {"left": foe_a, "right": foe_b},
+            bench=[(2, near_cap), (3, roomy)],
+            damage=_table(entries),
+            risky=risky,
         )
 
     without = plan(None)
-    assert isinstance(without.actions[0], DoubleSwitch) and without.actions[0].party_index == 2  # the ordinary tie-break: the lower slot
+    assert (
+        isinstance(without.actions[0], DoubleSwitch) and without.actions[0].party_index == 2
+    )  # the ordinary tie-break: the lower slot
     with_cost = plan(lambda pokemon: pokemon.name == "NearCap")
-    assert isinstance(with_cost.actions[0], DoubleSwitch) and with_cost.actions[0].party_index == 3  # the member with room takes the hit
+    assert (
+        isinstance(with_cost.actions[0], DoubleSwitch) and with_cost.actions[0].party_index == 3
+    )  # the member with room takes the hit
     only_risky = plan_double_battle(
-        {0: left, 1: right}, {"left": foe_a, "right": foe_b}, bench=[(2, near_cap)], damage=_table(entries), risky=lambda pokemon: True
+        {0: left, 1: right},
+        {"left": foe_a, "right": foe_b},
+        bench=[(2, near_cap)],
+        damage=_table(entries),
+        risky=lambda pokemon: True,
     )
-    assert only_risky.ok and only_risky.actions[0].party_index == 2  # a preference, not a veto: with no alternative the switch still happens
+    assert (
+        only_risky.ok and only_risky.actions[0].party_index == 2
+    )  # a preference, not a veto: with no alternative the switch still happens
 
 
 def test_the_double_planner_overshoot_predicate_compares_cap_room_with_half_the_largest_reward():
@@ -255,7 +286,11 @@ def test_a_member_that_levels_up_mid_fight_stays_usable_and_one_that_entered_ove
     party = [leveled_mid_fight, other, entered_over]
     ids = {id(leveled_mid_fight): "arturo", id(other): "other", id(entered_over): "dennis"}
     facts = roster_facts(
-        party, active_index=0, cap=15, benched_identities=frozenset({"dennis"}), identity_of=lambda pokemon: ids[id(pokemon)]
+        party,
+        active_index=0,
+        cap=15,
+        benched_identities=frozenset({"dennis"}),
+        identity_of=lambda pokemon: ids[id(pokemon)],
     )
     assert facts.benched == frozenset({2})  # only the one that entered over the cap
     assert not facts.active_benched and facts.usable_bench and not facts.forced
@@ -272,7 +307,10 @@ def test_the_battle_roster_is_taken_when_a_battle_begins_and_dropped_when_it_end
     a, b = mon(16), mon(12)
     with (
         patch("modules.pokemon_party.get_party", return_value=[a, b]),
-        patch("modules.nuzlocke.identity.PokemonIdentity.from_pokemon", side_effect=lambda pokemon: "A" if pokemon is a else "B"),
+        patch(
+            "modules.nuzlocke.identity.PokemonIdentity.from_pokemon",
+            side_effect=lambda pokemon: "A" if pokemon is a else "B",
+        ),
         patch.object(benching, "active_level_cap", return_value=15),
         patch.object(benching, "nuzlocke_dead", return_value=False),
     ):
@@ -284,4 +322,6 @@ def test_the_battle_roster_is_taken_when_a_battle_begins_and_dropped_when_it_end
         assert facts.benched == frozenset({0}) and not facts.active_benched
         benching.end_battle_roster()
         assert context.battle_benched_identities is None
-        assert benching.live_roster_facts([a, b], active_index=1).benched == frozenset({0, 1})  # outside a battle the live levels decide
+        assert benching.live_roster_facts([a, b], active_index=1).benched == frozenset(
+            {0, 1}
+        )  # outside a battle the live levels decide

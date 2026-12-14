@@ -322,7 +322,8 @@ def test_a_capability_without_a_scripted_trainer_battle_is_not_wrapped():
 
 def test_the_scene_distance_is_manhattan_to_the_nearest_sight_line_tile_on_the_same_map():
     trigger = SimpleNamespace(
-        affordance_id="devon_goods_researcher", trigger_id="devon_goods_researcher",
+        affordance_id="devon_goods_researcher",
+        trigger_id="devon_goods_researcher",
         hazard_locations=frozenset({((24, 11), (10, 5)), ((24, 11), (10, 6)), ((9, 9), (0, 0))}),
     )
     other = SimpleNamespace(affordance_id="trainer:x", trigger_id="x", hazard_locations=frozenset({((24, 11), (1, 1))}))
@@ -336,8 +337,12 @@ def test_the_scene_distance_is_manhattan_to_the_nearest_sight_line_tile_on_the_s
 
 def _stage(reason="stage_unavailable:avoid_and_ignore_unreachable; candidate_count=2", **overrides):
     values = dict(
-        reason=reason, next_map=(0, 0), current_map=(8, 4),
-        known_hazard_ids=(), unresolved_hazard_ids=(), mandatory_hazard_ids=(),
+        reason=reason,
+        next_map=(0, 0),
+        current_map=(8, 4),
+        known_hazard_ids=(),
+        unresolved_hazard_ids=(),
+        mandatory_hazard_ids=(),
     )
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -543,6 +548,10 @@ def test_the_stall_records_carry_the_largest_gap_between_controller_steps():
 
 class FakeFailureController:
     _note_tactical_failure = cc.CampaignController._note_tactical_failure
+    _note_planning_dead_end = cc.CampaignController._note_planning_dead_end
+    _observe_planning_dead_end = cc.CampaignController._observe_planning_dead_end
+    _report_no_valid_action = cc.CampaignController._report_no_valid_action
+    _no_valid_action_trace = cc.CampaignController._no_valid_action_trace
     _current_tactical_failure = cc.CampaignController._current_tactical_failure
     _observe_no_progress = cc.CampaignController._observe_no_progress
     _observe_confinement = cc.CampaignController._observe_confinement
@@ -550,7 +559,9 @@ class FakeFailureController:
     _sticky_objective = cc.CampaignController._sticky_objective
     _observe_no_experience = cc.CampaignController._observe_no_experience
 
-    def _try_soft_reset_for_stall(self, kind, seconds):  # these tests are about the report; the soft reset has its own tests below
+    def _try_soft_reset_for_stall(
+        self, kind, seconds
+    ):  # these tests are about the report; the soft reset has its own tests below
         return False
 
     def __init__(self):
@@ -750,7 +761,9 @@ def test_the_confinement_report_needs_real_time_too():
 def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state():
     controller = FakeFailureController()
     clock = [0.0]
-    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
     controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
     controller._confinement_sample_at = None
     controller._progress_sample_age = 10_000
@@ -766,7 +779,10 @@ def test_the_controller_reports_a_bounce_as_no_progress_and_captures_the_state()
     ):
         for step in range(0, 400, 10):
             clock[0] = float(step)
-            position[0] = (11, 29 + (step // 10) % 2)  # the sample changes every time, so the exact-sample watchdog never fires
+            position[0] = (
+                11,
+                29 + (step // 10) % 2,
+            )  # the sample changes every time, so the exact-sample watchdog never fires
             controller._progress_sample_age = 10_000
             controller._observe_no_progress()
     assert captured == ["confined_loop"]
@@ -778,7 +794,9 @@ def test_a_moment_without_an_objective_does_not_hide_a_two_tile_bounce():
 
     controller = FakeFailureController()
     clock = [0.0]
-    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
     controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
     controller._confinement_sample_at = None
     controller._progress_sample_age = 10_000
@@ -811,7 +829,9 @@ def _revisit(clock, **kwargs):
 def test_a_lap_longer_than_the_confinement_area_is_reported():
     clock = [0.0]
     watchdog = _revisit(clock)
-    lap = [("petalburg", (x, 12)) for x in range(15, 7, -1)] + [("petalburg", (15, y)) for y in (11, 10)]  # ten distinct tiles, walked again and again
+    lap = [("petalburg", (x, 12)) for x in range(15, 7, -1)] + [
+        ("petalburg", (15, y)) for y in (11, 10)
+    ]  # ten distinct tiles, walked again and again
     assert len(lap) > 4
     reports = []
     for step in range(0, 1200, 10):
@@ -857,7 +877,9 @@ def test_straight_travel_experience_and_a_new_objective_never_trip_the_revisit_w
 def test_the_controller_captures_and_reports_a_long_loop_as_a_revisit():
     controller = FakeFailureController()
     clock = [0.0]
-    controller._progress_watchdog = cc._ProgressWatchdog(first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0])
+    controller._progress_watchdog = cc._ProgressWatchdog(
+        first_report_after=240.0, repeat_every=240.0, clock=lambda: clock[0]
+    )
     controller._confinement_watchdog = cc._ConfinementWatchdog(window=300.0, max_tiles=12, clock=lambda: clock[0])
     controller._confinement_sample_at = None
     controller._revisit_watchdog = cc._RevisitWatchdog(window=300.0, clock=lambda: clock[0])
@@ -930,7 +952,9 @@ def test_experience_a_new_objective_or_a_non_preparation_never_trips_it():
     gaining = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
     for step in range(0, 6000, 10):
         clock[0] = float(step)
-        assert gaining.observe(100 + step // 300, "prepare_roxanne", preparing=True) is None  # experience arrives every five minutes
+        assert (
+            gaining.observe(100 + step // 300, "prepare_roxanne", preparing=True) is None
+        )  # experience arrives every five minutes
     idle = cc._NoExperienceWatchdog(window=1800.0, clock=lambda: clock[0])
     for step in range(0, 6000, 10):
         clock[0] = float(step)
@@ -995,3 +1019,65 @@ def test_a_stall_outside_the_overworld_is_never_soft_reset():
     controller = SoftResetController()
     controller._progress_sample = (("route104", (10, 38)), 100, "BATTLE", "prepare_roxanne")
     assert _soft_reset(controller, [1000.0])[0] is False
+
+
+# --- a planning dead end is a plan fact, not a stall (supervised run 160054: 650 s and two soft resets on "No legal route") ---
+
+
+def _dead_end_controller(clock):
+    from modules.navigation import NavigationError
+
+    controller = FakeFailureController()
+    controller.current_objective_id = "defeat_brock"
+    controller._progress_sample = (("forest", (25, 55)), 7796, "OVERWORLD", "defeat_brock")
+    controller.stopped = []
+    controller._report_no_valid_action = lambda kind, seconds, resets: controller.stopped.append((kind, resets))
+    error = NavigationError("No legal route from ((1, 0), (25, 55)) to Brock")
+    printed = []
+    with (
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch.object(cc, "active_game_seconds", lambda: clock[0]),
+    ):
+        for _ in range(4):
+            controller._note_tactical_failure(error)
+    return controller, printed
+
+
+def test_the_same_no_legal_route_four_times_is_logged_once_as_a_planning_dead_end():
+    controller, printed = _dead_end_controller([0.0])
+    dead_ends = [line for line in printed if line.startswith("CAMPAIGN_PLANNING_DEAD_END")]
+    assert len(dead_ends) == 1 and "objective='defeat_brock'" in dead_ends[0] and "repeats=4" in dead_ends[0]
+    assert "no soft reset" in dead_ends[0]
+
+
+def test_a_planning_dead_end_stops_the_run_after_its_window_without_any_soft_reset():
+    clock = [0.0]
+    controller, _ = _dead_end_controller(clock)
+    with patch.object(cc, "active_game_seconds", lambda: clock[0]):
+        assert controller._observe_planning_dead_end() is False  # inside the window
+        clock[0] = cc._PLANNING_DEAD_END_SECONDS + 1
+        assert cc.CampaignController._try_soft_reset_for_stall(controller, "no_progress", 130.0) is False
+        assert controller._observe_planning_dead_end() is True
+        assert controller._observe_planning_dead_end() is False  # reported once
+    assert controller.stopped == [("planning_dead_end", 0)]
+
+
+def test_a_planning_dead_end_clears_when_the_avatar_moves_or_the_failure_changes():
+    clock = [0.0]
+    controller, _ = _dead_end_controller(clock)
+    with patch.object(cc, "active_game_seconds", lambda: clock[0]):
+        controller._progress_sample = (
+            ("forest", (20, 40)),
+            7796,
+            "OVERWORLD",
+            "defeat_brock",
+        )  # a trainer engagement started walking
+        clock[0] = cc._PLANNING_DEAD_END_SECONDS + 1
+        assert controller._observe_planning_dead_end() is False
+    assert controller._planning_dead_end is None and controller.stopped == []
+
+
+def test_a_runtime_error_that_is_not_a_navigation_error_is_not_a_planning_dead_end():
+    controller = FakeFailureController()
+    printed = _failures(controller, 6)  # RuntimeError("No legal route ..."), as the older tests raise it
+    assert not any(line.startswith("CAMPAIGN_PLANNING_DEAD_END") for line in printed)

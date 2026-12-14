@@ -32,7 +32,9 @@ class SymbolAlias:
     evidence: str
 
 
-_UPSTREAM = "used by the upstream bot's tested is_rs / is_frlg branch (modules/modes/util/items.py, higher_level_actions.py)"
+_UPSTREAM = (
+    "used by the upstream bot's tested is_rs / is_frlg branch (modules/modes/util/items.py, higher_level_actions.py)"
+)
 _SAME = "same name in pret's decompilation of this game"
 
 
@@ -50,7 +52,9 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         # the Start menu's input task, the Bag menu's input task, and the item context menu's input task (not used by the Emerald flow)
         "Task_ShowStartMenu": _same("Task_ShowStartMenu"),
         "Task_BagMenu_HandleInput": _same("Task_BagMenu_HandleInput"),
-        "Task_FieldItemContextMenuHandleInput": SymbolAlias(None, "the Emerald item-use flow does not wait on this task"),
+        "Task_FieldItemContextMenuHandleInput": SymbolAlias(
+            None, "the Emerald item-use flow does not wait on this task"
+        ),
     },
     "rs": {
         "Task_ShowStartMenu": SymbolAlias("sub_80712B4", _UPSTREAM),
@@ -65,34 +69,58 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_HandleMainMenuAPressed": _ruby("Task_MainMenuPressedA", "acts on the chosen item after A"),
         # The new-game speech is one numbered chain in Ruby (src/main_menu.c): gender menu 15/16, trainer sprite slide 17/18, "What's your name?" 19,
         # the name menu 20/21 (Ruby has preset names; Emerald does not), the naming screen 22, "So it's (name)?" 23, its yes/no 24/25.
-        "Task_NewGameBirchSpeech_WaitToShowGenderMenu": _ruby("Task_NewGameSpeech15", "prints the gender prompt, then creates the gender menu"),
-        "Task_NewGameBirchSpeech_ChooseGender": _ruby("Task_NewGameSpeech16", "processes the gender menu (cursor: gMenu.cursorPos)"),
-        "Task_NewGameBirchSpeech_SlideOutOldGenderSprite": _ruby("Task_NewGameSpeech17", "slides the old trainer sprite off"),
-        "Task_NewGameBirchSpeech_SlideInNewGenderSprite": _ruby("Task_NewGameSpeech18", "slides the new trainer sprite in"),
-        "Task_NewGameBirchSpeech_WhatsYourName": _ruby("Task_NewGameSpeech19", "prints \"What's your name?\""),
-        "Task_NewGameBirchSpeech_WaitForWhatsYourNameToPrint": _ruby("Task_NewGameSpeech20", "waits for the text, then creates the name menu"),
+        "Task_NewGameBirchSpeech_WaitToShowGenderMenu": _ruby(
+            "Task_NewGameSpeech15", "prints the gender prompt, then creates the gender menu"
+        ),
+        "Task_NewGameBirchSpeech_ChooseGender": _ruby(
+            "Task_NewGameSpeech16", "processes the gender menu (cursor: gMenu.cursorPos)"
+        ),
+        "Task_NewGameBirchSpeech_SlideOutOldGenderSprite": _ruby(
+            "Task_NewGameSpeech17", "slides the old trainer sprite off"
+        ),
+        "Task_NewGameBirchSpeech_SlideInNewGenderSprite": _ruby(
+            "Task_NewGameSpeech18", "slides the new trainer sprite in"
+        ),
+        "Task_NewGameBirchSpeech_WhatsYourName": _ruby("Task_NewGameSpeech19", 'prints "What\'s your name?"'),
+        "Task_NewGameBirchSpeech_WaitForWhatsYourNameToPrint": _ruby(
+            "Task_NewGameSpeech20", "waits for the text, then creates the name menu"
+        ),
         # Emerald waits for an A press here and then opens the keyboard. Ruby instead shows a menu (NEW NAME and four preset names, cursor starting on NEW NAME):
         # pressing A on NEW NAME opens the keyboard, so for the policy it is the same step as long as the cursor is on row 0.
-        "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice": _ruby("Task_NewGameSpeech21", "the name menu: A on NEW NAME (row 0) opens the naming screen"),
-        "Task_NewGameBirchSpeech_StartNamingScreen": _ruby("Task_NewGameSpeech22", "opens the naming screen (DoNamingScreen template 0)"),
+        "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice": _ruby(
+            "Task_NewGameSpeech21", "the name menu: A on NEW NAME (row 0) opens the naming screen"
+        ),
+        "Task_NewGameBirchSpeech_StartNamingScreen": _ruby(
+            "Task_NewGameSpeech22", "opens the naming screen (DoNamingScreen template 0)"
+        ),
         "Task_NewGameBirchSpeech_CreateNameYesNo": _ruby("Task_NewGameSpeech24", "draws the name confirmation yes/no"),
-        "Task_NewGameBirchSpeech_ProcessNameYesNoMenu": _ruby("Task_NewGameSpeech25", "handles the name confirmation yes/no"),
+        "Task_NewGameBirchSpeech_ProcessNameYesNoMenu": _ruby(
+            "Task_NewGameSpeech25", "handles the name confirmation yes/no"
+        ),
         # The wall clock (src/wallclock.c): numbered tasks with the same task data layout as Emerald's (angle, hour angle, hours, minutes, direction, ...).
         "Task_SetClock_WaitFadeIn": _ruby("Task_SetClock1", "waits for the fade-in"),
         "Task_SetClock_HandleInput": _ruby("Task_SetClock2", "handles the D-pad and A while setting the time"),
-        "Task_SetClock_AskConfirm": _ruby("Task_SetClock3", "asks \"Is this the correct time?\""),
+        "Task_SetClock_AskConfirm": _ruby("Task_SetClock3", 'asks "Is this the correct time?"'),
         "Task_SetClock_HandleConfirmInput": _ruby("Task_SetClock4", "handles the YES/NO menu"),
         "Task_SetClock_Confirmed": _ruby("Task_SetClock5", "stores the time offset and fades out"),
         "Task_SetClock_Exit": _ruby("Task_SetClock6", "returns to the saved callback"),
         # The starter chooser (src/starter_choose.c): numbered tasks, ``tStarterSelection = data[0]`` as in Emerald; the cursor moves inside the input task.
-        "Task_StarterChoose": _ruby("Task_StarterChoose1", "draws the label and the Birch text, then hands over to the input task"),
+        "Task_StarterChoose": _ruby(
+            "Task_StarterChoose1", "draws the label and the Birch text, then hands over to the input task"
+        ),
         "Task_HandleStarterChooseInput": _ruby("Task_StarterChoose2", "takes Left, Right and A while choosing"),
         "Task_WaitForStarterSprite": _ruby("Task_StarterChoose3", "waits for the chosen Pokémon's sprite"),
-        "Task_AskConfirmStarter": _ruby("Task_StarterChoose4", "asks \"Do you choose this POKEMON?\" and draws the yes/no"),
+        "Task_AskConfirmStarter": _ruby(
+            "Task_StarterChoose4", 'asks "Do you choose this POKEMON?" and draws the yes/no'
+        ),
         "Task_HandleConfirmStarterInput": _ruby("Task_StarterChoose5", "handles the YES/NO menu"),
         "Task_DeclineStarter": _ruby("Task_StarterChoose6", "returns to choosing after NO"),
-        "Task_MoveStarterChooseCursor": SymbolAlias(None, "Ruby has no such task: the cursor moves inside Task_StarterChoose2"),
-        "Task_CreateStarterLabel": SymbolAlias(None, "Ruby has no such task: the label is made by CreateStarterPokemonLabel from the input task"),
+        "Task_MoveStarterChooseCursor": SymbolAlias(
+            None, "Ruby has no such task: the cursor moves inside Task_StarterChoose2"
+        ),
+        "Task_CreateStarterLabel": SymbolAlias(
+            None, "Ruby has no such task: the label is made by CreateStarterPokemonLabel from the input task"
+        ),
         # The Poké Mart (src/shop.c). The names are the ones the upstream bot's tested ``buy_in_shop`` uses on Ruby and Sapphire; the Ruby buy list is a screen run by
         # a callback with ``Shop_DoCursorAction`` as its task, so some Emerald tasks have no counterpart.
         "Task_ShopMenu": SymbolAlias("Task_DoBuySellMenu", _UPSTREAM),
@@ -100,8 +128,12 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "Task_BuyHowManyDialogueHandleInput": SymbolAlias("Shop_PrintPrice", _UPSTREAM),
         "Task_ReturnToShopMenu": SymbolAlias("Task_ReturnToMartMenu", _UPSTREAM),
         "Task_ExitBuyMenu": _ruby("Task_ExitBuyMenu", "leaves the buy list (the same name in both games)"),
-        "Task_GoToBuyOrSellMenu": SymbolAlias(None, "Ruby has no such task: Task_HandleShopMenuBuy/Sell hand over through Shop_FadeAndRunBuySellCallback"),
-        "Task_ReturnToItemListAfterItemPurchase": SymbolAlias(None, "Ruby has no such task: Task_UpdatePurchaseHistory and Task_ReturnToBuyMenu do this"),
+        "Task_GoToBuyOrSellMenu": SymbolAlias(
+            None, "Ruby has no such task: Task_HandleShopMenuBuy/Sell hand over through Shop_FadeAndRunBuySellCallback"
+        ),
+        "Task_ReturnToItemListAfterItemPurchase": SymbolAlias(
+            None, "Ruby has no such task: Task_UpdatePurchaseHistory and Task_ReturnToBuyMenu do this"
+        ),
         # The player's battle controller callbacks (src/battle_controller_player.c). The Ruby names are the sym table's undecompiled ones, identified by the source order and the
         # symbol sizes (sub_802DF18 .. sub_802E03C are CompleteOnInactiveTextPrinter2 .. CompleteWhenChoseItem) and, for the party menu, by probing the ROM: choosing POKEMON in a
         # battle shows controller sub_802DF30 for one frame, then sub_802DF88 while the party menu is up. ``PlayerHandleYesNoBox`` is an EMPTY function in Ruby: its
@@ -113,8 +145,13 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         "HandleInputChooseTarget": _ruby("sub_802C2EC", "takes the target choice in a double battle"),
         "HandleInputChooseAction": SymbolAlias("sub_802C098", _UPSTREAM),
         "HandleInputChooseMove": SymbolAlias("HandleAction_ChooseMove", _UPSTREAM),
-        "PlayerHandleYesNoBox": SymbolAlias(None, "empty function in Ruby: its battle yes/no is the script command yesnobox, with no controller callback"),
-        "PlayerHandleYesNoInput": SymbolAlias(None, "no such callback in Ruby: the answer is read by the battle script command yesnobox"),
+        "PlayerHandleYesNoBox": SymbolAlias(
+            None,
+            "empty function in Ruby: its battle yes/no is the script command yesnobox, with no controller callback",
+        ),
+        "PlayerHandleYesNoInput": SymbolAlias(
+            None, "no such callback in Ruby: the answer is read by the battle script command yesnobox"
+        ),
         # The field message box task: same role and priority (0x50) in both games.
         "Task_DrawFieldMessage": _ruby("Task_FieldMessageBox", "prints the field message box (field_message_box.c)"),
     },
@@ -134,7 +171,9 @@ TABLES: dict[str, dict[str, SymbolAlias]] = {
         # Without them ``_shop_main_menu_is_active`` read "no shop" on FireRed and the restock gave up at the clerk with the shop open.
         # The field message box task (field_message_box.c): ``Task_DrawFieldMessageBox`` in pret/pokefirered, present in all four symbol tables. Unverified, it made
         # ``field_message_task_name`` raise and every field-message reader answer "no message".
-        "Task_DrawFieldMessage": SymbolAlias("Task_DrawFieldMessageBox", "FireRed and LeafGreen's name for Emerald's Task_DrawFieldMessage"),
+        "Task_DrawFieldMessage": SymbolAlias(
+            "Task_DrawFieldMessageBox", "FireRed and LeafGreen's name for Emerald's Task_DrawFieldMessage"
+        ),
         "Task_ShopMenu": _same("Task_ShopMenu"),
         "Task_BuyMenu": _same("Task_BuyMenu"),
         "Task_GoToBuyOrSellMenu": _same("Task_GoToBuyOrSellMenu"),
@@ -164,7 +203,9 @@ def family_of(rom) -> str:
         return "rs"
     if getattr(rom, "is_frlg", False):
         return "frlg"
-    raise UnverifiedSymbolError(f"cannot tell which game family ROM code {getattr(rom, 'game_code', None)!r} belongs to")
+    raise UnverifiedSymbolError(
+        f"cannot tell which game family ROM code {getattr(rom, 'game_code', None)!r} belongs to"
+    )
 
 
 def native_symbol(logical: str, rom=None) -> str:

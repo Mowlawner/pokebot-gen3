@@ -29,23 +29,51 @@ class _FakeTracker:
         pass
 
 
+_MGBA_MODULES = ("mgba", *(f"mgba.{name}" for name in ("audio", "core", "gba", "image", "log", "png", "vfs")))
+
+
+def _native_mgba_available() -> bool:
+    try:
+        import mgba.gba  # noqa: F401
+
+        return hasattr(sys.modules["mgba.gba"], "GBA")
+    except (ImportError, OSError):
+        return False
+
+
 class TestLibmgbaInputTransitions(unittest.TestCase):
-    def _emulator(self):
-        # The input state machine is independent of the optional native mGBA
-        # shared library, which is not present in every test environment.
-        # Stub only the native modules so the real LibmgbaEmulator methods are
-        # exercised below.
+    def setUp(self):
+        # The input state machine is independent of the optional native mGBA shared library, which is not present in every test environment.
+        # Without it, stub only the native modules so the real LibmgbaEmulator methods are exercised below. The stub is removed again after
+        # the test (with any modules.libmgba imported against it): left in sys.modules it broke every later `from mgba.gba import GBA` in the
+        # same run (the emulator tier's pathfinding, starter and spin tests).
+        if not _native_mgba_available():
+            self._install_mgba_stub()
+
+    def _install_mgba_stub(self):
+        saved = {name: sys.modules.get(name) for name in (*_MGBA_MODULES, "modules.libmgba")}
+
+        def restore():
+            for name, module in saved.items():
+                if module is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = module
+
+        self.addCleanup(restore)
+        sys.modules.pop("modules.libmgba", None)
         mgba = types.ModuleType("mgba")
         mgba.ffi = types.SimpleNamespace()
         mgba.lib = types.SimpleNamespace()
         mgba.libmgba_version_string = lambda: "test"
-        for name in ("audio", "core", "gba", "image", "log", "png", "vfs"):
-            submodule = types.ModuleType(f"mgba.{name}")
-            setattr(mgba, name, submodule)
-            sys.modules[f"mgba.{name}"] = submodule
+        for name in _MGBA_MODULES[1:]:
+            submodule = types.ModuleType(name)
+            setattr(mgba, name.split(".", 1)[1], submodule)
+            sys.modules[name] = submodule
         mgba.gba.GBAMemory = object
         sys.modules["mgba"] = mgba
 
+    def _emulator(self):
         from modules.libmgba import LibmgbaEmulator
 
         native_core = _FakeCore()

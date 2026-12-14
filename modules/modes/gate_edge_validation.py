@@ -31,9 +31,7 @@ def _apply_gate_fixture(fixture, *, current_map, expected_map) -> None:
 
     fixture_map = fixture.source_map or _fixture_map_identity(expected_map)
     if _fixture_map_identity(current_map) != fixture_map:
-        raise ValueError(
-            f"gate fixture expects map {fixture_map!r}, observed {_fixture_map_identity(current_map)!r}"
-        )
+        raise ValueError(f"gate fixture expects map {fixture_map!r}, observed {_fixture_map_identity(current_map)!r}")
 
     for symbol, value in fixture.event_vars:
         if not set_event_var(symbol.removeprefix("VAR_"), value):
@@ -75,8 +73,10 @@ class GateEdgeValidationMode(BotMode):
     def is_selectable() -> bool:
         from modules.context import context
 
-        return context.rom is not None and context.rom.is_emerald and bool(
-            getattr(context.gate_live_observer, "bindings", ())
+        return (
+            context.rom is not None
+            and context.rom.is_emerald
+            and bool(getattr(context.gate_live_observer, "bindings", ()))
         )
 
     def run(self) -> Generator:

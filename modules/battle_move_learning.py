@@ -28,7 +28,14 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Callable, Iterable
 
-from modules.battle_move_policy import MoveSetDecision, _is_damaging, _is_hm, _move_name, _set_score, choose_move_replacement
+from modules.battle_move_policy import (
+    MoveSetDecision,
+    _is_damaging,
+    _is_hm,
+    _move_name,
+    _set_score,
+    choose_move_replacement,
+)
 
 # A difference smaller than this is noise in a bounded search, not a reason to forget a move.
 WIN_TOLERANCE = 0.02
@@ -79,7 +86,9 @@ def _learned(move) -> SimpleNamespace:
 
 
 def _moves_of(pokemon) -> tuple[object | None, ...]:
-    return tuple(getattr(item, "move", None) if item is not None else None for item in (getattr(pokemon, "moves", ()) or ()))
+    return tuple(
+        getattr(item, "move", None) if item is not None else None for item in (getattr(pokemon, "moves", ()) or ())
+    )
 
 
 def protected_indices(pokemon, existing: tuple[object | None, ...]) -> frozenset[int]:
@@ -113,13 +122,21 @@ def pp_shortfall(moves: Iterable[object], attacker, defenders: Iterable[object],
     roster alone": a second attack of that type shows up as a smaller shortfall.
     """
 
-    pool = {index: float(getattr(move, "pp", 1) or 1) for index, move in enumerate(moves) if move is not None and _is_damaging(move)}
+    pool = {
+        index: float(getattr(move, "pp", 1) or 1)
+        for index, move in enumerate(moves)
+        if move is not None and _is_damaging(move)
+    }
     attacks = {index: move for index, move in enumerate(moves) if index in pool}
     total = 0.0
     for defender in defenders:
         remaining = float(defender.total_hp)
         while remaining > 0:
-            usable = [(index, _expected_damage(attacks[index], attacker, defender, damage_range)) for index in pool if pool[index] >= 1]
+            usable = [
+                (index, _expected_damage(attacks[index], attacker, defender, damage_range))
+                for index in pool
+                if pool[index] >= 1
+            ]
             usable = [(index, damage) for index, damage in usable if damage > 0]
             if not usable:
                 total += remaining / max(1.0, float(defender.total_hp))
@@ -154,14 +171,23 @@ def _prefetch_sets_parallel(executor, member, move_sets, opponents, deadline: fl
             try:
                 defender = readiness._trainer_battler(trainer_member.species, trainer_member.level)
                 key = readiness._line_key(candidate, trainer_member, 0)
-                if key is None or key in memo or key in readiness._line_cache or any(entry[0] == key for entry in entries):
+                if (
+                    key is None
+                    or key in memo
+                    or key in readiness._line_cache
+                    or any(entry[0] == key for entry in entries)
+                ):
                     continue
                 state = readiness._line_state(candidate, trainer_member, defender, 0)
                 seconds = remaining()
                 if state is None or (seconds is not None and seconds <= 0):
                     continue
                 future = executor.submit(
-                    readiness._run_search, state, readiness._PRE_BATTLE_SEARCH_TURNS, readiness._PRE_BATTLE_SEARCH_NODES, seconds
+                    readiness._run_search,
+                    state,
+                    readiness._PRE_BATTLE_SEARCH_TURNS,
+                    readiness._PRE_BATTLE_SEARCH_NODES,
+                    seconds,
                 )
             except Exception:  # a broken pool must not fail the decision: the sequential path searches the rest
                 return
@@ -184,7 +210,11 @@ def _prefetch_sets_parallel(executor, member, move_sets, opponents, deadline: fl
             deep_seconds = DEEP_LINE_SECONDS if left is None else min(left, DEEP_LINE_SECONDS)
             try:
                 deep_future = executor.submit(
-                    readiness._run_search, state, readiness._PRE_BATTLE_DEEP_TURNS, readiness._PRE_BATTLE_DEEP_NODES, deep_seconds
+                    readiness._run_search,
+                    state,
+                    readiness._PRE_BATTLE_DEEP_TURNS,
+                    readiness._PRE_BATTLE_DEEP_NODES,
+                    deep_seconds,
                 )
             except Exception:
                 deep_future = None
@@ -322,7 +352,9 @@ def choose_campaign_move_replacement(
     protected = protected_indices(pokemon, existing)
     deadline = time.monotonic() + time_budget_seconds
 
-    candidate_sets = [existing[:4]] + [existing[:i] + (new_move,) + existing[i + 1 : 4] for i in range(4) if i not in protected]
+    candidate_sets = [existing[:4]] + [
+        existing[:i] + (new_move,) + existing[i + 1 : 4] for i in range(4) if i not in protected
+    ]
     if evaluator is None and opponents:
         try:
             from modules import trainer_readiness as readiness
@@ -346,8 +378,14 @@ def choose_campaign_move_replacement(
             except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
                 win = faint = shortfall = resolved = None
         return MoveSetEvaluation(
-            label, tuple(_move_name(move) for move in moves if move is not None), win, faint, shortfall,
-            _set_score(moves, species_types), replaced, resolved,
+            label,
+            tuple(_move_name(move) for move in moves if move is not None),
+            win,
+            faint,
+            shortfall,
+            _set_score(moves, species_types),
+            replaced,
+            resolved,
         )
 
     current = evaluate("keep current set", existing[:4], None)
@@ -362,12 +400,15 @@ def choose_campaign_move_replacement(
     if not modelled or (current.win_probability is None and current.resolved is None):
         # No complete model result for every set: the generic policy decides, and the log says the model did not.
         fallback = choose_move_replacement(pokemon, new_move, banned_moves=banned, protected_indices=protected)
-        return MoveSetDecision(
-            fallback.replacement_index,
-            f"{fallback.reason} (generic policy: the battle model had no complete result for every set)",
-            fallback.current_score,
-            fallback.candidate_score,
-        ), evaluations
+        return (
+            MoveSetDecision(
+                fallback.replacement_index,
+                f"{fallback.reason} (generic policy: the battle model had no complete result for every set)",
+                fallback.current_score,
+                fallback.candidate_score,
+            ),
+            evaluations,
+        )
 
     qualifying: list[tuple[MoveSetEvaluation, str]] = []
     for item in modelled:
@@ -391,26 +432,41 @@ def choose_campaign_move_replacement(
         else None
     )
     if best is None:
-        return MoveSetDecision(
-            4,
-            f"declined {name}: no set with it clearly beats the current one against {len(opponents)} upcoming opponent(s)",
-            current.generic_score,
-            current.generic_score,
-        ), evaluations
+        return (
+            MoveSetDecision(
+                4,
+                f"declined {name}: no set with it clearly beats the current one against {len(opponents)} upcoming opponent(s)",
+                current.generic_score,
+                current.generic_score,
+            ),
+            evaluations,
+        )
     item, why = best
     forgotten = _move_name(existing[item.replaced_index])
-    return MoveSetDecision(
-        item.replaced_index,
-        f"forgot {forgotten} for {name}: the set {why}",
-        current.generic_score,
-        item.generic_score,
-    ), evaluations
+    return (
+        MoveSetDecision(
+            item.replaced_index,
+            f"forgot {forgotten} for {name}: the set {why}",
+            current.generic_score,
+            item.generic_score,
+        ),
+        evaluations,
+    )
 
 
-def describe_decision(pokemon, new_move, decision: MoveSetDecision, evaluations: tuple[MoveSetEvaluation, ...], opponents: Iterable[object]) -> str:
+def describe_decision(
+    pokemon,
+    new_move,
+    decision: MoveSetDecision,
+    evaluations: tuple[MoveSetEvaluation, ...],
+    opponents: Iterable[object],
+) -> str:
     """The always-on log record: what was compared, against whom, and which move gave way."""
 
-    names = ", ".join(f"{getattr(o, 'species', '?')} L{getattr(o, 'level', '?')}" for o in tuple(opponents)[:MAX_OPPONENTS]) or "none known"
+    names = (
+        ", ".join(f"{getattr(o, 'species', '?')} L{getattr(o, 'level', '?')}" for o in tuple(opponents)[:MAX_OPPONENTS])
+        or "none known"
+    )
     table = " | ".join(item.summary() for item in evaluations) or "no sets compared"
     return (
         f"CAMPAIGN_MOVE_LEARNING: pokemon={getattr(pokemon, 'name', None)!r} new_move={_move_name(new_move)!r} "
@@ -418,7 +474,9 @@ def describe_decision(pokemon, new_move, decision: MoveSetDecision, evaluations:
     )
 
 
-def upcoming_opponents(campaign_facts, *, checkpoints: Iterable | None = None, resolver: Callable | None = None, limit: int = 3) -> tuple[object, ...]:
+def upcoming_opponents(
+    campaign_facts, *, checkpoints: Iterable | None = None, resolver: Callable | None = None, limit: int = 3
+) -> tuple[object, ...]:
     """Roster members of the next uncleared mandatory checkpoints, in campaign order (unresolved rosters are skipped, never guessed)."""
 
     from modules.nuzlocke.trainer_ceiling import _is_cleared

@@ -37,7 +37,8 @@ class DeliveryConfig:
 @dataclass(frozen=True, slots=True)
 class SwapConfig:
     """First guesses. ``reference_weight`` is the campaign search's own experience weight: a fight that values experience less than
-    that (a boss) needs a proportionally bigger benefit to justify exposing a partner, and may still decide it is worth it."""
+    that (a boss) needs a proportionally bigger benefit to justify exposing a partner, and may still decide it is worth it.
+    """
 
     reference_weight: float = 6.0
     hp_loss_coefficient: float = 0.3
@@ -125,10 +126,19 @@ def choose_delivery(facts: DeliveryFacts, config: DeliveryConfig = DeliveryConfi
             measured = "not measured" if facts.swap is None else facts.swap.describe()
             return DeliveryChoice(Delivery.SKIP, f"the partner's exposure is not worth the experience ({measured})")
         why = "its own line is not safe enough" if facts.solo_known else "its own line could not be measured"
-        return DeliveryChoice(Delivery.OPENING_SWAP, f"the trainee cannot carry the fight ({why}) and a partner can finish it")
+        return DeliveryChoice(
+            Delivery.OPENING_SWAP, f"the trainee cannot carry the fight ({why}) and a partner can finish it"
+        )
     return DeliveryChoice(Delivery.SKIP, "neither the trainee nor a partner can take this fight safely")
 
 
 __all__ = [
-    "Delivery", "DeliveryChoice", "DeliveryConfig", "DeliveryFacts", "SwapConfig", "SwapWorth", "choose_delivery", "swap_worth",
+    "Delivery",
+    "DeliveryChoice",
+    "DeliveryConfig",
+    "DeliveryFacts",
+    "SwapConfig",
+    "SwapWorth",
+    "choose_delivery",
+    "swap_worth",
 ]

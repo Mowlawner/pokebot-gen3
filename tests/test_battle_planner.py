@@ -166,13 +166,16 @@ class BattlePlannerTests(unittest.TestCase):
             )
         )
 
-        diagnostic = format_planner_decision_diagnostic(decision, context(
-            battle_objective="avoid",
-            is_wild=True,
-            can_run=True,
-            escape_probability=1.0,
-            opponent_moves=(PlannerOpponentMove("Tackle", 1, 1),),
-        ))
+        diagnostic = format_planner_decision_diagnostic(
+            decision,
+            context(
+                battle_objective="avoid",
+                is_wild=True,
+                can_run=True,
+                escape_probability=1.0,
+                opponent_moves=(PlannerOpponentMove("Tackle", 1, 1),),
+            ),
+        )
 
         self.assertIn("effective_intent='avoid'", diagnostic)
 
@@ -317,9 +320,7 @@ class BattlePlannerTests(unittest.TestCase):
         self.assertNotEqual(decision.action, PlannerAction.UseItem)
         self.assertIsNone(decision.best_safe_candidate)
         healing_candidate = next(
-            candidate
-            for candidate in decision.candidate_evaluations
-            if candidate.action is PlannerAction.UseItem
+            candidate for candidate in decision.candidate_evaluations if candidate.action is PlannerAction.UseItem
         )
         self.assertFalse(healing_candidate.is_safe)
         self.assertIn("full HP", healing_candidate.reason)
@@ -360,9 +361,7 @@ class BattlePlannerTests(unittest.TestCase):
 
         self.assertNotEqual(decision.action, PlannerAction.UseItem)
         healing_candidate = next(
-            candidate
-            for candidate in decision.candidate_evaluations
-            if candidate.action is PlannerAction.UseItem
+            candidate for candidate in decision.candidate_evaluations if candidate.action is PlannerAction.UseItem
         )
         self.assertFalse(healing_candidate.is_safe)
         self.assertIn("above the known response ceiling", healing_candidate.reason)
@@ -594,9 +593,7 @@ class BattlePlannerTests(unittest.TestCase):
             util.return_value.pokemon_has_enough_hp.return_value = True
             util.return_value.get_strongest_move_against.return_value = 2
             self.assertEqual(DefaultBattleStrategy().decide_turn(battle_state), (TurnAction.UseMove, 2))
-            util.return_value.pokemon_has_enough_hp.assert_called_once_with(
-                battle_state.own_side.active_battler
-            )
+            util.return_value.pokemon_has_enough_hp.assert_called_once_with(battle_state.own_side.active_battler)
 
     def test_unsafe_planner_result_keeps_legacy_attack_fallback_above_threshold(self):
         party = SimpleNamespace(first_non_fainted=SimpleNamespace(index=0))
@@ -852,7 +849,9 @@ class BattlePlannerTests(unittest.TestCase):
             patch("modules.items.get_item_bag", return_value=SimpleNamespace(items=(), poke_balls=())),
             patch.object(BattlePlanner, "plan", autospec=True, side_effect=capture_plan),
         ):
-            plan_battle_state(battle_state, BattleKnowledge("battle", KnowledgePolicy.HUMAN_KNOWLEDGE, events=tuple(events)))
+            plan_battle_state(
+                battle_state, BattleKnowledge("battle", KnowledgePolicy.HUMAN_KNOWLEDGE, events=tuple(events))
+            )
         return captured["context"]
 
     def test_unreadable_bide_damage_on_release_turn_is_assumed_lethal_not_zero(self):
@@ -1250,11 +1249,23 @@ class BattlePlannerTests(unittest.TestCase):
         )
         roots = (
             SearchRootEvaluation(
-                "item", 0, "Potion", 100.0, 1.0, 0.0, 0.0,
+                "item",
+                0,
+                "Potion",
+                100.0,
+                1.0,
+                0.0,
+                0.0,
                 SearchResultCategory.TERMINAL_COMPLETE,
             ),
             SearchRootEvaluation(
-                "move", 0, "Scratch", 10.0, 1.0, 0.0, 0.0,
+                "move",
+                0,
+                "Scratch",
+                10.0,
+                1.0,
+                0.0,
+                0.0,
                 SearchResultCategory.TERMINAL_COMPLETE,
             ),
         )
@@ -1461,18 +1472,21 @@ class BattlePlannerTests(unittest.TestCase):
         self.assertTrue(candidates["switch to Treecko (slot 2)"].is_safe)
         self.assertEqual(decision.best_safe_candidate.label, "switch to Treecko (slot 2)")
 
-        diagnostic = format_planner_decision_diagnostic(decision, context(
-            active_hp=2,
-            active_max_hp=20,
-            opponent_hp=12,
-            opponent_damage_max=8,
-            moves=(PlannerMove(0, "Astonish", 0, 0),),
-            can_switch=True,
-            switches=(
-                PlannerSwitch(1, "Lotad", 18, 20, 5, 0),
-                PlannerSwitch(2, "Treecko", 15, 20, 5, 6),
+        diagnostic = format_planner_decision_diagnostic(
+            decision,
+            context(
+                active_hp=2,
+                active_max_hp=20,
+                opponent_hp=12,
+                opponent_damage_max=8,
+                moves=(PlannerMove(0, "Astonish", 0, 0),),
+                can_switch=True,
+                switches=(
+                    PlannerSwitch(1, "Lotad", 18, 20, 5, 0),
+                    PlannerSwitch(2, "Treecko", 15, 20, 5, 6),
+                ),
             ),
-        ))
+        )
         self.assertIn("BATTLE_ACTION_EVALUATION", diagnostic)
         self.assertIn("switch to Lotad (slot 1)=unsafe/uncertain", diagnostic)
         self.assertIn("switch to Treecko (slot 2)=safe", diagnostic)
@@ -1703,7 +1717,13 @@ def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_ca
     from modules.battle_planner import BattlePlanner, PlannerAction, PlannerConfidence, PlannerContext
 
     base = dict(
-        active_name="Torchic", active_hp=41, active_max_hp=41, opponent_name="Nincada", opponent_hp=21, is_wild=True, can_run=True,
+        active_name="Torchic",
+        active_hp=41,
+        active_max_hp=41,
+        opponent_name="Nincada",
+        opponent_hp=21,
+        is_wild=True,
+        can_run=True,
         escape_confidence=PlannerConfidence.HIGH,
     )
     legal = PlannerContext(**base)
@@ -1713,11 +1733,17 @@ def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_ca
     assert decision is not None and decision.action is PlannerAction.RunAway
     assert "level cap" in decision.rationale
     # No legal escape: nothing to decide here, the ordinary training decision stands.
-    assert BattlePlanner._cap_illegal_training_decision(PlannerContext(**{**base, "can_run": False}, cap_illegal_win=True)) is None
+    assert (
+        BattlePlanner._cap_illegal_training_decision(PlannerContext(**{**base, "can_run": False}, cap_illegal_win=True))
+        is None
+    )
     # A flee that cannot be counted on (the default INSUFFICIENT confidence) is left to the ordinary decision (run 205913 stopped in Manual mode on it).
-    assert BattlePlanner._cap_illegal_training_decision(
-        PlannerContext(**{**base, "escape_confidence": PlannerConfidence.INSUFFICIENT}, cap_illegal_win=True)
-    ) is None
+    assert (
+        BattlePlanner._cap_illegal_training_decision(
+            PlannerContext(**{**base, "escape_confidence": PlannerConfidence.INSUFFICIENT}, cap_illegal_win=True)
+        )
+        is None
+    )
 
 
 # -- members above the level cap are benched (owner, 2026-11-30) --------------------------------------------------------------
@@ -1726,7 +1752,16 @@ def test_a_wild_training_fight_is_abandoned_when_winning_would_pass_the_level_ca
 def _roster_context(**overrides):
     from modules.battle_planner import PlannerContext
 
-    base = dict(active_name="Poochyena", active_hp=40, active_max_hp=40, opponent_name="Wurmple", opponent_hp=20, is_wild=True, can_run=True, can_switch=True)
+    base = dict(
+        active_name="Poochyena",
+        active_hp=40,
+        active_max_hp=40,
+        opponent_name="Wurmple",
+        opponent_hp=20,
+        is_wild=True,
+        can_run=True,
+        can_switch=True,
+    )
     base.update(overrides)
     return PlannerContext(**base)
 
@@ -1741,13 +1776,21 @@ def test_a_wild_battle_is_fled_when_every_member_left_is_above_the_cap():
 def test_when_escape_is_prevented_the_benched_member_fights_a_wild_battle():
     from modules.battle_planner import BattlePlanner
 
-    assert BattlePlanner._benched_roster_decision(_roster_context(roster_forced=True, active_benched=True, can_run=False)) is None
+    assert (
+        BattlePlanner._benched_roster_decision(_roster_context(roster_forced=True, active_benched=True, can_run=False))
+        is None
+    )
 
 
 def test_a_trainer_battle_is_fought_by_the_benched_member_because_it_cannot_be_left():
     from modules.battle_planner import BattlePlanner
 
-    assert BattlePlanner._benched_roster_decision(_roster_context(roster_forced=True, active_benched=True, is_wild=False, is_trainer=True)) is None
+    assert (
+        BattlePlanner._benched_roster_decision(
+            _roster_context(roster_forced=True, active_benched=True, is_wild=False, is_trainer=True)
+        )
+        is None
+    )
 
 
 def test_a_benched_active_member_is_switched_for_the_safest_usable_one():
@@ -1758,8 +1801,12 @@ def test_a_benched_active_member_is_switched_for_the_safest_usable_one():
         PlannerSwitch(3, "Shroomish", 39, 39, incoming_damage_max=6),
         PlannerSwitch(4, "Dustox", 33, 33, incoming_damage_max=6),
     )
-    decision = BattlePlanner._benched_roster_decision(_roster_context(active_benched=True, switches=switches, is_wild=False, is_trainer=True))
-    assert decision.action is PlannerAction.SwitchPokemon and decision.target == 3  # equal damage: the healthier member, then the lower slot
+    decision = BattlePlanner._benched_roster_decision(
+        _roster_context(active_benched=True, switches=switches, is_wild=False, is_trainer=True)
+    )
+    assert (
+        decision.action is PlannerAction.SwitchPokemon and decision.target == 3
+    )  # equal damage: the healthier member, then the lower slot
 
 
 def test_an_ordinary_roster_is_left_to_the_ordinary_decision():
@@ -1778,7 +1825,11 @@ def test_the_cap_guard_only_flees_when_the_escape_can_be_counted_on():
 
     def context(confidence, can_run=True, illegal=True):
         return SimpleNamespace(
-            cap_illegal_win=illegal, can_run=can_run, escape_confidence=confidence, opponent_name="Taillow", active_name="Torchic"
+            cap_illegal_win=illegal,
+            can_run=can_run,
+            escape_confidence=confidence,
+            opponent_name="Taillow",
+            active_name="Torchic",
         )
 
     decision = BattlePlanner._cap_illegal_training_decision(context(PlannerConfidence.HIGH))

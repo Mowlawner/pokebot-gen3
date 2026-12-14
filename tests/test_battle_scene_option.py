@@ -18,13 +18,17 @@ def fresh(monkeypatch):
 def run(*, wanted, byte=0x00, state=GameState.OVERWORLD, rse=True, force=True, code=None):
     writes = []
     fake_context = SimpleNamespace(
-        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=wanted)), rom=SimpleNamespace(is_rse=rse, game_code=code or ("BPE" if rse else "BPR"))
+        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=wanted)),
+        rom=SimpleNamespace(is_rse=rse, game_code=code or ("BPE" if rse else "BPR")),
     )
     with (
         patch.object(bso, "context", fake_context),
         patch("modules.memory.get_game_state", return_value=state),
         patch("modules.memory.get_save_block", return_value=bytes([byte])),
-        patch("modules.memory.write_to_save_block", side_effect=lambda data, num, offset: writes.append((data, num, offset)) or True),
+        patch(
+            "modules.memory.write_to_save_block",
+            side_effect=lambda data, num, offset: writes.append((data, num, offset)) or True,
+        ),
     ):
         return bso.apply_battle_scene_preference(force=force), writes
 
@@ -58,7 +62,10 @@ def test_the_environment_overrides_the_config_both_ways(monkeypatch):
 
 
 def test_the_per_frame_hook_only_looks_twice_a_second():
-    fake_context = SimpleNamespace(config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)), rom=SimpleNamespace(is_rse=True, game_code="BPE"))
+    fake_context = SimpleNamespace(
+        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)),
+        rom=SimpleNamespace(is_rse=True, game_code="BPE"),
+    )
     with (
         patch.object(bso, "context", fake_context),
         patch("modules.memory.get_game_state", return_value=GameState.OVERWORLD) as state,
@@ -89,11 +96,15 @@ def test_ruby_is_left_alone_until_its_option_byte_is_verified():
     """Ruby and Sapphire are ``is_rse`` but their option byte was not checked on the emulator: no write."""
 
     fake_context = SimpleNamespace(
-        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)), rom=SimpleNamespace(is_rse=True, game_code="AXV")
+        config=SimpleNamespace(battle=SimpleNamespace(battle_scene_animations=False)),
+        rom=SimpleNamespace(is_rse=True, game_code="AXV"),
     )
-    with patch.object(bso, "context", fake_context), patch("modules.memory.get_game_state", return_value=GameState.OVERWORLD), patch(
-        "modules.memory.get_save_block", return_value=b"\x00"
-    ) as read, patch("modules.memory.write_to_save_block") as write:
+    with (
+        patch.object(bso, "context", fake_context),
+        patch("modules.memory.get_game_state", return_value=GameState.OVERWORLD),
+        patch("modules.memory.get_save_block", return_value=b"\x00") as read,
+        patch("modules.memory.write_to_save_block") as write,
+    ):
         assert bso.apply_battle_scene_preference(force=True) is False
     assert not read.called and not write.called
 
@@ -113,7 +124,10 @@ def run_text_speed(*, byte, state=GameState.OVERWORLD, code="BPR", force=True):
         patch.object(bso, "context", fake_context),
         patch("modules.memory.get_game_state", return_value=state),
         patch("modules.memory.get_save_block", return_value=bytes([byte])),
-        patch("modules.memory.write_to_save_block", side_effect=lambda data, num, offset: writes.append((data, num, offset)) or True),
+        patch(
+            "modules.memory.write_to_save_block",
+            side_effect=lambda data, num, offset: writes.append((data, num, offset)) or True,
+        ),
     ):
         return bso.apply_text_speed_preference(force=force), writes
 
@@ -123,7 +137,9 @@ def test_text_speed_is_set_to_fast_keeping_the_window_frame_bits():
 
     assert run_text_speed(byte=0b00001001) == (True, [(bytes([0b00001010]), 2, 0x14)])  # frame 1, mid -> fast
     assert run_text_speed(byte=0b00000000) == (True, [(bytes([0b00000010]), 2, 0x14)])  # slow -> fast
-    assert run_text_speed(byte=0b00000110)[1] == [(bytes([0b00000010]), 2, 0x14)]  # an out-of-range 6 is not mistaken for fast
+    assert run_text_speed(byte=0b00000110)[1] == [
+        (bytes([0b00000010]), 2, 0x14)
+    ]  # an out-of-range 6 is not mistaken for fast
 
 
 def test_text_speed_is_left_alone_when_already_fast_or_not_in_the_overworld_or_on_a_game_that_sets_it_by_menu():

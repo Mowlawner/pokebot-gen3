@@ -9,7 +9,9 @@ from modules.nuzlocke import preparation_acceptance as acceptance
 from modules.nuzlocke import resource_runtime as runtime
 from modules.nuzlocke.campaign_objectives import party_meets_level_target
 from modules.nuzlocke.campaign_state import Fact
-from modules.nuzlocke.training_maps import TrainingMapOption  # noqa: F401  (imported to fail loudly if the module moves)
+from modules.nuzlocke.training_maps import (
+    TrainingMapOption,
+)  # noqa: F401  (imported to fail loudly if the module moves)
 
 
 @pytest.fixture(autouse=True)
@@ -39,9 +41,9 @@ class TestRecord:
         assert not acceptance.accepted("someone_else", party)
 
     def test_hp_and_eggs_do_not_change_the_signature(self):
-        assert acceptance.party_signature([member("A", 5, hp=1), member("E", 1, egg=True)]) == acceptance.party_signature(
-            [member("A", 5, hp=20)]
-        )
+        assert acceptance.party_signature(
+            [member("A", 5, hp=1), member("E", 1, egg=True)]
+        ) == acceptance.party_signature([member("A", 5, hp=20)])
 
     def test_stalls_count_per_unchanged_party_and_restart_when_it_changes(self):
         party = [member("Mudkip", 12)]
@@ -142,7 +144,9 @@ class TestLadder:
 
     def test_nobody_at_the_boss_floor_never_hands_off(self):
         weak = [member("Wurmple", 4), member("Zigzagoon", 5)]
-        assert [run(weak, ready=False)[0] for _ in range(acceptance.STALL_LIMIT + 2)] == [False] * (acceptance.STALL_LIMIT + 2)
+        assert [run(weak, ready=False)[0] for _ in range(acceptance.STALL_LIMIT + 2)] == [False] * (
+            acceptance.STALL_LIMIT + 2
+        )
 
     def test_without_an_objective_id_nothing_changes_and_the_error_escapes(self):
         finished, error = run(PARTY, ready=True, objective_id=None)

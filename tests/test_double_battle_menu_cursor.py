@@ -20,9 +20,11 @@ class _Emulator:
 
 def _run(cursor_bytes, target, right_side):
     emulator = _Emulator()
-    generator = battle_menuing.scroll_to_battle_action.__wrapped__(target, right_side) if hasattr(
-        battle_menuing.scroll_to_battle_action, "__wrapped__"
-    ) else battle_menuing.scroll_to_battle_action(target, right_side)
+    generator = (
+        battle_menuing.scroll_to_battle_action.__wrapped__(target, right_side)
+        if hasattr(battle_menuing.scroll_to_battle_action, "__wrapped__")
+        else battle_menuing.scroll_to_battle_action(target, right_side)
+    )
     with (
         patch.object(battle_menuing, "read_symbol", lambda *_a, **_k: bytes(cursor_bytes)),
         patch.object(battle_menuing.context, "emulator", emulator, create=True),
@@ -60,9 +62,7 @@ def test_the_move_executor_selects_fight_with_the_right_cursor_byte(battler_inde
         calls.append((action_index, is_right_side_pokemon))
         raise StopIteration  # the executor only needs to reach this call
 
-    generator = selection.battle_action_use_move(
-        selection.TurnAction.UseMove, battler_index, 0, SimpleNamespace()
-    )
+    generator = selection.battle_action_use_move(selection.TurnAction.UseMove, battler_index, 0, SimpleNamespace())
     with (
         patch.object(selection, "scroll_to_battle_action", fake_scroll),
         patch.object(selection, "get_battle_controller_callback", lambda _index: "HandleInputChooseAction"),
@@ -75,4 +75,3 @@ def test_the_move_executor_selects_fight_with_the_right_cursor_byte(battler_inde
         with pytest.raises((StopIteration, RuntimeError)):
             next(generator)
     assert calls == [(0, expected)]
-

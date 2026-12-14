@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from modules.world_navigation import WorldMapGraph, WorldNavigationError, WorldRoute, get_world_map_graph
+from modules.world_navigation import RouteNotReady, WorldMapGraph, WorldNavigationError, WorldRoute, get_world_map_graph
 
 from .campaign_state import CampaignState, FactStatus
 from .campaign_access import CampaignAccessRequirement
@@ -225,6 +225,8 @@ def _walkable_route(route_graph, state: CampaignState, current_map, destination)
                     pass
             needed = "without surf" if gated else "on foot"
             return None, f"no walkable route from {current_map!r} to {destination!r} {needed}"
+    except RouteNotReady:
+        raise  # no answer yet is neither a route nor a blocker; the caller defers
     except (AttributeError, RuntimeError, TypeError, ValueError):
         return None, None
 
@@ -304,7 +306,11 @@ def assess_campaign_reachability(
         derived_gates = ()
     if derived_gates:
         defeated = _recorded_defeated_trainer_ids() if defeated_trainer_ids is None else frozenset(defeated_trainer_ids)
-        registered = {getattr(checkpoint, "trainer_affordance_id", None) for checkpoint in checkpoints if getattr(checkpoint, "mandatory", False)}
+        registered = {
+            getattr(checkpoint, "trainer_affordance_id", None)
+            for checkpoint in checkpoints
+            if getattr(checkpoint, "mandatory", False)
+        }
         for gate_map, gate_id in derived_gates:
             trainer_id = gate_id.lstrip("~")
             if trainer_id in defeated or trainer_id in registered:

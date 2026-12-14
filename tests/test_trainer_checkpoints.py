@@ -20,7 +20,9 @@ def registry_with_calvin():
 
     import modules.trainer_checkpoints as module
 
-    return patch.object(module, "KNOWN_TRAINER_CHECKPOINTS", (*module.KNOWN_TRAINER_CHECKPOINTS, ROUTE102_FIRST_POOCHYENA))
+    return patch.object(
+        module, "KNOWN_TRAINER_CHECKPOINTS", (*module.KNOWN_TRAINER_CHECKPOINTS, ROUTE102_FIRST_POOCHYENA)
+    )
 
 
 def test_route102_first_poochyena_checkpoint_is_version_specific_and_known():
@@ -75,7 +77,13 @@ def _rival_catalog(**by_trainer_const):
     catalog = [None] * (max(ids.values()) + 1)
     for trainer_const, (name, species_index) in by_trainer_const.items():
         catalog[ids[trainer_const]] = CatalogTrainer(
-            trainer_id=ids[trainer_const], name=name, trainer_class=1, encounter_music=0, gender=1, party_flags=2, ai_flags=0,
+            trainer_id=ids[trainer_const],
+            name=name,
+            trainer_class=1,
+            encounter_music=0,
+            gender=1,
+            party_flags=2,
+            ai_flags=0,
             party=(CatalogPokemon(species_index, 5, moves=(33, 45, 0, 0)),),
         )
     return tuple(catalog)
@@ -85,8 +93,13 @@ def _resolve_rival(reader, catalog):
     with (
         patch("modules.trainer_catalog.active_trainer_catalog", return_value=catalog),
         patch("modules.scene_battles.LiveSceneReader", lambda: reader),
-        patch("modules.pokemon.get_species_by_index", side_effect=lambda index: SimpleNamespace(name=f"Species{index}")),
-        patch("modules.pokemon.get_move_by_index", side_effect=lambda index: SimpleNamespace(name={33: "Tackle", 45: "Growl"}[index])),
+        patch(
+            "modules.pokemon.get_species_by_index", side_effect=lambda index: SimpleNamespace(name=f"Species{index}")
+        ),
+        patch(
+            "modules.pokemon.get_move_by_index",
+            side_effect=lambda index: SimpleNamespace(name={33: "Tackle", 45: "Growl"}[index]),
+        ),
     ):
         return trainer_checkpoint_for_source(ROUTE103_INTRO_RIVAL.trainer_affordance_id)
 
@@ -95,7 +108,11 @@ def test_intro_rival_checkpoint_resolves_the_roster_of_the_branch_the_save_selec
     catalog = _rival_catalog(TRAINER_MAY_ROUTE_103_TREECKO=("May", 1), TRAINER_BRENDAN_ROUTE_103_MUDKIP=("Brendan", 2))
     may = _resolve_rival(_Reader("MALE", 0), catalog)
     assert may is not None and may.source == "active_rom" and may.party[0].species == "Species1"
-    assert may.checkpoint_id == "route103:intro_rival" and may.mandatory and may.clearance_fact == "intro_rival_battle_complete"
+    assert (
+        may.checkpoint_id == "route103:intro_rival"
+        and may.mandatory
+        and may.clearance_fact == "intro_rival_battle_complete"
+    )
     brendan = _resolve_rival(_Reader("FEMALE", 2), catalog)
     assert brendan is not None and brendan.party[0].species == "Species2"
 

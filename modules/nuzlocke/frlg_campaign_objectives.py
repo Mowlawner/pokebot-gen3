@@ -50,7 +50,9 @@ def initial_frlg_campaign() -> tuple[CampaignObjective, ...]:
             prerequisites=(campaign_fact("starter_obtained"), party_has_usable_pokemon()),
             completion=campaign_fact("intro_rival_battle_complete"),
             execution_id="intro_rival",
-            tactical_target=ActivateTrigger(FRLG_LAB_RIVAL_TRIGGER_ID),  # Kanto's own goal id: Hoenn's ``introductory_rival`` is bound to Route 103's checkpoint
+            tactical_target=ActivateTrigger(
+                FRLG_LAB_RIVAL_TRIGGER_ID
+            ),  # Kanto's own goal id: Hoenn's ``introductory_rival`` is bound to Route 103's checkpoint
             resource_policy=ResourceObjective(
                 "complete_intro_rival",
                 readiness=ReadinessImportance.IMPORTANT,

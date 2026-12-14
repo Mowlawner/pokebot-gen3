@@ -124,6 +124,7 @@ def test_preparation_refuses_an_area_the_ladder_refused_until_the_refusal_lapses
     import pytest
 
     from modules.nuzlocke import resource_runtime as rr
+
     TrainingMapUnreachable = rr.TrainingMapUnreachable
 
     state = SimpleNamespace(campaign_rejected_training_maps={(0, 19): 500.0})
@@ -131,7 +132,11 @@ def test_preparation_refuses_an_area_the_ladder_refused_until_the_refusal_lapses
         with pytest.raises(TrainingMapUnreachable, match="refused by the fallback ladder"):
             rr._require_map_the_trainee_can_train((0, 19))
     # once the refusal lapses the normal checks run again (with nothing to read here they leave the old behaviour)
-    with patch.object(rr, "context", state), patch.object(rr, "monotonic", return_value=900.0), patch.object(rr, "get_party", return_value=()):
+    with (
+        patch.object(rr, "context", state),
+        patch.object(rr, "monotonic", return_value=900.0),
+        patch.object(rr, "get_party", return_value=()),
+    ):
         rr._require_map_the_trainee_can_train((0, 19))
 
 

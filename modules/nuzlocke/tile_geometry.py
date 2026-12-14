@@ -69,13 +69,15 @@ def _attributes(root: Path, tileset: str) -> list[int]:
     if not path.exists():
         return []
     data = path.read_bytes()
-    return [int.from_bytes(data[index:index + 2], "little") & 0x00FF for index in range(0, len(data) - 1, 2)]
+    return [int.from_bytes(data[index : index + 2], "little") & 0x00FF for index in range(0, len(data) - 1, 2)]
 
 
 def load_grid(root: str | Path, map_name: str) -> Grid:
     root = Path(root)
     data = json.loads((root / "data" / "maps" / map_name / "map.json").read_text())
-    layouts = {item["id"]: item for item in json.loads((root / "data" / "layouts" / "layouts.json").read_text())["layouts"]}
+    layouts = {
+        item["id"]: item for item in json.loads((root / "data" / "layouts" / "layouts.json").read_text())["layouts"]
+    }
     layout = layouts[data["layout"]]
     width, height = layout["width"], layout["height"]
     blocks = (root / layout["blockdata_filepath"]).read_bytes()
@@ -84,7 +86,7 @@ def load_grid(root: str | Path, map_name: str) -> Grid:
     names = behavior_names(root)
     grid = Grid(data["id"], width, height)
     for index in range(width * height):
-        entry = int.from_bytes(blocks[index * 2:index * 2 + 2], "little")
+        entry = int.from_bytes(blocks[index * 2 : index * 2 + 2], "little")
         metatile, collision = entry & 0x03FF, (entry >> 10) & 0x3
         x, y = index % width, index // width
         if metatile < NUM_METATILES_IN_PRIMARY:

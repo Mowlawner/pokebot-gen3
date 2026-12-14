@@ -20,7 +20,9 @@ def test_equal_keys_and_a_first_assessment_say_nothing():
 
 def test_a_hit_point_change_names_the_slot_and_the_numbers():
     changed = key(party=(member(hp=9), member("Lotad", hp=22, max_hp=22)))
-    assert describe_key_change(key(party=(member(hp=13), member("Lotad", hp=22, max_hp=22))), changed) == ["slot0 Wurmple current_hp 13->9"]
+    assert describe_key_change(key(party=(member(hp=13), member("Lotad", hp=22, max_hp=22))), changed) == [
+        "slot0 Wurmple current_hp 13->9"
+    ]
 
 
 def test_a_reordered_party_shows_as_changes_in_both_slots():

@@ -1,10 +1,10 @@
-name: Pytest compatibility collection
+name: Unit tests
 
 on: [push, pull_request]
 
 jobs:
   pytest-collection:
-    name: Collect unit tests
+    name: Unit tier (no ROM, no emulator)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,7 @@ jobs:
           unzip -q /tmp/libmgba-py.zip -d .
           # The extension links against libmgba.so.0.10, which is shipped in
           # the extracted project directory rather than a system library
-          # directory. Make it visible to the dynamic linker for collection.
+          # directory. Make it visible to the dynamic linker.
           echo "LD_LIBRARY_PATH=${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}/mgba:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
       - name: Install runtime and test dependencies
@@ -36,5 +36,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt $(python -c "from requirements import required_modules; print(' '.join(required_modules))")
 
-      - name: Collect the unit tier
-        run: python -m pytest --collect-only -q -m unit
+      # Runs the unit tier for real (collection alone proved only that the tests import). The emulator and e2e tiers are left out: they need
+      # ROMs, which are not in the repository, and they are skipped unless --run-emulator / --run-e2e is passed.
+      - name: Run the unit tier
+        run: python -m pytest -q -m unit

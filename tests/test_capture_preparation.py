@@ -88,8 +88,12 @@ def test_the_capture_plan_only_offers_maps_the_campaign_can_reach_now():
 
     reachable = lambda map_id: False  # noqa: E731
     plan_capture_preparation(
-        "obtain_encounter:24:11", [SimpleNamespace(level=3, current_hp=10, total_exp=1, is_egg=False)], None,
-        options_fn=options, ceiling_fn=lambda facts: 9, reachable_check=reachable,
+        "obtain_encounter:24:11",
+        [SimpleNamespace(level=3, current_hp=10, total_exp=1, is_egg=False)],
+        None,
+        options_fn=options,
+        ceiling_fn=lambda facts: 9,
+        reachable_check=reachable,
     )
     assert seen["check"] is reachable
 

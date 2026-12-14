@@ -15,7 +15,10 @@ def _emulator(frame):
 
 def test_a_battle_within_the_limit_is_left_alone():
     frame = [1000]
-    with patch.object(battle_handler.context, "emulator", _emulator(frame), create=True), patch("modules.state_capture.capture_stall_state") as capture:
+    with (
+        patch.object(battle_handler.context, "emulator", _emulator(frame), create=True),
+        patch("modules.state_capture.capture_stall_state") as capture,
+    ):
         frame[0] = 1000 + battle_handler._BATTLE_MAXIMUM_FRAMES - 1
         battle_handler._stop_if_battle_never_ends(1000)
     assert not capture.called
@@ -48,5 +51,7 @@ def test_an_unrecognized_controller_callback_stops_the_action_loop_with_the_stat
         patch.object(selection, "get_game_state", return_value="PARTY_MENU"),
     ):
         with pytest.raises(RuntimeError, match="unrecognized controller callback"):
-            selection._stop_on_unrecognized_battle_controller(SimpleNamespace(is_trainer_battle=True), selection._BATTLE_UNRECOGNIZED_CONTROLLER_FRAMES)
+            selection._stop_on_unrecognized_battle_controller(
+                SimpleNamespace(is_trainer_battle=True), selection._BATTLE_UNRECOGNIZED_CONTROLLER_FRAMES
+            )
     capture.assert_called_once_with("battle_unrecognized_controller")

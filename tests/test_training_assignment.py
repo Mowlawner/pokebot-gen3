@@ -34,7 +34,9 @@ def test_reaching_the_target_releases_and_the_next_member_takes_over():
 
 def test_an_unsupported_situation_releases_with_the_reason():
     current = TrainingAssignment("a", 9, 4, "x")
-    outcome = maintain(current, [member("a", 0, 5, supports=False, support_reason="cannot finish a fight here"), member("b", 1, 6)])
+    outcome = maintain(
+        current, [member("a", 0, 5, supports=False, support_reason="cannot finish a fight here"), member("b", 1, 6)]
+    )
     assert outcome.assignment.identity == "b"
     assert "cannot finish a fight here" in outcome.note
 

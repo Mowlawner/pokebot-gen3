@@ -55,7 +55,9 @@ class _Tally:
         self.targets: dict[tuple, dict[str, Any]] = {}
         self.heaviest: dict[str, Any] | None = None
 
-    def add(self, hit, target_key: tuple, target_species: str | None, target_level: int | None, move: str | None) -> None:
+    def add(
+        self, hit, target_key: tuple, target_species: str | None, target_level: int | None, move: str | None
+    ) -> None:
         damage = hit.damage
         self.total += damage
         self.hits += 1
@@ -66,7 +68,15 @@ class _Tally:
         entry["max"] = max(entry["max"], damage)
         target = self.targets.setdefault(
             target_key,
-            {"species": target_species, "level": target_level, "damage": 0, "hits": 0, "max_hp": hit.max_hp, "fainted": False, "heaviest": None},
+            {
+                "species": target_species,
+                "level": target_level,
+                "damage": 0,
+                "hits": 0,
+                "max_hp": hit.max_hp,
+                "fainted": False,
+                "heaviest": None,
+            },
         )
         target["damage"] += damage
         target["hits"] += 1
@@ -106,7 +116,8 @@ def _render(tallies: Iterable[_Tally], healed: dict[tuple, int]) -> list[dict]:
                 "hits": tally.hits,
                 "heaviest": tally.heaviest,
                 "moves": sorted(
-                    ({"move": name, **values} for name, values in tally.moves.items()), key=lambda item: (-item["max"], -item["total"], item["move"])
+                    ({"move": name, **values} for name, values in tally.moves.items()),
+                    key=lambda item: (-item["max"], -item["total"], item["move"]),
                 ),
                 "targets": targets,
             }
@@ -141,7 +152,9 @@ def build_battle_report(
     for hit in hits:
         target_is_opponent = hit.target_side == "opponent"
         side_key = "ours" if target_is_opponent else "theirs"  # whose HP dropped: ours means they lost it
-        target_key = _member_key(hit.target_species, getattr(hit, "target_party_index", None), getattr(hit, "target_identity", None))
+        target_key = _member_key(
+            hit.target_species, getattr(hit, "target_party_index", None), getattr(hit, "target_identity", None)
+        )
         same_slot = getattr(hit, "attacker_slot", None) is not None and hit.attacker_slot == hit.target_slot
         if same_slot or (hit.attacker_species is not None and getattr(hit, "attacker_side", None) == hit.target_side):
             kind = (
@@ -150,14 +163,19 @@ def build_battle_report(
                 else "other_residual"
             )
             owner = "opponent" if target_is_opponent else "own"
-            bucket = residual.setdefault(f"{owner}:{kind}", {"side": "theirs" if target_is_opponent else "ours", "kind": kind, "damage": 0, "events": 0})
+            bucket = residual.setdefault(
+                f"{owner}:{kind}",
+                {"side": "theirs" if target_is_opponent else "ours", "kind": kind, "damage": 0, "events": 0},
+            )
             bucket["damage"] += hit.damage
             bucket["events"] += 1
             continue
         if hit.attacker_species is None:
             unattributed["ours" if target_is_opponent else "theirs"] += hit.damage
             continue
-        attacker_key = _member_key(hit.attacker_species, getattr(hit, "attacker_party_index", None), getattr(hit, "attacker_identity", None))
+        attacker_key = _member_key(
+            hit.attacker_species, getattr(hit, "attacker_party_index", None), getattr(hit, "attacker_identity", None)
+        )
         book = dealt if target_is_opponent else taken
         tally = book.get(attacker_key)
         if tally is None:
@@ -181,7 +199,10 @@ def build_battle_report(
             }
 
     def top_moves(name: str) -> list[dict]:
-        return sorted(({"move": move, **values} for move, values in moves[name].items()), key=lambda item: (-item["max"], -item["total"], item["move"]))
+        return sorted(
+            ({"move": move, **values} for move, values in moves[name].items()),
+            key=lambda item: (-item["max"], -item["total"], item["move"]),
+        )
 
     return {
         "damage_dealt": _render(dealt.values(), healed_opponent),

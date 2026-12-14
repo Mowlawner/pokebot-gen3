@@ -60,3 +60,13 @@ rival_route22_fight: random
 #   true:  (default) losing that fight ends the run and the game is reset, as a whiteout there already does;
 #   false: faints in that one battle (and the whiteout after it) are ignored.
 intro_rival_loss_counts_as_death: true
+
+# How trainers are treated. One of:
+#   engage: (default) fight every reachable trainer the battle planner rates safe for the party under the level cap and faint rules; a trainer that is
+#           not safe yet is deferred and revisited once the party is ready. Trainers are finite, pay money and give experience, so they come before wild grinding.
+#   avoid:  the older behaviour: trainers are fought only when the route or a checkpoint requires it.
+trainer_policy: engage
+
+# The widest level gap (in levels) allowed inside the active team. The campaign brings the lowest member up (by leading or switching it in so it
+# shares experience) and keeps the highest from taking every fight, always subject to the planner rating the fight safe for the member that fights.
+party_level_band: 4

@@ -8,7 +8,6 @@ from time import perf_counter_ns
 from functools import wraps
 import threading
 
-
 _background_state = threading.local()
 
 

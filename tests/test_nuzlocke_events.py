@@ -400,7 +400,10 @@ class TestNuzlockeEvents(unittest.TestCase):
         observer = NuzlockeEventObserver()
         observer.observe(self.snapshot())
         self.assertTrue(
-            any(isinstance(event, BattleStarted) for event in observer.observe(self.snapshot(frame=2, state=State.BATTLE, battle=battle)))
+            any(
+                isinstance(event, BattleStarted)
+                for event in observer.observe(self.snapshot(frame=2, state=State.BATTLE, battle=battle))
+            )
         )
         self.assertTrue(any(isinstance(event, BattleEnded) for event in observer.observe(self.snapshot(frame=3))))
 

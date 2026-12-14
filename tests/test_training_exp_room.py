@@ -30,7 +30,9 @@ def needed(level):  # Medium-Fast: n^3
 
 def member(name, level, progress, species=None):
     species = species or SimpleNamespace(level_up_type=SimpleNamespace(get_experience_needed_for_level=needed))
-    return SimpleNamespace(name=name, level=level, total_exp=needed(level) + progress, species=species, current_hp=20, is_egg=False)
+    return SimpleNamespace(
+        name=name, level=level, total_exp=needed(level) + progress, species=species, current_hp=20, is_egg=False
+    )
 
 
 def test_the_room_is_what_lies_between_the_members_experience_and_the_next_level():
@@ -117,19 +119,34 @@ def test_the_first_assignment_uses_the_room_when_it_is_given():
 
 def fight(*switches, reward=40, participants=(0,)):
     return capture_context(
-        active_name="Wingull", active_party_index=0, active_hp=13, active_max_hp=13,
-        opponent_name="Wurmple", opponent_hp=17, opponent_max_hp=17,
+        active_name="Wingull",
+        active_party_index=0,
+        active_hp=13,
+        active_max_hp=13,
+        opponent_name="Wurmple",
+        opponent_hp=17,
+        opponent_max_hp=17,
         moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),),
         switches=switches,
         opponent_moves=(PlannerOpponentMove("Tackle", 2, 3, accuracy=1.0, critical_damage_max=6),),
-        items=(), is_wild=True, capture_target=False, capture_available=False,
-        battle_objective="training", can_run=True, can_switch=True, opponent_response_facts_complete=True,
-        campaign_owned=True, experience_reward=reward, experience_participants=participants,
+        items=(),
+        is_wild=True,
+        capture_target=False,
+        capture_available=False,
+        battle_objective="training",
+        can_run=True,
+        can_switch=True,
+        opponent_response_facts_complete=True,
+        campaign_owned=True,
+        experience_reward=reward,
+        experience_participants=participants,
     )
 
 
 def starter(room):
-    return PlannerSwitch(1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=8, exp_room=room)
+    return PlannerSwitch(
+        1, "Starter", 30, 30, 3, moves=(PlannerMove(0, "Tackle", 6, 8, accuracy=1.0),), level=8, exp_room=room
+    )
 
 
 def test_a_starter_at_its_target_finishes_only_while_its_room_covers_its_share():
@@ -140,7 +157,9 @@ def test_a_starter_at_its_target_finishes_only_while_its_room_covers_its_share()
 
 
 def test_a_chain_dilutes_the_share_so_the_same_room_that_blocked_a_pair_now_covers_it():
-    helper = lambda index: PlannerSwitch(index, f"Bench{index}", 15, 15, 3, moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),), level=3)
+    helper = lambda index: PlannerSwitch(
+        index, f"Bench{index}", 15, 15, 3, moves=(PlannerMove(0, "Growl", 0, 0, effect="ATTACK_DOWN"),), level=3
+    )
     # room 12 cannot cover a two-way share of 40 (20) ... but with the lead and two chain members already in, the starter's share is 40 / 4 = 10
     assert choose_training_rotation(fight(starter(room=12))) is None
     packed = fight(starter(room=12), helper(2), participants=(0, 2, 3))
@@ -153,12 +172,26 @@ def test_a_chain_dilutes_the_share_so_the_same_room_that_blocked_a_pair_now_cove
 def test_the_bench_is_raised_through_a_starter_that_never_levels(monkeypatch):
     from modules.nuzlocke import capture_coverage
     from modules.nuzlocke.training_plan_runtime import plan_capture_training
-    from tests.test_training_independence import ROUTE_102_ROWS, ROUTE_104_ROWS, WOODS_ROWS, _neutral_stats, full_table, mon
+    from tests.test_training_independence import (
+        ROUTE_102_ROWS,
+        ROUTE_104_ROWS,
+        WOODS_ROWS,
+        _neutral_stats,
+        full_table,
+        mon,
+    )
 
     def at_level(m, level):
         stats = _neutral_stats(m.species, level)
         return SimpleNamespace(
-            species=m.species, level=level, stats=stats, nickname=m.nickname, total_hp=stats.hp, current_hp=stats.hp, ability=None, moves=m.moves
+            species=m.species,
+            level=level,
+            stats=stats,
+            nickname=m.nickname,
+            total_hp=stats.hp,
+            current_hp=stats.hp,
+            ability=None,
+            moves=m.moves,
         )
 
     monkeypatch.setattr(capture_coverage, "_member_at_level", at_level)
@@ -176,7 +209,14 @@ def test_the_bench_is_raised_through_a_starter_that_never_levels(monkeypatch):
     ]
     maps = [((0, 17), full_table(ROUTE_102_ROWS)), ((0, 19), full_table(ROUTE_104_ROWS))]
     outcome = plan_capture_training(
-        party, full_table(WOODS_ROWS), trainer_level=9, level_cap=15, required=0.8, boss_types=(), train_maps=maps, member_at_level=at_level
+        party,
+        full_table(WOODS_ROWS),
+        trainer_level=9,
+        level_cap=15,
+        required=0.8,
+        boss_types=(),
+        train_maps=maps,
+        member_at_level=at_level,
     )
     raised = {name: after for name, _before, after in outcome.reserve.raised}
     assert raised.get("Wingull", 0) >= 4 and raised.get("Zigzagoon", 0) >= 4  # the bench rose
@@ -185,7 +225,14 @@ def test_the_bench_is_raised_through_a_starter_that_never_levels(monkeypatch):
     for member in party:
         del member.total_exp
     flat = plan_capture_training(
-        party, full_table(WOODS_ROWS), trainer_level=9, level_cap=15, required=0.8, boss_types=(), train_maps=maps, member_at_level=at_level
+        party,
+        full_table(WOODS_ROWS),
+        trainer_level=9,
+        level_cap=15,
+        required=0.8,
+        boss_types=(),
+        train_maps=maps,
+        member_at_level=at_level,
     )
     assert not flat.reserve.raised
 
@@ -210,9 +257,13 @@ def test_run_14s_party_puts_a_bench_member_in_front_so_the_chain_can_start(monke
     ids = {id(member): member.nickname for member in party}
     monkeypatch.setattr(rr, "get_party", lambda: party)
     monkeypatch.setattr(rr, "get_player_location", lambda: ((0, 17), (1, 1)))
-    monkeypatch.setattr("modules.nuzlocke.wild_threat.land_encounters_for_map", lambda map_id: full_table(ROUTE_102_ROWS))
+    monkeypatch.setattr(
+        "modules.nuzlocke.wild_threat.land_encounters_for_map", lambda map_id: full_table(ROUTE_102_ROWS)
+    )
     monkeypatch.setattr(rr.PokemonIdentity, "from_pokemon", staticmethod(lambda pokemon: ids[id(pokemon)]))
-    monkeypatch.setattr(context, "campaign_training_targets", {"Mudkip": 8, "Zigzagoon": 6, "Wingull": 6}, raising=False)
+    monkeypatch.setattr(
+        context, "campaign_training_targets", {"Mudkip": 8, "Zigzagoon": 6, "Wingull": 6}, raising=False
+    )
     assert rr._planned_trainee_index() == 2  # Wingull (deficit 4) leads; Mudkip finishes from its room inside Lv8
     # without room the starter cannot finish, so nobody leads (the old, safe behavior)
     del party[0].total_exp

@@ -22,6 +22,8 @@ class TrainerState:
     readiness: Any = None
     # Lead rotation owns the party menu while a trainer-exposure generator is suspended.
     lead_rotation: Any = None
+    boss_plan: Any = None
+    boss_readiness: Any = None
     # ROM-backed facts for every undefeated trainer hazard visible at the current readiness boundary.
     facts: tuple = ()
     defeated_ids: set = field(default_factory=set)
@@ -65,6 +67,7 @@ class ObjectiveState:
     tactical_owner: str | None = None
     capability_completion_latch: str | None = None
     restock_deferral: tuple | None = None
+    restock_deferred: dict | None = None
     continuation_route: Any = None
     # The funding/restock capability's phase, its owner, and the objective it interrupted (carried across a recovery or a hand-off).
     restock_phase: str | None = None
@@ -101,12 +104,22 @@ class EvidenceState:
 
 
 @dataclass(slots=True)
+class BandState:
+    """Members below the level band brought up first (``NUZLOCKE_BAND_CATCHUP``): the current catch-up, and how often it was assigned / tagged."""
+
+    catchup: Any = None
+    catchup_count: int = 0
+    catchup_tags: int = 0
+
+
+@dataclass(slots=True)
 class CampaignSession:
     trainer: TrainerState = field(default_factory=TrainerState)
     preparation: PreparationState = field(default_factory=PreparationState)
     objective: ObjectiveState = field(default_factory=ObjectiveState)
     recovery: RecoveryState = field(default_factory=RecoveryState)
     evidence: EvidenceState = field(default_factory=EvidenceState)
+    band: BandState = field(default_factory=BandState)
 
     def reset(self) -> None:
         """Return every record to its defaults (a fresh run or a fresh controller)."""
@@ -154,6 +167,8 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_trainer_checkpoint": ("trainer", "checkpoint"),
     "campaign_trainer_readiness": ("trainer", "readiness"),
     "campaign_trainer_lead_rotation": ("trainer", "lead_rotation"),
+    "campaign_boss_plan": ("trainer", "boss_plan"),
+    "campaign_boss_readiness": ("trainer", "boss_readiness"),
     "campaign_trainer_facts": ("trainer", "facts"),
     "campaign_defeated_trainer_ids": ("trainer", "defeated_ids"),
     "campaign_defeated_trainer_session_id": ("trainer", "defeated_session_id"),
@@ -171,6 +186,7 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_tactical_owner": ("objective", "tactical_owner"),
     "campaign_capability_completion_latch": ("objective", "capability_completion_latch"),
     "campaign_restock_deferral": ("objective", "restock_deferral"),
+    "campaign_restock_deferred": ("objective", "restock_deferred"),
     "campaign_continuation_route": ("objective", "continuation_route"),
     "campaign_recovery_phase": ("recovery", "phase"),
     "campaign_recovery_observed_triggers": ("recovery", "observed_triggers"),
@@ -188,6 +204,9 @@ LEGACY_FIELDS: dict[str, tuple[str, str]] = {
     "campaign_restock_owner": ("objective", "restock_owner"),
     "campaign_restock_parent_objective_id": ("objective", "restock_parent_objective_id"),
     "campaign_training_assignment": ("preparation", "training_assignment"),
+    "campaign_band_catchup": ("band", "catchup"),
+    "campaign_band_catchup_count": ("band", "catchup_count"),
+    "campaign_band_catchup_tags": ("band", "catchup_tags"),
     "campaign_training_on_deck": ("preparation", "training_on_deck"),
     "campaign_rejected_training_maps": ("preparation", "rejected_training_maps"),
 }

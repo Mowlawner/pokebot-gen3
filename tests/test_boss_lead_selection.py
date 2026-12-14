@@ -9,7 +9,9 @@ from modules.trainer_readiness import TrainerLeadAssessment, TrainerLineAssessme
 
 
 def line(win, faint, category=SearchResultCategory.TERMINAL_COMPLETE, species="Geodude"):
-    result = SimpleNamespace(category=category, win_probability=win, active_faint_probability=faint, catastrophic_probability=faint)
+    result = SimpleNamespace(
+        category=category, win_probability=win, active_faint_probability=faint, catastrophic_probability=faint
+    )
     return TrainerLineAssessment(0, species, 12, result)
 
 
@@ -20,9 +22,21 @@ def lead(index, name, *lines, safe=False):
 
 
 # Roxanne's roster against the run-62 party, from the offline reproduction of the live assessment.
-TORCHIC = lead(0, "John", line(0.219, 0.781), line(0.219, 0.781), line(0.0, 0.05, SearchResultCategory.HORIZON_PROJECTION, "Nosepass"))
+TORCHIC = lead(
+    0,
+    "John",
+    line(0.219, 0.781),
+    line(0.219, 0.781),
+    line(0.0, 0.05, SearchResultCategory.HORIZON_PROJECTION, "Nosepass"),
+)
 JACK = lead(1, "Jack", line(0.651, 0.349), line(0.651, 0.349), line(0.04, 0.96, species="Nosepass"))
-JOSEPH = lead(2, "Joseph", line(0.578, 0.422), line(0.578, 0.422), line(0.0, 0.8, SearchResultCategory.HORIZON_PROJECTION, "Nosepass"))
+JOSEPH = lead(
+    2,
+    "Joseph",
+    line(0.578, 0.422),
+    line(0.578, 0.422),
+    line(0.0, 0.8, SearchResultCategory.HORIZON_PROJECTION, "Nosepass"),
+)
 LOTAD = lead(3, "Albert", line(1.0, 0.0), line(1.0, 0.0), line(0.0, 0.0, SearchResultCategory.INCOMPLETE, "Nosepass"))
 
 
@@ -93,7 +107,9 @@ def run_wait(readiness_sequence, **kwargs):
 
 
 def readiness(done):
-    return SimpleNamespace(lead_assessments=(LOTAD,) if done else (), status=SimpleNamespace(value="prepare"), lead_name="Albert")
+    return SimpleNamespace(
+        lead_assessments=(LOTAD,) if done else (), status=SimpleNamespace(value="prepare"), lead_name="Albert"
+    )
 
 
 def test_it_waits_while_the_assessment_is_pending_then_publishes_it_for_the_lead_rule():

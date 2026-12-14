@@ -28,7 +28,9 @@ def test_a_preferred_target_is_judged_on_its_own_gap():
     bigger_gap = member("big", 9, 700, 700, 1000)
     choice = choose_candy_recipient([bigger_gap, preferred], cap=15, training_pending=True)
     assert choice.key == "p" and "preferred" in choice.reason
-    nearly = member("p", 11, 1700, 1331, 1728, preferred=True)  # 28 missing: it waits even though another member could use it
+    nearly = member(
+        "p", 11, 1700, 1331, 1728, preferred=True
+    )  # 28 missing: it waits even though another member could use it
     assert choose_candy_recipient([bigger_gap, nearly], cap=15, training_pending=True) is None
 
 
@@ -38,7 +40,9 @@ def test_a_candy_never_pushes_a_member_past_the_cap_or_its_own_target():
     under = member("under", 9, 700, 700, 1000, target=12)
     assert choose_candy_recipient([at_cap, at_target], cap=15, training_pending=False) is None
     assert choose_candy_recipient([at_cap, at_target, under], cap=15, training_pending=False).key == "under"
-    assert choose_candy_recipient([member("x", 14, 2000, 2000, 2400, target=20)], cap=14, training_pending=False) is None
+    assert (
+        choose_candy_recipient([member("x", 14, 2000, 2000, 2400, target=20)], cap=14, training_pending=False) is None
+    )
 
 
 def test_nobody_to_give_it_to_means_no_choice():

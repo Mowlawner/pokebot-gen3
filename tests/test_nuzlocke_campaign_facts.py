@@ -400,7 +400,11 @@ class CampaignFactsEmulatorTests(BotTestCase):
             rules_projection=NuzlockeRulesProjection(),
         )
         self.assertEqual(state.campaign_facts.pokeballs_available.value, True)
-        self.assertEqual(state.campaign_facts.nuzlocke_started.status, FactStatus.UNAVAILABLE)
+        # The boundary is the current save's Pokédex receipt (campaign_state._campaign_facts_for_runtime), not a NuzlockeStarted event:
+        # this save has the Pokédex, so the Nuzlocke has started even with an empty rules projection.
+        self.assertEqual(state.campaign_facts.nuzlocke_started, state.campaign_facts.pokedex_received)
+        self.assertEqual(state.campaign_facts.nuzlocke_started.status, FactStatus.KNOWN)
+        self.assertTrue(state.campaign_facts.nuzlocke_started.value)
         if False:
             yield
 

@@ -278,12 +278,7 @@ class NuzlockeEventObserver:
         with stale opponent identity data.
         """
         battle = snapshot.battle
-        if not bool(
-            snapshot.battle_available
-            and battle is not None
-            and battle.ready
-            and battle.battle_type
-        ):
+        if not bool(snapshot.battle_available and battle is not None and battle.ready and battle.battle_type):
             return False
         # Wild encounter ownership is a Species Clause decision. Do not
         # publish a consumable BattleStarted boundary until the ROM has
@@ -305,8 +300,7 @@ class NuzlockeEventObserver:
         """
 
         return bool(
-            snapshot.game_state_available
-            and getattr(snapshot.game_state, "name", None) in cls._BATTLE_LIFECYCLE_NAMES
+            snapshot.game_state_available and getattr(snapshot.game_state, "name", None) in cls._BATTLE_LIFECYCLE_NAMES
         )
 
     @staticmethod
@@ -518,7 +512,9 @@ class NuzlockeEventObserver:
 
         if snapshot.battle_available:
             self._previous_battle = snapshot
-            if self._battle_is_ready(snapshot) and (battle_boundary_accepted or self._previous_ready_battle is not None):
+            if self._battle_is_ready(snapshot) and (
+                battle_boundary_accepted or self._previous_ready_battle is not None
+            ):
                 self._previous_ready_battle = snapshot
                 self._last_ready_battle_signature = self._battle_signature(snapshot)
             elif (

@@ -6,7 +6,7 @@ completion is a ROM flag, the script that sets the flag has a guard (``var == va
 value set flags of their own, and the objectives those flags complete must be prerequisites of the guarded objective. Nothing in the
 second layer names an objective pair: the pairs come out of the scripts.
 
-The source tree defaults to ``/private/tmp/pokeemerald_scan``; set ``POKEEMERALD_SOURCE`` to use another checkout (revision-specific:
+The source tree defaults to the pokeemerald path from ``modules/local_settings.py``; set ``POKEEMERALD_SOURCE`` to use another checkout (revision-specific:
 these are the BPEE guards the campaign targets). The ROM layer is skipped when no tree is available.
 """
 
@@ -18,8 +18,9 @@ import pytest
 
 from modules.nuzlocke.campaign_controller import _CAMPAIGN_FACT_PREREQUISITES
 from modules.nuzlocke.campaign_objectives import campaign_objective_producers, initial_emerald_campaign
+from modules.local_settings import pret_source_tree
 
-SOURCE = Path(os.environ.get("POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan"))
+SOURCE = Path(str(pret_source_tree("emerald")))
 FACT_PREFIX = "campaign_fact:"
 
 
@@ -82,7 +83,12 @@ def test_the_controller_chain_never_contradicts_the_objective_order():
         fact = _fact_of(objective_id)
         for needed_id in needed:
             needed_fact = _fact_of(needed_id)
-            if fact and needed_fact and needed_fact in _CAMPAIGN_FACT_PREREQUISITES and fact in _controller_closure(needed_fact):
+            if (
+                fact
+                and needed_fact
+                and needed_fact in _CAMPAIGN_FACT_PREREQUISITES
+                and fact in _controller_closure(needed_fact)
+            ):
                 inverted.append(f"objectives: {objective_id} needs {needed_id}; controller: {needed_fact} needs {fact}")
     assert inverted == []
 
@@ -243,7 +249,13 @@ def test_roxanne_has_no_rom_guard_on_the_devon_chain(rom_model):
 
     assert "defeat_roxanne" not in rom_required_objectives(rom_model)
     declared = ancestors(declared_edges(), "defeat_roxanne") | ancestors(declared_edges(), "prepare_roxanne")
-    devon = {"complete_rustboro_goods_stolen", "report_devon_goods", "recover_devon_goods", "return_devon_goods", "meet_mr_stone"}
+    devon = {
+        "complete_rustboro_goods_stolen",
+        "report_devon_goods",
+        "recover_devon_goods",
+        "return_devon_goods",
+        "meet_mr_stone",
+    }
     assert declared & devon == set()
 
 
@@ -273,4 +285,8 @@ def test_roxanne_level_band_is_her_party_in_the_rom(rom_model):
     levels = [int(level) for level in re.findall(r"\.lvl\s*=\s*(\d+)", block.group(1))]
     assert levels, "no levels parsed"
     roxanne = next(boss for boss in EMERALD_BOSSES if boss.objective_id == "defeat_roxanne")
-    assert (roxanne.minimum_level, roxanne.level_cap, roxanne.preparation_level) == (min(levels), max(levels), max(levels))
+    assert (roxanne.minimum_level, roxanne.level_cap, roxanne.preparation_level) == (
+        min(levels),
+        max(levels),
+        max(levels),
+    )

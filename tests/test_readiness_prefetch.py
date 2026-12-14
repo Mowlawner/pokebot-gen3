@@ -24,8 +24,12 @@ def test_the_first_uncleared_mandatory_checkpoint_in_campaign_order_is_chosen():
         checkpoint("roxanne", fact="roxanne_done"),
     ]
     assert next_uncleared_mandatory_checkpoint(facts(rival_done=True), order).checkpoint_id == "grunt"
-    assert next_uncleared_mandatory_checkpoint(facts(rival_done=True, grunt_done=True), order).checkpoint_id == "roxanne"
-    assert next_uncleared_mandatory_checkpoint(facts(rival_done=True, grunt_done=True, roxanne_done=True), order) is None
+    assert (
+        next_uncleared_mandatory_checkpoint(facts(rival_done=True, grunt_done=True), order).checkpoint_id == "roxanne"
+    )
+    assert (
+        next_uncleared_mandatory_checkpoint(facts(rival_done=True, grunt_done=True, roxanne_done=True), order) is None
+    )
 
 
 def test_an_unresolved_roster_stops_the_search_instead_of_skipping_ahead():
@@ -98,7 +102,14 @@ def test_a_prefetch_leaves_the_gate_a_cached_answer_and_never_blocks(monkeypatch
         return BattleReadiness(checkpoint.checkpoint_id, BattleReadinessStatus.READY, reason="settled")
 
     member = SimpleNamespace(
-        species="Torchic", level=9, max_hp=30, speed=12, moves=(), current_hp=20, stats=SimpleNamespace(), name="Torchic"
+        species="Torchic",
+        level=9,
+        max_hp=30,
+        speed=12,
+        moves=(),
+        current_hp=20,
+        stats=SimpleNamespace(),
+        name="Torchic",
     )
     monkeypatch.setattr(tr, "live_members_with_exact_stats", lambda party: [member])
     monkeypatch.setattr(tr, "assess_trainer_checkpoint", slow_assess)

@@ -43,8 +43,12 @@ def scene():
 def patched():
     return (
         patch("modules.modes.campaign._trainer_script_for_id", return_value=None),
-        patch("modules.modes.campaign.trainer_checkpoint_for_source", side_effect=lambda trainer_id, **_: SimpleNamespace(
-            checkpoint_id=trainer_id, party=(object(),), trainer_affordance_id=trainer_id)),
+        patch(
+            "modules.modes.campaign.trainer_checkpoint_for_source",
+            side_effect=lambda trainer_id, **_: SimpleNamespace(
+                checkpoint_id=trainer_id, party=(object(),), trainer_affordance_id=trainer_id
+            ),
+        ),
     )
 
 
@@ -71,7 +75,9 @@ def gate(statuses):
         "modules.modes.campaign.get_party", return_value=[]
     ), patch("modules.modes.campaign.projected_trainer_experience", return_value=0), patch(
         "modules.modes.campaign._pc_trainer_readiness_candidates", return_value=()
-    ), patch("modules.modes.campaign._remember_campaign_trainer_fact"):
+    ), patch(
+        "modules.modes.campaign._remember_campaign_trainer_fact"
+    ):
         return _gate_on_route_bystanders(
             overworld, goal, analysis, FAR, selected, readiness(BattleReadinessStatus.READY)
         )

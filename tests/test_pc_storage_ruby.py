@@ -28,8 +28,15 @@ def test_the_ruby_storage_state_reads_the_box_the_chooser_highlights():
     context = ruby_context()
     memory = {0x02000000 + 4: bytes([1]), 0x02000000 + 0x25AC: bytes([13])}
     context.emulator.read_bytes = lambda address, length=1: memory[address]
-    symbols = {"gPokemonStorageSystemPtr": (0x02000000).to_bytes(4, "little"), "gPokemonStorage": bytes([0]), "sBoxCursorArea": bytes([1]), "sBoxCursorPosition": bytes([4])}
-    with patch.object(pc, "context", context), patch.object(pc, "read_symbol", lambda name, offset=0, size=0: symbols[name]):
+    symbols = {
+        "gPokemonStorageSystemPtr": (0x02000000).to_bytes(4, "little"),
+        "gPokemonStorage": bytes([0]),
+        "sBoxCursorArea": bytes([1]),
+        "sBoxCursorPosition": bytes([4]),
+    }
+    with patch.object(pc, "context", context), patch.object(
+        pc, "read_symbol", lambda name, offset=0, size=0: symbols[name]
+    ):
         state = pc._get_storage_state()
     assert (state.state, state.selected_target_box, state.cursor_area, state.cursor_position) == (1, 13, 1, 4)
 
@@ -43,7 +50,9 @@ def test_ready_waits_for_the_cursor_animation_to_finish():
 
 
 def test_ready_gives_up_when_the_screen_never_settles():
-    with patch.object(pc, "_get_storage_state", lambda: SimpleNamespace(state=1)), patch.object(pc, "_POKEMON_STORAGE_TRANSITION_TIMEOUT", 5):
+    with patch.object(pc, "_get_storage_state", lambda: SimpleNamespace(state=1)), patch.object(
+        pc, "_POKEMON_STORAGE_TRANSITION_TIMEOUT", 5
+    ):
         with pytest.raises(BotModeError, match="did not become ready"):
             drain(pc._wait_for_storage_ready())
 
@@ -84,7 +93,9 @@ def test_a_chooser_that_never_opens_is_an_error_not_a_loop():
 def _interaction_patches(context, controllable, opened):
     return (
         patch.object(pc, "context", context),
-        patch.object(pc, "get_player_avatar", lambda: SimpleNamespace(map_location_in_front=SimpleNamespace(tile_type="PC"))),
+        patch.object(
+            pc, "get_player_avatar", lambda: SimpleNamespace(map_location_in_front=SimpleNamespace(tile_type="PC"))
+        ),
         patch.object(pc, "player_avatar_is_controllable", controllable),
         patch.object(pc, "get_global_script_context", lambda: SimpleNamespace(is_active=False)),
         patch.object(pc, "_open_pc_menu", opened),

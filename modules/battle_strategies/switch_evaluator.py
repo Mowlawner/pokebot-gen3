@@ -267,10 +267,7 @@ def _strict_safety(facts: SwitchCandidateFacts) -> bool:
         facts.hp > 0
         and facts.incoming_damage_max is not None
         and facts.incoming_damage_max < facts.hp
-        and (
-            facts.incoming_critical_damage_max is None
-            or facts.incoming_critical_damage_max < facts.hp
-        )
+        and (facts.incoming_critical_damage_max is None or facts.incoming_critical_damage_max < facts.hp)
     )
 
 
@@ -318,9 +315,7 @@ def evaluate_switch_candidate(
     survival_probability = _survival_probability(facts)
     minimum_survival = weights.minimum_survival_probability
     probabilistically_safe = (
-        survival_probability is not None
-        and minimum_survival is not None
-        and survival_probability >= minimum_survival
+        survival_probability is not None and minimum_survival is not None and survival_probability >= minimum_survival
     )
     if minimum_survival is not None and not strict_safe and not probabilistically_safe:
         return rejected("switch survival probability is below the policy threshold")
@@ -329,9 +324,7 @@ def evaluate_switch_candidate(
         guaranteed_ko = facts.damage_min >= facts.opponent_hp > 0
     else:
         guaranteed_ko = facts.guaranteed_ko
-    offensive_progress = _clamp(
-        facts.damage_max / facts.opponent_hp if facts.opponent_hp > 0 else 0.0
-    )
+    offensive_progress = _clamp(facts.damage_max / facts.opponent_hp if facts.opponent_hp > 0 else 0.0)
     critical_ko_probability = _clamp(
         facts.critical_ko_probability if facts.critical_ko_probability is not None else (0.0 if strict_safe else 1.0)
     )
@@ -367,9 +360,11 @@ def evaluate_switch_candidate(
     safety_detail = (
         "survives normal and critical response ceilings"
         if strict_safe
-        else f"estimated survival={survival_reward:.1%}"
-        if survival_probability is not None
-        else "response survival is unknown"
+        else (
+            f"estimated survival={survival_reward:.1%}"
+            if survival_probability is not None
+            else "response survival is unknown"
+        )
     )
     reason = (
         f"{safety_detail}; damage={facts.damage_min}-{facts.damage_max}; "

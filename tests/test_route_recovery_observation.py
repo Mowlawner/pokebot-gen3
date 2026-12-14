@@ -67,7 +67,9 @@ class RouteRecoveryObservationTests(unittest.TestCase):
                 SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
             ),
             patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location),
-            patch("modules.nuzlocke.resource_runtime.pokemon_center_candidates", return_value=(PokemonCenter.OldaleTown,)),
+            patch(
+                "modules.nuzlocke.resource_runtime.pokemon_center_candidates", return_value=(PokemonCenter.OldaleTown,)
+            ),
             patch("modules.nuzlocke.resource_runtime.healing_sources", return_value=(source,)),
             patch("modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()),
             patch("modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()),
@@ -89,9 +91,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         with patch(
             "modules.nuzlocke.resource_runtime.context",
             SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.get_player_location", return_value=location
-        ), patch(
+        ), patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location), patch(
             "modules.nuzlocke.resource_runtime.find_closest_pokemon_center", return_value=PokemonCenter.PetalburgCity
         ), patch(
             "modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()
@@ -120,9 +120,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         with patch(
             "modules.nuzlocke.resource_runtime.context",
             SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
-        ), patch(
-            "modules.nuzlocke.resource_runtime.get_player_location", return_value=location
-        ), patch(
+        ), patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location), patch(
             "modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()
         ), patch(
             "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
@@ -394,9 +392,13 @@ class RouteRecoveryObservationTests(unittest.TestCase):
             SimpleNamespace(rom=SimpleNamespace(is_rse=True, game_code="BPE"), stutter_trace=None),
         ), patch("modules.nuzlocke.resource_runtime.get_player_location", return_value=location), patch(
             "modules.nuzlocke.resource_runtime.healing_sources", return_value=sources
-        ), patch("modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()), patch(
+        ), patch(
+            "modules.nuzlocke.resource_runtime.perceive_overworld", return_value=object()
+        ), patch(
             "modules.nuzlocke.resource_runtime.NavigationWorld.from_overworld", return_value=object()
-        ), patch("modules.nuzlocke.resource_runtime.get_world_map_graph", return_value=graph), patch(
+        ), patch(
+            "modules.nuzlocke.resource_runtime.get_world_map_graph", return_value=graph
+        ), patch(
             "modules.nuzlocke.resource_runtime.plan_with_world_navigation", side_effect=plans
         ) as world_plan:
             result = observe_route_recovery(candidate_limit=3)
@@ -652,7 +654,9 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         self.assertEqual(strict_goal.encounter_mode, EncounterMode.AVOID)
         self.assertEqual(emergency_goal.encounter_mode, EncounterMode.MOSTLY_AVOID)
         self.assertIs(result.route, plan)
-        self.assertEqual(result.candidate_diagnostics[0].reason, "executable trainer-safe route after encounter-risk fallback")
+        self.assertEqual(
+            result.candidate_diagnostics[0].reason, "executable trainer-safe route after encounter-risk fallback"
+        )
         self.assertEqual(world_plan.call_args_list[1].kwargs["cost_ceiling"], None)
 
     def test_noncritical_recovery_retries_budget_exhaustion_with_the_larger_budget(self):

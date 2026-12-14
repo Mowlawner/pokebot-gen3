@@ -172,7 +172,9 @@ def test_rotate_lead_uses_visible_party_identity_at_menu_boundary():
                 "modules.battle_action_selection.get_main_battle_callback",
                 return_value="HandleTurnActionSelectionState",
             ),
-            patch("modules.battle_action_selection.get_battle_controller_callback", return_value="HandleInputChooseAction"),
+            patch(
+                "modules.battle_action_selection.get_battle_controller_callback", return_value="HandleInputChooseAction"
+            ),
             patch("modules.battle_action_selection.get_party", return_value=FakeParty()),
             patch("modules.battle_action_selection.get_party_size", return_value=2),
             patch(
@@ -229,19 +231,24 @@ def test_battle_action_handler_refreshes_state_after_using_item():
         opponent=SimpleNamespace(active_battler=opponent),
     )
     strategy = SimpleNamespace(
-        decide_turn=Mock(
-            side_effect=((TurnAction.UseItem, (potion, 0)), (TurnAction.SwitchToManual, None))
-        )
+        decide_turn=Mock(side_effect=((TurnAction.UseItem, (potion, 0)), (TurnAction.SwitchToManual, None)))
     )
     previous_bot_mode = context.bot_mode
     context.bot_mode = "Campaign Progression"
 
     try:
         with (
-            patch("modules.battle_action_selection.get_battle_state", side_effect=(low_state, healed_state)) as read_state,
+            patch(
+                "modules.battle_action_selection.get_battle_state", side_effect=(low_state, healed_state)
+            ) as read_state,
             patch("modules.battle_action_selection.battle_is_active", side_effect=(True, True, False)),
-            patch("modules.battle_action_selection.get_main_battle_callback", return_value="HandleTurnActionSelectionState"),
-            patch("modules.battle_action_selection.get_battle_controller_callback", return_value="HandleInputChooseAction"),
+            patch(
+                "modules.battle_action_selection.get_main_battle_callback",
+                return_value="HandleTurnActionSelectionState",
+            ),
+            patch(
+                "modules.battle_action_selection.get_battle_controller_callback", return_value="HandleInputChooseAction"
+            ),
             patch("modules.battle_action_selection.battle_action_use_item", return_value=iter(())) as use_item,
             patch("modules.battle_action_selection.context.set_manual_mode"),
             patch("modules.battle_action_selection.diagnostic_print"),
@@ -262,9 +269,7 @@ def test_campaign_planner_retry_does_not_enter_manual_mode():
         is_trainer_battle=False,
         is_safari_zone_encounter=False,
     )
-    strategy = SimpleNamespace(
-        decide_turn=Mock(return_value=(TurnAction.SwitchToManual, None))
-    )
+    strategy = SimpleNamespace(decide_turn=Mock(return_value=(TurnAction.SwitchToManual, None)))
     previous_bot_mode = context.bot_mode
     previous_retry_requested = getattr(context, "battle_planner_retry_requested", False)
     previous_retry_count = getattr(context, "battle_planner_retry_count", 0)
@@ -322,7 +327,9 @@ def test_battle_item_executor_uses_fresh_confirmations_and_waits_for_menus():
         with (
             patch("modules.battle_action_selection.scroll_to_battle_action", return_value=iter(())),
             patch("modules.battle_action_selection.scroll_to_item_in_bag", return_value=iter(())),
-            patch("modules.battle_action_selection._capture_party_member", return_value=SimpleNamespace(name="Wurmple")),
+            patch(
+                "modules.battle_action_selection._capture_party_member", return_value=SimpleNamespace(name="Wurmple")
+            ),
             patch("modules.battle_action_selection._scroll_to_battle_party_member", return_value=iter(())),
             patch(
                 "modules.battle_action_selection.get_game_state",
@@ -476,7 +483,9 @@ def test_trainer_switch_prompt_waits_while_the_replacement_search_runs_on_the_wo
     with (
         patch("modules.battle_action_selection.get_battle_state", return_value=battle_state),
         patch("modules.battle_action_selection.battle_is_active", side_effect=(True, True, True, False)),
-        patch("modules.battle_action_selection.get_main_battle_callback", return_value="HandleTurnActionSelectionState"),
+        patch(
+            "modules.battle_action_selection.get_main_battle_callback", return_value="HandleTurnActionSelectionState"
+        ),
         patch("modules.battle_action_selection.get_battle_controller_callback", return_value="PlayerHandleYesNoBox"),
         patch("modules.battle_action_selection.time.sleep"),
         patch("modules.battle_action_selection.context.emulator", emulator),
@@ -561,7 +570,10 @@ def test_trainer_switch_prompt_not_ready_for_fainted_player_or_live_opponent():
     with (
         patch("modules.battle_action_selection.get_main_battle_callback", return_value="BattleMainCB2"),
         patch("modules.battle_action_selection.get_battle_controller_callback", return_value="PlayerBufferRunCommand"),
-        patch("modules.battle_action_selection.decode_string", return_value="Trainer is about to use WURMPLE. Will Bruce change POKEMON?"),
+        patch(
+            "modules.battle_action_selection.decode_string",
+            return_value="Trainer is about to use WURMPLE. Will Bruce change POKEMON?",
+        ),
         patch("modules.battle_action_selection.read_symbol", return_value=b"prompt"),
     ):
         fainted_player = SimpleNamespace(**base_state)
@@ -742,7 +754,10 @@ class _ItemMenuHarness:
         try:
             with (
                 patch("modules.battle_action_selection.scroll_to_battle_action", return_value=iter(())),
-                patch("modules.battle_action_selection._capture_party_member", return_value=SimpleNamespace(name="Wurmple")),
+                patch(
+                    "modules.battle_action_selection._capture_party_member",
+                    return_value=SimpleNamespace(name="Wurmple"),
+                ),
                 patch("modules.battle_action_selection._BATTLE_ITEM_TRANSITION_TIMEOUT", 3),
                 patch("modules.battle_action_selection.get_game_state", return_value=GameState.BATTLE),
                 patch("modules.battle_action_selection.get_game_state_symbol", return_value=symbol),

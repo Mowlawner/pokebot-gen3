@@ -25,7 +25,9 @@ def clean():
 
 
 def member(name, level):
-    return SimpleNamespace(identity=name, nickname=name, level=level, current_hp=20, total_hp=20, is_egg=False, egg=False)
+    return SimpleNamespace(
+        identity=name, nickname=name, level=level, current_hp=20, total_hp=20, is_egg=False, egg=False
+    )
 
 
 def run_pass(party, *, remaining=3, inner=None, **overrides):
@@ -45,7 +47,13 @@ def run_pass(party, *, remaining=3, inner=None, **overrides):
         patch.object(runtime, "print_always", lambda message: None),
     ):
         for _ in runtime._extra_trainer_map_pass(
-            GYM, objective_id="prepare_roxanne", target_level=15, ready_check=None, minimum_level=12, guaranteed_check=None, **overrides
+            GYM,
+            objective_id="prepare_roxanne",
+            target_level=15,
+            ready_check=None,
+            minimum_level=12,
+            guaranteed_check=None,
+            **overrides
         ):
             pass
     return calls
@@ -68,7 +76,9 @@ class TestPass:
         assert len(run_pass([member("Mudkip", 15)])) == 1
 
     def test_a_pass_that_finds_no_acceptable_trainer_ends_quietly(self):
-        calls = run_pass([member("Mudkip", 14)], inner=runtime.BotModeError("no reachable encounter tile or clearing trainer"))
+        calls = run_pass(
+            [member("Mudkip", 14)], inner=runtime.BotModeError("no reachable encounter tile or clearing trainer")
+        )
         assert len(calls) == 1  # the error is swallowed; preparation carries on with its own map
 
 
@@ -157,7 +167,10 @@ class TestTrainersOnlyLocation:
                 runtime._preparation_training_location(GYM)
 
     def test_encounter_tiles_are_still_listed_in_order(self):
-        tiles = [SimpleNamespace(has_encounters=True, local_position=(5, 2)), SimpleNamespace(has_encounters=True, local_position=(1, 9))]
+        tiles = [
+            SimpleNamespace(has_encounters=True, local_position=(5, 2)),
+            SimpleNamespace(has_encounters=True, local_position=(1, 9)),
+        ]
         first, second = self._patched(tiles)
         with first, second:
             assert runtime._preparation_training_location(GYM, trainers_only=True) == (GYM, ((1, 9), (5, 2)))

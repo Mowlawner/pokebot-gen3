@@ -31,7 +31,15 @@ def test_a_living_poisoned_member_after_a_battle_is_noted_whichever_poison_it_is
 
 def test_nothing_is_noted_for_a_healthy_party_a_fainted_or_egg_member_or_no_handler():
     controller = loop(lambda: iter(()))
-    with patch.object(cpl, "get_party", lambda: [mon(StatusCondition.Healthy), mon(StatusCondition.Poison, hp=0), mon(StatusCondition.Poison, egg=True)]):
+    with patch.object(
+        cpl,
+        "get_party",
+        lambda: [
+            mon(StatusCondition.Healthy),
+            mon(StatusCondition.Poison, hp=0),
+            mon(StatusCondition.Poison, egg=True),
+        ],
+    ):
         controller._note_poison_after_battle()
     assert controller._poison_pending is False
     plain = cpl.CampaignPreparationLoopController()
@@ -72,7 +80,9 @@ def run_handler(resources, route):
 
     with patch.object(rr, "observe_resource_snapshot", lambda: resources), patch.object(
         rr, "observe_route_recovery", lambda: route
-    ), patch.object(rr, "_use_field_recovery_item", fake_use), patch.object(rr, "print_always", lambda producer: producer()):
+    ), patch.object(rr, "_use_field_recovery_item", fake_use), patch.object(
+        rr, "print_always", lambda producer: producer()
+    ):
         generator = rr._respond_to_poison_in_preparation()
         steps = []
         while True:
@@ -100,7 +110,10 @@ def test_a_survivable_walk_keeps_the_consumable_and_answers_center():
 
 def test_no_center_route_with_a_cure_in_the_bag_cures_and_without_one_answers_center():
     assert run_handler(snapshot((29, "poisoned"), items=(ANTIDOTE,)), NONE)[:2] == ("cured", ["Antidote"])
-    assert run_handler(snapshot((13, "poisoned")), FAR)[:2] == ("center", [])  # nothing to cure with: the Center, flagged in the log
+    assert run_handler(snapshot((13, "poisoned")), FAR)[:2] == (
+        "center",
+        [],
+    )  # nothing to cure with: the Center, flagged in the log
 
 
 def test_a_healthy_party_is_left_alone():
@@ -153,7 +166,9 @@ def test_poison_during_the_walk_to_the_spot_stops_the_walk(monkeypatch):
 def test_a_clean_walk_to_the_spot_reports_no_interruption():
     import modules.nuzlocke.campaign_preparation_loop as cpl
 
-    controller = cpl.CampaignPreparationLoopController(poison_handler=lambda: iter(()), travel_handler=lambda m, p: iter([None] * 70))
+    controller = cpl.CampaignPreparationLoopController(
+        poison_handler=lambda: iter(()), travel_handler=lambda m, p: iter([None] * 70)
+    )
     generator = controller._travel_to_spot("MAP", (1, 1))
     result = None
     try:

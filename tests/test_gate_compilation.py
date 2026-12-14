@@ -35,9 +35,7 @@ def _candidate(candidate_id: str, kind: str, *, metadata=(), route=True) -> Gate
         guard_symbol="FLAG_FIXTURE_OPEN",
         affected_maps=("MAP_FIXTURE",),
         route_evidence=(
-            RouteEvidence(blocked_routes=("(0, 1)",), cut_set_confidence="high")
-            if route
-            else RouteEvidence()
+            RouteEvidence(blocked_routes=("(0, 1)",), cut_set_confidence="high") if route else RouteEvidence()
         ),
         metadata=tuple(metadata),
     )
@@ -70,27 +68,30 @@ class GateCompilationTests(unittest.TestCase):
 
         self.assertEqual(result.diagnostics, ())
         requirement = result.access_requirements[0]
-        self.assertEqual(requirement, CampaignAccessRequirement(
-            requirement_id=f"source:{candidate.candidate_id}",
-            map_id=(1, 2),
-            required_facts=("fixture_complete",),
-            description="compiled campaign access requirement",
-            candidate_id=candidate.candidate_id,
-            provenance=(
-                ("gate_candidate", candidate.candidate_id),
-                ("source", "data/maps/Fixture/scripts.inc:4#Fixture_Event"),
-                ("source_revision", "fixture-1"),
-                ("guard", "goto_if_set FLAG_FIXTURE_OPEN, Done"),
-                ("producer_actions", ""),
-                ("route_confidence", "high"),
-                ("blocked_routes", "(0, 1)"),
-                ("alternate_routes", ""),
-                ("route_evidence", ""),
-                ("route_notes", ""),
+        self.assertEqual(
+            requirement,
+            CampaignAccessRequirement(
+                requirement_id=f"source:{candidate.candidate_id}",
+                map_id=(1, 2),
+                required_facts=("fixture_complete",),
+                description="compiled campaign access requirement",
+                candidate_id=candidate.candidate_id,
+                provenance=(
+                    ("gate_candidate", candidate.candidate_id),
+                    ("source", "data/maps/Fixture/scripts.inc:4#Fixture_Event"),
+                    ("source_revision", "fixture-1"),
+                    ("guard", "goto_if_set FLAG_FIXTURE_OPEN, Done"),
+                    ("producer_actions", ""),
+                    ("route_confidence", "high"),
+                    ("blocked_routes", "(0, 1)"),
+                    ("alternate_routes", ""),
+                    ("route_evidence", ""),
+                    ("route_notes", ""),
+                ),
+                confidence="high",
+                verification_status="verified",
             ),
-            confidence="high",
-            verification_status="verified",
-        ))
+        )
         self.assertEqual(result.promoted_candidate_ids, (candidate.candidate_id,))
 
     def test_route_impact_is_required_before_access_promotion(self):
@@ -144,9 +145,7 @@ class GateCompilationTests(unittest.TestCase):
         candidate = _candidate(
             "emerald:trainer_checkpoint:calvin",
             "trainer_checkpoint",
-            metadata=(
-                ("roster_resolution", "resolved"),
-            ),
+            metadata=(("roster_resolution", "resolved"),),
         )
         result = compile_gate_candidates(
             _report(candidate),

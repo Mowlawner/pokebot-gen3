@@ -28,7 +28,9 @@ class BattleListenerLifecycleTests(unittest.TestCase):
         strategy = SimpleNamespace(
             choose_field_lead=Mock(return_value=SimpleNamespace(selected_index=1, reason="test"))
         )
-        field_context = SimpleNamespace(source="test", objective_id="complete_petalburg_wally", route_maps=((0, 10), (0, 17)))
+        field_context = SimpleNamespace(
+            source="test", objective_id="complete_petalburg_wally", route_maps=((0, 10), (0, 17))
+        )
         menu_steps = iter(())
 
         with (
@@ -117,7 +119,9 @@ class BattleListenerLifecycleTests(unittest.TestCase):
 
         members = [
             SimpleNamespace(is_egg=False, current_hp=20, personality_value=111, index=0),  # Treecko, leads
-            SimpleNamespace(is_egg=False, current_hp=15, personality_value=222, index=1),  # Zigzagoon, the planned trainee
+            SimpleNamespace(
+                is_egg=False, current_hp=15, personality_value=222, index=1
+            ),  # Zigzagoon, the planned trainee
         ]
 
         class Party:
@@ -142,7 +146,10 @@ class BattleListenerLifecycleTests(unittest.TestCase):
             patch("modules.modes.util.lead_rotation.get_game_state", return_value=GameState.OVERWORLD),
             patch("modules.modes.util.lead_rotation.battle_is_active", return_value=False),
             patch("modules.modes.util.lead_rotation.get_last_battle_outcome", return_value=BattleOutcome.Won),
-            patch("modules.modes.util.lead_rotation.get_global_script_context", return_value=SimpleNamespace(is_active=False)),
+            patch(
+                "modules.modes.util.lead_rotation.get_global_script_context",
+                return_value=SimpleNamespace(is_active=False),
+            ),
             patch("modules.modes.util.lead_rotation.player_avatar_is_standing_still", return_value=True),
             patch("modules.modes.util.lead_rotation.get_party", return_value=Party()),
             patch("modules.modes.util.lead_rotation.RotatePokemon", return_value=Rotation()),

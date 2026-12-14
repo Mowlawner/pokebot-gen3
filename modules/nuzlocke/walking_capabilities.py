@@ -13,7 +13,9 @@ def walking_capabilities(campaign_state) -> frozenset:
     try:
         from .encounter_catalog import EncounterMethod, campaign_encounter_methods
 
-        return frozenset({"surf"}) if EncounterMethod.SURF in campaign_encounter_methods(campaign_state) else frozenset()
+        return (
+            frozenset({"surf"}) if EncounterMethod.SURF in campaign_encounter_methods(campaign_state) else frozenset()
+        )
     except (AttributeError, ImportError, RuntimeError, TypeError, ValueError, IndexError):
         return frozenset()
 

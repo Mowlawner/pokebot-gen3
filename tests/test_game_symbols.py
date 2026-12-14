@@ -53,13 +53,20 @@ def _names(symbol_file):
     return names
 
 
-@pytest.mark.parametrize("table, symbol_file", [("emerald", "pokeemerald.sym"), ("rs", "pokeruby_rev1.sym"), ("frlg", "pokefirered_rev1.sym")])
+@pytest.mark.parametrize(
+    "table, symbol_file",
+    [("emerald", "pokeemerald.sym"), ("rs", "pokeruby_rev1.sym"), ("frlg", "pokefirered_rev1.sym")],
+)
 def test_every_seeded_name_exists_in_that_games_symbol_table(table, symbol_file):
     path = SYMBOLS / symbol_file
     if not path.exists():
         pytest.skip(f"{symbol_file} is not in the repository")
     names = _names(symbol_file)
-    missing = [(logical, alias.name) for logical, alias in TABLES[table].items() if alias.name is not None and alias.name not in names]
+    missing = [
+        (logical, alias.name)
+        for logical, alias in TABLES[table].items()
+        if alias.name is not None and alias.name not in names
+    ]
     assert missing == []
 
 
@@ -104,7 +111,9 @@ def test_the_ruby_new_game_speech_aliases_follow_the_decompilations_chain():
     assert native_symbol("Task_NewGameBirchSpeech_StartNamingScreen", ruby) == "Task_NewGameSpeech22"
     assert native_symbol("Task_HandleMainMenuInput", ruby) == "Task_MainMenuProcessKeyInput"
     assert native_symbol("Task_DrawFieldMessage", ruby) == "Task_FieldMessageBox"
-    assert native_symbol("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice", ruby) == "Task_NewGameSpeech21"  # Ruby's name menu
+    assert (
+        native_symbol("Task_NewGameBirchSpeech_WaitPressBeforeNameChoice", ruby) == "Task_NewGameSpeech21"
+    )  # Ruby's name menu
 
 
 def test_every_logical_name_resolves_in_emerald_unless_deliberately_unused():
@@ -136,7 +145,9 @@ def test_the_ruby_mart_tasks_are_the_ones_the_upstream_buy_flow_uses():
 
 def test_the_ruby_battle_controller_callbacks_are_the_ones_found_by_source_order_and_probing():
     ruby = rom("AXV")
-    assert native_symbol("OpenPartyMenuToChooseMon", ruby) == "sub_802DF30"  # also seen on the ROM: choosing POKEMON shows it for one frame
+    assert (
+        native_symbol("OpenPartyMenuToChooseMon", ruby) == "sub_802DF30"
+    )  # also seen on the ROM: choosing POKEMON shows it for one frame
     assert native_symbol("WaitForMonSelection", ruby) == "sub_802DF88"
     assert native_symbol("HandleInputChooseAction", ruby) == "sub_802C098"
     assert native_symbol("HandleInputChooseMove", ruby) == "HandleAction_ChooseMove"
@@ -144,4 +155,7 @@ def test_the_ruby_battle_controller_callbacks_are_the_ones_found_by_source_order
 
     # Ruby's battle yes/no is a script command, not a controller callback: there is none to wait for.
     assert native_symbols(("PlayerHandleYesNoBox", "PlayerHandleYesNoInput"), ruby) == ()
-    assert native_symbols(("PlayerHandleYesNoBox", "PlayerHandleYesNoInput"), rom("BPE")) == ("PlayerHandleYesNoBox", "PlayerHandleYesNoInput")
+    assert native_symbols(("PlayerHandleYesNoBox", "PlayerHandleYesNoInput"), rom("BPE")) == (
+        "PlayerHandleYesNoBox",
+        "PlayerHandleYesNoInput",
+    )

@@ -85,7 +85,9 @@ def assess_exposure(
             current < floor, False, floor, f"even at full HP ({total}) {subject} is not safe here: {description}"
         )
     if current < floor:
-        return TrainingHealthAssessment(True, True, floor, f"HP {current}/{total} is below the safe floor: {description}")
+        return TrainingHealthAssessment(
+            True, True, floor, f"HP {current}/{total} is below the safe floor: {description}"
+        )
     return TrainingHealthAssessment(False, True, floor, f"HP {current}/{total} clears the safe floor: {description}")
 
 
@@ -133,7 +135,9 @@ class TrainingLine:
         return self.exposed.floor if self.exposed is not None else None
 
 
-def _survivable_or_unsafe(alone: TrainingHealthAssessment, survival: TrainingHealthAssessment, reason: str) -> TrainingLine:
+def _survivable_or_unsafe(
+    alone: TrainingHealthAssessment, survival: TrainingHealthAssessment, reason: str
+) -> TrainingLine:
     """No efficient line exists: a trainee that survives the table (healed) still trains it, slowly; otherwise it is unsafe.
 
     Safe means "can get through this and probably will not lose anyone", with healing available; it does not mean "not threatened

@@ -113,7 +113,9 @@ def find_forced_trainers(
     # trainers (Route 104's south half, in supervised run 8, is cut off by geometry) and one search replaces one per trainer.
     if not reachable(frozenset(candidates)):
         return (), candidates, False
-    single = tuple(trainer_id for trainer_id in candidates if len(candidates) > 1 and reachable(frozenset({trainer_id})))
+    single = tuple(
+        trainer_id for trainer_id in candidates if len(candidates) > 1 and reachable(frozenset({trainer_id}))
+    )
     if single:
         return single, candidates, False
     if len(candidates) == 1:

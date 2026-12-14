@@ -15,13 +15,17 @@ class FakeLocation(MapLocation):
 
     @property
     def tile_type(self):
-        with patch.object(map_module, "context", SimpleNamespace(rom=SimpleNamespace(is_rs=False, is_emerald=True, is_frlg=False))):
+        with patch.object(
+            map_module, "context", SimpleNamespace(rom=SimpleNamespace(is_rs=False, is_emerald=True, is_frlg=False))
+        ):
             return map_module._get_tile_type_name(self._behavior)
 
 
 def emerald_surfable(behavior):
     location = FakeLocation(behavior)
-    with patch.object(map_module, "context", SimpleNamespace(rom=SimpleNamespace(is_rs=False, is_emerald=True, is_frlg=False))):
+    with patch.object(
+        map_module, "context", SimpleNamespace(rom=SimpleNamespace(is_rs=False, is_emerald=True, is_frlg=False))
+    ):
         return location.is_surfable
 
 

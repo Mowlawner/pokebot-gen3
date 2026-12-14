@@ -28,7 +28,11 @@ def test_a_profile_is_found_by_the_roms_game_code_and_unknown_games_have_none():
     assert profile_for_game_code("BPE") is EMERALD and profile_for_game_code("bpe") is EMERALD
     assert profile_for_game_code("AXV") is RUBY and profile_for_game_code("AXP") is SAPPHIRE
     assert profile_for_game_code("BPEE") is EMERALD  # the full four-letter code works too
-    assert profile_for_game_code("XXX") is None and profile_for_game_code(None) is None and profile_for_game_code("") is None
+    assert (
+        profile_for_game_code("XXX") is None
+        and profile_for_game_code(None) is None
+        and profile_for_game_code("") is None
+    )
     assert profile_for_rom(SimpleNamespace(game_code="BPE")) is EMERALD
 
 
@@ -40,7 +44,9 @@ def test_every_game_code_belongs_to_exactly_one_profile():
 def test_every_shipped_game_can_run_the_campaign_and_an_unknown_rom_fails_closed():
     """All five games reach the first badge (validated on one commit, runs 62-66), so none is gated; a ROM with no profile is still refused."""
 
-    assert [profile.profile_id for profile in PROFILES if profile.campaign_supported] == [profile.profile_id for profile in PROFILES]
+    assert [profile.profile_id for profile in PROFILES if profile.campaign_supported] == [
+        profile.profile_id for profile in PROFILES
+    ]
     assert require_campaign_profile(SimpleNamespace(game_code="BPE")) is EMERALD
     assert require_campaign_profile(SimpleNamespace(game_code="AXV")) is RUBY
     with pytest.raises(UnsupportedGameError, match="no game profile"):
@@ -48,12 +54,19 @@ def test_every_shipped_game_can_run_the_campaign_and_an_unknown_rom_fails_closed
 
 
 def test_an_unverified_layout_raises_instead_of_guessing():
-    assert EMERALD.party_entry_size(0) == 8 and EMERALD.party_entry_size(1) == 16 and EMERALD.party_entry_size(3 | 4) == 16  # only the low two bits count
+    assert (
+        EMERALD.party_entry_size(0) == 8 and EMERALD.party_entry_size(1) == 16 and EMERALD.party_entry_size(3 | 4) == 16
+    )  # only the low two bits count
     with pytest.raises(UnverifiedLayoutError):
         GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False).party_entry_size(0)
     assert FIRERED.party_entry_size(0) == 8 and FIRERED.party_entry_size(1) == 16  # read from the FireRed Rev 1 ROM
     assert SAPPHIRE.party_entry_size(0) == 8 and SAPPHIRE.party_entry_size(1) == 16  # read from the Sapphire Rev 0 ROM
-    assert GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False).trainer_party_entry_sizes == (None, None, None, None)
+    assert GameProfile("x", "X", "rse", frozenset({"XXX"}), "r", None, False).trainer_party_entry_sizes == (
+        None,
+        None,
+        None,
+        None,
+    )
 
 
 # -- against the ROMs ------------------------------------------------------------------------------------------------------------
@@ -95,7 +108,9 @@ def _clean(rom, pointer, count, entry_size):
     blob = rom[pointer - BASE : pointer - BASE + count * entry_size]
     if len(blob) != count * entry_size:
         return False
-    return all(1 <= _u16(blob, i * entry_size + 2) <= 100 and 1 <= _u16(blob, i * entry_size + 4) <= 439 for i in range(count))
+    return all(
+        1 <= _u16(blob, i * entry_size + 2) <= 100 and 1 <= _u16(blob, i * entry_size + 4) <= 439 for i in range(count)
+    )
 
 
 GAMES = [
@@ -105,7 +120,9 @@ GAMES = [
 
 
 @pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
-def test_the_profiles_party_layout_parses_every_trainer_in_the_rom_and_the_other_sizes_do_not(profile, code, version, symbol_file, trainers):
+def test_the_profiles_party_layout_parses_every_trainer_in_the_rom_and_the_other_sizes_do_not(
+    profile, code, version, symbol_file, trainers
+):
     rom = _rom(code, version)
     if rom is None:
         pytest.skip(f"no {profile.display_name} ROM in roms/")
@@ -119,7 +136,9 @@ def test_the_profiles_party_layout_parses_every_trainer_in_the_rom_and_the_other
         if count == 0 or count > 6 or not (BASE <= pointer < 0x0A000000):
             continue
         seen[flags] += 1
-        assert _clean(rom, pointer, count, profile.party_entry_size(flags)), f"{profile.display_name} trainer {index} (flags {flags}) does not parse"
+        assert _clean(
+            rom, pointer, count, profile.party_entry_size(flags)
+        ), f"{profile.display_name} trainer {index} (flags {flags}) does not parse"
         if flags == 1 and not _clean(rom, pointer, count, 14):
             wrong_somewhere[1] = True
     assert all(seen.values()), "the ROM should use all four party layouts"
@@ -127,7 +146,9 @@ def test_the_profiles_party_layout_parses_every_trainer_in_the_rom_and_the_other
 
 
 @pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
-def test_the_gym_leader_class_is_what_the_rom_says_for_roxanne_and_norman(profile, code, version, symbol_file, trainers):
+def test_the_gym_leader_class_is_what_the_rom_says_for_roxanne_and_norman(
+    profile, code, version, symbol_file, trainers
+):
     rom = _rom(code, version)
     if rom is None:
         pytest.skip(f"no {profile.display_name} ROM in roms/")
@@ -136,7 +157,9 @@ def test_the_gym_leader_class_is_what_the_rom_says_for_roxanne_and_norman(profil
 
 
 @pytest.mark.parametrize("profile, code, version, symbol_file, trainers", GAMES)
-def test_the_trainer_catalog_in_strict_mode_reads_every_trainer_as_the_rom_lays_it_out(profile, code, version, symbol_file, trainers):
+def test_the_trainer_catalog_in_strict_mode_reads_every_trainer_as_the_rom_lays_it_out(
+    profile, code, version, symbol_file, trainers
+):
     from modules.trainer_catalog import parse_trainer_catalog
 
     rom = _rom(code, version)
@@ -170,7 +193,9 @@ def test_chips_whole_custom_moves_party_is_read_as_the_rom_has_it():
         pytest.skip("no Emerald ROM in roms/")
     table = _table(rom, "pokeemerald.sym")
     catalog = parse_trainer_catalog(
-        table, party_reader=lambda address, size: rom[address - BASE : address - BASE + size], entry_sizes=EMERALD.trainer_party_entry_sizes
+        table,
+        party_reader=lambda address, size: rom[address - BASE : address - BASE + size],
+        entry_sizes=EMERALD.trainer_party_entry_sizes,
     )
     # The legacy 14-byte read gave this party's second Pokémon as species 246 at Level 201.
     party = catalog[45].party
@@ -187,8 +212,14 @@ def test_adjacent_party_arrays_are_exactly_count_times_size_apart(profile, code,
         pytest.skip(f"no {profile.display_name} ROM in roms/")
     table = _table(rom, symbol_file)
     arrays = sorted(
-        {(_u32(table[i * 40 : i * 40 + 40], 36), _u32(table[i * 40 : i * 40 + 40], 32) * profile.party_entry_size(table[i * 40]))
-         for i in range(trainers) if _u32(table[i * 40 : i * 40 + 40], 32)}
+        {
+            (
+                _u32(table[i * 40 : i * 40 + 40], 36),
+                _u32(table[i * 40 : i * 40 + 40], 32) * profile.party_entry_size(table[i * 40]),
+            )
+            for i in range(trainers)
+            if _u32(table[i * 40 : i * 40 + 40], 32)
+        }
     )
     assert all(following - pointer == size for (pointer, size), (following, _) in zip(arrays, arrays[1:]))
 
@@ -209,7 +240,9 @@ def test_emerald_data_is_never_selected_for_a_rom_that_is_merely_rse():
     from modules.nuzlocke.campaign_reachability import _default_access_requirements
     from modules.modes import campaign as campaign_mode
 
-    unknown = SimpleNamespace(game_code="ZZZ", is_rse=True, is_rs=True, is_emerald=False)  # RSE-shaped, but no profile (a hack, a bad dump)
+    unknown = SimpleNamespace(
+        game_code="ZZZ", is_rse=True, is_rs=True, is_emerald=False
+    )  # RSE-shaped, but no profile (a hack, a bad dump)
     emerald = SimpleNamespace(game_code="BPE", is_rse=True, is_rs=False, is_emerald=True)
     from unittest.mock import patch
 
@@ -245,7 +278,11 @@ def test_a_game_being_ported_runs_only_when_a_developer_opts_in(monkeypatch):
     from modules import game_profile
     from modules.game_profile import campaign_profile_for, experimental_profile_ids
 
-    monkeypatch.setattr(game_profile, "PROFILES", tuple(dataclasses.replace(p, campaign_supported=False) if p is RUBY else p for p in PROFILES))
+    monkeypatch.setattr(
+        game_profile,
+        "PROFILES",
+        tuple(dataclasses.replace(p, campaign_supported=False) if p is RUBY else p for p in PROFILES),
+    )
     ruby = SimpleNamespace(game_code="AXV")
     monkeypatch.delenv("POKEBOT_EXPERIMENTAL_GAME_PROFILES", raising=False)
     assert experimental_profile_ids() == frozenset() and campaign_profile_for(ruby) is None

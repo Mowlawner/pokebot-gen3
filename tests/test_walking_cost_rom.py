@@ -1,8 +1,8 @@
 """Tile-checked walking costs on real Emerald maps (emulator tier: needs the ROM and the static map build).
 
 Route 104 is one map whose north and south parts are joined only through Petalburg Woods; Route 110's trainers cannot be reached
-from Route 103 without Surf except by a very long land route the static tiles cannot confirm (one connection on it has no
-standable source tile).
+from Route 103 without Surf except by a very long land route (~8x the Surf cost). That route used to be refused because one
+connection on it read as "cannot tell"; since aa78e939 an edge's tiles are judged, so the land route is priced instead.
 """
 
 import pytest
@@ -60,5 +60,6 @@ def test_route_110_from_route_103_needs_surf_and_is_direct_with_it(graph):
     source = (ROUTE_103, (11, 21))
     without = graph.walking_cost(source, target)
     with_surf = graph.walking_cost(source, target, frozenset({"surf"}))
-    assert without.status != "reachable"  # never "reachable": the only land route has a leg the tiles cannot confirm
+    assert without.status == "reachable" and len(without.route.maps) > 8  # the long way round, through many maps
+    assert without.cost > 5 * with_surf.cost
     assert with_surf.status == "reachable" and with_surf.route.maps == (ROUTE_103, ROUTE_110)

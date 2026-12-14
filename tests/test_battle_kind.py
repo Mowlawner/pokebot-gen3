@@ -19,16 +19,12 @@ class BattleKindTests(unittest.TestCase):
         self.assertIs(self.kind(is_trainer=True, objective="capture"), BattleKind.TRAINER)
 
     def test_capture_objective_with_a_ball_is_a_wild_capture(self):
-        result = classify_battle(
-            objective="capture", is_trainer=False, capture_target=True, capture_available=True
-        )
+        result = classify_battle(objective="capture", is_trainer=False, capture_target=True, capture_available=True)
         self.assertIs(result.kind, BattleKind.WILD_CAPTURE)
         self.assertIn("ball", result.reason)
 
     def test_capture_target_without_a_ball_is_a_defeat_with_that_reason(self):
-        result = classify_battle(
-            objective="defeat", is_trainer=False, capture_target=True, capture_available=False
-        )
+        result = classify_battle(objective="defeat", is_trainer=False, capture_target=True, capture_available=False)
         self.assertIs(result.kind, BattleKind.WILD_DEFEAT)
         self.assertIn("no usable ball", result.reason)
 

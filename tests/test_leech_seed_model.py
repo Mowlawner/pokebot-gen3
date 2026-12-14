@@ -18,7 +18,14 @@ TACKLE = SearchMove(0, "Tackle", 3, 4, 1.0, 0)
 
 
 def state(**kw):
-    base = dict(player_hp=20, player_max_hp=32, opponent_hp=40, opponent_max_hp=40, player_moves=(TACKLE, SEED), opponent_moves=(TACKLE,))
+    base = dict(
+        player_hp=20,
+        player_max_hp=32,
+        opponent_hp=40,
+        opponent_max_hp=40,
+        player_moves=(TACKLE, SEED),
+        opponent_moves=(TACKLE,),
+    )
     base.update(kw)
     return SearchState(**base)
 
@@ -62,10 +69,25 @@ def test_with_setup_moves_kept_the_search_weighs_leech_seed_against_the_attacks(
     attack = PlannerMove(0, "Tackle", 1, 2)
     seed = PlannerMove(2, "Leech Seed", 0, 0, effect="LEECH_SEED")
     context = PlannerContext(
-        active_name="Alejandro", active_hp=29, active_max_hp=29, opponent_name="Onix", opponent_hp=120, opponent_max_hp=120,
-        moves=(attack, seed), switches=(), opponent_moves=(PlannerOpponentMove("Tackle", 1, 2),), active_speed=10, opponent_speed=5,
-        is_trainer=True, is_wild=False, can_switch=False, campaign_owned=True, opponent_response_facts_complete=True,
-        battle_objective="defeat", active_party_index=0, experience_reward=60,
+        active_name="Alejandro",
+        active_hp=29,
+        active_max_hp=29,
+        opponent_name="Onix",
+        opponent_hp=120,
+        opponent_max_hp=120,
+        moves=(attack, seed),
+        switches=(),
+        opponent_moves=(PlannerOpponentMove("Tackle", 1, 2),),
+        active_speed=10,
+        opponent_speed=5,
+        is_trainer=True,
+        is_wild=False,
+        can_switch=False,
+        campaign_owned=True,
+        opponent_response_facts_complete=True,
+        battle_objective="defeat",
+        active_party_index=0,
+        experience_reward=60,
     )
     base = battle_planner._CAMPAIGN_SEARCH_CONFIG
     try:

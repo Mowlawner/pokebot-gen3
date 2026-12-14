@@ -17,11 +17,7 @@ def _party_member_for_battler(battler: Any, party: Iterable[Any] | None) -> Any 
         return party[index]
     except (IndexError, KeyError, TypeError):
         try:
-            return next(
-                member
-                for member in party
-                if getattr(member, "index", None) == index
-            )
+            return next(member for member in party if getattr(member, "index", None) == index)
         except (StopIteration, TypeError):
             return None
 

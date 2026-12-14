@@ -8,7 +8,6 @@ from pathlib import Path
 from modules.nuzlocke.gate_discovery import scan_source_tree
 from modules.overworld import TriggerObservation, evaluate_trigger_condition
 
-
 SOURCE_REVISION = "5eff78649e7170a877b961ef0b3da13b81a16038"
 
 
@@ -143,7 +142,12 @@ class EmeraldStateGuardFixtureTests(unittest.TestCase):
 
         self.assertEqual(
             {
-                (candidate.guard_value, dict(candidate.metadata)["x"], dict(candidate.metadata)["y"], dict(candidate.metadata)["script"])
+                (
+                    candidate.guard_value,
+                    dict(candidate.metadata)["x"],
+                    dict(candidate.metadata)["y"],
+                    dict(candidate.metadata)["script"],
+                )
                 for candidate in candidates
             },
             {
@@ -155,7 +159,10 @@ class EmeraldStateGuardFixtureTests(unittest.TestCase):
         )
         save_birch = next(candidate for candidate in candidates if candidate.guard_value == "1")
         self.assertTrue(
-            any(action.symbol == "LittlerootTown_EventScript_GoSaveBirchTrigger" for action in save_birch.producer_actions)
+            any(
+                action.symbol == "LittlerootTown_EventScript_GoSaveBirchTrigger"
+                for action in save_birch.producer_actions
+            )
         )
         self.assertTrue(any(action.value == "2" for action in save_birch.producer_actions))
 

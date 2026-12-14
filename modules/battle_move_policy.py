@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 _CAPTURE_STATUS_NAMES = frozenset({"SLEEP", "PARALYZE", "PARALYSIS", "YAWN"})
 _UNSAFE_DAMAGE_OVER_TIME = frozenset({"POISON", "TOXIC", "BURN", "LEECH_SEED", "LEECHSEEDED"})
 

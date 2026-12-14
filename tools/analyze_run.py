@@ -29,7 +29,13 @@ def load_events(path: Path) -> list[dict]:
         return events
     flat = " ".join(text.split("\n"))
     for match in re.finditer(r"\b([A-Z][A-Z0-9]*_[A-Z0-9_]+): ([^╭│╰]{0,600})", flat):
-        events.append({"kind": match.group(1), "text": match.group(2), "fields": dict(re.findall(r"(\w+)=('[^']*'|\S+)", match.group(2)))})
+        events.append(
+            {
+                "kind": match.group(1),
+                "text": match.group(2),
+                "fields": dict(re.findall(r"(\w+)=('[^']*'|\S+)", match.group(2))),
+            }
+        )
     return events
 
 
@@ -45,23 +51,36 @@ def summarize(events: list[dict], tail: int = 8) -> str:
     kinds = Counter(event["kind"] for event in events)
     stamps = [datetime.fromisoformat(event["t"]) for event in events if "t" in event]
     if stamps:
-        out.append(f"span: {stamps[0].astimezone():%H:%M:%S} -> {stamps[-1].astimezone():%H:%M:%S} ({(stamps[-1] - stamps[0]).total_seconds():.0f} s), {len(events)} events")
+        out.append(
+            f"span: {stamps[0].astimezone():%H:%M:%S} -> {stamps[-1].astimezone():%H:%M:%S} ({(stamps[-1] - stamps[0]).total_seconds():.0f} s), {len(events)} events"
+        )
     out.append("kinds: " + ", ".join(f"{kind}={count}" for kind, count in kinds.most_common(14)))
     slow = []
     for event in events:
         fields = event.get("fields", {})
         seconds = number(fields, "duration_s") if event["kind"] == "FRAME_STALL" else number(fields, "elapsed_s")
         if seconds is not None and event["kind"] in {"FRAME_STALL", "CAMPAIGN_CONTROLLER_SLOW_STEP"}:
-            slow.append((seconds, event["kind"], event.get("frame"), event.get("t", "")[11:19], fields.get("objective", "")))
+            slow.append(
+                (seconds, event["kind"], event.get("frame"), event.get("t", "")[11:19], fields.get("objective", ""))
+            )
     if slow:
         out.append("longest stalls / slow steps:")
         for seconds, kind, frame, when, objective in sorted(slow, reverse=True)[:6]:
             out.append(f"  {seconds:6.1f}s {kind:32s} frame={frame} at {when} {objective}")
-    rates = [(number(e["fields"], "fps"), number(e["fields"], "best_recent")) for e in events if e["kind"] == "SLOW_RATE"]
+    rates = [
+        (number(e["fields"], "fps"), number(e["fields"], "best_recent")) for e in events if e["kind"] == "SLOW_RATE"
+    ]
     rates = [(a, b) for a, b in rates if a is not None and b]
     if rates:
-        out.append(f"slow-rate windows: {len(rates)}, lowest {min(a for a, _ in rates):.0f} fps, median ratio {sorted(a / b for a, b in rates)[len(rates) // 2]:.2f}")
-    for flag in ("CAMPAIGN_NO_PROGRESS", "CAMPAIGN_RECOVERY_STALLED", "CAMPAIGN_TACTICAL_EXCEPTION", "CAMPAIGN_CONTROLLER_STALLED"):
+        out.append(
+            f"slow-rate windows: {len(rates)}, lowest {min(a for a, _ in rates):.0f} fps, median ratio {sorted(a / b for a, b in rates)[len(rates) // 2]:.2f}"
+        )
+    for flag in (
+        "CAMPAIGN_NO_PROGRESS",
+        "CAMPAIGN_RECOVERY_STALLED",
+        "CAMPAIGN_TACTICAL_EXCEPTION",
+        "CAMPAIGN_CONTROLLER_STALLED",
+    ):
         if kinds.get(flag):
             out.append(f"WARNING {flag} x{kinds[flag]}")
     out.append("last events:")

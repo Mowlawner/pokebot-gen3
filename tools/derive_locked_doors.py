@@ -19,9 +19,15 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     game = detect_game(sys.argv[1])
     tiles = derive_locked_tiles(sys.argv[1], game)
-    print(f"{len(tiles)} locked tiles from {tiles[0].game} {tiles[0].source_revision[:12]} ({tiles[0].scanner_version})" if tiles else "none")
+    print(
+        f"{len(tiles)} locked tiles from {tiles[0].game} {tiles[0].source_revision[:12]} ({tiles[0].scanner_version})"
+        if tiles
+        else "none"
+    )
     for tile in tiles:
-        print(f"  {tile.map_const:30s} ({tile.x:3d},{tile.y:3d}) {tile.script:52s} while {tile.variable} {tile.operator} {tile.value}")
+        print(
+            f"  {tile.map_const:30s} ({tile.x:3d},{tile.y:3d}) {tile.script:52s} while {tile.variable} {tile.operator} {tile.value}"
+        )
     if "--write" in sys.argv:
         target = artifact_path(game)
         target.write_text(locked_tiles_to_json(tiles))

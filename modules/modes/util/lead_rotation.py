@@ -14,7 +14,6 @@ from modules.tasks import get_global_script_context
 from modules.battle_state import battle_is_active, get_last_battle_outcome, BattleOutcome
 from modules.nuzlocke.field_lead import CampaignFieldLeadContext
 
-
 _LEAD_HANDOFF_TIMEOUT_FRAMES = 30
 _LEAD_MENU_TIMEOUT_FRAMES = 300
 
@@ -51,9 +50,7 @@ class CampaignTrainerLeadFailure(RuntimeError):
         self.trainer_id = trainer_id
         self.phase = failure.phase
         self.reason = failure.reason
-        super().__init__(
-            f"trainer lead rotation failed for {trainer_id!r} during {failure.phase}: {failure.reason}"
-        )
+        super().__init__(f"trainer lead rotation failed for {trainer_id!r} during {failure.phase}: {failure.reason}")
 
 
 def ensure_campaign_field_lead(strategy, field_context: CampaignFieldLeadContext, *, reason: str):
@@ -376,11 +373,7 @@ def _party_slot_label(party_slots: tuple[object, ...], index: int | None) -> str
         species_value = getattr(pokemon, "species", None)
         species = getattr(species_value, "name", None) or str(species_value or "unknown")
     nickname = getattr(pokemon, "nickname", None)
-    identity = (
-        f'{species} "{nickname}"'
-        if nickname and str(nickname).casefold() != species.casefold()
-        else species
-    )
+    identity = f'{species} "{nickname}"' if nickname and str(nickname).casefold() != species.casefold() else species
     level = getattr(pokemon, "level", None)
     return f"{identity} Lv{level}" if level is not None else identity
 

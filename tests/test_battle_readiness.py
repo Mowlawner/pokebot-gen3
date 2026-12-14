@@ -54,15 +54,15 @@ def test_unready_required_trainer_is_not_engaged_by_navigation_policy():
     result = SearchResult(0, "Tackle", 0, 0.4, 0.6, 0.6, ("Tackle", "FAINT"))
     readiness = assess_battle_readiness(type("Checkpoint", (), {"checkpoint_id": "route102:first_poochyena"})(), result)
 
-    assert choose_trainer_mode(
-        TrainerPolicyInput(trainer_required=True, battle_readiness=readiness)
-    ) is TrainerMode.AVOID
+    assert (
+        choose_trainer_mode(TrainerPolicyInput(trainer_required=True, battle_readiness=readiness)) is TrainerMode.AVOID
+    )
 
 
 def test_encounter_seeking_never_silently_accepts_a_blocking_trainer():
-    assert choose_trainer_mode(
-        TrainerPolicyInput(seeking_encounter=True, trainer_blocks_route=True)
-    ) is TrainerMode.AVOID
+    assert (
+        choose_trainer_mode(TrainerPolicyInput(seeking_encounter=True, trainer_blocks_route=True)) is TrainerMode.AVOID
+    )
 
 
 def test_route_exposed_known_trainer_uses_the_same_preparation_gate_as_explicit_goal():

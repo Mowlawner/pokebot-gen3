@@ -37,7 +37,10 @@ def test_a_registry_story_trainer_still_resolves_and_an_unparseable_id_falls_bac
     from modules.trainer_checkpoints import KNOWN_TRAINER_CHECKPOINTS
 
     registry = next(cp for cp in KNOWN_TRAINER_CHECKPOINTS if cp.trainer_affordance_id == "trainer:(0, 17):2")
-    assert controller_for((RUSTBORO, (1, 1)))._trainer_map_for_goal(None, registry.trainer_affordance_id) == registry.map_id
+    assert (
+        controller_for((RUSTBORO, (1, 1)))._trainer_map_for_goal(None, registry.trainer_affordance_id)
+        == registry.map_id
+    )
     # a script-owned id has no map in its text and is not a registry trainer: the objective's destination is the only hint left
     assert controller_for((WOODS, (4, 14)))._trainer_map_for_goal(None, "devon_goods_researcher") == WOODS
     assert controller_for(RUSTBORO)._trainer_map_for_goal(None, "no_such_trainer") == RUSTBORO

@@ -64,6 +64,12 @@ class BotContext:
         self.debug_stutter_trace: bool = False
         self.stutter_trace_threshold_ms: float = 50.0
         self.stutter_trace = None
+        # Opt-in per-frame work log (``--frame-time-log``); ``None`` when off.
+        self.debug_frame_time_log: bool = False
+        self.frame_time_threshold_ms: float = 16.7
+        self.frame_time_log = None
+        # ``--verbose-console``: also print the Rich panels and ``KIND:`` diagnostics (default: the narrator's plain lines only).
+        self.verbose_console: bool = False
         self.testing: bool = False
         self.battle_decision_source: str | None = None
         self.battle_decision_detail: str | None = None
@@ -239,7 +245,8 @@ class BotContext:
 
     def _report_manual_mode(self, previous_mode: str) -> None:
         """Say why the bot stopped (always on): the reason lives in ``message`` and was never logged, so a run that went Manual overnight left
-        nothing but a frame rate of 60 (live run 41: ``new_move: stop`` met a move-learning prompt in an evolution scene)."""
+        nothing but a frame rate of 60 (live run 41: ``new_move: stop`` met a move-learning prompt in an evolution scene).
+        """
 
         try:
             import traceback

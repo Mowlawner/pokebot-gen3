@@ -19,8 +19,22 @@ from pathlib import Path
 
 _LABEL = re.compile(r"^([A-Za-z0-9_]+)::?\s*(?:@.*)?$")
 _COMMAND = re.compile(r"^\s+([a-z_0-9]+)\b\s*(.*?)\s*(?:@.*)?$")
-_FOLLOW = {"call", "goto", "call_if_set", "call_if_unset", "goto_if_set", "goto_if_unset", "call_if_eq", "call_if_ne",
-           "goto_if_eq", "goto_if_ne", "goto_if_lt", "goto_if_ge", "goto_if_gt", "goto_if_le"}
+_FOLLOW = {
+    "call",
+    "goto",
+    "call_if_set",
+    "call_if_unset",
+    "goto_if_set",
+    "goto_if_unset",
+    "call_if_eq",
+    "call_if_ne",
+    "goto_if_eq",
+    "goto_if_ne",
+    "goto_if_lt",
+    "goto_if_ge",
+    "goto_if_gt",
+    "goto_if_le",
+}
 _SETTERS = {"setflag": 0, "setvar": 0, "addvar": 0}
 MAX_DEPTH = 5
 _SCRATCH = ("VAR_0x", "VAR_RESULT", "VAR_TEMP_")  # script scratch variables, never completion evidence
@@ -42,8 +56,13 @@ class ScriptedBattle:
 
     def to_dict(self) -> dict:
         return {
-            "map": self.map_id, "event": self.event, "script": self.entry_script, "trainers": list(self.trainers),
-            "sets": list(self.sets), "covered_by": self.covered_by, "guards": list(self.guards),
+            "map": self.map_id,
+            "event": self.event,
+            "script": self.entry_script,
+            "trainers": list(self.trainers),
+            "sets": list(self.sets),
+            "covered_by": self.covered_by,
+            "guards": list(self.guards),
             "sets_after_battle": list(self.sets_after_battle),
         }
 
@@ -127,7 +146,11 @@ def scan(source_root: str | Path, known_checkpoints=()) -> tuple[ScriptedBattle,
         except ValueError:
             continue
         events = [("coord_event", event.get("script")) for event in data.get("coord_events") or ()]
-        events += [("bg_event", event.get("script")) for event in data.get("bg_events") or () if event.get("type") == "sign" or event.get("script")]
+        events += [
+            ("bg_event", event.get("script"))
+            for event in data.get("bg_events") or ()
+            if event.get("type") == "sign" or event.get("script")
+        ]
         # An object that fights but has no trainer type is a story battle started by interaction (the rival, a gym
         # leader, a Team Aqua grunt in a tunnel), not a sight-line trainer; sight-line trainers are derived generically.
         events += [
@@ -145,9 +168,15 @@ def scan(source_root: str | Path, known_checkpoints=()) -> tuple[ScriptedBattle,
             if trainers:
                 results.append(
                     ScriptedBattle(
-                        data.get("name", map_json.parent.name), data.get("id", ""), kind, entry,
-                        tuple(dict.fromkeys(trainers)), tuple(dict.fromkeys(sets)), known_by_script.get(entry),
-                        tuple(dict.fromkeys(state["guards"])), tuple(dict.fromkeys(state["after"])),
+                        data.get("name", map_json.parent.name),
+                        data.get("id", ""),
+                        kind,
+                        entry,
+                        tuple(dict.fromkeys(trainers)),
+                        tuple(dict.fromkeys(sets)),
+                        known_by_script.get(entry),
+                        tuple(dict.fromkeys(state["guards"])),
+                        tuple(dict.fromkeys(state["after"])),
                     )
                 )
     return tuple(sorted(results, key=lambda item: (item.map_id, item.entry_script)))

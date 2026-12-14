@@ -65,7 +65,9 @@ _PLAYER_NAME_TASKS = {
     "Task_NewGameBirchSpeech_CreateNameYesNo",
     "Task_NewGameBirchSpeech_ProcessNameYesNoMenu",
 }
-_CLOCK_CONFIRM_TASKS = {"Task_SetClock_HandleConfirmInput"}  # Emerald's name; Ruby's task is reported by ``ruby_opening_observation``
+_CLOCK_CONFIRM_TASKS = {
+    "Task_SetClock_HandleConfirmInput"
+}  # Emerald's name; Ruby's task is reported by ``ruby_opening_observation``
 _READY_TASKS = {
     "Task_NewGameBirchSpeech_ProcessNameYesNoMenu",
     "Task_HandleYesNoInput",

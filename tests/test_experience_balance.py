@@ -54,7 +54,9 @@ def published(balance, reward=60, targets=None):
         patch.object(nlb, "_training_target_blocks", return_value=False),
         patch.object(nlb.NuzlockeLevelBalancingBattleStrategy, "_read_sent_pokes_to_opponent", return_value=()),
     ):
-        nlb.NuzlockeLevelBalancingBattleStrategy._publish_expectiminimax_experience_facts(SimpleNamespace(), balance=balance)
+        nlb.NuzlockeLevelBalancingBattleStrategy._publish_expectiminimax_experience_facts(
+            SimpleNamespace(), balance=balance
+        )
     return dict(fake_context.battle_experience_values)
 
 

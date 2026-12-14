@@ -1,0 +1,3 @@
+# Ignore the one-off whole-tree Black reformat in 'git blame'. Enable with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+dc8e59b1ff8285cc9bb47dd664f80e9e85ed7594

@@ -48,7 +48,11 @@ def apply_battle_scene_preference(*, force: bool = False) -> bool:
 
         profile = profile_for_rom(context.rom)
         # Only a game whose option byte and bit were checked (Emerald, FireRed and LeafGreen, on the emulator); Ruby and Sapphire are believed to match but are not verified.
-        if animations_wanted() or profile is None or profile.battle_scene_option != (OPTIONS_BYTE_OFFSET, BATTLE_SCENE_OFF_BIT):
+        if (
+            animations_wanted()
+            or profile is None
+            or profile.battle_scene_option != (OPTIONS_BYTE_OFFSET, BATTLE_SCENE_OFF_BIT)
+        ):
             return False
         from modules.memory import GameState, get_game_state, get_save_block, write_to_save_block
 

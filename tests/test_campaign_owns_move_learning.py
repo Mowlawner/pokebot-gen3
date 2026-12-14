@@ -10,15 +10,22 @@ from modules.battle_strategies.campaign import CampaignExpectiminimaxStrategy
 
 def move(name, power=0):
     return SimpleNamespace(
-        name=name, base_power=power, accuracy=1.0, effect="HIT", secondary_accuracy=0.0,
-        type=SimpleNamespace(name="Normal"), pp=20, tm_hm=None,
+        name=name,
+        base_power=power,
+        accuracy=1.0,
+        effect="HIT",
+        secondary_accuracy=0.0,
+        type=SimpleNamespace(name="Normal"),
+        pp=20,
+        tm_hm=None,
     )
 
 
 def pokemon():
     moves = (move("Tackle", 35), move("Scratch", 40), move("Growl"), move("Tail Whip"))
     return SimpleNamespace(
-        name="Dustox", moves=tuple(SimpleNamespace(move=item) for item in moves),
+        name="Dustox",
+        moves=tuple(SimpleNamespace(move=item) for item in moves),
         species=SimpleNamespace(types=(SimpleNamespace(name="Bug"),)),
     )
 
@@ -47,17 +54,28 @@ def test_the_owners_block_list_still_applies():
 def _pool():
     from modules import move_ranking as mr
 
-    foe = mr.Fighter("Foe", (SimpleNamespace(name="Normal"),), 10, 40, SimpleNamespace(speed=5, attack=10, defence=10), None)
+    foe = mr.Fighter(
+        "Foe", (SimpleNamespace(name="Normal"),), 10, 40, SimpleNamespace(speed=5, attack=10, defence=10), None
+    )
     return [mr.Opponent("wild Foe L10", foe, (move("Tackle", 35),), 1.0, False)]
 
 
 def _ranking_patches(fake_context, lines, pool):
     return (
         patch("modules.battle_strategies.campaign.context", fake_context),
-        patch("modules.battle_strategies.campaign.print_always", lambda message: lines.append(message() if callable(message) else message)),
+        patch(
+            "modules.battle_strategies.campaign.print_always",
+            lambda message: lines.append(message() if callable(message) else message),
+        ),
         patch("modules.nuzlocke.move_ranking_pool.build_pool", return_value=pool),
-        patch("modules.trainer_readiness._damage_range", lambda mv, attacker, defender: (mv.base_power, mv.base_power, mv.base_power * 2)),
-        patch("modules.nuzlocke.campaign_controller.runtime_campaign_state", return_value=SimpleNamespace(campaign_facts=None)),
+        patch(
+            "modules.trainer_readiness._damage_range",
+            lambda mv, attacker, defender: (mv.base_power, mv.base_power, mv.base_power * 2),
+        ),
+        patch(
+            "modules.nuzlocke.campaign_controller.runtime_campaign_state",
+            return_value=SimpleNamespace(campaign_facts=None),
+        ),
         patch("modules.pokemon_party.get_party", return_value=[]),
     )
 
@@ -80,7 +98,9 @@ def test_a_failing_model_still_answers_the_prompt_and_says_which_path_answered()
     fake_context = SimpleNamespace(config=config, message="", set_manual_mode=Mock())
     lines = []
     patches = _ranking_patches(fake_context, lines, _pool())
-    with patches[0], patches[1], patch("modules.nuzlocke.move_ranking_pool.decide", side_effect=RuntimeError("no facts")), patches[4], patches[5]:
+    with patches[0], patches[1], patch(
+        "modules.nuzlocke.move_ranking_pool.decide", side_effect=RuntimeError("no facts")
+    ), patches[4], patches[5]:
         index = CampaignExpectiminimaxStrategy().which_move_should_be_replaced(pokemon(), move("Gust", 40))
 
     assert index in (2, 3, 4)

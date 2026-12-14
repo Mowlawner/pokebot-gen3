@@ -37,7 +37,9 @@ class Relaxation:
 def blocked_members(levels: dict, targets: dict) -> list:
     """Identities at or above their own target: the members that may not take part."""
 
-    return [identity for identity, target in targets.items() if identity in levels and int(levels[identity]) >= int(target)]
+    return [
+        identity for identity, target in targets.items() if identity in levels and int(levels[identity]) >= int(target)
+    ]
 
 
 def relax_weakest_blocked(levels: dict, targets: dict, cap: int | None, names: dict | None = None) -> Relaxation | None:
@@ -48,7 +50,10 @@ def relax_weakest_blocked(levels: dict, targets: dict, cap: int | None, names: d
     """
 
     names = names or {}
-    candidates = sorted(blocked_members(levels, targets), key=lambda identity: (int(levels[identity]), int(targets[identity]), repr(identity)))
+    candidates = sorted(
+        blocked_members(levels, targets),
+        key=lambda identity: (int(levels[identity]), int(targets[identity]), repr(identity)),
+    )
     for identity in candidates:
         level = int(levels[identity])
         new_target = level + 1

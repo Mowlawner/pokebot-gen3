@@ -23,7 +23,9 @@ def _strategy():
 def _state(hp=20, turn=3):
     return SimpleNamespace(
         own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, current_hp=hp)),
-        opponent=SimpleNamespace(active_battler=SimpleNamespace(current_hp=15, species=SimpleNamespace(name="Wurmple"))),
+        opponent=SimpleNamespace(
+            active_battler=SimpleNamespace(current_hp=15, species=SimpleNamespace(name="Wurmple"))
+        ),
         current_turn=turn,
     )
 

@@ -23,15 +23,18 @@ from modules.battle_expectiminimax import (
 )
 from modules.battle_planner import _CAMPAIGN_SEARCH_CONFIG, _scaled_campaign_config
 
-
 # -- the cost of losing the active member --------------------------------------------------------------------------------
 
 
 def values():
     # Lotad's Absorb: a completed line with a real chance to win and a 79% chance to lose the active member.
-    completed = _Value(-59568.9, 0.20, 0.80, ("Absorb",), category=SearchResultCategory.TERMINAL_COMPLETE, active_faint=0.80)
+    completed = _Value(
+        -59568.9, 0.20, 0.80, ("Absorb",), category=SearchResultCategory.TERMINAL_COMPLETE, active_faint=0.80
+    )
     # The switch to Beautifly, unfinished, measured at 5%.
-    unfinished = _Value(-5203.9, 0.0, 0.0, ("Switch",), category=SearchResultCategory.HORIZON_PROJECTION, active_faint=0.05)
+    unfinished = _Value(
+        -5203.9, 0.0, 0.0, ("Switch",), category=SearchResultCategory.HORIZON_PROJECTION, active_faint=0.05
+    )
     return completed, unfinished
 
 
@@ -55,8 +58,18 @@ def test_a_completed_line_with_an_acceptable_faint_chance_still_beats_an_unfinis
 
 
 def test_a_certain_win_that_costs_the_active_member_is_demoted_but_stays_above_a_proven_failure():
-    sacrifice = _Value(50000.0, 1.0, 0.0, ("Absorb",), category=SearchResultCategory.TERMINAL_COMPLETE, active_faint=1.0)
-    failure = _Value(-100000.0, 0.0, 1.0, ("x",), category=SearchResultCategory.TERMINAL_COMPLETE, active_faint=1.0, objective_failed=True)
+    sacrifice = _Value(
+        50000.0, 1.0, 0.0, ("Absorb",), category=SearchResultCategory.TERMINAL_COMPLETE, active_faint=1.0
+    )
+    failure = _Value(
+        -100000.0,
+        0.0,
+        1.0,
+        ("x",),
+        category=SearchResultCategory.TERMINAL_COMPLETE,
+        active_faint=1.0,
+        objective_failed=True,
+    )
     assert key(sacrifice, 0.25)[0] == 2.5
     assert key(sacrifice, 0.25) > key(failure, 0.25)
 
@@ -83,7 +96,9 @@ def test_a_rescue_or_rotation_costs_the_base_penalty_but_a_third_member_costs_mo
 
 
 def test_a_free_trainer_switch_stays_free():
-    state = SearchState(10, 10, 10, 10, (), (), experience_participants=frozenset({0, 1, 2, 3}), campaign_owned=True, free_switch=True)
+    state = SearchState(
+        10, 10, 10, 10, (), (), experience_participants=frozenset({0, 1, 2, 3}), campaign_owned=True, free_switch=True
+    )
     assert Expectiminimax(_CAMPAIGN_SEARCH_CONFIG)._ordinary_switch_penalty(state) == 0.0
 
 
@@ -110,7 +125,9 @@ def trapped_fixture(**changes):
 
 
 def test_a_trapped_member_has_no_switch_root():
-    result = Expectiminimax(dataclasses.replace(_CAMPAIGN_SEARCH_CONFIG, max_turns=3)).evaluate(trapped_fixture(player_trapped=True))
+    result = Expectiminimax(dataclasses.replace(_CAMPAIGN_SEARCH_CONFIG, max_turns=3)).evaluate(
+        trapped_fixture(player_trapped=True)
+    )
     assert {candidate.action_kind for candidate in result.root_evaluations} == {"move"}
 
 
@@ -133,13 +150,17 @@ def test_block_in_the_opponent_moves_traps_the_player_for_the_rest_of_the_line()
     assert bx._apply_secondary(state, "MEAN_LOOK", target_is_player=False).player_trapped is False
     assert bx._secondary_effect_is_modelled(block)
     assert Expectiminimax._switch_candidates(after) == ()
-    assert [(o.label, o.probability) for o in outcomes] == [("TRAP", 1.0)]  # Block never misses, and lands as a trap, not a no-op
+    assert [(o.label, o.probability) for o in outcomes] == [
+        ("TRAP", 1.0)
+    ]  # Block never misses, and lands as a trap, not a no-op
 
 
 def test_the_live_battle_reporting_no_switch_becomes_the_root_state():
     from tests.test_battle_capture_planner import capture_context
 
-    context = capture_context(capture_target=False, capture_available=False, battle_objective="defeat", switch_blocked=True)
+    context = capture_context(
+        capture_target=False, capture_available=False, battle_objective="defeat", switch_blocked=True
+    )
     state = {}
     original = Expectiminimax.evaluate
 
@@ -172,9 +193,13 @@ def test_the_boss_strategy_trades_experience_for_safety():
 
 
 def test_the_planner_scales_budget_and_weight_only_when_the_fight_asks():
-    plain = _scaled_campaign_config(_CAMPAIGN_SEARCH_CONFIG, SimpleNamespace(experience_weight=None, search_budget_scale=1.0))
+    plain = _scaled_campaign_config(
+        _CAMPAIGN_SEARCH_CONFIG, SimpleNamespace(experience_weight=None, search_budget_scale=1.0)
+    )
     assert plain == _CAMPAIGN_SEARCH_CONFIG
-    boss = _scaled_campaign_config(_CAMPAIGN_SEARCH_CONFIG, SimpleNamespace(experience_weight=0.5, search_budget_scale=3.0))
+    boss = _scaled_campaign_config(
+        _CAMPAIGN_SEARCH_CONFIG, SimpleNamespace(experience_weight=0.5, search_budget_scale=3.0)
+    )
     assert boss.experience_weight == 0.5
     assert boss.max_nodes == _CAMPAIGN_SEARCH_CONFIG.max_nodes * 3
     assert boss.max_duration_seconds == pytest.approx(_CAMPAIGN_SEARCH_CONFIG.max_duration_seconds * 3)
@@ -185,14 +210,20 @@ def test_the_cap_that_matters_in_a_boss_fight_is_the_next_bosss():
     from modules.nuzlocke import level_cap
     from modules.nuzlocke.emerald_campaign_registry import EmeraldBossDefinition
 
-    roxanne = EmeraldBossDefinition("roxanne", "defeat_roxanne", "Roxanne", 15, "first_badge_obtained", 15, minimum_level=12)
-    brawly = EmeraldBossDefinition("brawly", "defeat_brawly", "Brawly", 19, "second_badge_obtained", 19, minimum_level=16)
+    roxanne = EmeraldBossDefinition(
+        "roxanne", "defeat_roxanne", "Roxanne", 15, "first_badge_obtained", 15, minimum_level=12
+    )
+    brawly = EmeraldBossDefinition(
+        "brawly", "defeat_brawly", "Brawly", 19, "second_badge_obtained", 19, minimum_level=16
+    )
     progression = SimpleNamespace(status=level_cap.FactStatus.KNOWN, active_boss=roxanne)
     with patch.object(level_cap.game_data, "active_boss", return_value=progression):
         with patch.object(level_cap.game_data, "bosses", return_value=(roxanne, brawly)):
             assert level_cap.next_boss_level_cap(SimpleNamespace()) == 19
         with patch.object(level_cap.game_data, "bosses", return_value=(roxanne,)):
-            assert level_cap.next_boss_level_cap(SimpleNamespace()) is None  # none registered yet: no cap constrains the experience
+            assert (
+                level_cap.next_boss_level_cap(SimpleNamespace()) is None
+            )  # none registered yet: no cap constrains the experience
     unknown = SimpleNamespace(status=level_cap.FactStatus.UNKNOWN, active_boss=None)
     with patch.object(level_cap.game_data, "active_boss", return_value=unknown):
         assert level_cap.next_boss_level_cap(SimpleNamespace()) is None
@@ -243,7 +274,15 @@ def lotad_turn():
         opponent_speed=20,
         player_party_index=3,
         player_switches=(
-            SearchSwitch(2, "Joseph", 42, 42, (SearchMove(0, "Absorb", 6, 8, secondary_effect="ABSORB"),), 65, incoming_moves=ROCK_TOMB_VS_BEAUTIFLY),
+            SearchSwitch(
+                2,
+                "Joseph",
+                42,
+                42,
+                (SearchMove(0, "Absorb", 6, 8, secondary_effect="ABSORB"),),
+                65,
+                incoming_moves=ROCK_TOMB_VS_BEAUTIFLY,
+            ),
             SearchSwitch(1, "Jack", 38, 38, (SearchMove(0, "Bite", 7, 9),), 20, incoming_moves=ROCK_TOMB_VS_JACK),
         ),
         campaign_owned=True,
@@ -273,7 +312,9 @@ def test_moves_the_table_does_not_mention_and_empty_tables_keep_their_numbers():
 def test_a_rock_weak_member_no_longer_looks_safe_to_switch_in_against_rock_tomb():
     config = dataclasses.replace(_CAMPAIGN_SEARCH_CONFIG, max_turns=6, max_nodes=20000, max_duration_seconds=8.0)
     result = Expectiminimax(config).evaluate(lotad_turn())
-    roots = {candidate.action_name: candidate for candidate in result.root_evaluations if candidate.action_kind == "switch"}
+    roots = {
+        candidate.action_name: candidate for candidate in result.root_evaluations if candidate.action_kind == "switch"
+    }
     assert roots["Joseph"].active_faint_probability > 0.5  # it was 0.05 when the search used Lotad's damage
     assert roots["Jack"].active_faint_probability < roots["Joseph"].active_faint_probability
     assert (result.action_kind, result.action_name) == ("switch", "Jack")
@@ -283,10 +324,10 @@ def test_the_planner_carries_per_member_incoming_damage_into_the_search_switches
     from modules.battle_planner import PlannerSwitch
     from tests.test_battle_capture_planner import capture_context
 
-    switch = PlannerSwitch(
-        2, "Joseph", 42, 42, 84, 8, 168, None, (), 65, incoming_moves=(("Rock Tomb", 68, 84, 168),)
+    switch = PlannerSwitch(2, "Joseph", 42, 42, 84, 8, 168, None, (), 65, incoming_moves=(("Rock Tomb", 68, 84, 168),))
+    context = capture_context(
+        capture_target=False, capture_available=False, battle_objective="defeat", switches=(switch,)
     )
-    context = capture_context(capture_target=False, capture_available=False, battle_objective="defeat", switches=(switch,))
     seen = {}
     original = Expectiminimax.evaluate
 

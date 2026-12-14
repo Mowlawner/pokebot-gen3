@@ -23,6 +23,7 @@ class TestStarter(BotTestCase):
             patch("modules.modes.starters.context", starter_context),
             patch("modules.modes.starters.ask_for_choice") as ask_for_choice,
             patch("modules.modes.starters.get_player_avatar", return_value=Mock(local_coordinates=(7, 15))),
+            patch("modules.modes.starters.ensure_facing_direction", return_value=iter(())),
             patch("modules.modes.starters.wait_until_task_is_active", side_effect=BagTaskReached),
         ):
             with self.assertRaises(BagTaskReached):
@@ -46,6 +47,7 @@ class TestStarter(BotTestCase):
             patch("modules.modes.starters.ask_for_choice") as ask_for_choice,
             patch("modules.modes.starters.random.choice", return_value="Mudkip") as random_choice,
             patch("modules.modes.starters.get_player_avatar", return_value=Mock(local_coordinates=(7, 15))),
+            patch("modules.modes.starters.ensure_facing_direction", return_value=iter(())),
             patch("modules.modes.starters.wait_until_task_is_active", side_effect=BagTaskReached),
         ):
             with self.assertRaises(BagTaskReached):
@@ -160,6 +162,9 @@ class TestStarter(BotTestCase):
         listener = BattleListener()
         bot_mode = Mock()
         bot_mode.on_battle_started.return_value = BattleAction.Fight
+        bot_mode.requires_explicit_battle_policy.return_value = (
+            False  # a bare Mock answers truthy; only Campaign Progression requires one
+        )
         fake_context = Mock(bot_mode="Starters", controller_stack=[])
         frame = FrameInfo(1, GameState.BATTLE, [], [], [], None)
 
@@ -167,6 +172,8 @@ class TestStarter(BotTestCase):
             patch("modules.modes._listeners.context", fake_context),
             patch("modules.modes._listeners.get_encounter_type", return_value=EncounterType.Trainer),
             patch("modules.modes._listeners.get_battle_state", return_value=Mock(type=0)),
+            patch("modules.modes._listeners.get_opponent", return_value=Mock()),
+            patch("modules.modes._listeners.DefaultBattleStrategy"),  # its constructor reads the live party
             patch("modules.modes._listeners.get_game_state", return_value=GameState.BATTLE),
             patch.object(listener, "fight", return_value=iter(())) as fight,
             patch("modules.modes._listeners.diagnostic_print"),
@@ -186,7 +193,6 @@ class TestStarter(BotTestCase):
     )
     @with_frame_timeout(10000)
     def test_it_runs_three_times(self):
-        from modules.modes import BattleAction
         from modules.modes.starters import StartersMode
 
         if self.rom.is_rse:
@@ -196,7 +202,9 @@ class TestStarter(BotTestCase):
             expected_species = "Squirtle"
 
         starters_mode = StartersMode()
-        self.bot_mode.set_on_battle_started(lambda e: BattleAction.CustomAction)
+        # The mode records the encounter in its own on_battle_started (which returns CustomAction for a saved game); the harness must call it,
+        # or run_rse_hoenn hands handle_encounter no encounter.
+        self.bot_mode.set_on_battle_started(starters_mode.on_battle_started)
 
         for _ in starters_mode.run():
             if len(self.stats.logged_encounters) > 3:
@@ -215,8 +223,6 @@ class TestStarter(BotTestCase):
     )
     @with_frame_timeout(10000)
     def test_it_stops_when_encountering_shiny(self):
-        from modules.context import context
-        from modules.modes import BattleAction
         from modules.modes.starters import StartersMode
 
         if self.rom.is_emerald:
@@ -235,7 +241,9 @@ class TestStarter(BotTestCase):
         set_next_rng_seed(rng_seed)
 
         starters_mode = StartersMode()
-        self.bot_mode.set_on_battle_started(lambda e: BattleAction.CustomAction)
+        # The mode records the encounter in its own on_battle_started (which returns CustomAction for a saved game); the harness must call it,
+        # or run_rse_hoenn hands handle_encounter no encounter.
+        self.bot_mode.set_on_battle_started(starters_mode.on_battle_started)
         self.bot_mode.allow_ending_on_manual_mode = True
 
         for _ in starters_mode.run():

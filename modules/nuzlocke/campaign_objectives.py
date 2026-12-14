@@ -467,9 +467,7 @@ def birch_lab_handoff_complete() -> CampaignPredicate:
         pokeballs = state.campaign_facts.pokeballs_received
         if pokedex.is_known and pokeballs.is_known:
             return Fact.known(bool(pokedex.value and pokeballs.value))
-        if (pokedex.is_known and pokedex.value is False) or (
-            pokeballs.is_known and pokeballs.value is False
-        ):
+        if (pokedex.is_known and pokedex.value is False) or (pokeballs.is_known and pokeballs.value is False):
             return Fact.known(False)
         return Fact(None, pokedex.status if not pokedex.is_known else pokeballs.status)
 
@@ -756,11 +754,7 @@ def campaign_restock_item_summary(state: CampaignState, objective_id: str | None
         desired = recovery.desired_quantities(antidotes, potions)
         planned.extend((name, quantity) for name, quantity in desired.items() if quantity)
 
-    balls = sum(
-        quantity
-        for name, quantity in quantities.items()
-        if name != "master ball" and "ball" in name
-    )
+    balls = sum(quantity for name, quantity in quantities.items() if name != "master ball" and "ball" in name)
     pokeballs = pokeball_restock_policy()
     pokeballs_required = pokeballs.needs_restock(balls)
     if pokeballs_required:
@@ -819,6 +813,36 @@ def _objective_is_blocked(state: CampaignState, objective_id: str) -> bool:
     return False
 
 
+def record_restock_deferral(objective_id: str, map_id, owner=None) -> None:
+    """Remember that ``objective_id`` is deferred on ``map_id``, alongside every other restock already deferred there.
+
+    The marker ``campaign_restock_deferral`` holds one ``(objective, map)`` pair, but there are two restock objectives. Deferring
+    ``restock_recovery_items`` made ``restock_pokeballs`` eligible, whose deferral overwrote the marker and made the first eligible again: validation
+    run 015125 swapped them every ~116 frames inside the Viridian Mart for 750,000 frames. The set below keeps both deferred together; the marker
+    stays as the latest pair (it is what the session saves and what the planning cache keys on).
+    """
+
+    owner = context if owner is None else owner  # the caller's own context object (a test patches it per module)
+    deferred = getattr(owner, "campaign_restock_deferred", None)
+    if not isinstance(deferred, dict) or any(known != map_id for known in deferred.values()):
+        deferred = {}
+    deferred[objective_id] = map_id
+    owner.campaign_restock_deferred = deferred
+    owner.campaign_restock_deferral = (objective_id, map_id)
+
+
+def _deferred_restock_map(objective_id: str):
+    """The map ``objective_id`` is deferred on, from the deferred set or the latest marker; ``None`` when it is not deferred."""
+
+    deferred = getattr(context, "campaign_restock_deferred", None)
+    if isinstance(deferred, dict) and objective_id in deferred:
+        return deferred[objective_id]
+    marker = getattr(context, "campaign_restock_deferral", None)
+    if isinstance(marker, tuple) and len(marker) == 2 and marker[0] == objective_id:
+        return marker[1]
+    return None
+
+
 def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str) -> bool:
     """Return whether a failed funding attempt should yield this map to travel.
 
@@ -830,12 +854,10 @@ def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str)
     that produced it, and a map transition clears it.
     """
 
-    marker = getattr(context, "campaign_restock_deferral", None)
-    if not isinstance(marker, tuple) or len(marker) != 2:
+    deferred_map = _deferred_restock_map(objective_id)
+    if deferred_map is None:
         return False
-    deferred_objective, deferred_map = marker
-    if deferred_objective != objective_id:
-        return False
+    deferred_objective = objective_id
     # A transient map-unavailable observation does not establish that the
     # player left the map. Preserve the marker until the next coherent map
     # observation; otherwise the controller can remount the same unfundable
@@ -845,6 +867,7 @@ def _restock_is_deferred_on_current_map(state: CampaignState, objective_id: str)
     if state.raw_map.value != deferred_map:
         try:
             context.campaign_restock_deferral = None
+            context.campaign_restock_deferred = {}
         except AttributeError:
             pass
         print_always(
@@ -1230,34 +1253,78 @@ def _has_current_campaign_encounter(state: CampaignState, location: tuple[int, i
         return False
 
 
+def _campaign_route_memo(graph) -> dict | None:
+    """The per-graph memo for ROM-backed campaign routes, or ``None`` for a graph object that cannot carry one.
+
+    A ``WorldMapGraph`` never changes its edges after construction and the transition catalog is a pure function of the ROM, so a route
+    measured once stays correct for the life of the graph. The memo lives on the graph (not in a module global) so a rebuilt graph, or a
+    test's fixture graph, starts empty.
+    """
+
+    try:
+        return graph.__dict__.setdefault("_campaign_route_memo", {})
+    except AttributeError:
+        return None
+
+
 def _rom_backed_campaign_route(graph: WorldMapGraph, source_map, target_map):
-    """Use the ROM transition catalog when measuring campaign routes."""
-    transition_cache: dict[object, tuple[WorldTransition, ...] | None] = {}
+    """Use the ROM transition catalog when measuring campaign routes.
+
+    Memoised per graph: the objectives evaluator asks for the same few routes for every encounter opportunity on every refresh (run 64 profile:
+    the uncached search was 55% of all slow-frame time). Failures are remembered too, so an unreachable pair is not searched again.
+    """
+
+    memo = _campaign_route_memo(graph)
+    # ``static_map_transitions`` itself is part of the key (not its ``id``, which a freed substitute can hand to its successor) so a test that
+    # substitutes the catalog is never served a route measured with another one.
+    key = (source_map, target_map, static_map_transitions)
+    if memo is not None and key in memo:
+        outcome = memo[key]
+        if isinstance(outcome, WorldNavigationError):
+            raise outcome
+        return outcome
+    try:
+        route = _search_rom_backed_campaign_route(graph, source_map, target_map, memo)
+    except WorldNavigationError as error:
+        if memo is not None:
+            memo[key] = error
+        raise
+    if memo is not None:
+        memo[key] = route
+    return route
+
+
+def _search_rom_backed_campaign_route(graph: WorldMapGraph, source_map, target_map, memo: dict | None):
+    # Per source map: the set of (destination map, kind) its ROM transitions provide, ``None`` when no catalog is available. The set replaces a
+    # linear scan of every transition for every edge the search looks at.
+    index_cache = memo.setdefault("transition_index", {}) if memo is not None else {}
+    index_key = ("index", static_map_transitions)
+
+    def provided(source: object) -> frozenset | None:
+        per_catalog = index_cache.setdefault(index_key, {})
+        if source not in per_catalog:
+            try:
+                per_catalog[source] = frozenset(
+                    (transition.destination[0], transition.kind)
+                    for transition in static_map_transitions(source)
+                    if transition.destination is not None
+                )
+            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
+                # Pure planning fixtures may provide a graph without an emulator backed transition catalog. Retain their graph
+                # semantics; live campaign runs have ROM evidence here.
+                per_catalog[source] = None
+        return per_catalog[source]
 
     def edge_is_executable(edge) -> bool:
         if not getattr(edge, "source_coordinates", ()):
-            # Geometry-free WorldEdge instances are abstract planning
-            # fixtures. They intentionally model costs without requiring a
+            # Geometry-free WorldEdge instances are abstract planning fixtures. They intentionally model costs without requiring a
             # live ROM transition catalog.
             return True
-        if edge.source_map not in transition_cache:
-            try:
-                transition_cache[edge.source_map] = tuple(static_map_transitions(edge.source_map))
-            except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
-                # Pure planning fixtures may provide a graph without an
-                # emulator backed transition catalog. Retain their graph
-                # semantics; live campaign runs have ROM evidence here.
-                transition_cache[edge.source_map] = None
-        transitions = transition_cache[edge.source_map]
-        if transitions is None:
+        available = provided(edge.source_map)
+        if available is None:
             return True
         expected_kind = "map_connection" if edge.kind == "connection" else edge.kind
-        return any(
-            transition.destination is not None
-            and transition.destination[0] == edge.destination_map
-            and transition.kind == expected_kind
-            for transition in transitions
-        )
+        return (edge.destination_map, expected_kind) in available
 
     return route_with_edge_filter(graph, source_map, target_map, edge_is_executable)
 
@@ -1456,12 +1523,8 @@ def evaluate_encounter_opportunity(
         reachability = assess_campaign_reachability(state, opportunity.location, graph=route_graph, tile_aware=True)
         direct_route = None
         if callable(getattr(route_graph, "outgoing", None)):
-            direct_route = _rom_backed_campaign_route(
-                route_graph, state.raw_map.value, progression_destination
-            )
-            direct = _rom_backed_campaign_route(
-                route_graph, state.raw_map.value, progression_destination
-            ).estimated_cost
+            direct_route = _rom_backed_campaign_route(route_graph, state.raw_map.value, progression_destination)
+            direct = direct_route.estimated_cost
             to_encounter = _rom_backed_campaign_route(
                 route_graph, state.raw_map.value, opportunity.location
             ).estimated_cost
@@ -1492,8 +1555,10 @@ def evaluate_encounter_opportunity(
     detour = 0 if on_direct_corridor else max(0, via - direct)
     ratio = detour / direct if direct else (0.0 if detour == 0 else float("inf"))
     # A map the campaign may enter can still hide its grass behind ledges or water: ask the tiles, not only the map graph.
-    walkable, tile_blockers = (None, ()) if not reachability.executable_now else encounter_tiles_are_walkable(
-        state, route_graph, opportunity.location
+    walkable, tile_blockers = (
+        (None, ())
+        if not reachability.executable_now
+        else encounter_tiles_are_walkable(state, route_graph, opportunity.location)
     )
     if not reachability.executable_now or walkable is False:
         return EncounterEvaluation(
@@ -1506,7 +1571,9 @@ def evaluate_encounter_opportunity(
             detour_ratio=ratio,
             classification=EncounterClassification.UNREACHABLE,
             recommendation=EncounterRecommendation.UNAVAILABLE,
-            reachability_status=reachability.status if not reachability.executable_now else CampaignReachabilityStatus.UNREACHABLE,
+            reachability_status=(
+                reachability.status if not reachability.executable_now else CampaignReachabilityStatus.UNREACHABLE
+            ),
             reachability_blockers=reachability.blockers if not reachability.executable_now else tile_blockers,
         )
     if detour == 0:
@@ -1560,10 +1627,7 @@ def _encounter_trainer_preparation_gain(
     try:
         from modules.pokemon import get_move_by_name, get_species_by_name
 
-        opponents = tuple(
-            get_species_by_name(member.species)
-            for member in getattr(trainer_checkpoint, "party", ())
-        )
+        opponents = tuple(get_species_by_name(member.species) for member in getattr(trainer_checkpoint, "party", ()))
         if not opponents:
             return 0.0, getattr(trainer_checkpoint, "checkpoint_id", None)
 
@@ -1571,10 +1635,7 @@ def _encounter_trainer_preparation_gain(
             return sum(
                 1
                 for opponent in opponents
-                if any(
-                    _move_is_effective_against(move_type, opponent)
-                    for move_type in move_types
-                )
+                if any(_move_is_effective_against(move_type, opponent) for move_type in move_types)
             )
 
         current_move_types = []
@@ -1740,7 +1801,11 @@ def blocked_encounter_reasons(state: CampaignState, candidates, available_ids) -
             # This is the controller giving up after the same tactical failure repeated, not a game or campaign rule: say so, with the error.
             failures = getattr(context, "campaign_blocked_reasons", None)
             error = failures.get(task.objective_id) if isinstance(failures, dict) else None
-            reason = "given up after repeated failures" + (f" ({error})" if error else "") + "; retried after a badge or story objective completes"
+            reason = (
+                "given up after repeated failures"
+                + (f" ({error})" if error else "")
+                + "; retried after a badge or story objective completes"
+            )
         for prerequisite in task.prerequisites if reason is None else ():
             result = prerequisite.evaluate(state)
             if result.status is not FactStatus.KNOWN:
@@ -1765,10 +1830,11 @@ def _report_blocked_encounters(state: CampaignState, candidates, available) -> N
             return
         _blocked_encounter_signature[0] = signature
         for reason, ids in sorted(reasons.items()):
-            print_always(lambda: f"CAMPAIGN_ENCOUNTER_BLOCKED: {len(ids)} encounter objective(s) cannot run: {reason}; objectives={sorted(ids)}")
+            print_always(
+                lambda: f"CAMPAIGN_ENCOUNTER_BLOCKED: {len(ids)} encounter objective(s) cannot run: {reason}; objectives={sorted(ids)}"
+            )
     except Exception as error:
         print_always(lambda: f"CAMPAIGN_ENCOUNTER_BLOCKED_FAILED: {type(error).__name__}: {error}")
-
 
 
 def available_campaign_tasks(
@@ -1985,8 +2051,7 @@ def _select_available_campaign_tasks(
         if task.task_kind == "optional"
         and task.encounter_evaluation is not None
         and task.encounter_evaluation.executable_now
-        and task.encounter_evaluation.recommendation
-        in {EncounterRecommendation.PREFER, EncounterRecommendation.DEFER}
+        and task.encounter_evaluation.recommendation in {EncounterRecommendation.PREFER, EncounterRecommendation.DEFER}
         and task.encounter_evaluation.classification
         in {
             EncounterClassification.ON_ROUTE,
@@ -2126,22 +2191,22 @@ def _select_available_campaign_tasks(
         )
 
     def party_has_open_slot() -> bool:
-        return bool(
-            state is not None
-            and state.party.is_known
-            and len(state.party.value or ()) < 6
-        )
+        return bool(state is not None and state.party.is_known and len(state.party.value or ()) < 6)
 
     def nearest_preferred_encounter(tasks: tuple[CampaignObjective, ...]) -> CampaignObjective:
         return min(
             tasks,
             key=lambda task: (
-                task.encounter_evaluation.detour_cost
-                if task.encounter_evaluation and task.encounter_evaluation.detour_cost is not None
-                else float("inf"),
-                task.encounter_evaluation.encounter_cost
-                if task.encounter_evaluation and task.encounter_evaluation.encounter_cost is not None
-                else float("inf"),
+                (
+                    task.encounter_evaluation.detour_cost
+                    if task.encounter_evaluation and task.encounter_evaluation.detour_cost is not None
+                    else float("inf")
+                ),
+                (
+                    task.encounter_evaluation.encounter_cost
+                    if task.encounter_evaluation and task.encounter_evaluation.encounter_cost is not None
+                    else float("inf")
+                ),
                 task.objective_id,
             ),
         )
@@ -2234,11 +2299,7 @@ def _select_available_campaign_tasks(
                 tuple(candidate for _, candidate in portfolio_entries),
                 display_context,
             )
-            decision_ids = {
-                str(detail.get("task_id"))
-                for detail in encounter_portfolio
-                if isinstance(detail, dict)
-            }
+            decision_ids = {str(detail.get("task_id")) for detail in encounter_portfolio if isinstance(detail, dict)}
             display_rows = []
             for rank, candidate in enumerate(display_plan.ordered_candidates, 1):
                 task = task_by_candidate[candidate]
@@ -2288,9 +2349,7 @@ def _select_available_campaign_tasks(
     progression_anchor, _ = progression_destination(available)
     raw_map = getattr(state, "raw_map", None) if state is not None else None
     current_map = (
-        getattr(raw_map, "value", None)
-        if raw_map is not None and getattr(raw_map, "is_known", False)
-        else None
+        getattr(raw_map, "value", None) if raw_map is not None and getattr(raw_map, "is_known", False) else None
     )
     # When the live party is already on a zero-detour map immediately before
     # the next required map, evaluate that encounter in the same portfolio as
@@ -2303,8 +2362,7 @@ def _select_available_campaign_tasks(
         if task.task_kind == "optional"
         and task.encounter_evaluation is not None
         and task.encounter_evaluation.executable_now
-        and task.encounter_evaluation.recommendation
-        in {EncounterRecommendation.PREFER, EncounterRecommendation.DEFER}
+        and task.encounter_evaluation.recommendation in {EncounterRecommendation.PREFER, EncounterRecommendation.DEFER}
         and (
             task.destination == progression_anchor
             or (
@@ -2360,10 +2418,7 @@ def _select_available_campaign_tasks(
         if selected_candidate is not None:
             evaluation = selected_optional.encounter_evaluation
             if evaluation is not None and evaluation.trainer_preparation_gain > 0:
-                reason = (
-                    "selected encounter detour to improve odds against "
-                    f"{evaluation.trainer_checkpoint_id}"
-                )
+                reason = "selected encounter detour to improve odds against " f"{evaluation.trainer_checkpoint_id}"
             elif evaluation is not None and evaluation.recommendation is EncounterRecommendation.DEFER:
                 reason = (
                     "selected deferred encounter from the legal encounter portfolio"
@@ -2570,9 +2625,7 @@ def select_available_campaign_task(
     visible = tuple(
         task.objective_id
         for task in available
-        if task.task_kind != "optional"
-        or task.encounter_evaluation is None
-        or task.encounter_evaluation.executable_now
+        if task.task_kind != "optional" or task.encounter_evaluation is None or task.encounter_evaluation.executable_now
     )
     return replace(selection, frontier_objective_ids=visible)
 
@@ -2638,12 +2691,12 @@ def campaign_task_diagnostics(
     }
     preferred = sorted(
         (
-        task
-        for task in available
-        if task.task_kind == "optional"
-        and task.encounter_evaluation is not None
-        and task.encounter_evaluation.executable_now
-        and task.encounter_evaluation.recommendation is EncounterRecommendation.PREFER
+            task
+            for task in available
+            if task.task_kind == "optional"
+            and task.encounter_evaluation is not None
+            and task.encounter_evaluation.executable_now
+            and task.encounter_evaluation.recommendation is EncounterRecommendation.PREFER
         ),
         key=lambda item: (
             item.encounter_evaluation.detour_cost,
@@ -2815,7 +2868,9 @@ def plan_campaign(
     ):
         # Emerald opens with its text-speed objective; a game whose list has none (FireRed and LeafGreen write the text speed from the overworld) opens with the
         # list's first objective, which is the new-game setup.
-        startup = next((item for item in ordered if item.objective_id == "set_text_speed"), None) or (ordered[0] if ordered else None)
+        startup = next((item for item in ordered if item.objective_id == "set_text_speed"), None) or (
+            ordered[0] if ordered else None
+        )
         if startup is not None:
             return ObjectiveSelection(startup, ObjectiveStatus.READY, "fresh ROM startup requires opening setup")
 

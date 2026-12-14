@@ -18,9 +18,15 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     game = detect_game(sys.argv[1])
     scenes = derive_scene_battles(sys.argv[1], game)
-    print(f"{len(scenes)} scene battles from {scenes[0].game} {scenes[0].source_revision[:12]} ({scenes[0].scanner_version})" if scenes else "none")
+    print(
+        f"{len(scenes)} scene battles from {scenes[0].game} {scenes[0].source_revision[:12]} ({scenes[0].scanner_version})"
+        if scenes
+        else "none"
+    )
     for scene in scenes:
-        print(f"  {scene.map_const:34s} {scene.events[0].script:56s} events={len(scene.events)} variants={len(scene.variants)}")
+        print(
+            f"  {scene.map_const:34s} {scene.events[0].script:56s} events={len(scene.events)} variants={len(scene.variants)}"
+        )
     if "--write" in sys.argv:
         target = artifact_path(game)
         target.parent.mkdir(parents=True, exist_ok=True)

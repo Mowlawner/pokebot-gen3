@@ -12,7 +12,16 @@ import sys
 from collections import deque
 
 _records: deque = deque(maxlen=60)
-_SKIP_FILES = ("console.py", "navigation.py", "world_navigation.py", "stutter_trace.py", "profiler.py", "debug.py", "recent_activity.py", "threading.py")
+_SKIP_FILES = (
+    "console.py",
+    "navigation.py",
+    "world_navigation.py",
+    "stutter_trace.py",
+    "profiler.py",
+    "debug.py",
+    "recent_activity.py",
+    "threading.py",
+)
 
 
 def caller_summary(limit: int = 2) -> str:
@@ -42,7 +51,13 @@ def note(kind: str, text: str, frame=None) -> None:
 
 def summary(limit: int = 12) -> str:
     items = list(_records)[-limit:]
-    return " | ".join(f"{kind}{f' @{frame}' if frame is not None else ''}: {text}" + (f" x{count}" if count > 1 else "") for kind, text, count, frame in items) or "nothing recorded"
+    return (
+        " | ".join(
+            f"{kind}{f' @{frame}' if frame is not None else ''}: {text}" + (f" x{count}" if count > 1 else "")
+            for kind, text, count, frame in items
+        )
+        or "nothing recorded"
+    )
 
 
 def clear() -> None:

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Refuse to push unformatted Python: CI runs the same check (Black, --line-length 120).
+# Enable once per clone with:  git config core.hooksPath .githooks
+if ! command -v black >/dev/null 2>&1; then
+    echo "pre-push: black is not installed (pip install -r requirements-dev.txt); skipping the format check" >&2
+    exit 0
+fi
+if ! black --line-length 120 --check --quiet .; then
+    echo "pre-push: formatting check failed. Run: black --line-length 120 ." >&2
+    exit 1
+fi

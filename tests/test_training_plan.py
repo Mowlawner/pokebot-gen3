@@ -16,10 +16,38 @@ def run6_party(**importance):
     """Run 6's party at the Woods: Mudkip covers 80% now and only Shroomish at 13; Wurmple covers Shroomish at 8."""
 
     return [
-        MemberCoverage("Mudkip", 9, steps((9, BASE), (10, BASE | {"Taillow"}), (13, BASE | {"Taillow", "Shroomish"})), importance.get("Mudkip", 0.8)),
-        MemberCoverage("Poochyena", 2, steps((2, {"Cascoon", "Silcoon"}), (9, {"Cascoon", "Silcoon", "Poochyena", "Wurmple"}), (10, BASE | {"Shroomish"})), importance.get("Poochyena", 0.3)),
-        MemberCoverage("Wurmple", 4, steps((4, {"Cascoon", "Silcoon"}), (8, {"Cascoon", "Silcoon", "Shroomish"}), (9, BASE | {"Shroomish"})), importance.get("Wurmple", 0.2)),
-        MemberCoverage("Wingull", 4, steps((4, {"Cascoon", "Silcoon"}), (8, {"Cascoon", "Silcoon", "Poochyena", "Wurmple"}), (9, BASE | {"Shroomish", "Taillow"})), importance.get("Wingull", 0.2)),
+        MemberCoverage(
+            "Mudkip",
+            9,
+            steps((9, BASE), (10, BASE | {"Taillow"}), (13, BASE | {"Taillow", "Shroomish"})),
+            importance.get("Mudkip", 0.8),
+        ),
+        MemberCoverage(
+            "Poochyena",
+            2,
+            steps(
+                (2, {"Cascoon", "Silcoon"}),
+                (9, {"Cascoon", "Silcoon", "Poochyena", "Wurmple"}),
+                (10, BASE | {"Shroomish"}),
+            ),
+            importance.get("Poochyena", 0.3),
+        ),
+        MemberCoverage(
+            "Wurmple",
+            4,
+            steps((4, {"Cascoon", "Silcoon"}), (8, {"Cascoon", "Silcoon", "Shroomish"}), (9, BASE | {"Shroomish"})),
+            importance.get("Wurmple", 0.2),
+        ),
+        MemberCoverage(
+            "Wingull",
+            4,
+            steps(
+                (4, {"Cascoon", "Silcoon"}),
+                (8, {"Cascoon", "Silcoon", "Poochyena", "Wurmple"}),
+                (9, BASE | {"Shroomish", "Taillow"}),
+            ),
+            importance.get("Wingull", 0.2),
+        ),
     ]
 
 
@@ -82,7 +110,9 @@ def test_a_carry_hosting_training_is_given_only_the_room_it_needs():
         return targets["Treecko"] - 7 >= needs_room
 
     # Experience is the currency: Treecko 7 -> 14 is 2,401 (cubic growth), Dale 3 -> 9 plus Treecko 7 -> 9 is 1,088. In levels the first is cheaper (7 against 8).
-    plan = plan_coverage([treecko, dale], WEIGHTS, required=0.85, trainable=trainable, exp_cost=lambda name, level: level**3)
+    plan = plan_coverage(
+        [treecko, dale], WEIGHTS, required=0.85, trainable=trainable, exp_cost=lambda name, level: level**3
+    )
     assert plan is not None and plan.trainable
     assert plan.target_of("Dale") == 9
     assert plan.target_of("Treecko") < 14  # the starter is not carried to the next coverage step

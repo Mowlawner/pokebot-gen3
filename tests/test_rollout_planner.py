@@ -8,7 +8,9 @@ def move(name, low=0, high=0, accuracy=1.0, effect="HIT", pp=0, physical=True):
 
 
 def scenario(mons, foe_moves, foe_hp=30, foe_speed=10, **kwargs):
-    return Scenario(mons=tuple(mons), foe=Foe("Foe", foe_hp, foe_hp, foe_speed, tuple(foe_moves)), active=mons[0].name, **kwargs)
+    return Scenario(
+        mons=tuple(mons), foe=Foe("Foe", foe_hp, foe_hp, foe_speed, tuple(foe_moves)), active=mons[0].name, **kwargs
+    )
 
 
 def mon(name, hp, moves, speed=20, incoming=None):
@@ -17,7 +19,9 @@ def mon(name, hp, moves, speed=20, incoming=None):
 
 def test_fast_attacker_that_one_shots_never_faints():
     strike = move("Strike", 40, 40)
-    outcome = Rollout(scenario([mon("A", 50, [strike])], [move("Hit", 5, 5)]), Plan("A", None, 0, "Strike"), random.Random(1)).run()
+    outcome = Rollout(
+        scenario([mon("A", 50, [strike])], [move("Hit", 5, 5)]), Plan("A", None, 0, "Strike"), random.Random(1)
+    ).run()
     assert outcome.won and outcome.faints == () and outcome.turns == 1
 
 
@@ -26,11 +30,13 @@ def test_accuracy_setup_lowers_foe_hit_rate():
     poke = move("Poke", 1, 1)
     foe_hit = move("Hit", 5, 5)
     base = scenario([mon("A", 400, [sand, poke])], [foe_hit], foe_hp=200, foe_speed=1)
+
     def damage_taken(plan):
         total = 0
         for seed in range(300):
             total += Rollout(base, plan, random.Random(seed)).run().hp_lost
         return total
+
     assert damage_taken(Plan("A", "Sand", 6, "Poke")) < damage_taken(Plan("A", None, 0, "Poke")) * 0.85
 
 
@@ -94,15 +100,27 @@ def test_a_member_out_of_pp_everywhere_struggles_and_takes_recoil():
 
 def test_handoff_switches_to_the_named_member_after_the_setup():
     sand = move("Sand", effect="ACCURACY_DOWN")
-    scn = scenario([mon("A", 100, [sand, move("Poke", 1, 1)]), mon("B", 100, [move("Strike", 60, 60)])], [move("Hit", 1, 1)], foe_hp=50, foe_speed=1)
+    scn = scenario(
+        [mon("A", 100, [sand, move("Poke", 1, 1)]), mon("B", 100, [move("Strike", 60, 60)])],
+        [move("Hit", 1, 1)],
+        foe_hp=50,
+        foe_speed=1,
+    )
     outcome = Rollout(scn, Plan("A", "Sand", 1, "Poke", handoff="B"), random.Random(1)).run()
-    assert outcome.won and outcome.faints == () and outcome.turns == 3  # setup, the switch (the foe's free action), the knockout
+    assert (
+        outcome.won and outcome.faints == () and outcome.turns == 3
+    )  # setup, the switch (the foe's free action), the knockout
 
 
 def test_handoff_is_blocked_when_the_foe_trapped_the_member():
     sand = move("Sand", effect="ACCURACY_DOWN")
     block = move("Block", effect="MEAN_LOOK")
-    scn = scenario([mon("A", 100, [sand, move("Poke", 1, 1)]), mon("B", 100, [move("Strike", 60, 60)])], [block], foe_hp=50, foe_speed=1)
+    scn = scenario(
+        [mon("A", 100, [sand, move("Poke", 1, 1)]), mon("B", 100, [move("Strike", 60, 60)])],
+        [block],
+        foe_hp=50,
+        foe_speed=1,
+    )
     outcome = Rollout(scn, Plan("A", "Sand", 1, "Poke", handoff="B"), random.Random(1)).run()
     assert outcome.turns > 3  # B never came in; A kept poking
 
@@ -112,7 +130,10 @@ def test_team_carries_hp_between_fights():
 
     strike = move("Strike", 60, 60)
     foe = move("Hit", 10, 10)
-    mons = [mon("A", 12, [strike], speed=5, incoming={"Hit": (10, 10)}), mon("B", 100, [strike], speed=5, incoming={"Hit": (10, 10)})]
+    mons = [
+        mon("A", 12, [strike], speed=5, incoming={"Hit": (10, 10)}),
+        mon("B", 100, [strike], speed=5, incoming={"Hit": (10, 10)}),
+    ]
     stage = scenario(mons, [foe], foe_hp=30, foe_speed=30)
     outcome = run_team(Team((stage, stage)), (Plan("A", None, 0, "Strike"), None), random.Random(1))
     # A takes 10 in the first fight (2 left), the foe is first again in the second fight, and A is gone before it acts
@@ -123,7 +144,13 @@ def test_team_members_are_matched_by_party_index_not_by_name():
     from tools.rollout_planner import rename_by_party_index
 
     strike = move("Strike", 1, 1)
-    scn = scenario([SimMon("Nincada", 10, 10, 5, (strike,), {}, party_index=5), SimMon("Other", 10, 10, 5, (strike,), {}, party_index=1)], [move("Hit", 1, 1)])
+    scn = scenario(
+        [
+            SimMon("Nincada", 10, 10, 5, (strike,), {}, party_index=5),
+            SimMon("Other", 10, 10, 5, (strike,), {}, party_index=1),
+        ],
+        [move("Hit", 1, 1)],
+    )
     renamed = rename_by_party_index(scn, {5: "Shelly", 1: "Other"})
     assert [mon.name for mon in renamed.mons] == ["Shelly", "Other"] and renamed.active == "Shelly"
 
@@ -151,7 +178,10 @@ def test_assess_plan_says_keep_for_the_best_plan_and_change_for_a_clearly_worse_
 
     strong, weak = move("Strong", 40, 40), move("Weak", 1, 1)
     scn = scenario(
-        [mon("A", 30, [strong, weak], incoming={"Hit": (12, 12)}), mon("B", 200, [strong], incoming={"Hit": (12, 12)})], [move("Hit", 12, 12)], foe_hp=80, foe_speed=30
+        [mon("A", 30, [strong, weak], incoming={"Hit": (12, 12)}), mon("B", 200, [strong], incoming={"Hit": (12, 12)})],
+        [move("Hit", 12, 12)],
+        foe_hp=80,
+        foe_speed=30,
     )
     good = assess_plan(scn, Plan("A", None, 0, "Strong"), rollouts=200)
     bad = assess_plan(scn, Plan("A", None, 0, "Weak"), rollouts=200)
@@ -176,7 +206,8 @@ def test_a_raised_stage_does_not_survive_a_switch_in_the_simulation():
     poke = move("Poke", 1, 1)
     simulation = Rollout(
         scenario([mon("A", 5000, [harden, poke]), mon("B", 5000, [poke])], [move("Hit", 1, 1)], foe_hp=5000),
-        Plan("A", "Harden", 2, "Poke", handoff="B"), random.Random(1),
+        Plan("A", "Harden", 2, "Poke", handoff="B"),
+        random.Random(1),
     )
     simulation.run()  # nobody faints inside the turn guard, so A's table is what the switch left
     assert simulation.my_stage.get("A") == {}

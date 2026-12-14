@@ -37,7 +37,9 @@ def _snapshot(*, flags=(), variables=(), available=True, lifecycle=CampaignObser
 class GateObservationTests(unittest.TestCase):
     def test_resolves_flags_and_variable_comparisons(self):
         snapshot = _snapshot(flags=(("FLAG_OPEN", True),), variables=(("VAR_STATE", 2),))
-        self.assertEqual(resolve_guard_state(_candidate("goto_if_set FLAG_OPEN, Done", "FLAG_OPEN"), snapshot), "satisfied")
+        self.assertEqual(
+            resolve_guard_state(_candidate("goto_if_set FLAG_OPEN, Done", "FLAG_OPEN"), snapshot), "satisfied"
+        )
         self.assertEqual(resolve_guard_state(_candidate("FLAG_OPEN is unset", "FLAG_OPEN"), snapshot), "unsatisfied")
         self.assertEqual(
             resolve_guard_state(_candidate("map_script_2 VAR_STATE, 2, Done", "VAR_STATE", "2"), snapshot),
@@ -63,11 +65,15 @@ class GateObservationTests(unittest.TestCase):
         candidate = _candidate("goto_if_set FLAG_OPEN, Done", "FLAG_OPEN")
         self.assertEqual(resolve_guard_state(candidate, _snapshot()), "unknown")
         self.assertEqual(
-            resolve_guard_state(candidate, _snapshot(available=False, lifecycle=CampaignObservationLifecycle.UNAVAILABLE)),
+            resolve_guard_state(
+                candidate, _snapshot(available=False, lifecycle=CampaignObservationLifecycle.UNAVAILABLE)
+            ),
             "unavailable",
         )
         self.assertEqual(
-            resolve_guard_state(candidate, _snapshot(available=True, lifecycle=CampaignObservationLifecycle.FRESH_START)),
+            resolve_guard_state(
+                candidate, _snapshot(available=True, lifecycle=CampaignObservationLifecycle.FRESH_START)
+            ),
             "unavailable",
         )
 

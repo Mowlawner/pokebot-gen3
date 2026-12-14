@@ -3,6 +3,9 @@ import queue
 import sys
 import time
 from collections import deque
+from pathlib import Path
+
+from rich.markup import escape
 from typing import Generator
 
 from modules.console import console, diagnostic_print, profile_print
@@ -18,6 +21,7 @@ from modules.modes import (
 )
 from modules.plugins import plugin_profile_loaded, load_built_in_plugins
 from modules.state_cache import state_cache
+from modules.state_capture import install_request_handler, poll_capture_request
 from modules.stats import StatsDatabase
 from modules.tasks import get_global_script_context, get_tasks
 from modules.nuzlocke.runtime import NuzlockeRuntime
@@ -60,6 +64,7 @@ def main_loop() -> None:
     """
     This function is run after the user has selected a profile and the emulator has been started.
     """
+    install_request_handler()
     try:
         if context.rom.game_name.startswith("Unsupported "):
             console.print("\n[red bold]You are running an unsupported game![/]")
@@ -129,6 +134,24 @@ def main_loop() -> None:
             threshold_ms=context.stutter_trace_threshold_ms,
             output=trace_output,
         )
+        frame_log = None
+        if context.debug_frame_time_log:
+            from modules.frame_time_log import FrameTimeLog, describe_bot_state
+
+            frame_log = context.frame_time_log = FrameTimeLog(
+                # POKEBOT_FRAME_TIME_LOG_FILE redirects the log (tools/frame_profile_run.py uses it to keep the file outside the profile).
+                Path(os.environ.get("POKEBOT_FRAME_TIME_LOG_FILE") or context.profile.path / "frame_times.jsonl"),
+                context.frame_time_threshold_ms,
+                describe=describe_bot_state,
+            )
+        if not context.verbose_console:
+            from modules import event_log
+            from modules.narrator import Narrator, game_map_label
+
+            narrator = Narrator(
+                lambda sentence: console.print(escape(sentence), style="bold cyan"), map_label=game_map_label
+            )
+            event_log.add_listener(narrator.observe)
         previous_frame_info: FrameInfo | None = None
         last_controller_boundary: tuple | None = None
         last_nurse_script_state = None
@@ -144,6 +167,11 @@ def main_loop() -> None:
         # Live runs compute trainer readiness off the frame thread (set POKEBOT_SYNC_ASSESSMENT=1 to restore the
         # old synchronous behavior for a comparison run).
         _trainer_readiness.BACKGROUND_ASSESSMENT = os.environ.get("POKEBOT_SYNC_ASSESSMENT") != "1"
+        # Campaign planning waits for its route tables instead of searching routes on the frame thread (set POKEBOT_SYNC_PLANNING_ROUTES=1
+        # to build them in the planning call instead, the path tests and replays use; both read the same tables).
+        from modules.world_navigation import set_planning_route_mode
+
+        set_planning_route_mode("sync" if os.environ.get("POKEBOT_SYNC_PLANNING_ROUTES") == "1" else "async")
 
         if os.environ.get("POKEBOT_SOURCE_POOL") != "0":
             # Trainer-source evaluation runs on worker processes so a preparation choice never freezes the frame loop.
@@ -169,6 +197,16 @@ def main_loop() -> None:
             map_warmer = MapWarmer(report=lambda text: print_always(lambda: text))
         else:
             map_warmer = None
+        from modules import background_warmer
+        from modules.player import get_player_location
+
+        # Cold static caches (map models, port-check worlds, walks from encounter tiles) are built on a worker when a state loads and
+        # on each map entry, so the planner finds them built instead of building them on the frame thread (``modules/background_warmer``).
+        map_warm_worker = (
+            background_warmer.BackgroundWarmer(report=lambda text: print_always(lambda: text))
+            if background_warmer.enabled()
+            else None
+        )
 
         from modules import event_log
 
@@ -194,6 +232,8 @@ def main_loop() -> None:
                 work_queue.task_done()
 
             context.frame += 1
+            if frame_log is not None:
+                frame_log.start_frame(context.frame)
             trace = context.stutter_trace
             if trace is not None and trace.enabled:
                 trace.begin(context.frame, context.emulator.get_frame_count())
@@ -539,6 +579,12 @@ def main_loop() -> None:
             trace_emulator_start = trace.now() if trace is not None else 0
             if trace is not None and trace.enabled:
                 trace.mark("emulator_advance_start_wall_ns", time.time_ns())
+            if map_warm_worker is not None and context.frame % 30 == 0 and context.bot_mode == "Campaign Progression":
+                try:
+                    current_map = get_player_location()[0]
+                    map_warm_worker.note_map(getattr(current_map, "value", current_map))
+                except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+                    pass  # mid-transition or unreadable: noted on a later frame
             if map_warmer is not None and map_warmer.ready() and context.bot_mode == "Campaign Progression":
                 try:
                     current_map = get_player_location()[0]
@@ -546,7 +592,12 @@ def main_loop() -> None:
                 except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
                     pass  # mid-transition or unreadable: try again on a later frame
             inputs_each_frame.append(context.emulator.get_inputs())
+            if frame_log is not None:
+                frame_log.before_emulator()
+            poll_capture_request()
             context.emulator.run_single_frame()
+            if frame_log is not None:
+                frame_log.after_emulator(getattr(context.emulator, "last_pacing_seconds", 0.0))
             if trace is not None and trace.enabled:
                 advance_end_wall_ns = time.time_ns()
                 trace.mark("emulator_advance_end_wall_ns", advance_end_wall_ns)

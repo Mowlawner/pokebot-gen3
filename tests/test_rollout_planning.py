@@ -36,10 +36,14 @@ def test_setup_comes_before_the_finisher_and_a_handoff_after_it():
 
 def test_choose_live_plan_names_members_by_nickname_and_species_and_states_its_idea():
     scenario = duel(can_switch=True)
-    summary = choose_live_plan(scenario, {0: "Andres (Wingull)", 5: "Shelly (Nincada)"}, rollouts=200, screen=40, budget_seconds=5.0)
+    summary = choose_live_plan(
+        scenario, {0: "Andres (Wingull)", 5: "Shelly (Nincada)"}, rollouts=200, screen=40, budget_seconds=5.0
+    )
     assert summary is not None and summary.opener == "Shelly (Nincada)" and summary.setup == "Sand-attack"
     assert "Shelly (Nincada)" in summary.intent and "foe's accuracy" in summary.intent
-    assert summary.next_kind == "switch" and summary.next_target == 5  # a party index, ready to become the switch action
+    assert (
+        summary.next_kind == "switch" and summary.next_target == 5
+    )  # a party index, ready to become the switch action
     assert summary.expected_faints <= summary.stay_in_faints
     assert "foe always hits hardest" in summary.assumptions
 
@@ -51,7 +55,10 @@ def roots(*items):
 def test_the_plans_next_step_is_matched_to_the_search_root_for_it():
     context = SimpleNamespace(
         moves=(SimpleNamespace(index=0, name="Growl"), SimpleNamespace(index=3, name="Sand-attack")),
-        items=(SimpleNamespace(quantity=0, heal_amount=0, is_capture_ball=True), SimpleNamespace(quantity=2, heal_amount=20, is_capture_ball=False)),
+        items=(
+            SimpleNamespace(quantity=0, heal_amount=0, is_capture_ball=True),
+            SimpleNamespace(quantity=2, heal_amount=20, is_capture_ball=False),
+        ),
     )
     available = roots(("move", 0), ("move", 3), ("switch", 5), ("item", 1))
     find = BattlePlanner._root_for_step

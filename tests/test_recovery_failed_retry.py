@@ -58,7 +58,9 @@ class Clock:
 def harness(monkeypatch):
     clock = Clock()
     monkeypatch.setattr(campaign_module.time, "monotonic", clock.monotonic)
-    monkeypatch.setattr(campaign_module.CampaignProgressionMode, "_recovery_anchor", staticmethod(lambda: ("map", (5, 9), 0)))
+    monkeypatch.setattr(
+        campaign_module.CampaignProgressionMode, "_recovery_anchor", staticmethod(lambda: ("map", (5, 9), 0))
+    )
     monkeypatch.setattr(
         campaign_module,
         "prepare_route_recovery",

@@ -277,7 +277,8 @@ class CampaignRecoveryIntegrationTests(unittest.TestCase):
 
     def test_recovery_that_finishes_on_its_first_advance_completes_instead_of_being_discarded(self):
         """Ruby run 61: refresh mounted recovery and the capability handler advanced it in the same call. A recovery that ended at once was read
-        as a capability boundary and discarded, the next step failed with no loop mounted, and refresh remounted it every two frames."""
+        as a capability boundary and discarded, the next step failed with no loop mounted, and refresh remounted it every two frames.
+        """
 
         objective = CampaignObjective("reach_generic", "generic", (), SimpleNamespace(evaluate=lambda _: None))
         selection = ObjectiveSelection(objective, ObjectiveStatus.READY, "ready")

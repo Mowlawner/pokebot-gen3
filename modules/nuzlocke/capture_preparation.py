@@ -98,7 +98,9 @@ def plan_capture_preparation(
     level_cap = level_cap_fn()
     carry = max(int(m.level) for m in living)
     if level_cap is not None:
-        ceiling = min(int(ceiling), int(level_cap))  # the cap is a hard stop; the ceiling only ever lowers the aim further
+        ceiling = min(
+            int(ceiling), int(level_cap)
+        )  # the cap is a hard stop; the ceiling only ever lowers the aim further
     if level_cap is not None and carry >= level_cap:
         return None, f"the strongest member is already at the level cap ({level_cap})"
     if area_top is not None and carry >= int(ceiling) and int(ceiling) == area_top + _CAPTURE_PREPARATION_MARGIN:

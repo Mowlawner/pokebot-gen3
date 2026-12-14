@@ -51,7 +51,9 @@ def test_every_unchecked_map_route_call_is_in_a_listed_file():
         if key in UNCHECKED_ROUTE_USES:
             continue
         offenders.extend(f"{key}:{line}" for line in unchecked_graph_route_calls(path))
-    assert not offenders, f"pass check_ports=True (with from_coordinate) or add the file to UNCHECKED_ROUTE_USES with a reason: {offenders}"
+    assert (
+        not offenders
+    ), f"pass check_ports=True (with from_coordinate) or add the file to UNCHECKED_ROUTE_USES with a reason: {offenders}"
 
 
 def test_a_listed_file_still_has_an_unchecked_call_or_leaves_the_list():

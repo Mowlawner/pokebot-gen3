@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import pickle
 import time
+from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Optional
@@ -41,7 +42,6 @@ from modules.pokemon import LearnedMove, Move, Pokemon
 from modules.pokemon_party import get_party
 from modules.state_cache import state_cache
 from modules.trainer_checkpoints import trainer_checkpoint_for_battle
-
 
 _CAMPAIGN_PLANNER_RETRY_LIMIT = 60
 
@@ -165,9 +165,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
     def switch_target_validation_reason(self, battle_state: BattleState, party_index: int) -> str:
         try:
             active_indices = {
-                battler.party_index
-                for battler in battle_state.own_side.active_battlers
-                if battler is not None
+                battler.party_index for battler in battle_state.own_side.active_battlers if battler is not None
             }
             if party_index in active_indices:
                 return "target is already active"
@@ -462,10 +460,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             return None
         context.battle_empty_root_replan_used = True
         diagnostic_print(
-            lambda: (
-                "CAMPAIGN_PLANNER_REFRESH: "
-                "status='empty_root' action='fresh_observation_replan' attempt=1"
-            ),
+            lambda: ("CAMPAIGN_PLANNER_REFRESH: " "status='empty_root' action='fresh_observation_replan' attempt=1"),
             trace=False,
             prefix="CAMPAIGN_PLANNER_REFRESH",
         )
@@ -553,7 +548,10 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 return prefetched[1]
         if not _background_planning_enabled():
             return plan_battle_state(
-                battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                battle_state,
+                default_battle_recorder.knowledge,
+                incoming_opponent=incoming_opponent,
+                free_switch=free_switch,
             )
         signature = _plan_signature(battle_state)
         if free_switch:
@@ -583,7 +581,10 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                     )
                 )
                 return plan_battle_state(
-                    battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                    battle_state,
+                    default_battle_recorder.knowledge,
+                    incoming_opponent=incoming_opponent,
+                    free_switch=free_switch,
                 )
             else:
                 try:
@@ -591,9 +592,14 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
                 except Exception as error:
                     # A worker process that died or could not return its answer: the pool is switched off and the thread path decides this turn.
                     battle_search_pool.disable(f"search failed: {type(error).__name__}: {str(error)[:120]}")
-                    print_always(lambda: f"BATTLE_SEARCH_POOL: worker search failed ({error!r}); using the thread path from now on")
+                    print_always(
+                        lambda: f"BATTLE_SEARCH_POOL: worker search failed ({error!r}); using the thread path from now on"
+                    )
                     return plan_battle_state(
-                        battle_state, default_battle_recorder.knowledge, incoming_opponent=incoming_opponent, free_switch=free_switch
+                        battle_state,
+                        default_battle_recorder.knowledge,
+                        incoming_opponent=incoming_opponent,
+                        free_switch=free_switch,
                     )
                 finish_planner_decision(decision, pending.planner_context)
                 # How long the battle menu waited for this answer: the game idles (frames, no input) until the search returns, which is the
@@ -616,7 +622,9 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             via = "process"
             if future is None:
                 future, via = _plan_executor().submit(BattlePlanner().plan, planner_context), "thread"
-            self._pending_plan = _PendingPlan(signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0), via)
+            self._pending_plan = _PendingPlan(
+                signature, future, planner_context, time.monotonic(), int(getattr(context, "frame", 0) or 0), via
+            )
             raise PlanPending
 
         return plan_battle_state(
@@ -636,6 +644,51 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         context.battle_decision_detail = "expectiminimax is searching on a worker thread; frames keep rendering"
         time.sleep(_BACKGROUND_PLAN_WAIT_SLEEP_SECONDS)
         return TurnAction.switch_to_manual()
+
+    @staticmethod
+    def _note_band_catchup_switch(battle_state: BattleState, decision) -> None:
+        """Log a switch away from the under-band trainee that opened the fight (``NUZLOCKE_BAND_CATCHUP_TAG``). Never raises."""
+
+        try:
+            if getattr(getattr(decision, "action", None), "name", None) != "SwitchPokemon":
+                return
+            active = battle_state.own_side.active_battler
+            foe = battle_state.opponent.active_battler
+            target = getattr(decision, "target", None)
+            from modules.battle_planner import BattlePlanner
+
+            BattlePlanner._note_band_catchup_tag(
+                SimpleNamespace(
+                    active_party_index=int(active.party_index),
+                    active_name=getattr(active, "nickname", None) or active.species.name,
+                    opponent_name=foe.species.name,
+                ),
+                SimpleNamespace(party_index=target, name=None),
+            )
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError, ImportError):
+            return
+
+    @staticmethod
+    def _note_boss_fight_turn(battle_state: BattleState) -> None:
+        """Note who is on the field against which boss Pokémon, for the plan-vs-fight report (``boss_fight_log``). Never raises."""
+
+        try:
+            plan = getattr(context, "campaign_boss_plan", None)
+            if plan is None or not getattr(battle_state, "is_trainer_battle", False):
+                return
+            from modules.nuzlocke import boss_fight_log
+
+            foe = battle_state.opponent.active_battler
+            active = battle_state.own_side.active_battler
+            boss_fight_log.note_turn(
+                plan,
+                foe.species.name,
+                int(foe.level),
+                int(active.party_index),
+                f"{getattr(active, 'nickname', None) or active.species.name} ({active.species.name})",
+            )
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+            return
 
     def _decide_turn_after_reconciliation(self, battle_state: BattleState):
 
@@ -682,6 +735,8 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         if battle_plan is not None:
             # The intent behind this turn's action: the status panel shows it and the chronicle records it (``battle_plan_log``).
             battle_plan_log.publish(battle_plan, frame=getattr(context, "frame", None))
+        self._note_boss_fight_turn(battle_state)
+        self._note_band_catchup_switch(battle_state, planner_decision)
         context.battle_evaluation_method = getattr(planner_decision, "evaluation_method", "expectiminimax")
         stochastic_result = getattr(planner_decision, "stochastic_result", None)
         if stochastic_result is not None and getattr(battle_state, "is_trainer_battle", False):
@@ -718,8 +773,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         # relevant to classification and diagnostics, while missing roots,
         # untranslatable roots, and known objective failure still stop below.
         autonomous_root_allowed = bool(
-            stochastic_result is not None
-            and getattr(stochastic_result, "is_autonomous_root", False)
+            stochastic_result is not None and getattr(stochastic_result, "is_autonomous_root", False)
         )
         accepted = (safe or autonomous_root_allowed) and planner_action is not None
         diagnostic_print(
@@ -737,9 +791,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         )
         if accepted:
             context.battle_decision_source = (
-                "CAMPAIGN EXPECTIMINIMAX"
-                if safe
-                else "CAMPAIGN EXPECTIMINIMAX BEST_AVAILABLE"
+                "CAMPAIGN EXPECTIMINIMAX" if safe else "CAMPAIGN EXPECTIMINIMAX BEST_AVAILABLE"
             )
             rationale = getattr(planner_decision, "rationale", "planner-selected action")
             context.battle_decision_detail = (
@@ -881,13 +933,18 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
         """
 
         try:
-            from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap, _encounter_experience_reward
+            from modules.battle_strategies.nuzlocke_level_balancing import (
+                _active_level_cap,
+                _encounter_experience_reward,
+            )
             from modules.nuzlocke.level_cap import experience_remaining_in_cap
 
             cap = _active_level_cap()
             if cap is None:
                 return None
-            reward = max((_encounter_experience_reward(battle_state, opponent=foe) or 0 for foe in foes.values()), default=0)
+            reward = max(
+                (_encounter_experience_reward(battle_state, opponent=foe) or 0 for foe in foes.values()), default=0
+            )
             share = reward // 2
             if share <= 0:
                 return None
@@ -928,8 +985,7 @@ class CampaignExpectiminimaxStrategy(BattleStrategy):
             bench = [
                 (index, pokemon)
                 for index, pokemon in enumerate(party)
-                if index not in active
-                and self.pokemon_can_battle(pokemon)
+                if index not in active and self.pokemon_can_battle(pokemon)
                 # Members above the level cap are benched (owner, 2026-11-30), unless nobody else is left.
                 and (index not in roster.benched or roster.forced)
             ]

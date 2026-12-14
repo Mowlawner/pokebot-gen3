@@ -104,7 +104,9 @@ FRLG_CAPABILITY_DEFINITIONS: tuple[EmeraldCapabilityDefinition, ...] = (
             interaction_id="PewterCity_Gym_EventScript_Brock",
         ),
         readiness_goal=NavigationGoal(
-            SemanticTarget.interaction(MapFRLG.PEWTER_CITY_GYM.value, interaction_id="PewterCity_Gym_EventScript_Brock"),
+            SemanticTarget.interaction(
+                MapFRLG.PEWTER_CITY_GYM.value, interaction_id="PewterCity_Gym_EventScript_Brock"
+            ),
             constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
             encounter_mode=EncounterMode.AVOID,
         ),

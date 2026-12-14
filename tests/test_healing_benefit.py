@@ -100,7 +100,9 @@ def _diagnostic(party, *, recovery, difficulty=0.5, trainer=True):
         recovery_availability=Availability.KNOWN,
         trainer_engagement_required=trainer,
         trainer_checkpoint=SimpleNamespace(checkpoint_id="x"),
-        trainer_readiness=SimpleNamespace(checkpoint_id="x", status=SimpleNamespace(value="ready"), required_hp_ratio=0.3),
+        trainer_readiness=SimpleNamespace(
+            checkpoint_id="x", status=SimpleNamespace(value="ready"), required_hp_ratio=0.3
+        ),
         route_difficulty=difficulty,
     )
 
@@ -116,7 +118,10 @@ def test_run_16_state_resolves_instead_of_waiting_forever():
     # A party that does benefit (a member under half) and no Center near: keep going, never UNKNOWN.
     hurt = [(35, 35), (6, 17), (17, 17)]
     result = policy.evaluate(_diagnostic(hurt, recovery=far))
-    assert (result.decision, result.reason) == (ReadinessDecision.CONTINUE, ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE)
+    assert (result.decision, result.reason) == (
+        ReadinessDecision.CONTINUE,
+        ReadinessReason.OPPORTUNISTIC_ROUTE_UNAVAILABLE,
+    )
     # With a Center near, the same party heals before walking on, route object or not.
     result = policy.evaluate(_diagnostic(hurt, recovery=near))
     assert (result.decision, result.reason) == (ReadinessDecision.RECOVER, ReadinessReason.OPPORTUNISTIC_RECOVERY)
@@ -150,7 +155,10 @@ def test_pp_from_the_resource_snapshot_drives_the_policy():
     from dataclasses import replace
 
     assert CampaignReadinessPolicy().evaluate(diagnostic).decision is ReadinessDecision.CONTINUE
-    assert CampaignReadinessPolicy().evaluate(replace(diagnostic, resource_snapshot=dry)).decision is ReadinessDecision.RECOVER
+    assert (
+        CampaignReadinessPolicy().evaluate(replace(diagnostic, resource_snapshot=dry)).decision
+        is ReadinessDecision.RECOVER
+    )
 
 
 def test_explicit_requests_use_the_permissive_end_of_the_scale():
@@ -160,7 +168,9 @@ def test_explicit_requests_use_the_permissive_end_of_the_scale():
     diagnostic = _diagnostic(party, recovery=None, difficulty=0.0, trainer=False)
     policy = CampaignReadinessPolicy()
     assert not policy.heal_benefit(diagnostic).should_heal  # an easy road tolerates it
-    assert policy.heal_benefit(diagnostic, difficulty=PERMISSIVE_DIFFICULTY).should_heal  # a requested heal only checks for something to heal
+    assert policy.heal_benefit(
+        diagnostic, difficulty=PERMISSIVE_DIFFICULTY
+    ).should_heal  # a requested heal only checks for something to heal
     full = _diagnostic([(35, 35), (20, 20)], recovery=None, difficulty=0.0, trainer=False)
     assert not policy.heal_benefit(full, difficulty=PERMISSIVE_DIFFICULTY).should_heal
 
@@ -192,7 +202,9 @@ def test_a_trainer_that_needs_preparation_heals_a_party_short_of_pp_when_a_cente
 def replace_prepare(diagnostic):
     from dataclasses import replace
 
-    readiness = SimpleNamespace(checkpoint_id="x", status=SimpleNamespace(value="prepare"), required_hp_ratio=0.3, roster_action=None)
+    readiness = SimpleNamespace(
+        checkpoint_id="x", status=SimpleNamespace(value="prepare"), required_hp_ratio=0.3, roster_action=None
+    )
     return replace(diagnostic, trainer_readiness=readiness)
 
 
@@ -204,7 +216,13 @@ def test_the_benefit_line_is_logged_once_per_change_of_verdict_not_per_evaluatio
     policy = CampaignReadinessPolicy()
     near = RouteRecovery(center_available=True, distance_to_center=5, safe_to_reach_center=True)
     with patch_print(lines):
-        for hp in (20, 19, 18, 17, 16):  # the missing-HP numbers change every evaluation; the verdict flips once, at 16/20 (10%)
+        for hp in (
+            20,
+            19,
+            18,
+            17,
+            16,
+        ):  # the missing-HP numbers change every evaluation; the verdict flips once, at 16/20 (10%)
             policy.heal_benefit(_diagnostic([(hp, 20), (20, 20)], recovery=near, difficulty=1.0, trainer=False))
         policy.heal_benefit(_diagnostic([(20, 20), (20, 20)], recovery=near, difficulty=1.0, trainer=False))
     # not-needed (20..17), needed (16), not-needed again (full): three lines for six evaluations, not one per evaluation
@@ -250,4 +268,7 @@ def test_a_capture_hunt_does_not_tolerate_the_travel_party_of_run_143050():
     assert difficulty == PERMISSIVE_DIFFICULTY
     assert heal_benefit(party, difficulty).should_heal is True
     # a party within ten percent of full is not sent to a Center for a scratch
-    assert heal_benefit([MemberSupplies(18, 19), MemberSupplies(23, 23), MemberSupplies(16, 17)], difficulty).should_heal is False
+    assert (
+        heal_benefit([MemberSupplies(18, 19), MemberSupplies(23, 23), MemberSupplies(16, 17)], difficulty).should_heal
+        is False
+    )

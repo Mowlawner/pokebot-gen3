@@ -56,7 +56,9 @@ def test_the_money_phase_may_heal_but_the_mart_purchase_may_not():
 def test_walking_to_the_mart_may_also_heal_and_other_objectives_are_unchanged():
     policy = CampaignReadinessPolicy()
     assert policy.evaluate(_diagnostic("traveling")).decision is ReadinessDecision.RECOVER
-    assert policy.evaluate(_diagnostic(None, objective="complete_petalburg_woods")).decision is ReadinessDecision.RECOVER
+    assert (
+        policy.evaluate(_diagnostic(None, objective="complete_petalburg_woods")).decision is ReadinessDecision.RECOVER
+    )
 
 
 # -- the funding health gate -------------------------------------------------------------------------------------------
@@ -81,6 +83,13 @@ def _drive(generator, limit=400):
     except RuntimeError as error:
         return steps, error
     raise AssertionError("the generator did not finish")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_funding_request_count():
+    capabilities._funding_heal_requests = 0
+    yield
+    capabilities._funding_heal_requests = 0
 
 
 def _gate(needs_sequence):

@@ -84,7 +84,9 @@ def test_a_leak_outside_zero_to_one_is_clamped():
 
 def test_a_joiner_above_the_entry_faint_bound_is_refused_and_a_small_risk_is_priced_in():
     shaky = MemberFacts("Shaky", 30, faint_probability=0.08)
-    assert plan_participants(foe(20), FINISHER, (shaky,), leak=1.0).participants == 2  # over the bound: refused outright
+    assert (
+        plan_participants(foe(20), FINISHER, (shaky,), leak=1.0).participants == 2
+    )  # over the bound: refused outright
     # Raising the bound does not admit it: a faint is priced at ten whole HP bars, so 8% is dearer than the chain saves.
     assert plan_participants(foe(20), FINISHER, (shaky,), leak=1.0, max_entry_faint=0.1).participants == 2
     careful = MemberFacts("Careful", 30, faint_probability=0.02)

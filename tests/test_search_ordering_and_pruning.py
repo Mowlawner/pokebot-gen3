@@ -23,7 +23,9 @@ from modules.battle_expectiminimax import (
 
 def move(name, low, high, accuracy=1.0, **fields):
     fields.setdefault("critical_damage_max", high * 2 if high else None)
-    return SearchMove(index=fields.pop("index", 0), name=name, damage_min=low, damage_max=high, accuracy=accuracy, **fields)
+    return SearchMove(
+        index=fields.pop("index", 0), name=name, damage_min=low, damage_max=high, accuracy=accuracy, **fields
+    )
 
 
 WATER_GUN = move("Water Gun", 11, 14, damage_stat="special_attack", index=0)
@@ -37,14 +39,24 @@ ROCK_TOMB = move("Rock Tomb", 10, 12, 0.8, secondary_chance=1.0, secondary_effec
 
 def nosepass_state(player_hp=40):
     return SearchState(
-        player_hp, 40, 34, 34, (WATER_GUN, MUD_SLAP, TACKLE), (BLOCK, HARDEN, FOE_TACKLE, ROCK_TOMB), 18, 14,
-        battle_objective="defeat", campaign_owned=True,
+        player_hp,
+        40,
+        34,
+        34,
+        (WATER_GUN, MUD_SLAP, TACKLE),
+        (BLOCK, HARDEN, FOE_TACKLE, ROCK_TOMB),
+        18,
+        14,
+        battle_objective="defeat",
+        campaign_owned=True,
     )
 
 
 class TestExpectedDamageOrder:
     def test_a_risky_heavy_hit_outranks_a_reliable_weak_one(self):
-        heavy = move("Hyper Beam", 100, 120, 0.7, index=0)  # 0.7 x 110 is about 77 (plus critical), against Tackle's about 1.4
+        heavy = move(
+            "Hyper Beam", 100, 120, 0.7, index=0
+        )  # 0.7 x 110 is about 77 (plus critical), against Tackle's about 1.4
         assert _expected_damage(heavy) > _expected_damage(TACKLE)
         ordered = _by_expected_damage((TACKLE, heavy))
         assert [m.name for m in ordered] == ["Hyper Beam", "Tackle"]
@@ -85,7 +97,14 @@ class TestUnreadStages:
         from modules.battle_expectiminimax import SearchSwitch
 
         bench = SearchState(
-            40, 40, 34, 34, (WATER_GUN,), (BLOCK, HARDEN), 18, 14,
+            40,
+            40,
+            34,
+            34,
+            (WATER_GUN,),
+            (BLOCK, HARDEN),
+            18,
+            14,
             player_switches=(SearchSwitch(party_index=1, name="Zigzagoon", hp=20, max_hp=20, moves=(TACKLE,)),),
         )
         assert _stage_is_read(bench, False, "defense")
@@ -130,7 +149,9 @@ class TestDominance:
 
 class TestNosepassLineFinishes:
     def test_the_matchup_that_took_129k_nodes_settles_in_a_few_hundred(self):
-        config = SearchConfig(opponent_policy=OpponentPolicy.CONSERVATIVE, max_turns=5, max_nodes=16_000, max_duration_seconds=30)
+        config = SearchConfig(
+            opponent_policy=OpponentPolicy.CONSERVATIVE, max_turns=5, max_nodes=16_000, max_duration_seconds=30
+        )
         result = Expectiminimax(config).evaluate(nosepass_state())
         assert result.category is SearchResultCategory.TERMINAL_COMPLETE
         assert result.expanded_nodes < 2_000

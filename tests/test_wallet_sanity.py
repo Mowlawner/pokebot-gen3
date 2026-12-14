@@ -70,7 +70,9 @@ def test_an_unaffordable_restock_gives_up_waiting_for_a_payout_that_never_comes(
         patch.object(capabilities, "_restock_wallet", return_value=220),
         patch("modules.player.get_player_avatar", return_value=player),
         patch.object(capabilities, "_purchase_shopping_plan", return_value=iter(())),
-        patch.object(capabilities, "_earn_money_from_safe_trainer", return_value=iter(())),  # "succeeds" without moving the wallet
+        patch.object(
+            capabilities, "_earn_money_from_safe_trainer", return_value=iter(())
+        ),  # "succeeds" without moving the wallet
         patch.object(capabilities, "print_always"),
     ):
         restock = capabilities.execute_pokeball_restock("restock_recovery_items")

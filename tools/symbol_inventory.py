@@ -78,19 +78,30 @@ def quoted_symbols() -> dict[str, list[str]]:
         if not path.exists():
             continue
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and len(node.value) > 5 and node.value in emerald:
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and len(node.value) > 5
+                and node.value in emerald
+            ):
                 found.setdefault(node.value, set()).add(Path(relative).name)
     return {name: sorted(files) for name, files in sorted(found.items())}
 
 
 def in_source_tree(name: str, tree: Path) -> bool:
-    result = subprocess.run(["grep", "-rlw", name, str(tree / "src"), str(tree / "asm"), str(tree / "data"), str(tree / "include")], capture_output=True, text=True)
+    result = subprocess.run(
+        ["grep", "-rlw", name, str(tree / "src"), str(tree / "asm"), str(tree / "data"), str(tree / "include")],
+        capture_output=True,
+        text=True,
+    )
     return bool(result.stdout.split())
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source-tree", help="a pret/pokeruby checkout to search for the names that Ruby's symbol table lacks")
+    parser.add_argument(
+        "--source-tree", help="a pret/pokeruby checkout to search for the names that Ruby's symbol table lacks"
+    )
     parser.add_argument("--missing", action="store_true", help="list the names Ruby's symbol table lacks")
     args = parser.parse_args(argv)
 

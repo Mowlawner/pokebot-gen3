@@ -35,7 +35,9 @@ def test_a_roster_is_assessed_once_and_not_again_until_it_changes(monkeypatch):
     checkpoint = SimpleNamespace(checkpoint_id="boss")
     party = [pokemon("Treecko", 9), pokemon("Torchic", 8)]
     assert diag.report_in_background(checkpoint, 15, party, [], get_species_by_index, now=lambda: 1e9)
-    assert not diag.report_in_background(checkpoint, 15, party, [], get_species_by_index, now=lambda: 1e9 + 500)  # the same roster
+    assert not diag.report_in_background(
+        checkpoint, 15, party, [], get_species_by_index, now=lambda: 1e9 + 500
+    )  # the same roster
     levelled = [pokemon("Treecko", 10), pokemon("Torchic", 8)]  # a level-up changes nothing at the cap: the same roster
     assert not diag.report_in_background(checkpoint, 15, levelled, [], get_species_by_index, now=lambda: 1e9 + 550)
     changed = party + [pokemon("Wurmple", 5)]  # a new member is a different roster
@@ -54,10 +56,14 @@ def test_it_waits_between_assessments_and_while_one_is_running(monkeypatch):
     monkeypatch.setattr(diag, "_executor", Slow())
     checkpoint = SimpleNamespace(checkpoint_id="boss")
     assert diag.report_in_background(checkpoint, 15, [pokemon()], [], get_species_by_index, now=lambda: 1e9)
-    assert not diag.report_in_background(checkpoint, 15, [pokemon("Torchic")], [], get_species_by_index, now=lambda: 1e9 + 1000)  # still in flight
+    assert not diag.report_in_background(
+        checkpoint, 15, [pokemon("Torchic")], [], get_species_by_index, now=lambda: 1e9 + 1000
+    )  # still in flight
     diag.reset()
     diag._last_finished = 1e9
-    assert not diag.report_in_background(checkpoint, 15, [pokemon()], [], get_species_by_index, now=lambda: 1e9 + diag.MIN_SECONDS_BETWEEN - 1)
+    assert not diag.report_in_background(
+        checkpoint, 15, [pokemon()], [], get_species_by_index, now=lambda: 1e9 + diag.MIN_SECONDS_BETWEEN - 1
+    )
     diag.reset()
 
 

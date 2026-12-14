@@ -693,7 +693,9 @@ class EmeraldCampaignCapabilityTests(unittest.TestCase):
 
         player = SimpleNamespace(money=100)
         first = SimpleNamespace(map_id=(1, 2), trainer_id="trainer:(1, 2):1", estimated_route_cost=1, source="observed")
-        second = SimpleNamespace(map_id=(1, 2), trainer_id="trainer:(1, 2):2", estimated_route_cost=2, source="observed")
+        second = SimpleNamespace(
+            map_id=(1, 2), trainer_id="trainer:(1, 2):2", estimated_route_cost=2, source="observed"
+        )
         overworld = SimpleNamespace(map_id=(1, 2), player_coordinates=(1, 1))
 
         def failed_navigation():
@@ -763,7 +765,9 @@ class EmeraldCampaignCapabilityTests(unittest.TestCase):
                 "static_trainer_observations",
                 side_effect=lambda map_id, _metadata: (trainer,) if map_id == target_map else (),
             ),
-            patch.object(capabilities, "observation_driven_overworld_progression", return_value=navigation()) as navigate,
+            patch.object(
+                capabilities, "observation_driven_overworld_progression", return_value=navigation()
+            ) as navigate,
         ):
             emitted = list(capabilities._earn_money_from_safe_trainer())
             self.assertTrue(emitted)
@@ -1370,9 +1374,7 @@ class EmeraldCampaignCapabilityTests(unittest.TestCase):
     def test_observed_exit_suppresses_identical_failed_search_until_world_changes(self):
         source_map = (25, 40)
         destination = ((0, 0), (14, 8))
-        exit_transition = MapConnectionObservation(
-            (source_map, (0, 8)), destination, required_facing=Direction.West
-        )
+        exit_transition = MapConnectionObservation((source_map, (0, 8)), destination, required_facing=Direction.West)
         world = SimpleNamespace(
             map_id=source_map,
             player_coordinates=(2, 3),
@@ -3609,14 +3611,19 @@ class ExitSearchRecursionTests(unittest.TestCase):
                 "modules.nuzlocke.emerald_capabilities.transition_world_route",
                 side_effect=lambda warp, _target, _graph: WorldRoute((outdoors, far_target), (), 10),
             ),
-            patch("modules.nuzlocke.emerald_capabilities.print_always", lambda m: printed.append(m() if callable(m) else m)),
+            patch(
+                "modules.nuzlocke.emerald_capabilities.print_always",
+                lambda m: printed.append(m() if callable(m) else m),
+            ),
         ):
             selected = _observed_exit_goal(world, navigator, SemanticTarget.map(far_target))
 
         self.assertIsNone(selected)
         # Bounded work: one planning pass over the single warp group, not a thousand.
         self.assertLessEqual(navigator.plan.call_count, 4)
-        self.assertTrue(any("CAMPAIGN_EXIT_SEARCH_EXHAUSTED" in line and "navigation_error" in line for line in printed))
+        self.assertTrue(
+            any("CAMPAIGN_EXIT_SEARCH_EXHAUSTED" in line and "navigation_error" in line for line in printed)
+        )
 
     def test_two_doors_whose_group_plan_cannot_be_matched_are_planned_one_by_one(self):
         """Live run 29: the Petalburg Pokémon Center's group plan reached an exit no single transition matched."""
@@ -3656,7 +3663,8 @@ class ExitSearchRecursionTests(unittest.TestCase):
                 )
             cost = 4 if goal.warp is exits[0] else 6
             return SimpleNamespace(
-                actions=(), metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=cost, movement_actions=1)
+                actions=(),
+                metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=cost, movement_actions=1),
             )
 
         navigator.plan.side_effect = plan
@@ -3784,7 +3792,9 @@ class PokeballOnlyRestockKeepsTheCashFloorTests(unittest.TestCase):
 
         self.assertFalse(recovery_required)
         self.assertTrue(pokeball_required)
-        self.assertEqual(shopping, [(ball, 2)])  # $400 of $644: $244 stays, above the $200 floor (it used to be 3 balls and $44)
+        self.assertEqual(
+            shopping, [(ball, 2)]
+        )  # $400 of $644: $244 stays, above the $200 floor (it used to be 3 balls and $44)
 
     def test_a_balls_only_restock_buys_nothing_at_the_floor(self):
         (shopping, recovery_required, pokeball_required), _ball = self.plan(money=200, balls=1)

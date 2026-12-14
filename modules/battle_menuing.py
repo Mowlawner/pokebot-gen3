@@ -5,7 +5,6 @@ from modules.context import context
 from modules.debug import debug
 from modules.memory import read_symbol
 
-
 _BATTLE_MENU_CURSOR_TIMEOUT = 180
 
 

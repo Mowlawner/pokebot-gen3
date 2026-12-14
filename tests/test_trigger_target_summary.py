@@ -16,9 +16,12 @@ def grid(width=4, height=4, blocked=()):
     return {(MAP, (x, y)): tile((x, y) in blocked) for x in range(width) for y in range(height)}
 
 
-def trigger(trigger_id="roxanne", positions=(((MAP, (1, 0))), ), requirements=()):
+def trigger(trigger_id="roxanne", positions=(((MAP, (1, 0))),), requirements=()):
     return SimpleNamespace(
-        trigger_id=trigger_id, affordance_id=trigger_id, activation_locations=frozenset(positions), activation_requirements=tuple(requirements),
+        trigger_id=trigger_id,
+        affordance_id=trigger_id,
+        activation_locations=frozenset(positions),
+        activation_requirements=tuple(requirements),
         hazard_locations=frozenset(),
     )
 
@@ -67,5 +70,7 @@ def test_other_goals_say_so_and_the_summary_never_raises():
     assert _trigger_target_summary(world([], {}), START, other) == "trigger_target=none"
     full = _navigation_world_summary(world([trigger()], grid()), START, goal())
     assert "trigger_target='roxanne'" in full and "hazard_tiles=0" in full
-    assert _trigger_target_summary(None, START, goal()) == "trigger_target='roxanne' in_world=False"  # no world at all is just "not in it"
+    assert (
+        _trigger_target_summary(None, START, goal()) == "trigger_target='roxanne' in_world=False"
+    )  # no world at all is just "not in it"
     assert "trigger_target_unavailable" in _trigger_target_summary(SimpleNamespace(triggers=object()), START, goal())

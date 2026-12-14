@@ -20,7 +20,9 @@ def _calc(critical):
         patch.object(_util.variable_damage, "attacker_power", return_value=None),
         patch.object(_util.variable_damage, "power_range", return_value=None),
     ):
-        return BattleStrategyUtil.calculate_move_damage_range(object.__new__(BattleStrategyUtil), move, attacker, defender, is_critical_hit=critical)
+        return BattleStrategyUtil.calculate_move_damage_range(
+            object.__new__(BattleStrategyUtil), move, attacker, defender, is_critical_hit=critical
+        )
 
 
 def test_a_critical_hit_is_doubled_before_stab_and_effectiveness():

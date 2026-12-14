@@ -84,9 +84,7 @@ class CampaignRulesConfigTests(unittest.TestCase):
         self.assertTrue(projection.state.legal)
 
     def test_whiteout_failure_is_independently_configurable(self):
-        projection = NuzlockeRulesProjection(
-            rule_config=CampaignRulesConfig(frozenset({CampaignRuleId.FAINTING}))
-        )
+        projection = NuzlockeRulesProjection(rule_config=CampaignRulesConfig(frozenset({CampaignRuleId.FAINTING})))
         projection.apply(WhiteoutOccurred(3), sequence=1)
         self.assertFalse(projection.state.run_lost)
 

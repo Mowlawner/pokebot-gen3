@@ -7,7 +7,9 @@ from modules import map_formatting
 
 
 def _game(is_frlg):
-    return patch("modules.context.BotContext.rom", new_callable=lambda: property(lambda self: SimpleNamespace(is_frlg=is_frlg)))
+    return patch(
+        "modules.context.BotContext.rom", new_callable=lambda: property(lambda self: SimpleNamespace(is_frlg=is_frlg))
+    )
 
 
 def test_firered_names_a_colliding_id_from_firered():

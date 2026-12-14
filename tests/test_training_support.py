@@ -20,7 +20,9 @@ def finish_table(table):
 
 
 def test_a_trainee_that_finishes_most_encounters_alone_is_supported():
-    with patch.object(training_support, "can_finish_wild_fight", finish_table({("t", "A"): True, ("t", "B"): True, ("t", "C"): False})):
+    with patch.object(
+        training_support, "can_finish_wild_fight", finish_table({("t", "A"): True, ("t", "B"): True, ("t", "C"): False})
+    ):
         result = delivery_support("t", ["p"], encounters(("A", 40), ("B", 40), ("C", 20)))
     assert result.supports and result.solo_share == 0.8
 

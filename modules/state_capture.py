@@ -42,7 +42,9 @@ def capture_state_for(objective_id) -> bool:
         from modules.context import context
 
         context.emulator.create_save_state(suffix=f"at_{objective_id}")
-        print_always(lambda: f"CAMPAIGN_STATE_CAPTURED: objective={objective_id!r} frame={getattr(context, 'frame', None)!r}")
+        print_always(
+            lambda: f"CAMPAIGN_STATE_CAPTURED: objective={objective_id!r} frame={getattr(context, 'frame', None)!r}"
+        )
         return True
     except Exception:
         try:
@@ -57,6 +59,11 @@ def capture_state_for(objective_id) -> bool:
 STALL_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_STALL"
 _MAX_STALL_CAPTURES = 2
 _stall_captures = 0
+# The no-progress guard's own captures (``objective_oscillation``) are a diagnostic of planning noise, not a stall. They have their own budget so
+# they cannot use up the one meant for a real stall (validation run 000912 stalled for good with two guard captures already on disk and nothing
+# saved of the stall itself).
+_GUARD_CAPTURE_REASONS = frozenset({"objective_oscillation"})
+_guard_captures = 0
 
 
 def capture_stall_state(reason: str) -> bool:
@@ -67,20 +74,31 @@ def capture_stall_state(reason: str) -> bool:
     existed only for the minutes the run was alive; with the state on disk the planners can be re-run against it from a prompt.
     """
 
-    global _stall_captures
-    if os.environ.get(STALL_ENVIRONMENT_VARIABLE, "1") == "0" or _stall_captures >= _MAX_STALL_CAPTURES:
+    global _stall_captures, _guard_captures
+    if os.environ.get(STALL_ENVIRONMENT_VARIABLE, "1") == "0":
         return False
-    _stall_captures += 1
+    if reason in _GUARD_CAPTURE_REASONS:
+        if _guard_captures >= _MAX_STALL_CAPTURES:
+            return False
+        _guard_captures += 1
+    else:
+        if _stall_captures >= _MAX_STALL_CAPTURES:
+            return False
+        _stall_captures += 1
     try:
         from modules.console import print_always
         from modules.context import context
 
         slug = "".join(ch if ch.isalnum() else "_" for ch in str(reason))[:40] or "stall"
         context.emulator.create_save_state(suffix=f"at_stall_{slug}")
-        print_always(lambda: f"CAMPAIGN_STALL_STATE_CAPTURED: reason={reason!r} frame={getattr(context, 'frame', None)!r}")
+        print_always(
+            lambda: f"CAMPAIGN_STALL_STATE_CAPTURED: reason={reason!r} frame={getattr(context, 'frame', None)!r}"
+        )
         recent = getattr(context.emulator, "recent_a_presses", ())
         for frame, path, callers in recent:
-            print_always(lambda frame=frame, path=path, callers=callers: f"RECENT_A_PRESS: frame={frame!r} path={path!r} callers={callers!r}")
+            print_always(
+                lambda frame=frame, path=path, callers=callers: f"RECENT_A_PRESS: frame={frame!r} path={path!r} callers={callers!r}"
+            )
         return True
     except Exception:
         return False
@@ -111,16 +129,124 @@ def capture_battle_state(kind: str) -> bool:
 
         slug = "".join(ch if ch.isalnum() else "_" for ch in str(kind))[:20] or "battle"
         context.emulator.create_save_state(suffix=f"at_battle_{_battle_captures}_{slug}")
-        print_always(lambda: f"CAMPAIGN_BATTLE_STATE_CAPTURED: kind={kind!r} number={_battle_captures} frame={getattr(context, 'frame', None)!r}")
+        print_always(
+            lambda: f"CAMPAIGN_BATTLE_STATE_CAPTURED: kind={kind!r} number={_battle_captures} frame={getattr(context, 'frame', None)!r}"
+        )
         return True
     except Exception:
+        return False
+
+
+BOSS_PLAN_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_BOSS_PLAN"
+_MAX_BOSS_PLAN_CAPTURES = 6
+_boss_plan_captures = 0
+_boss_plan_signatures: dict[str, str] = {}
+
+
+def capture_boss_plan_state(objective_id, signature: str) -> bool:
+    """Save the state at a boss-plan decision, so a plan test can start from the real party instead of a synthetic one. Never raises.
+
+    On by default (``POKEBOT_CAPTURE_BOSS_PLAN=0`` turns it off). A plan is logged on every refresh, so this saves only when the plan's text
+    (``signature``) differs from the last one saved for that objective, and at most ``_MAX_BOSS_PLAN_CAPTURES`` per process. The suffix names the
+    objective and the capture number; the saved state holds the party, bag and map the decision was made on.
+    """
+
+    global _boss_plan_captures
+    if os.environ.get(BOSS_PLAN_ENVIRONMENT_VARIABLE, "1") == "0" or _boss_plan_captures >= _MAX_BOSS_PLAN_CAPTURES:
+        return False
+    key = str(objective_id)
+    if _boss_plan_signatures.get(key) == signature:
+        return False
+    _boss_plan_signatures[key] = signature
+    _boss_plan_captures += 1
+    try:
+        from modules.console import print_always
+        from modules.context import context
+
+        slug = "".join(ch if ch.isalnum() else "_" for ch in key)[:30] or "boss"
+        context.emulator.create_save_state(suffix=f"at_boss_plan_{slug}_{_boss_plan_captures}")
+        print_always(
+            lambda: f"CAMPAIGN_BOSS_PLAN_STATE_CAPTURED: objective={key!r} number={_boss_plan_captures} frame={getattr(context, 'frame', None)!r}"
+        )
+        return True
+    except Exception:
+        return False
+
+
+REQUEST_ENVIRONMENT_VARIABLE = "POKEBOT_CAPTURE_REQUESTS"
+REQUEST_FILE_NAME = "capture_state.request"
+_REQUEST_POLL_FRAMES = 60
+_requested = False
+_poll_frames = 0
+_handler_installed = False
+
+
+def request_capture() -> None:
+    """Ask for a state at the next frame boundary (the signal handler's whole job: it must not touch the emulator itself)."""
+
+    global _requested
+    _requested = True
+
+
+def install_request_handler() -> bool:
+    """Make SIGUSR1 request a state, and keep running. On by default, also under ``--no-save-state`` (``POKEBOT_CAPTURE_REQUESTS=0`` turns it off).
+
+    A second way needs no signal: create an empty ``capture_state.request`` file in the profile directory; the run polls for it about once a second
+    of emulated time and deletes it. Never raises (a platform without SIGUSR1 keeps the file way).
+    """
+
+    global _handler_installed
+    if _handler_installed or os.environ.get(REQUEST_ENVIRONMENT_VARIABLE, "1") == "0":
+        return False
+    try:
+        import signal
+
+        signal.signal(signal.SIGUSR1, lambda signum, frame: request_capture())
+        _handler_installed = True
+        return True
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def poll_capture_request() -> bool:
+    """Called once per frame before the emulator advances: save a diagnostic state if one was requested. Never raises; returns whether it saved."""
+
+    global _requested, _poll_frames
+    if os.environ.get(REQUEST_ENVIRONMENT_VARIABLE, "1") == "0":
+        return False
+    _poll_frames += 1
+    try:
+        if not _requested and _poll_frames % _REQUEST_POLL_FRAMES:
+            return False
+        from modules.context import context
+
+        profile = getattr(context, "profile", None)
+        flag = None if profile is None else profile.path / REQUEST_FILE_NAME
+        if flag is not None and flag.exists():
+            flag.unlink()
+            _requested = True
+        if not _requested:
+            return False
+        _requested = False
+        from modules.console import print_always
+
+        context.emulator.create_save_state(suffix="requested", diagnostic=True)
+        print_always(lambda: f"CAMPAIGN_REQUESTED_STATE_CAPTURED: frame={getattr(context, 'frame', None)!r}")
+        return True
+    except Exception:
+        _requested = False
         return False
 
 
 def reset() -> None:
     """Forget what was captured (a test)."""
 
-    global _stall_captures, _battle_captures
+    global _stall_captures, _guard_captures, _battle_captures, _boss_plan_captures, _requested, _poll_frames
+    _requested = False
+    _poll_frames = 0
+    _boss_plan_captures = 0
+    _boss_plan_signatures.clear()
     _captured.clear()
     _stall_captures = 0
+    _guard_captures = 0
     _battle_captures = 0

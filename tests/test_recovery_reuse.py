@@ -45,8 +45,16 @@ def harness(monkeypatch):
     monkeypatch.setattr(campaign_module, "print_recovery_destinations", lambda *_args, **_kwargs: None)
     mode = CampaignProgressionMode.__new__(CampaignProgressionMode)
     mode._background_route_planner = Planner()
-    for name in ("_prepared_recovery_request", "_prepared_recovery_anchor", "_last_recovery_request_panel_key", "_last_recovery_destination_panel_key",
-                 "_last_recovery_calculation_panel_key", "_pending_route_analysis", "_route_analysis_anchor", "_recovery_reusable"):
+    for name in (
+        "_prepared_recovery_request",
+        "_prepared_recovery_anchor",
+        "_last_recovery_request_panel_key",
+        "_last_recovery_destination_panel_key",
+        "_last_recovery_calculation_panel_key",
+        "_pending_route_analysis",
+        "_route_analysis_anchor",
+        "_recovery_reusable",
+    ):
         setattr(mode, name, None)
     return mode, world
 

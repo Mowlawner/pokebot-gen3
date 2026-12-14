@@ -23,7 +23,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
-
 SCHEMA_VERSION = 1
 SCANNER_VERSION = "emerald-source-1"
 
@@ -268,19 +267,19 @@ def _guard_producers(
     commands = [command for map_input in inputs for command in map_input.scripts]
     commands.extend(extra_commands)
     for command in commands:
-            symbol: str | None = None
-            value: str | None = None
-            action: str | None = None
-            if command.name in {"setflag", "clearflag"} and command.arguments:
-                symbol, action = command.arguments[0], command.name
-            elif command.name in {"setvar", "addvar", "subvar", "copyvar"} and command.arguments:
-                symbol, action = command.arguments[0], command.name
-                if len(command.arguments) > 1:
-                    value = command.arguments[1]
-            if symbol and action:
-                producers.setdefault(symbol, []).append(
-                    ProducerAction(action, command.location.symbol or "<anonymous>", value, command.location)
-                )
+        symbol: str | None = None
+        value: str | None = None
+        action: str | None = None
+        if command.name in {"setflag", "clearflag"} and command.arguments:
+            symbol, action = command.arguments[0], command.name
+        elif command.name in {"setvar", "addvar", "subvar", "copyvar"} and command.arguments:
+            symbol, action = command.arguments[0], command.name
+            if len(command.arguments) > 1:
+                value = command.arguments[1]
+        if symbol and action:
+            producers.setdefault(symbol, []).append(
+                ProducerAction(action, command.location.symbol or "<anonymous>", value, command.location)
+            )
     return {
         symbol: tuple(sorted(actions, key=lambda action: _canonical(action)))
         for symbol, actions in sorted(producers.items())
@@ -437,7 +436,9 @@ def _script_candidates(
                     guard_value=value,
                     affected_maps=(map_id,),
                     producer_actions=_producers_for(producers, symbol, map_input),
-                    semantic_confidence="medium" if guard_kind in {"flag_set", "flag_unset", "map_script_value"} else "low",
+                    semantic_confidence=(
+                        "medium" if guard_kind in {"flag_set", "flag_unset", "map_script_value"} else "low"
+                    ),
                     diagnostics=("script_guard_effect_requires_route_analysis",),
                     metadata={"command": command.name, "guard_kind": guard_kind},
                 )
@@ -503,10 +504,14 @@ def _map_event_candidates(
                 ),
                 None,
             )
-            source = trainer_command.location if trainer_command else SourceLocation(
-                map_input.json_relative_path,
-                _object_line(raw, index, "trainer_type", trainer_type),
-                script if script not in {"0", "0x0"} else None,
+            source = (
+                trainer_command.location
+                if trainer_command
+                else SourceLocation(
+                    map_input.json_relative_path,
+                    _object_line(raw, index, "trainer_type", trainer_type),
+                    script if script not in {"0", "0x0"} else None,
+                )
             )
             metadata = {
                 "affordance": "object_event",
@@ -630,10 +635,7 @@ def scan_source_tree(
     producers = _guard_producers(inputs, _shared_script_commands(root))
     from .source_trainer_catalog import parse_source_trainer_catalog, trainer_metadata
 
-    trainer_details = {
-        record.trainer_symbol: trainer_metadata(record)
-        for record in parse_source_trainer_catalog(root)
-    }
+    trainer_details = {record.trainer_symbol: trainer_metadata(record) for record in parse_source_trainer_catalog(root)}
     candidates: list[GateCandidate] = []
     for map_input in inputs:
         candidates.extend(

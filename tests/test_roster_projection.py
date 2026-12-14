@@ -48,7 +48,9 @@ def test_wurmple_branch_follows_the_personality_value():
 def test_a_wurmple_below_the_cap_projects_to_its_final_form_with_that_form_s_stats():
     result = project("Wurmple", 5, 15, personality=3 << 16)
     assert result.species == "Beautifly" and result.evolved_from == "Wurmple" and result.level == 15
-    assert any("Silcoon at 7" in note for note in result.notes) and any("Beautifly at 10" in note for note in result.notes)
+    assert any("Silcoon at 7" in note for note in result.notes) and any(
+        "Beautifly at 10" in note for note in result.notes
+    )
     expected = rp.stat_value("hp", get_species_by_name("Beautifly").base_stats.hp, 31, 0, 15)
     assert result.stats["hp"] == expected and result.projected
 
@@ -103,7 +105,9 @@ def test_choose_moves_prefers_a_stab_damage_move_to_a_status_move():
 def test_a_projected_member_becomes_a_readiness_member_at_full_hp():
     projected = project("Treecko", 9, 15, moves=("Pound", "Leer"))
     member = rp.to_readiness_member(projected, -3)
-    assert member.party_index == -3 and member.level == 15 and member.current_hp == member.max_hp == projected.stats["hp"]
+    assert (
+        member.party_index == -3 and member.level == 15 and member.current_hp == member.max_hp == projected.stats["hp"]
+    )
     assert member.speed == projected.stats["speed"] and member.species == projected.species
     assert [getattr(move.move, "name", None) for move in member.moves] == list(projected.moves)
 

@@ -13,7 +13,10 @@ def _definition(interaction, target_map):
 def test_boss_without_a_binding_resolves_from_the_interaction_symbol():
     sentinel = object()
     with (
-        patch("modules.nuzlocke.game_data.capability_definition", return_value=_definition("PewterCity_Gym_EventScript_Brock", (6, 2))),
+        patch(
+            "modules.nuzlocke.game_data.capability_definition",
+            return_value=_definition("PewterCity_Gym_EventScript_Brock", (6, 2)),
+        ),
         patch("modules.trigger_bindings.get_trigger_binding", return_value=None),
         patch("modules.trainer_checkpoints.trainer_checkpoint_for_source", return_value=sentinel) as resolve,
     ):

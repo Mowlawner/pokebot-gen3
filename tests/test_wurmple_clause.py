@@ -86,7 +86,10 @@ def test_the_policy_defaults_to_branch_and_is_validated():
     from modules.nuzlocke.rule_config import CampaignRulesConfig
 
     assert CampaignRulesConfig().wurmple_clause is WurmpleClausePolicy.BRANCH
-    assert CampaignRulesConfig.from_names(["species_clause"], wurmple_clause="family").wurmple_clause is WurmpleClausePolicy.FAMILY
+    assert (
+        CampaignRulesConfig.from_names(["species_clause"], wurmple_clause="family").wurmple_clause
+        is WurmpleClausePolicy.FAMILY
+    )
     with pytest.raises(ValueError):
         CampaignRulesConfig.from_names(["species_clause"], wurmple_clause="nonsense")
 

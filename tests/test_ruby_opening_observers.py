@@ -14,7 +14,12 @@ def test_the_main_menu_items_follow_rubys_three_layouts():
     assert [_main_item(0, c) for c in (0, 1)] == [Item.NEW_GAME, Item.OPTIONS]
     assert [_main_item(1, c) for c in (0, 1, 2)] == [Item.CONTINUE, Item.NEW_GAME, Item.OPTIONS]
     assert [_main_item(2, c) for c in (0, 1, 2, 3)] == [Item.CONTINUE, Item.NEW_GAME, Item.MYSTERY_EVENTS, Item.OPTIONS]
-    assert _main_item(0, 2) is None and _main_item(3, 0) is None and _main_item(None, 0) is None and _main_item(0, None) is None
+    assert (
+        _main_item(0, 2) is None
+        and _main_item(3, 0) is None
+        and _main_item(None, 0) is None
+        and _main_item(0, None) is None
+    )
 
 
 @pytest.mark.emulator
@@ -25,7 +30,9 @@ def test_the_real_ruby_rom_is_observed_from_the_title_screen_to_the_naming_scree
     profile = ROOT / "profiles" / "_probe_ruby"
     if not (profile / "metadata.yml").exists():
         profile.mkdir(parents=True, exist_ok=True)
-        (profile / "metadata.yml").write_text(f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: AXV\n  revision: 2\n  language: E\n")
+        (profile / "metadata.yml").write_text(
+            f"version: 1\nrom:\n  file_name: {rom.name}\n  game_code: AXV\n  revision: 2\n  language: E\n"
+        )
     try:
         from tools.profile_map_build import boot
 
@@ -76,7 +83,10 @@ def test_the_real_ruby_rom_is_observed_from_the_title_screen_to_the_naming_scree
     tap("A")
     assert until(lambda: ro.ruby_name_menu_cursor() is not None, 6000, "A")
     # On NEW NAME the step is Emerald's "wait for A before the name choice"; on a preset name it is withheld, so the policy would not press A.
-    assert ro.ruby_name_menu_cursor() == 0 and ro.ruby_active_gender_task() == "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice"
+    assert (
+        ro.ruby_name_menu_cursor() == 0
+        and ro.ruby_active_gender_task() == "Task_NewGameBirchSpeech_WaitPressBeforeNameChoice"
+    )
     tap("Down", 10)
     assert ro.ruby_name_menu_cursor() == 1 and ro.ruby_active_gender_task() is None
     tap("Up", 10)
@@ -91,9 +101,15 @@ def test_the_real_ruby_rom_is_observed_from_the_title_screen_to_the_naming_scree
     # Finish the preset name the game puts in the keyboard (Start jumps to OK), then the "So it's (name)?" yes/no.
     tap("Start", 12)
     tap("A", 12)
-    assert until(lambda: ro.observe_ruby_confirmation() is not None and ro.observe_ruby_confirmation().input_ready, 2500)
+    assert until(
+        lambda: ro.observe_ruby_confirmation() is not None and ro.observe_ruby_confirmation().input_ready, 2500
+    )
     confirmation = ro.observe_ruby_confirmation()
-    assert confirmation.context.name == "PLAYER_NAME" and confirmation.selected.name == "YES" and confirmation.task_name == "Task_NewGameSpeech25"
+    assert (
+        confirmation.context.name == "PLAYER_NAME"
+        and confirmation.selected.name == "YES"
+        and confirmation.task_name == "Task_NewGameSpeech25"
+    )
     tap("Down", 8)
     assert ro.observe_ruby_confirmation().selected.name == "NO"
     tap("Up", 8)
@@ -213,7 +229,9 @@ def test_the_ruby_story_reaches_the_rival_and_the_starter_chooser_and_picks_a_st
         ("obtain_starter", lambda: False),
     ]
     index = 0
-    with patch.object(game_data, "active_profile", lambda: RUBY), patch.object(emerald_capabilities, "configured_emerald_starter", lambda: "Mudkip"):
+    with patch.object(game_data, "active_profile", lambda: RUBY), patch.object(
+        emerald_capabilities, "configured_emerald_starter", lambda: "Mudkip"
+    ):
         executor = emerald_capabilities.observation_driven_emerald_campaign(objectives[0][0])
         reached = []
         for frame in range(30000):

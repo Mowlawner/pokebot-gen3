@@ -34,7 +34,11 @@ ANTIDOTE = HealingResource("Antidote", 3, 0)
 
 def plan_for(resources, steps):
     center = ReachLocation(("Petalburg", (5, 6)))
-    metrics = SimpleNamespace(movement_actions=steps, total_route_cost=steps if steps is not None else 99) if steps is not None else SimpleNamespace(total_route_cost=99)
+    metrics = (
+        SimpleNamespace(movement_actions=steps, total_route_cost=steps if steps is not None else 99)
+        if steps is not None
+        else SimpleNamespace(total_route_cost=99)
+    )
     route = SimpleNamespace(metrics=metrics)
     candidate = IntermediateRouteAnalysis(center, 99, 9, True, first_route=route)
     readiness = SimpleNamespace(
@@ -75,7 +79,9 @@ def test_an_unmeasured_walk_is_not_trusted_when_a_cure_is_available():
 
 def test_the_weakest_poisoned_member_decides():
     party = snapshot(poisoned(29), poisoned(9), items=(ANTIDOTE,))
-    assert plan_for(party, steps=20).recovery_stop.execution_kind == "field_item"  # 9/29 cannot take a 20-step walk with margin
+    assert (
+        plan_for(party, steps=20).recovery_stop.execution_kind == "field_item"
+    )  # 9/29 cannot take a 20-step walk with margin
 
 
 def test_the_survivability_arithmetic_has_a_margin():
@@ -83,7 +89,9 @@ def test_the_survivability_arithmetic_has_a_margin():
     assert poison_walk_survivable(snapshot(poisoned(20)), 40) is True  # 20 - 11 = 9 >= max(4, ceil(25% of 29) = 8)
     assert poison_walk_survivable(snapshot(poisoned(20)), 48) is False  # 20 - 13 = 7 < 8
     assert poison_walk_survivable(snapshot(poisoned(20)), None) is False
-    assert poison_walk_survivable(snapshot(PartyResource(current_hp=5, max_hp=29, status="none")), 400) is True  # nobody is poisoned
+    assert (
+        poison_walk_survivable(snapshot(PartyResource(current_hp=5, max_hp=29, status="none")), 400) is True
+    )  # nobody is poisoned
 
 
 def test_antidote_cures_regular_and_toxic_poison_through_the_field_policy():
@@ -93,7 +101,9 @@ def test_antidote_cures_regular_and_toxic_poison_through_the_field_policy():
     parlyz = HealingResource("Parlyz Heal", 2, 0)
     assert poison_cure_item(snapshot(poisoned(20), items=(parlyz,))) is None  # the wrong medicine
     full_heal = HealingResource("Full Heal", 1, 0)
-    assert poison_cure_item(snapshot(poisoned(20), items=(full_heal, ANTIDOTE))).name == "Antidote"  # the cheaper cure first
+    assert (
+        poison_cure_item(snapshot(poisoned(20), items=(full_heal, ANTIDOTE))).name == "Antidote"
+    )  # the cheaper cure first
     assert poison_cure_item(snapshot(poisoned(20), items=(full_heal,))).name == "Full Heal"
 
 
@@ -101,7 +111,11 @@ def test_antidote_cures_regular_and_toxic_poison_through_the_field_policy():
 
 
 def observed_plan(resources, steps=None, distance=None):
-    route = SimpleNamespace(metrics=SimpleNamespace(movement_actions=steps, total_route_cost=steps)) if steps is not None else SimpleNamespace(metrics=None)
+    route = (
+        SimpleNamespace(metrics=SimpleNamespace(movement_actions=steps, total_route_cost=steps))
+        if steps is not None
+        else SimpleNamespace(metrics=None)
+    )
     readiness = SimpleNamespace(
         readiness_decision=ReadinessDecision.RECOVER,
         readiness_reason=ReadinessReason.POISONED_PARTY,
@@ -132,7 +146,10 @@ def test_run_21_a_poisoned_starter_with_antidotes_cures_instead_of_walking_to_th
 
 
 def test_the_observed_route_still_stands_when_the_walk_is_survivable_or_nothing_cures():
-    assert observed_plan(snapshot(poisoned(27, 27), items=(ANTIDOTE,)), steps=12).recovery_stop.execution_kind == "center_route"
+    assert (
+        observed_plan(snapshot(poisoned(27, 27), items=(ANTIDOTE,)), steps=12).recovery_stop.execution_kind
+        == "center_route"
+    )
     assert observed_plan(snapshot(poisoned(12, 27)), steps=50).recovery_stop.execution_kind == "center_route"
 
 
@@ -147,6 +164,8 @@ def test_the_poison_check_is_logged_on_the_live_path(capsys):
     from unittest.mock import patch
 
     printed = []
-    with patch("modules.console.print_always", lambda message: printed.append(message() if callable(message) else message)):
+    with patch(
+        "modules.console.print_always", lambda message: printed.append(message() if callable(message) else message)
+    ):
         observed_plan(snapshot(poisoned(12, 27), items=(ANTIDOTE,)), steps=50)
     assert any("CAMPAIGN_POISON_CHECK" in line and "choice='bag_cure'" in line for line in printed)

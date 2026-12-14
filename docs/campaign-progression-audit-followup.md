@@ -407,7 +407,7 @@ A live profile was run from the Route 103 handoff with:
 
 ```text
 gtimeout --signal=TERM --kill-after=5 90s \
-  /Users/eliasmills/.pyenv/versions/pokebot_gen_3/bin/python pokebot.py \
+  python pokebot.py \
   _verify_calvin_handoff_20260912 -m 'Campaign Progression' \
   -hl -nv -na -s 0 --debug-trace \
   --debug-log /tmp/codex-calvin-live-20260912.log --no-save-state
@@ -459,7 +459,7 @@ The current early Route 102 profile was also run with the required flags:
 
 ```text
 gtimeout --signal=TERM --kill-after=5 60s \
-  /Users/eliasmills/.pyenv/versions/pokebot_gen_3/bin/python pokebot.py \
+  python pokebot.py \
   _audit_route102_live -m 'Campaign Progression' \
   -hl -nv -na -s 0 --debug-trace \
   --debug-log /tmp/codex-route102-reachability-20260912.log \
@@ -629,7 +629,7 @@ warp was reached and the user confirmed that the transition completed. The
 last navigation record shows route progress at `index=88; remaining=0` and
 invalidates the completed route because the emulator entered a
 `non_overworld_interaction` boundary at Route 104 `(11, 38)`
-([run.log:19011](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:19011)). The log then emits the Woods encounter frontier and shuts down without a
+([run.log:19011](profiles/test_ng/run.log:19011)). The log then emits the Woods encounter frontier and shuts down without a
 post-warp campaign action. This is a post-transition action-resumption defect,
 not evidence that the Woods warp failed.
 
@@ -638,13 +638,13 @@ was the first Petalburg Woods encounter, while the current intent was
 calculating a recovery route. The readiness snapshots repeatedly identify
 `BILLY` from `rom:BPEE0:319`, report
 `PREPARE: TRAINER_BATTLE_UNREADY`, and show `coverage=1/2`
-([run.log:17148](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:17148)). The encounter-stage diagnostic had no safe Route 104 Woods approach, while permissive approaches were found through the Cindy/Billy hazard objects
-([run.log:15938](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:15938)). The recovery route therefore exposed Billy even though readiness had already said that Billy was not ready. The route did not intentionally select Billy as a campaign objective.
+([run.log:17148](profiles/test_ng/run.log:17148)). The encounter-stage diagnostic had no safe Route 104 Woods approach, while permissive approaches were found through the Cindy/Billy hazard objects
+([run.log:15938](profiles/test_ng/run.log:15938)). The recovery route therefore exposed Billy even though readiness had already said that Billy was not ready. The route did not intentionally select Billy as a campaign objective.
 
 Billy's battle then entered with Zigzagoon and Seedot. The Seedot line was
 modeled as repeated `Bide` turns, but the live battle continued attacking
 during that charge and ended with Torchic Derrick and Wingull Gerald fainting
-([run.log:17370](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:17370), [run.log:18021](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:18021)). The tactical fix must either keep Billy avoided through the trainer-free grass route or make preparation and battle planning reliably produce a fast, survivable Seedot knockout when exposure is unavoidable.
+([run.log:17370](profiles/test_ng/run.log:17370), [run.log:18021](profiles/test_ng/run.log:18021)). The tactical fix must either keep Billy avoided through the trainer-free grass route or make preparation and battle planning reliably produce a fast, survivable Seedot knockout when exposure is unavoidable.
 
 Status after the follow-up implementation:
 
@@ -675,7 +675,7 @@ The subsequent run reached Route 103 and selected the correct trainer-safe
 recovery route to the Oldale Pokémon Center. At the Center door transition,
 the observation was `GameState.CHANGE_MAP` with no overworld model. Cached
 navigation validation dereferenced `observation.overworld.map_id` and aborted
-recovery before Route 104 ([run.log:11202](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:11202)).
+recovery before Route 104 ([run.log:11202](profiles/test_ng/run.log:11202)).
 
 `AgentControlLoop._cached_decision_instrumented` now yields the interaction
 state selector when no overworld model is available, preserving an active
@@ -690,7 +690,7 @@ its own reconciliation.
 The latest `profiles/test_ng/run.log` is the 13:20 run. It reaches Route 104
 at `(39,63)`, then reports safe probes `not_found` for the southern Woods
 exits `(10,38)` and `(11,38)` while permissive probes cross Cindy and Billy
-([run.log:14397](/Users/eliasmills/PycharmProjects/pokebot-gen3/profiles/test_ng/run.log:14397)).
+([run.log:14397](profiles/test_ng/run.log:14397)).
 The fail-closed readiness result is therefore behaving correctly; the route
 model is the remaining defect.
 

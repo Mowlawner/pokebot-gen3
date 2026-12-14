@@ -261,7 +261,9 @@ class TransientReadinessDeadlockTests(unittest.TestCase):
 
     def observation(self, available):
         flag = Availability.KNOWN if available else Availability.UNKNOWN
-        return SimpleNamespace(overworld_availability=flag, resource_availability=Availability.KNOWN, party_availability=Availability.KNOWN)
+        return SimpleNamespace(
+            overworld_availability=flag, resource_availability=Availability.KNOWN, party_availability=Availability.KNOWN
+        )
 
     def test_a_transient_reading_is_retaken_after_a_bounded_time_even_though_the_avatar_never_moves(self):
         results = [self.observation(False), self.observation(True)]

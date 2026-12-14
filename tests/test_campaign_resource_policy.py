@@ -161,11 +161,14 @@ def test_healthy_paralyzed_party_can_continue_without_immediate_status_detour():
         (PartyResource(20, 20, "paralysed"),),
         (HealingResource("Parlyz Heal", 1, 0),),
     )
-    assert assess_campaign_resources(
-        IMPORTANT,
-        snapshot,
-        RouteRecovery(center_available=True, safe_to_reach_center=True),
-    ) is ResourceDecision.CONTINUE
+    assert (
+        assess_campaign_resources(
+            IMPORTANT,
+            snapshot,
+            RouteRecovery(center_available=True, safe_to_reach_center=True),
+        )
+        is ResourceDecision.CONTINUE
+    )
 
 
 def test_weakened_paralyzed_party_selects_a_parlyz_heal_before_center_travel():
@@ -173,11 +176,14 @@ def test_weakened_paralyzed_party_selects_a_parlyz_heal_before_center_travel():
         (PartyResource(8, 20, "paralysed"),),
         (HealingResource("Parlyz Heal", 1, 0),),
     )
-    assert assess_campaign_resources(
-        IMPORTANT,
-        snapshot,
-        RouteRecovery(center_available=True, safe_to_reach_center=True),
-    ) is ResourceDecision.USE_HEALING_ITEM
+    assert (
+        assess_campaign_resources(
+            IMPORTANT,
+            snapshot,
+            RouteRecovery(center_available=True, safe_to_reach_center=True),
+        )
+        is ResourceDecision.USE_HEALING_ITEM
+    )
 
 
 def test_poison_uses_bag_antidote_before_center_travel():
@@ -185,11 +191,14 @@ def test_poison_uses_bag_antidote_before_center_travel():
         (PartyResource(18, 20, "poisoned"),),
         (HealingResource("Antidote", 1, 0), HealingResource("Potion", 1, 20)),
     )
-    assert assess_campaign_resources(
-        IMPORTANT,
-        snapshot,
-        RouteRecovery(center_available=True, safe_to_reach_center=True),
-    ) is ResourceDecision.USE_HEALING_ITEM
+    assert (
+        assess_campaign_resources(
+            IMPORTANT,
+            snapshot,
+            RouteRecovery(center_available=True, safe_to_reach_center=True),
+        )
+        is ResourceDecision.USE_HEALING_ITEM
+    )
 
 
 def test_poison_without_any_cure_preserves_autonomous_attrition_path():

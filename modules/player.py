@@ -358,41 +358,48 @@ def get_player_avatar() -> PlayerAvatar:
     return player_avatar
 
 
-def player_avatar_is_controllable() -> bool:
+def player_avatar_uncontrollable_reason() -> str | None:
+    """Why the avatar cannot take input right now (the first reason that applies), or ``None`` when it is controllable."""
+
     if get_game_state() != GameState.OVERWORLD:
-        return False
+        return f"game_state={get_game_state().name}"
 
     player_map_object = get_player_map_object()
     if player_map_object is None:
-        return False
+        return "no_player_map_object"
 
     player_map_object_flags = player_map_object.flags
-    if (
-        "heldMovementActive" not in player_map_object_flags
-        or "frozen" in player_map_object_flags
-        or AvatarFlags.ForcedMove in get_player_avatar().flags
-    ):
-        return False
+    if "heldMovementActive" not in player_map_object_flags:
+        return f"heldMovementActive_missing flags={sorted(map(str, player_map_object_flags))}"
+    if "frozen" in player_map_object_flags:
+        return "map_object_frozen"
+    if AvatarFlags.ForcedMove in get_player_avatar().flags:
+        return "avatar_forced_move"
 
     # When exiting a door, there can be a frame where the game reports the
     # player as controllable even though the exit animation has not finished.
     # RSE uses Task_ExitDoor/sub_8080B9C for animated exits, while house
     # warps use Task_ExitNonAnimDoor.  The latter still owns the post-warp
     # movement/transition and must be allowed to finish before navigation.
-    if (
-        task_is_active("Task_WarpAndLoadMap")
-        or task_is_active("Task_ExitDoor")
-        or task_is_active("sub_8080B9C")
-        or task_is_active("Task_ExitNonAnimDoor")
-        or task_is_active("Task_ExitNonDoor")
-        # FireRed and LeafGreen's stairs: ``Task_StairWarp`` takes the player off the tile and ``Task_ExitStairs`` walks them off the arrival tile (about 15 frames). The
-        # avatar reads as controllable throughout, but input is ignored, so a navigator that steps then sees "movement blocked" and learns a wall that is not there.
-        or task_is_active("Task_StairWarp")
-        or task_is_active("Task_ExitStairs")
+    # The FireRed/LeafGreen stairs tasks (Task_StairWarp, Task_ExitStairs) take the player off the tile or walk them off the arrival tile: the avatar
+    # reads as controllable but input is ignored, so a navigator that steps then sees 'movement blocked' and learns a wall that is not there.
+    for task_name in (
+        "Task_WarpAndLoadMap",
+        "Task_ExitDoor",
+        "sub_8080B9C",
+        "Task_ExitNonAnimDoor",
+        "Task_ExitNonDoor",
+        "Task_StairWarp",
+        "Task_ExitStairs",
     ):
-        return False
+        if task_is_active(task_name):
+            return f"task_active={task_name}"
 
-    return True
+    return None
+
+
+def player_avatar_is_controllable() -> bool:
+    return player_avatar_uncontrollable_reason() is None
 
 
 def player_avatar_is_rom_owned_movement() -> bool:

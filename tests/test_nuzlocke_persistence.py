@@ -102,9 +102,7 @@ class TestNuzlockePersistence(unittest.TestCase):
             )
 
             self.assertTrue(
-                store.campaign_history_compatible(
-                    {"game_id": "test", "facts": {}, "stable_identity": [1234, 5678]}
-                )
+                store.campaign_history_compatible({"game_id": "test", "facts": {}, "stable_identity": [1234, 5678]})
             )
 
     def test_provenance_is_cached_until_the_store_changes_it(self):

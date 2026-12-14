@@ -9,7 +9,10 @@ def test_every_legacy_name_is_a_property_over_exactly_one_session_field():
     owners = {}
     for legacy, (record_name, field_name) in LEGACY_FIELDS.items():
         assert isinstance(getattr(BotContext, legacy), property), legacy
-        assert (record_name, field_name) not in owners, f"{legacy} and {owners[(record_name, field_name)]} share a field"
+        assert (
+            record_name,
+            field_name,
+        ) not in owners, f"{legacy} and {owners[(record_name, field_name)]} share a field"
         owners[(record_name, field_name)] = legacy
     # Every field of every record is reachable under a legacy name: nothing is hidden state.
     session = CampaignSession()

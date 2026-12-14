@@ -29,7 +29,10 @@ def controller(phase="CAMPAIGN", loop=True):
 def watch(instance, party, steps=None):
     with (
         patch("modules.pokemon_party.get_party", return_value=party),
-        patch("modules.battle_strategies._util.BattleStrategyUtil.is_poisoned", side_effect=lambda pokemon: pokemon.poisoned),
+        patch(
+            "modules.battle_strategies._util.BattleStrategyUtil.is_poisoned",
+            side_effect=lambda pokemon: pokemon.poisoned,
+        ),
         patch(f"{MODULE}.print_always"),
     ):
         for _ in range(steps or CampaignController._POISON_WATCH_EVERY_STEPS):

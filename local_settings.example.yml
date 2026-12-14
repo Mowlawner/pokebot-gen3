@@ -1,0 +1,10 @@
+# Copy to local_settings.yml (gitignored) to pin machine-specific paths. Every key is optional; environment variables win over this file.
+
+# Revision-specific pret decompilation checkouts, used only by source-analysis tests and tools (see SETUP.md). Defaults: /tmp/pokeemerald_scan etc.
+pret_trees:
+  emerald: ~/src/pokeemerald
+  firered: ~/src/pokefirered
+  ruby: ~/src/pokeruby
+
+# Supervised-run copies and logs. Default: /tmp/nuzbot-supervised
+supervised_run_root: ~/nuzbot-supervised

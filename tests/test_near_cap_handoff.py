@@ -51,14 +51,34 @@ def clean():
 
 def test_near_cap_ends_a_preparation_that_no_ready_line_ends():
     living = [member(15), member(14)]
-    assert rr._preparation_readiness(living, minimum_level=12, ready_check=lambda: False, guaranteed_check=None, near_cap=True) == "near_level_cap"
-    assert rr._preparation_readiness(living, minimum_level=12, ready_check=lambda: True, guaranteed_check=None, near_cap=True) == "ready_line"
-    assert rr._preparation_readiness(living, minimum_level=12, ready_check=lambda: False, guaranteed_check=None, near_cap=False) is None
+    assert (
+        rr._preparation_readiness(
+            living, minimum_level=12, ready_check=lambda: False, guaranteed_check=None, near_cap=True
+        )
+        == "near_level_cap"
+    )
+    assert (
+        rr._preparation_readiness(
+            living, minimum_level=12, ready_check=lambda: True, guaranteed_check=None, near_cap=True
+        )
+        == "ready_line"
+    )
+    assert (
+        rr._preparation_readiness(
+            living, minimum_level=12, ready_check=lambda: False, guaranteed_check=None, near_cap=False
+        )
+        is None
+    )
 
 
 def test_someone_under_the_boss_minimum_is_not_waved_through_by_the_cap_rule():
     living = [member(15), member(10)]
-    assert rr._preparation_readiness(living, minimum_level=12, ready_check=lambda: True, guaranteed_check=None, near_cap=True) is None
+    assert (
+        rr._preparation_readiness(
+            living, minimum_level=12, ready_check=lambda: True, guaranteed_check=None, near_cap=True
+        )
+        is None
+    )
 
 
 class TestGymMustBeCleared:
@@ -90,8 +110,10 @@ class TestGymMustBeCleared:
 
 
 def test_accepting_a_near_cap_party_records_the_acceptance_the_planner_reads():
-    party = [SimpleNamespace(level=15, current_hp=20, is_egg=False, species=SimpleNamespace(name="A")),
-             SimpleNamespace(level=14, current_hp=20, is_egg=False, species=SimpleNamespace(name="B"))]
+    party = [
+        SimpleNamespace(level=15, current_hp=20, is_egg=False, species=SimpleNamespace(name="A")),
+        SimpleNamespace(level=14, current_hp=20, is_egg=False, species=SimpleNamespace(name="B")),
+    ]
     with (
         patch.object(rr, "get_party", return_value=party),
         patch.object(rr, "_active_preparation_level_cap_for_runtime", return_value=15),

@@ -50,9 +50,7 @@ def test_incomplete_search_keeps_immediate_hit_miss_critical_and_response_branch
         opponent_hp=3,
         opponent_max_hp=30,
         player_moves=(SearchMove(0, "Tackle", 4, 8, accuracy=0.5),),
-        opponent_moves=(
-            SearchMove(0, "Ember", 3, 5, secondary_chance=0.5, secondary_effect="BURN_HIT"),
-        ),
+        opponent_moves=(SearchMove(0, "Ember", 3, 5, secondary_chance=0.5, secondary_effect="BURN_HIT"),),
         player_speed=20,
         opponent_speed=10,
     )
@@ -192,9 +190,7 @@ def test_avoidance_can_switch_to_a_faster_pokemon_before_running():
     assert result.action_kind == "switch"
     assert result.action_index == 1
     assert any(
-        candidate.action_kind == "run"
-        and candidate.win_probability > 0
-        for candidate in result.root_evaluations
+        candidate.action_kind == "run" and candidate.win_probability > 0 for candidate in result.root_evaluations
     )
 
 
@@ -536,9 +532,7 @@ def test_root_evaluations_include_switches_even_when_attack_is_selected():
         player_speed=20,
         opponent_speed=10,
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "Torchic", 20, 20, (SearchMove(0, "Scratch", 4, 4),), 10),
-        ),
+        player_switches=(SearchSwitch(1, "Torchic", 20, 20, (SearchMove(0, "Scratch", 4, 4),), 10),),
     )
 
     result = Expectiminimax(SearchConfig(max_turns=3)).evaluate(state)
@@ -557,9 +551,7 @@ def test_switch_root_evaluation_includes_immediate_replacement_response():
         player_speed=20,
         opponent_speed=10,
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "Torchic", 20, 20, (SearchMove(0, "Scratch", 4, 4),), 10),
-        ),
+        player_switches=(SearchSwitch(1, "Torchic", 20, 20, (SearchMove(0, "Scratch", 4, 4),), 10),),
     )
 
     result = Expectiminimax(SearchConfig(max_turns=1)).evaluate(state)
@@ -568,10 +560,7 @@ def test_switch_root_evaluation_includes_immediate_replacement_response():
     assert switch.immediate_projection is not None
     assert [branch.result for branch in switch.immediate_projection.player_outcomes] == ["SWITCH"]
     assert switch.immediate_projection.opponent_responses
-    assert all(
-        branch.phase == "opponent_after_switch"
-        for branch in switch.immediate_projection.opponent_responses
-    )
+    assert all(branch.phase == "opponent_after_switch" for branch in switch.immediate_projection.opponent_responses)
     assert switch.immediate_projection.turn_order == ("opponent_after_switch:Tackle",)
 
 
@@ -603,9 +592,7 @@ def test_root_risk_keeps_active_faint_separate_from_party_wipe():
         player_speed=20,
         opponent_speed=10,
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "Torchic", 20, 20, (SearchMove(0, "Tackle", 10, 10),), 20),
-        ),
+        player_switches=(SearchSwitch(1, "Torchic", 20, 20, (SearchMove(0, "Tackle", 10, 10),), 20),),
     )
 
     result = Expectiminimax(SearchConfig(max_turns=2)).evaluate(state)
@@ -820,9 +807,7 @@ def test_healthy_status_does_not_make_a_targeted_cure_a_capture_root():
         opponent_moves=(SearchMove(0, "Tackle", 1, 1),),
         player_status="none",
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Tackle", 1, 1),), 10, "none"),
-        ),
+        player_switches=(SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Tackle", 1, 1),), 10, "none"),),
         capture_target=True,
         battle_objective="capture",
         player_items=(
@@ -834,8 +819,7 @@ def test_healthy_status_does_not_make_a_targeted_cure_a_capture_root():
     result = Expectiminimax(SearchConfig(max_turns=1)).evaluate(state)
 
     assert not any(
-        candidate.action_kind == "item" and candidate.action_index == 0
-        for candidate in result.root_evaluations
+        candidate.action_kind == "item" and candidate.action_index == 0 for candidate in result.root_evaluations
     )
     assert result.action_name == "Poké Ball"
 
@@ -848,9 +832,7 @@ def test_planner_context_preserves_healthy_status_when_building_search_items():
         "opponent",
         15,
         moves=(PlannerMove(0, "Tackle", 1, 1),),
-        switches=(
-            PlannerSwitch(1, "reserve", 20, 20, 1, status="none", moves=(PlannerMove(0, "Tackle", 1, 1),)),
-        ),
+        switches=(PlannerSwitch(1, "reserve", 20, 20, 1, status="none", moves=(PlannerMove(0, "Tackle", 1, 1),)),),
         items=(
             RecoveryItem(
                 SimpleNamespace(name="Antidote"),
@@ -872,8 +854,7 @@ def test_planner_context_preserves_healthy_status_when_building_search_items():
     result = search_planner_context(context, config=SearchConfig(max_turns=1))
 
     assert not any(
-        candidate.action_kind == "item" and candidate.action_index == 0
-        for candidate in result.root_evaluations
+        candidate.action_kind == "item" and candidate.action_index == 0 for candidate in result.root_evaluations
     )
 
 
@@ -886,16 +867,13 @@ def test_targeted_cure_is_not_a_root_for_a_different_active_status():
         player_moves=(SearchMove(0, "Tackle", 1, 1),),
         opponent_moves=(SearchMove(0, "Tackle", 1, 1),),
         player_status="burned",
-        player_items=(
-            SearchItem(0, "Antidote", 1, cures_status=True, status_healed=frozenset({"poison"})),
-        ),
+        player_items=(SearchItem(0, "Antidote", 1, cures_status=True, status_healed=frozenset({"poison"})),),
     )
 
     result = Expectiminimax(SearchConfig(max_turns=1)).evaluate(state)
 
     assert all(
-        not (candidate.action_kind == "item" and candidate.action_index == 0)
-        for candidate in result.root_evaluations
+        not (candidate.action_kind == "item" and candidate.action_index == 0) for candidate in result.root_evaluations
     )
 
 
@@ -908,12 +886,8 @@ def test_targeted_cure_can_target_a_statused_full_hp_reserve():
         player_moves=(SearchMove(0, "Tackle", 1, 1),),
         opponent_moves=(SearchMove(0, "Tackle", 1, 1),),
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Tackle", 1, 1),), 10, "poisoned"),
-        ),
-        player_items=(
-            SearchItem(0, "Antidote", 1, cures_status=True, status_healed=frozenset({"poison"})),
-        ),
+        player_switches=(SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Tackle", 1, 1),), 10, "poisoned"),),
+        player_items=(SearchItem(0, "Antidote", 1, cures_status=True, status_healed=frozenset({"poison"})),),
     )
 
     result = Expectiminimax(SearchConfig(max_turns=1)).evaluate(state)
@@ -970,9 +944,7 @@ def test_item_waste_cost_prefers_the_smallest_item_that_survives():
     assert result.action_kind == "item"
     assert result.action_name == "Potion"
     assert result.expected_score > next(
-        candidate.expected_score
-        for candidate in result.root_evaluations
-        if candidate.action_name == "Super Potion"
+        candidate.expected_score for candidate in result.root_evaluations if candidate.action_name == "Super Potion"
     )
 
 
@@ -1088,9 +1060,7 @@ def test_capture_ready_ball_dominates_unnecessary_attack_drop():
         player_max_hp=20,
         opponent_hp=1,
         opponent_max_hp=15,
-        player_moves=(
-            SearchMove(0, "Growl", 0, 0, secondary_effect="ATTACK_DOWN"),
-        ),
+        player_moves=(SearchMove(0, "Growl", 0, 0, secondary_effect="ATTACK_DOWN"),),
         opponent_moves=(SearchMove(0, "Tackle", 2, 2),),
         player_speed=20,
         opponent_speed=10,
@@ -1120,9 +1090,9 @@ def test_capture_turn_cost_prefers_ball_when_setup_does_not_change_capture_odds(
         player_items=(SearchItem(0, "Poké Ball", 2, is_capture_ball=True, capture_probability=0.4),),
     )
 
-    result = Expectiminimax(
-        SearchConfig(max_turns=4, max_duration_seconds=None, capture_turn_penalty=25.0)
-    ).evaluate(state)
+    result = Expectiminimax(SearchConfig(max_turns=4, max_duration_seconds=None, capture_turn_penalty=25.0)).evaluate(
+        state
+    )
 
     assert result.action_kind == "item"
     assert result.action_name == "Poké Ball"
@@ -1151,9 +1121,7 @@ def test_capture_utility_prefers_viable_ball_over_terminal_run_failure_when_inco
         response_facts_complete=True,
     )
 
-    result = Expectiminimax(
-        SearchConfig(max_turns=8, max_nodes=10, max_duration_seconds=None)
-    ).evaluate(state)
+    result = Expectiminimax(SearchConfig(max_turns=8, max_nodes=10, max_duration_seconds=None)).evaluate(state)
 
     assert result.action_kind == "item"
     assert result.action_name == "Poké Ball"
@@ -1181,9 +1149,7 @@ def test_capture_utility_can_choose_run_when_continuing_is_run_loss_risk():
         response_facts_complete=True,
     )
 
-    result = Expectiminimax(
-        SearchConfig(max_turns=8, max_nodes=10, max_duration_seconds=None)
-    ).evaluate(state)
+    result = Expectiminimax(SearchConfig(max_turns=8, max_nodes=10, max_duration_seconds=None)).evaluate(state)
 
     assert result.action_kind == "run"
     assert result.action_name == "Run Away"
@@ -1213,8 +1179,7 @@ def test_capture_search_blocks_immediate_switch_reversal():
     result = Expectiminimax(SearchConfig(max_turns=1)).evaluate(state)
 
     assert not any(
-        candidate.action_kind == "switch" and candidate.action_index == 0
-        for candidate in result.root_evaluations
+        candidate.action_kind == "switch" and candidate.action_index == 0 for candidate in result.root_evaluations
     )
 
 
@@ -1240,8 +1205,7 @@ def test_non_campaign_search_preserves_switch_candidates_for_legacy_callers():
     result = Expectiminimax(SearchConfig(max_turns=1)).evaluate(state)
 
     assert any(
-        candidate.action_kind == "switch" and candidate.action_index == 0
-        for candidate in result.root_evaluations
+        candidate.action_kind == "switch" and candidate.action_index == 0 for candidate in result.root_evaluations
     )
 
 
@@ -1376,7 +1340,9 @@ def test_only_one_voluntary_experience_switch_earns_an_incentive_and_a_third_par
 
 def test_the_participant_limit_is_configurable():
     state = _participation_state(
-        experience_participants=frozenset({0, 1, 2}), experience_values=((0, 100.0), (1, 100.0), (2, 100.0)), experience_reward=30
+        experience_participants=frozenset({0, 1, 2}),
+        experience_values=((0, 100.0), (1, 100.0), (2, 100.0)),
+        experience_reward=30,
     )
     wide = Expectiminimax(SearchConfig(max_turns=1, experience_participant_limit=3))._experience_utility(state)
     assert wide == 30.0
@@ -1428,12 +1394,8 @@ def test_campaign_ordinary_switch_cost_is_paid_but_free_replacement_is_not():
     assert ordinary.action_name == "Tackle"
     assert free.action_kind == "switch"
     assert free.action_index == 1
-    ordinary_switch = next(
-        candidate for candidate in ordinary.root_evaluations if candidate.action_kind == "switch"
-    )
-    uncharged_switch = next(
-        candidate for candidate in uncharged.root_evaluations if candidate.action_kind == "switch"
-    )
+    ordinary_switch = next(candidate for candidate in ordinary.root_evaluations if candidate.action_kind == "switch")
+    uncharged_switch = next(candidate for candidate in uncharged.root_evaluations if candidate.action_kind == "switch")
     assert uncharged_switch.expected_score - ordinary_switch.expected_score == 35.0
 
 
@@ -1483,9 +1445,7 @@ def test_bounded_switch_projection_prefers_the_best_followup_matchup():
         response_facts_complete=True,
     )
 
-    result = Expectiminimax(
-        SearchConfig(max_turns=2, max_duration_seconds=None, max_nodes=100_000)
-    ).evaluate(state)
+    result = Expectiminimax(SearchConfig(max_turns=2, max_duration_seconds=None, max_nodes=100_000)).evaluate(state)
 
     assert result.action_kind == "switch"
     assert result.action_index == 1
@@ -1531,9 +1491,7 @@ def test_switch_cycle_roots_remain_legal_but_no_progress_is_heavily_devalued():
         response_facts_complete=True,
     )
 
-    result = Expectiminimax(
-        SearchConfig(max_turns=4, max_duration_seconds=None, max_nodes=100_000)
-    ).evaluate(state)
+    result = Expectiminimax(SearchConfig(max_turns=4, max_duration_seconds=None, max_nodes=100_000)).evaluate(state)
     switch_roots = tuple(root for root in result.root_evaluations if root.action_kind == "switch")
 
     assert len(switch_roots) == 2
@@ -1910,9 +1868,7 @@ def test_campaign_incomplete_defeat_projection_prefers_safe_damage_over_switch()
         player_speed=20,
         opponent_speed=10,
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Growl", 0, 0),), 10),
-        ),
+        player_switches=(SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Growl", 0, 0),), 10),),
         battle_objective="defeat",
         campaign_owned=True,
     )
@@ -1984,9 +1940,7 @@ def test_bounded_capture_search_preserves_selected_reserve_potion_target():
     assert result.action_index == 0
     assert result.target_party_index == 1
     selected_root = next(
-        root
-        for root in result.root_evaluations
-        if root.action_kind == "item" and root.action_index == 0
+        root for root in result.root_evaluations if root.action_kind == "item" and root.action_index == 0
     )
     assert selected_root.target_party_index == 1
 
@@ -2044,8 +1998,7 @@ def test_planner_adapter_preserves_campaign_switch_history_across_turns():
 
     assert result is not None
     assert not any(
-        candidate.action_kind == "switch" and candidate.action_index == 0
-        for candidate in result.root_evaluations
+        candidate.action_kind == "switch" and candidate.action_index == 0 for candidate in result.root_evaluations
     )
 
 
@@ -2079,7 +2032,9 @@ def test_campaign_search_allows_emergency_reversal_when_active_is_inside_respons
     result = search_planner_context(context, config=SearchConfig(max_turns=1))
 
     assert result is not None
-    assert any(candidate.action_kind == "switch" and candidate.action_index == 0 for candidate in result.root_evaluations)
+    assert any(
+        candidate.action_kind == "switch" and candidate.action_index == 0 for candidate in result.root_evaluations
+    )
     assert result.action_kind == "switch"
     assert result.action_index == 0
 
@@ -2113,9 +2068,7 @@ def test_previous_opponent_damage_does_not_make_a_fresh_switch_projection_safe()
         player_moves=(SearchMove(0, "Growl", 0, 0, stat_target="attack", stat_delta=-1),),
         opponent_moves=(SearchMove(0, "Growl", 0, 0, stat_target="special_attack", stat_delta=1),),
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Growl", 0, 0),), 10),
-        ),
+        player_switches=(SearchSwitch(1, "reserve", 20, 20, (SearchMove(0, "Growl", 0, 0),), 10),),
         campaign_owned=True,
         root_opponent_hp=10,
     )
@@ -2167,18 +2120,14 @@ def test_persistent_switch_cycle_pressure_devalues_repeated_slot_without_removin
         player_moves=(SearchMove(0, "Growl", 0, 0, stat_target="attack", stat_delta=-1),),
         opponent_moves=(SearchMove(0, "Growth", 0, 0, stat_target="special_attack", stat_delta=1),),
         player_party_index=2,
-        player_switches=(
-            SearchSwitch(0, "A", 20, 20, (SearchMove(0, "Growl", 0, 0),), 10),
-        ),
+        player_switches=(SearchSwitch(0, "A", 20, 20, (SearchMove(0, "Growl", 0, 0),), 10),),
         campaign_owned=True,
         switch_history=(0, 1, 1, 2),
     )
-    pressured = Expectiminimax(
-        SearchConfig(max_turns=1, max_duration_seconds=None)
-    ).evaluate(SearchState(**common, switch_streak=2, switch_cycle_pressure=1))
-    unpressured = Expectiminimax(
-        SearchConfig(max_turns=1, max_duration_seconds=None)
-    ).evaluate(SearchState(**common))
+    pressured = Expectiminimax(SearchConfig(max_turns=1, max_duration_seconds=None)).evaluate(
+        SearchState(**common, switch_streak=2, switch_cycle_pressure=1)
+    )
+    unpressured = Expectiminimax(SearchConfig(max_turns=1, max_duration_seconds=None)).evaluate(SearchState(**common))
 
     pressured_root = next(
         root for root in pressured.root_evaluations if root.action_kind == "switch" and root.action_index == 0
@@ -2201,9 +2150,7 @@ def test_free_switch_compares_staying_and_attacking_against_weak_replacement():
         player_speed=20,
         opponent_speed=10,
         player_party_index=0,
-        player_switches=(
-            SearchSwitch(1, "weak reserve", 20, 20, (SearchMove(0, "Scratch", 1, 1),), 10),
-        ),
+        player_switches=(SearchSwitch(1, "weak reserve", 20, 20, (SearchMove(0, "Scratch", 1, 1),), 10),),
         campaign_owned=True,
         free_switch=True,
         response_facts_complete=True,
@@ -2354,9 +2301,7 @@ def test_bide_is_a_complete_known_response_and_does_not_create_full_hp_ceiling()
         20,
         moves=(PlannerMove(0, "Scratch", 4, 4),),
         items=(RecoveryItem(SimpleNamespace(name="Potion"), 1, 20),),
-        opponent_moves=(
-            PlannerOpponentMove("Bide", 1, 1, effect="BIDE", response_facts_complete=True),
-        ),
+        opponent_moves=(PlannerOpponentMove("Bide", 1, 1, effect="BIDE", response_facts_complete=True),),
         is_trainer=True,
         campaign_owned=True,
         opponent_response_facts_complete=True,
@@ -2380,9 +2325,7 @@ def test_search_root_preserves_bide_state_observed_before_planner_call():
         "Seedot",
         20,
         moves=(PlannerMove(0, "Scratch", 1, 1),),
-        opponent_moves=(
-            PlannerOpponentMove("Bide", 0, 0, effect="BIDE", response_facts_complete=True),
-        ),
+        opponent_moves=(PlannerOpponentMove("Bide", 0, 0, effect="BIDE", response_facts_complete=True),),
         active_speed=20,
         opponent_speed=10,
         is_trainer=True,
@@ -2397,9 +2340,7 @@ def test_search_root_preserves_bide_state_observed_before_planner_call():
     assert result is not None
     assert result.immediate_projection is not None
     assert any(
-        branch.action_name == "Bide"
-        and branch.result == "BIDE_RELEASE"
-        and branch.damage == 8
+        branch.action_name == "Bide" and branch.result == "BIDE_RELEASE" and branch.damage == 8
         for branch in result.immediate_projection.opponent_responses
     )
 
@@ -2429,9 +2370,7 @@ def _billy_seedot_context(**changes):
                 speed=15,
             ),
         ),
-        opponent_moves=(
-            PlannerOpponentMove("Bide", 0, 0, effect="BIDE", response_facts_complete=True),
-        ),
+        opponent_moves=(PlannerOpponentMove("Bide", 0, 0, effect="BIDE", response_facts_complete=True),),
         active_speed=20,
         opponent_speed=10,
         is_trainer=True,
@@ -2475,9 +2414,7 @@ def test_observed_opponent_bide_lock_is_modeled_when_bide_was_never_revealed():
     assert result is not None
     assert result.immediate_projection is not None
     assert any(
-        branch.action_name == "Bide"
-        and branch.result == "BIDE_RELEASE"
-        and branch.damage == 24
+        branch.action_name == "Bide" and branch.result == "BIDE_RELEASE" and branch.damage == 24
         for branch in result.immediate_projection.opponent_responses
     )
     decision = BattlePlanner().plan(context)
@@ -2504,10 +2441,7 @@ def test_opponent_bide_charge_turn_stores_damage_before_the_release():
 
     assert result is not None
     assert result.immediate_projection is not None
-    assert all(
-        branch.result != "BIDE_RELEASE"
-        for branch in result.immediate_projection.opponent_responses
-    )
+    assert all(branch.result != "BIDE_RELEASE" for branch in result.immediate_projection.opponent_responses)
 
 
 def test_the_fast_state_copy_is_identical_to_dataclasses_replace():
@@ -2516,10 +2450,18 @@ def test_the_fast_state_copy_is_identical_to_dataclasses_replace():
     from modules import battle_expectiminimax as bx
 
     state = SearchState(
-        player_hp=20, player_max_hp=20, opponent_hp=10, opponent_max_hp=10,
-        player_moves=(SearchMove(0, "Tackle", 10, 10),), opponent_moves=(SearchMove(0, "Tackle", 5, 5),),
+        player_hp=20,
+        player_max_hp=20,
+        opponent_hp=10,
+        opponent_max_hp=10,
+        player_moves=(SearchMove(0, "Tackle", 10, 10),),
+        opponent_moves=(SearchMove(0, "Tackle", 5, 5),),
     )
-    for changes in ({}, {"opponent_hp": 3}, {"player_hp": 1, "opponent_bide_damage": 7, "opponent_bide_target": "player"}):
+    for changes in (
+        {},
+        {"opponent_hp": 3},
+        {"player_hp": 1, "opponent_bide_damage": 7, "opponent_bide_target": "player"},
+    ):
         fast = bx.replace(state, **changes)
         slow = dataclasses.replace(state, **changes)
         assert fast == slow and hash(fast) == hash(slow)
@@ -2535,9 +2477,14 @@ def test_the_fast_state_copy_is_identical_to_dataclasses_replace():
 
 def test_deepening_stops_once_every_root_is_terminal_complete():
     state = SearchState(
-        player_hp=40, player_max_hp=40, opponent_hp=4, opponent_max_hp=40,
-        player_moves=(SearchMove(0, "Strike", 10, 10),), opponent_moves=(SearchMove(0, "Tackle", 2, 2),),
-        player_speed=30, opponent_speed=5,
+        player_hp=40,
+        player_max_hp=40,
+        opponent_hp=4,
+        opponent_max_hp=40,
+        player_moves=(SearchMove(0, "Strike", 10, 10),),
+        opponent_moves=(SearchMove(0, "Tackle", 2, 2),),
+        player_speed=30,
+        opponent_speed=5,
     )
     search = Expectiminimax(SearchConfig(max_turns=8, max_nodes=50_000, max_duration_seconds=None))
     result = search.evaluate(state)
@@ -2559,7 +2506,11 @@ def test_campaign_fights_count_four_participants_and_the_generic_default_stays_a
     from modules.battle_expectiminimax import SearchConfig
 
     assert battle_planner._CAMPAIGN_SEARCH_CONFIG.experience_participant_limit == 4
-    assert battle_planner._LIVE_SEARCH_CONFIG.experience_participant_limit == SearchConfig().experience_participant_limit == 2
+    assert (
+        battle_planner._LIVE_SEARCH_CONFIG.experience_participant_limit
+        == SearchConfig().experience_participant_limit
+        == 2
+    )
 
 
 def test_a_participant_whose_share_would_pass_the_level_cap_costs_a_whole_reward_but_never_vetoes():
@@ -2568,15 +2519,26 @@ def test_a_participant_whose_share_would_pass_the_level_cap_costs_a_whole_reward
     config = SearchConfig(max_turns=3, experience_weight=1.0)
     search = Expectiminimax(config)
     both = frozenset({0, 1})
-    roomy = search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 500.0), (1, 500.0))))
-    one_over = search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 500.0), (1, 1.0))))
-    both_over = search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 1.0), (1, 1.0))))
+    roomy = search._experience_utility(
+        _participation_state(experience_participants=both, experience_cap_rooms=((0, 500.0), (1, 500.0)))
+    )
+    one_over = search._experience_utility(
+        _participation_state(experience_participants=both, experience_cap_rooms=((0, 500.0), (1, 1.0)))
+    )
+    both_over = search._experience_utility(
+        _participation_state(experience_participants=both, experience_cap_rooms=((0, 1.0), (1, 1.0)))
+    )
     unknown = search._experience_utility(_participation_state(experience_participants=both))
     assert roomy == unknown == 11.0  # the cost is absent when every share fits, and when no cap room is known
     assert one_over == roomy - 20  # one participant over: minus the foe's reward of 20
     assert both_over == roomy - 40
     # A share that exactly fits is not an overshoot: reward 20 over two participants is 10 each.
-    assert search._experience_utility(_participation_state(experience_participants=both, experience_cap_rooms=((0, 10.0), (1, 10.0)))) == roomy
+    assert (
+        search._experience_utility(
+            _participation_state(experience_participants=both, experience_cap_rooms=((0, 10.0), (1, 10.0)))
+        )
+        == roomy
+    )
 
 
 def test_the_overshoot_cost_can_be_turned_off_and_stays_a_preference_among_safe_lines():
@@ -2584,7 +2546,9 @@ def test_the_overshoot_cost_can_be_turned_off_and_stays_a_preference_among_safe_
     state = _participation_state(experience_participants=frozenset({0, 1}), experience_cap_rooms=((0, 1.0), (1, 1.0)))
     assert off._experience_utility(state) == 11.0
     # The search still plays the winning move when every line overshoots: the cost reorders safe lines, it does not remove them.
-    on = Expectiminimax(SearchConfig(max_turns=3, experience_weight=1.0)).evaluate(_participation_state(experience_cap_rooms=((0, 1.0), (1, 1.0))))
+    on = Expectiminimax(SearchConfig(max_turns=3, experience_weight=1.0)).evaluate(
+        _participation_state(experience_cap_rooms=((0, 1.0), (1, 1.0)))
+    )
     assert on.action_kind == "move" and on.win_probability > 0
 
 
@@ -2618,3 +2582,84 @@ def test_a_potion_for_a_benched_member_is_still_possible_when_the_active_has_no_
 
     potion = next(root for root in result.root_evaluations if root.action_kind == "item")
     assert potion.target_party_index == 1
+
+
+def _bound_state(**changes):
+    return SearchState(
+        player_hp=32,
+        player_max_hp=32,
+        opponent_hp=33,
+        opponent_max_hp=33,
+        player_moves=(SearchMove(0, "Tackle", 3, 3),),
+        opponent_moves=(SearchMove(0, "Bind", 3, 4, secondary_effect="TRAP"),),
+        player_speed=20,
+        opponent_speed=10,
+        **changes,
+    )
+
+
+def test_bind_holds_for_a_few_turns_and_costs_a_sixteenth_each_turn_then_lets_go():
+    from modules.battle_expectiminimax import _BOUND_TURNS, _apply_residual_damage, _apply_secondary
+
+    bound = _apply_secondary(_bound_state(), "TRAP", target_is_player=True)
+    assert bound.player_trapped and bound.player_bound_turns == _BOUND_TURNS
+    after = bound
+    for turn in range(_BOUND_TURNS):
+        assert after.player_trapped
+        after = _apply_residual_damage(after)
+        assert after.player_hp == 32 - 2 * (turn + 1)  # 1/16 of 32
+    assert not after.player_trapped and after.player_bound_turns == 0
+
+
+def test_mean_look_holds_without_a_timer_or_damage():
+    from modules.battle_expectiminimax import _apply_residual_damage, _apply_secondary
+
+    held = _apply_secondary(_bound_state(), "MEAN_LOOK", target_is_player=True)
+    assert held.player_trapped and held.player_bound_turns == 0
+    assert _apply_residual_damage(held).player_hp == 32 and _apply_residual_damage(held).player_trapped
+
+
+def _poisoned_pidgey(hp, *, status="poisoned", reserve=True, antidote=True):
+    """Validation run 223601: a level-5 Pidgey (max HP 19) poisoned by Doug's Weedle, Tackling a Kakuna that only Hardens."""
+
+    return SearchState(
+        player_hp=hp,
+        player_max_hp=19,
+        opponent_hp=23,
+        opponent_max_hp=23,
+        player_moves=(SearchMove(0, "Tackle", 4, 4),),
+        opponent_moves=(SearchMove(0, "Harden", 0, 0),),
+        player_status=status,
+        player_party_index=1,
+        player_switches=(
+            (SearchSwitch(0, "Bulbasaur", 30, 30, (SearchMove(0, "Tackle", 4, 4),), 12, "none"),) if reserve else ()
+        ),
+        player_items=(
+            (SearchItem(0, "Antidote", 4, cures_status=True, status_healed=frozenset({"poison", "badly poisoned"})),)
+            if antidote
+            else ()
+        ),
+        battle_objective="defeat",
+    )
+
+
+def test_poison_in_the_games_own_spelling_ticks_at_the_end_of_every_turn():
+    """The live status value is ``poisoned``; the residual-damage check only knew ``POISON``, so a poisoned 1 HP Pidgey 'won' by Tackling."""
+
+    result = Expectiminimax(SearchConfig(max_turns=8)).evaluate(_poisoned_pidgey(1))
+    tackle = next(item for item in result.root_evaluations if item.action_kind == "move")
+    assert tackle.win_probability == 0.0 and tackle.active_faint_probability == 1.0
+    assert result.action_kind in {"switch", "item"}
+
+
+def test_a_poisoned_active_with_an_antidote_and_no_reserve_uses_the_antidote_instead_of_attacking_to_death():
+    for status in ("poisoned", "badly poisoned", "POISON", "poison"):
+        result = Expectiminimax(SearchConfig(max_turns=8)).evaluate(_poisoned_pidgey(5, status=status, reserve=False))
+        assert (result.action_kind, result.action_name) == ("item", "Antidote"), status
+
+
+def test_a_burned_active_loses_hp_each_turn_in_the_games_spelling():
+    state = _poisoned_pidgey(1, status="burned", reserve=True, antidote=False)
+    result = Expectiminimax(SearchConfig(max_turns=8)).evaluate(state)
+    tackle = next(item for item in result.root_evaluations if item.action_kind == "move")
+    assert tackle.active_faint_probability == 1.0

@@ -335,7 +335,11 @@ def _engine_line(lead_hp, damage, accuracy, opponent_hp, opponent_damage, oppone
     player = (SearchMove(0, "Scratch", damage[0], damage[1], accuracy),)
     opponent = (
         SearchMove(
-            0, "Tackle", opponent_damage[0], opponent_damage[1], opponent_accuracy,
+            0,
+            "Tackle",
+            opponent_damage[0],
+            opponent_damage[1],
+            opponent_accuracy,
             critical_damage_max=opponent_damage[1] * 2,
         ),
     )
@@ -348,8 +352,16 @@ def _engine_line(lead_hp, damage, accuracy, opponent_hp, opponent_damage, oppone
         )
     ).evaluate(
         SearchState(
-            lead_hp, lead_hp, opponent_hp, opponent_hp, player, opponent, 20, 18,
-            battle_objective="defeat", campaign_owned=True,
+            lead_hp,
+            lead_hp,
+            opponent_hp,
+            opponent_hp,
+            player,
+            opponent,
+            20,
+            18,
+            battle_objective="defeat",
+            campaign_owned=True,
         )
     )
 
@@ -446,9 +458,7 @@ class FakeLive:
         self.current_hp = hp
         self.total_hp = total
         self.is_egg = False
-        self.stats = SimpleNamespace(
-            hp=total, attack=10, defence=10, speed=12, special_attack=10, special_defence=10
-        )
+        self.stats = SimpleNamespace(hp=total, attack=10, defence=10, speed=12, special_attack=10, special_defence=10)
         self.moves = (SimpleNamespace(move=SimpleNamespace(name=move), pp=10),)
 
 
@@ -516,10 +526,17 @@ def test_a_time_budget_result_is_not_cached(monkeypatch):
     assert len(calls) == 2
 
 
-def test_a_line_the_short_horizon_cannot_finish_is_searched_deeper_and_can_be_ready():
+def test_a_line_the_short_horizon_cannot_finish_is_searched_deeper_and_can_be_ready(monkeypatch):
     """Live runs 19 and 20: a Lv7 Mudkip vs Calvin's Lv5 Poochyena was an unresolved horizon at
     five turns ("prepare", so the bot trained for a fight it wins 99.8% of the time). The deeper
-    second search resolves it."""
+    second search resolves it.
+
+    The deeper search is also bounded by wall-clock time (6 s). A slow or loaded machine (CI) ran out of time before the node budget and the
+    line stayed unresolved, so the test gives it all the time it wants and lets the deterministic node budget decide."""
+
+    from modules import trainer_readiness as tr
+
+    monkeypatch.setattr(tr, "_PRE_BATTLE_DEEP_SECONDS", 600.0)
 
     species = get_species_by_name("Mudkip")
     stats = _neutral_stats(species, 7)
@@ -593,10 +610,18 @@ def test_a_background_assessment_returns_pending_then_the_settled_result_and_cac
     from modules import trainer_readiness as tr
     from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
 
-    checkpoint = TrainerCheckpoint("bg:test", (0, 17), "trainer:bg", "BG", (TrainerPokemon("Poochyena", 5, ("Tackle",)),))
+    checkpoint = TrainerCheckpoint(
+        "bg:test", (0, 17), "trainer:bg", "BG", (TrainerPokemon("Poochyena", 5, ("Tackle",)),)
+    )
     pokemon = SimpleNamespace(
-        is_egg=False, current_hp=20, total_hp=20, level=9, name="Starter",
-        species=SimpleNamespace(name="Treecko"), stats=SimpleNamespace(speed=30), moves=(),
+        is_egg=False,
+        current_hp=20,
+        total_hp=20,
+        level=9,
+        name="Starter",
+        species=SimpleNamespace(name="Treecko"),
+        stats=SimpleNamespace(speed=30),
+        moves=(),
     )
     calls = []
 
@@ -633,14 +658,24 @@ def test_the_synchronous_path_is_unchanged_when_background_assessment_is_off(mon
     from modules import trainer_readiness as tr
     from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
 
-    checkpoint = TrainerCheckpoint("sync:test", (0, 17), "trainer:sync", "S", (TrainerPokemon("Poochyena", 5, ("Tackle",)),))
+    checkpoint = TrainerCheckpoint(
+        "sync:test", (0, 17), "trainer:sync", "S", (TrainerPokemon("Poochyena", 5, ("Tackle",)),)
+    )
     pokemon = SimpleNamespace(
-        is_egg=False, current_hp=20, total_hp=20, level=9, name="Starter",
-        species=SimpleNamespace(name="Treecko"), stats=SimpleNamespace(speed=30), moves=(),
+        is_egg=False,
+        current_hp=20,
+        total_hp=20,
+        level=9,
+        name="Starter",
+        species=SimpleNamespace(name="Treecko"),
+        stats=SimpleNamespace(speed=30),
+        moves=(),
     )
     monkeypatch.setattr(tr, "BACKGROUND_ASSESSMENT", False)
     monkeypatch.setattr(
-        tr, "assess_trainer_checkpoint", lambda *a, **k: BattleReadiness("sync:test", BattleReadinessStatus.READY, reason="now")
+        tr,
+        "assess_trainer_checkpoint",
+        lambda *a, **k: BattleReadiness("sync:test", BattleReadinessStatus.READY, reason="now"),
     )
     tr._live_assessment_cache.clear()
     assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon]).reason == "now"
@@ -691,10 +726,18 @@ def test_pc_candidates_use_the_cache_and_the_background_worker_instead_of_a_sync
     from modules import trainer_readiness as tr
     from modules.battle_readiness import BattleReadiness, BattleReadinessStatus
 
-    checkpoint = TrainerCheckpoint("pc:test", (0, 17), "trainer:pc", "PC", (TrainerPokemon("Poochyena", 5, ("Tackle",)),))
+    checkpoint = TrainerCheckpoint(
+        "pc:test", (0, 17), "trainer:pc", "PC", (TrainerPokemon("Poochyena", 5, ("Tackle",)),)
+    )
     pokemon = SimpleNamespace(
-        is_egg=False, current_hp=20, total_hp=20, level=9, name="Starter",
-        species=SimpleNamespace(name="Treecko"), stats=SimpleNamespace(speed=30), moves=(),
+        is_egg=False,
+        current_hp=20,
+        total_hp=20,
+        level=9,
+        name="Starter",
+        species=SimpleNamespace(name="Treecko"),
+        stats=SimpleNamespace(speed=30),
+        moves=(),
     )
 
     def boxed(index, hp=20):
@@ -726,7 +769,10 @@ def test_pc_candidates_use_the_cache_and_the_background_worker_instead_of_a_sync
     assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=pc).reason == "settled"
     assert len(seen) == 1  # cached: asking again does not search again
     # A different boxed roster is a different question.
-    assert tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=(boxed(-1, hp=7),)).reason == tr.PENDING_REASON
+    assert (
+        tr.assess_live_trainer_checkpoint(checkpoint, [pokemon], pc_candidates=(boxed(-1, hp=7),)).reason
+        == tr.PENDING_REASON
+    )
 
 
 def test_a_roster_plan_that_needs_boxed_members_asks_for_a_roster_change(monkeypatch):
@@ -736,7 +782,15 @@ def test_a_roster_plan_that_needs_boxed_members_asks_for_a_roster_change(monkeyp
 
     def member(index, name):
         return TrainerReadinessMember(
-            index, name, name, 10, 30, 30, 10, (), SimpleNamespace(hp=30, attack=10, defence=10, speed=10, special_attack=10, special_defence=10)
+            index,
+            name,
+            name,
+            10,
+            30,
+            30,
+            10,
+            (),
+            SimpleNamespace(hp=30, attack=10, defence=10, speed=10, special_attack=10, special_defence=10),
         )
 
     party = (member(0, "Torchic"), member(1, "Taillow"))
@@ -770,7 +824,17 @@ def test_a_ready_party_or_an_empty_pc_never_asks_for_a_roster_change(monkeypatch
 
     ready = BattleReadiness("rom:boss", BattleReadinessStatus.READY, reason="ok")
     prepare = BattleReadiness("rom:boss", BattleReadinessStatus.PREPARE, reason="no ready line")
-    member = TrainerReadinessMember(0, "A", "A", 10, 30, 30, 10, (), SimpleNamespace(hp=30, attack=10, defence=10, speed=10, special_attack=10, special_defence=10))
+    member = TrainerReadinessMember(
+        0,
+        "A",
+        "A",
+        10,
+        30,
+        30,
+        10,
+        (),
+        SimpleNamespace(hp=30, attack=10, defence=10, speed=10, special_attack=10, special_defence=10),
+    )
     boxed = TrainerReadinessMember(-1, "B", "B", 10, 30, 30, 10, (), member.stats)
     monkeypatch.setattr(tr, "_assess_trainer_checkpoint_party", lambda *a, **k: ready)
     assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,), pc_candidates=(boxed,)) is ready
@@ -778,3 +842,21 @@ def test_a_ready_party_or_an_empty_pc_never_asks_for_a_roster_change(monkeypatch
     assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,)) is prepare
     # the whole roster is no better: the party answer stands
     assert tr.assess_trainer_checkpoint(SimpleNamespace(), (member,), pc_candidates=(boxed,)) is prepare
+
+
+def test_the_damage_race_estimate_tracks_finished_matchups_and_is_even_at_the_ratio():
+    from types import SimpleNamespace
+
+    from modules.battle_expectiminimax import SearchMove
+    from modules.trainer_readiness import damage_race_estimate
+
+    def state(player_hp, opponent_hp, mine, theirs):
+        move = lambda dmg: (SearchMove(index=0, name="x", damage_min=dmg, damage_max=dmg, accuracy=1.0),)
+        return SimpleNamespace(
+            player_hp=player_hp, opponent_hp=opponent_hp, player_moves=move(mine), opponent_moves=move(theirs)
+        )
+
+    assert damage_race_estimate(state(40, 20, 10, 5)) > 0.95  # we need 2 turns, they need 8
+    assert damage_race_estimate(state(10, 40, 5, 10)) < 0.01  # we need 8 turns, they need 1
+    assert 0.4 < damage_race_estimate(state(20, 20, 10, 10)) < 0.8  # an even race
+    assert damage_race_estimate(state(20, 20, 0, 10)) == 0.0 and damage_race_estimate(state(20, 20, 10, 0)) == 1.0

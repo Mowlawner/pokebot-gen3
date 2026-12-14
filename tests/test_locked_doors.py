@@ -20,6 +20,7 @@ from modules.locked_doors import (
     locked_tiles_to_json,
 )
 from modules.scene_battles import SceneReader
+from modules.local_settings import pret_source_tree
 
 GYM = "MAP_PETALBURG_CITY_GYM"
 
@@ -85,8 +86,12 @@ def source(tmp_path):
 
 def test_a_bg_script_that_only_refuses_while_a_variable_holds_is_a_locked_tile(source):
     tiles = derive_locked_tiles(source)
-    assert [(tile.x, tile.y, tile.variable, tile.operator, tile.value) for tile in tiles] == [(1, 5, "VAR_TEST_GYM_STATE", "<", "6")]
-    assert tiles[0].game == "pokeemerald" and tiles[0].scanner_version and tiles[0].refusal_script.endswith("DoorLocked")
+    assert [(tile.x, tile.y, tile.variable, tile.operator, tile.value) for tile in tiles] == [
+        (1, 5, "VAR_TEST_GYM_STATE", "<", "6")
+    ]
+    assert (
+        tiles[0].game == "pokeemerald" and tiles[0].scanner_version and tiles[0].refusal_script.endswith("DoorLocked")
+    )
 
 
 def test_a_sign_a_walking_scene_and_a_scratch_variable_are_not_doors(source):
@@ -95,7 +100,20 @@ def test_a_sign_a_walking_scene_and_a_scratch_variable_are_not_doors(source):
 
 
 def _tile():
-    return LockedTile("pokeemerald", "rev", "v", GYM, "PetalburgCity_Gym", 7, 105, "script", "VAR_PETALBURG_GYM_STATE", "<", "6", "refusal")
+    return LockedTile(
+        "pokeemerald",
+        "rev",
+        "v",
+        GYM,
+        "PetalburgCity_Gym",
+        7,
+        105,
+        "script",
+        "VAR_PETALBURG_GYM_STATE",
+        "<",
+        "6",
+        "refusal",
+    )
 
 
 def test_the_door_is_closed_below_the_threshold_open_at_it_and_closed_when_unreadable():
@@ -130,7 +148,7 @@ def test_the_artifact_is_what_the_source_derives():
     import os
     from pathlib import Path
 
-    root = Path(os.environ.get("POKEEMERALD_SOURCE", "/private/tmp/pokeemerald_scan"))
+    root = Path(str(pret_source_tree("emerald")))
     if not (root / "data" / "maps" / "PetalburgCity_Gym" / "scripts.inc").exists():
         pytest.skip("the pret source tree is not available (see the pret-scan-tree note)")
     fresh = derive_locked_tiles(root)

@@ -8,7 +8,9 @@ def test_a_kind_record_becomes_one_timestamped_json_line(tmp_path):
     path = tmp_path / "events.jsonl"
     event_log.configure(path)
     try:
-        assert event_log.record_text("CAMPAIGN_TACTICAL_EXCEPTION: objective='complete_petalburg_woods' repeats=4 goal=None", frame=77)
+        assert event_log.record_text(
+            "CAMPAIGN_TACTICAL_EXCEPTION: objective='complete_petalburg_woods' repeats=4 goal=None", frame=77
+        )
         assert not event_log.record_text("just a sentence without a kind", frame=78)
     finally:
         event_log.configure(None)

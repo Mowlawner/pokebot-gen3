@@ -25,7 +25,9 @@ def test_the_boss_counts_heavily_then_the_next_trainers_then_the_wild_table():
     labels = [o.label for o in pool]
     assert labels[:2] == ["boss Roxanne: Geodude L14", "boss Roxanne: Nosepass L15"]
     assert pool[0].heavy and pool[0].weight == pool_mod.BOSS_WEIGHT and pool[1].heavy
-    assert labels[2] == "next trainer: Poochyena L11" and pool[2].weight == pool_mod.TRAINER_WEIGHT and not pool[2].heavy
+    assert (
+        labels[2] == "next trainer: Poochyena L11" and pool[2].weight == pool_mod.TRAINER_WEIGHT and not pool[2].heavy
+    )
     wild_weights = {o.label: o.weight for o in pool[3:]}
     assert abs(sum(wild_weights.values()) - pool_mod.WILD_TOTAL_WEIGHT) < 1e-9
     assert wild_weights["wild Zigzagoon L5"] > wild_weights["wild Wurmple L5"]
@@ -57,8 +59,17 @@ def mon(name, species_name, level, moves, personality=1, hp=30, current=None):
     species = get_species_by_name(species_name)
     stats = readiness._neutral_stats(species, level)
     return SimpleNamespace(
-        nickname=name, name=name, species=species, level=level, total_hp=int(stats.hp), current_hp=int(stats.hp if current is None else current),
-        stats=stats, ability=None, is_egg=False, moves=learned(*moves), personality_value=personality,
+        nickname=name,
+        name=name,
+        species=species,
+        level=level,
+        total_hp=int(stats.hp),
+        current_hp=int(stats.hp if current is None else current),
+        stats=stats,
+        ability=None,
+        is_egg=False,
+        moves=learned(*moves),
+        personality_value=personality,
     )
 
 
@@ -80,12 +91,18 @@ def test_the_decision_reaches_the_ranking_and_reports_a_move_set_decision():
     pool = pool_mod.build_pool(
         boss=boss, upcoming=lambda _f: (member("Poochyena", 11, ("Tackle", "Howl")),), wild=lambda _m: ()
     )
-    decision, result, used = pool_mod.decide(henry, get_move_by_name("Absorb"), party=[henry], pool=pool, damage_range=readiness._damage_range)
+    decision, result, used = pool_mod.decide(
+        henry, get_move_by_name("Absorb"), party=[henry], pool=pool, damage_range=readiness._damage_range
+    )
     assert decision.replacement_index == 1  # String Shot: the move the set misses least
     assert used is pool and "forgot String Shot" in decision.reason
     assert decision.current_score and decision.candidate_score
     line = pool_mod.describe(henry, get_move_by_name("Absorb"), result, pool)
-    assert "model='effect ranking'" in line and "boss Roxanne: Geodude L14" in line and "forget String Shot for Absorb" in line
+    assert (
+        "model='effect ranking'" in line
+        and "boss Roxanne: Geodude L14" in line
+        and "forget String Shot for Absorb" in line
+    )
 
 
 def test_the_learner_is_judged_alone_when_the_party_is_unavailable():
@@ -93,5 +110,7 @@ def test_the_learner_is_judged_alone_when_the_party_is_unavailable():
 
     henry = mon("Henry", "Beautifly", 10, ("Tackle", "String Shot", "Poison Sting", "Harden"), 1)
     pool = pool_mod.build_pool(boss=boss, upcoming=lambda _f: (), wild=lambda _m: ())
-    decision, _result, _pool = pool_mod.decide(henry, get_move_by_name("Absorb"), party=None, pool=pool, damage_range=readiness._damage_range)
+    decision, _result, _pool = pool_mod.decide(
+        henry, get_move_by_name("Absorb"), party=None, pool=pool, damage_range=readiness._damage_range
+    )
     assert decision.replacement_index in (0, 1, 2, 3, 4)

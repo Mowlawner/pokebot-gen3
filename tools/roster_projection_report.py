@@ -35,7 +35,9 @@ def describe(pokemon, projected) -> str:
         return f"{now:<36} -> not projected: {'; '.join(projected.notes) or 'unknown facts'}"
     hp = projected.stats["hp"]
     moves = ", ".join(projected.moves)
-    stats = "/".join(str(projected.stats[name]) for name in ("attack", "defence", "speed", "special_attack", "special_defence"))
+    stats = "/".join(
+        str(projected.stats[name]) for name in ("attack", "defence", "speed", "special_attack", "special_defence")
+    )
     evolved = f" (from {projected.evolved_from})" if projected.evolved_from else ""
     return f"{now:<36} -> {projected.species}{evolved} Lv{projected.level} {hp} HP, a/d/spe/sa/sd {stats}; {moves}"
 
@@ -44,8 +46,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("profile")
     parser.add_argument("state", nargs="?")
-    parser.add_argument("--cap", type=int, default=None, help="level cap to project to when the campaign facts cannot be read")
-    parser.add_argument("--assess", metavar="OBJECTIVE_ID", default=None, help="run the readiness search for this boss on the projected members")
+    parser.add_argument(
+        "--cap", type=int, default=None, help="level cap to project to when the campaign facts cannot be read"
+    )
+    parser.add_argument(
+        "--assess",
+        metavar="OBJECTIVE_ID",
+        default=None,
+        help="run the readiness search for this boss on the projected members",
+    )
     parser.add_argument("--game", default=None, help="'ruby' sets POKEBOT_EXPERIMENTAL_GAME_PROFILES=ruby")
     args = parser.parse_args()
     if args.game == "ruby":
@@ -118,7 +127,9 @@ def main() -> int:
         print(f"\nREADINESS for {args.assess} on the PROJECTED members (the search takes a while)")
         for label, extra in (("party alone", ()), ("party plus PC", tuple(pc_members))):
             result = assess_trainer_checkpoint(checkpoint, tuple(party_members), pc_candidates=extra)
-            print(f"  {label:<14} status={getattr(result.status, 'value', result.status)} lead={result.lead_name} action={result.roster_action}")
+            print(
+                f"  {label:<14} status={getattr(result.status, 'value', result.status)} lead={result.lead_name} action={result.roster_action}"
+            )
             print(f"                 {result.reason}")
     return 0
 

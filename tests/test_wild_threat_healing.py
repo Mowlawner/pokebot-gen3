@@ -14,10 +14,7 @@ from modules.trainer_readiness import _trainer_battler
 
 
 def table(*entries):
-    return [
-        SimpleNamespace(species=get_species_by_name(name), min_level=2, max_level=level)
-        for name, level in entries
-    ]
+    return [SimpleNamespace(species=get_species_by_name(name), min_level=2, max_level=level) for name, level in entries]
 
 
 ROUTE_101 = table(("Wurmple", 3), ("Zigzagoon", 3), ("Poochyena", 3), ("Wingull", 3))

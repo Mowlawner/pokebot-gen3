@@ -40,6 +40,8 @@ class StartGameInitialization:
 
     gender: PlayerGender
     name: str
+    # FireRed and LeafGreen ask for the rival's name too. ``None`` leaves it to the executor, which draws a male name (the rival is always male).
+    rival_name: str | None = None
 
 
 def player_gender_policy(value: str) -> PlayerGenderPolicy:
@@ -102,6 +104,14 @@ def generate_human_player_name(
         name = _get_human_first_name(gender)
         if 0 < len(name) <= max_length:
             return name
+
+
+def resolve_rival_name(configured_name: str = "random", *, max_length: int = PLAYER_NAME_MAX_LENGTH) -> str:
+    """The FireRed/LeafGreen rival's name: the configured one, or a human *male* first name from the same library the player's and Pokémon names use."""
+
+    if configured_name.lower() != "random":
+        return _validate_explicit_name(configured_name, max_length)
+    return generate_human_player_name(PlayerGender.MALE, max_length=max_length)
 
 
 def _resolve_gender(configured_gender: str, rng: RandomSource) -> PlayerGender:

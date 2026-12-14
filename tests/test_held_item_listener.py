@@ -14,7 +14,11 @@ POTION = SimpleNamespace(name="Potion", hold_effect=SimpleNamespace(name="NoEffe
 
 def zigzagoon(item=POTION, personality_value=7, ability="Pickup", valid=True):
     return SimpleNamespace(
-        name="Zigzagoon", held_item=item, ability=SimpleNamespace(name=ability), is_egg=False, is_valid=valid,
+        name="Zigzagoon",
+        held_item=item,
+        ability=SimpleNamespace(name=ability),
+        is_egg=False,
+        is_valid=valid,
         personality_value=personality_value,
     )
 
@@ -38,7 +42,9 @@ def mode(enabled=True):
 @pytest.fixture
 def stack():
     context = SimpleNamespace(
-        controller_stack=[], campaign_restock_phase=None, emulator=SimpleNamespace(reset_held_buttons=lambda: {}, restore_held_buttons=lambda *a, **k: None)
+        controller_stack=[],
+        campaign_restock_phase=None,
+        emulator=SimpleNamespace(reset_held_buttons=lambda: {}, restore_held_buttons=lambda *a, **k: None),
     )
     with (
         patch.object(listeners, "context", context),
@@ -202,8 +208,12 @@ def test_it_waits_for_a_second_quiet_check_before_starting_an_errand(stack):
 def test_a_blocked_check_restarts_the_idle_count(stack):
     listener = HeldItemListener()
     run([zigzagoon()], listener=listener, primed=False)  # one quiet check
-    run([zigzagoon()], current_frame=frame(count=120, stack=("EventScript_Something",)), listener=listener, primed=False)  # a script: starts over
-    run([zigzagoon()], current_frame=frame(count=180), listener=listener, primed=False)  # quiet again, but only the first
+    run(
+        [zigzagoon()], current_frame=frame(count=120, stack=("EventScript_Something",)), listener=listener, primed=False
+    )  # a script: starts over
+    run(
+        [zigzagoon()], current_frame=frame(count=180), listener=listener, primed=False
+    )  # quiet again, but only the first
     assert stack.controller_stack == []
 
 
@@ -212,8 +222,15 @@ def test_a_menu_that_will_not_open_abandons_the_errand_without_switching_modes()
 
     from modules import menuing
 
-    context = SimpleNamespace(message=None, set_manual_mode=lambda **_: (_ for _ in ()).throw(AssertionError("must not switch modes")))
-    with patch.object(menuing, "context", context), patch.object(menuing, "parse_start_menu", return_value={"open": False, "actions": ["POKEMON"], "cursor_pos": 0}):
+    context = SimpleNamespace(
+        message=None, set_manual_mode=lambda **_: (_ for _ in ()).throw(AssertionError("must not switch modes"))
+    )
+    with (
+        patch.object(menuing, "context", context),
+        patch.object(
+            menuing, "parse_start_menu", return_value={"open": False, "actions": ["POKEMON"], "cursor_pos": 0}
+        ),
+    ):
         navigator = menuing.StartMenuNavigator("POKEMON", manual_on_failure=False)
         navigator._hand_over("Error opening start menu (test)")
     assert navigator.failed and "Error opening start menu" in context.message
@@ -224,7 +241,12 @@ def test_by_default_a_start_menu_failure_still_switches_to_manual_mode():
 
     calls = []
     context = SimpleNamespace(message=None, set_manual_mode=lambda **kwargs: calls.append(kwargs))
-    with patch.object(menuing, "context", context), patch.object(menuing, "parse_start_menu", return_value={"open": False, "actions": ["POKEMON"], "cursor_pos": 0}):
+    with (
+        patch.object(menuing, "context", context),
+        patch.object(
+            menuing, "parse_start_menu", return_value={"open": False, "actions": ["POKEMON"], "cursor_pos": 0}
+        ),
+    ):
         navigator = menuing.StartMenuNavigator("POKEMON")
         navigator._hand_over("Error opening start menu (test)")
     assert calls and navigator.failed

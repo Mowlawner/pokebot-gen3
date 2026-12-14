@@ -150,7 +150,11 @@ def two_exit_navigator(*needed):
         if warp is NORTH:
             return real_plan(start, goal, algorithm)  # needs the allowance
         return SimpleNamespace(
-            actions=(SimpleNamespace(action_type=SimpleNamespace(name="WARP"), source=SOUTH.entry, destination=SOUTH.destination),),
+            actions=(
+                SimpleNamespace(
+                    action_type=SimpleNamespace(name="WARP"), source=SOUTH.entry, destination=SOUTH.destination
+                ),
+            ),
             metrics=SimpleNamespace(encounter_opportunities=0, total_route_cost=2, movement_actions=2),
         )
 
@@ -163,7 +167,9 @@ def aligned_north():
     edge = SimpleNamespace(
         source_map=WOODS, destination_map=ROUTE_104, source_coordinates=((14, 5),), kind="warp", estimated_cost=1
     )
-    graph = SimpleNamespace(route=lambda *_, **__: SimpleNamespace(edges=(edge,), maps=(WOODS, ROUTE_104), estimated_cost=1))
+    graph = SimpleNamespace(
+        route=lambda *_, **__: SimpleNamespace(edges=(edge,), maps=(WOODS, ROUTE_104), estimated_cost=1)
+    )
     with patch("modules.world_navigation.get_world_map_graph", return_value=graph):
         yield
 

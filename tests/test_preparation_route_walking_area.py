@@ -30,7 +30,9 @@ class NorthHalf:
 
 def graph():
     edges = (
-        WorldEdge(ROAD, TOWN, "warp", ((0, 0),), ((0, 0),), estimated_cost=1),  # the map-level shortest, unreachable from the north half
+        WorldEdge(
+            ROAD, TOWN, "warp", ((0, 0),), ((0, 0),), estimated_cost=1
+        ),  # the map-level shortest, unreachable from the north half
         WorldEdge(ROAD, WOODS, "warp", ((1, 0),), ((0, 0),), estimated_cost=5),
         WorldEdge(WOODS, TOWN, "warp", ((0, 0),), ((0, 0),), estimated_cost=5),
         WorldEdge(TOWN, FAR, "warp", ((0, 0),), ((0, 0),), estimated_cost=1),

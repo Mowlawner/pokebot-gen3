@@ -47,11 +47,35 @@ WILD_LEFT_OUTCOMES = frozenset({"OpponentFled", "OpponentTeleported"})
 STABLE_FRAMES = 30
 # An inventory change that empties this many different items at once is a garbled read, not a use.
 GARBLED_INVENTORY_ITEMS = 4
+# The money ledger. The wallet is read about every quarter second and a change must hold for two reads; a trainer's prize arrives within about
+# fifteen seconds of the battle ending (the closing text boxes come first). Entries of these kinds also carry the balance at that moment.
+WALLET_READ_INTERVAL = 15
+WALLET_STABLE_READS = 2
+PAYOUT_WINDOW_FRAMES = 900
+MAX_WALLET = 999_999
+MAX_PLAUSIBLE_PAYOUT = 30_000
+BALANCE_KINDS = frozenset({"badge_earned", "story_milestone", "trainer_defeated"})
 
 # Temporary (volatile) battle conditions worth a line in a battle report; position and bookkeeping states (in the air, charged up, minimized, ...) are not.
 NOTABLE_TEMPORARY_STATUSES = frozenset(
-    {"Confused", "Flinched", "Infatuated", "LeechSeeded", "Wrapped", "Bide", "Nightmare", "Cursed", "Torment", "PerishSong", "Uproar", "Rage",
-     "Substitute", "DestinyBond", "Yawning", "Recharging"}
+    {
+        "Confused",
+        "Flinched",
+        "Infatuated",
+        "LeechSeeded",
+        "Wrapped",
+        "Bide",
+        "Nightmare",
+        "Cursed",
+        "Torment",
+        "PerishSong",
+        "Uproar",
+        "Rage",
+        "Substitute",
+        "DestinyBond",
+        "Yawning",
+        "Recharging",
+    }
 )
 
 
@@ -136,7 +160,10 @@ def critical_hit_stakes(hit: Hit, battle: BattleFacts, *, final_opponent_knockou
         if hit.fainted:
             tags.append(STAKES_UNLUCKY_DEATH)
         elif battle.is_boss and hit.max_hp > 0:
-            if hit.damage / hit.max_hp >= BOSS_CRIT_DAMAGE_FRACTION or hit.hp_after / hit.max_hp <= BOSS_CRIT_LOW_HP_FRACTION:
+            if (
+                hit.damage / hit.max_hp >= BOSS_CRIT_DAMAGE_FRACTION
+                or hit.hp_after / hit.max_hp <= BOSS_CRIT_LOW_HP_FRACTION
+            ):
                 tags.append(STAKES_BOSS_CRIT_AGAINST_US)
     return tuple(tags)
 
@@ -150,12 +177,15 @@ _JOIN_WATCH_FRAMES = 600
 # nickname and species, so a long window cannot reach anything else).
 _TUTORIAL_LOOKBACK_FRAMES = 6000
 
+
 class ChronicleStore:
     """Append-only JSONL with the event store's save boundary (see the module docstring)."""
 
     def __init__(self, path: Path | str, pending_path: Path | str | None = None) -> None:
         self.path = Path(path)
-        self.pending_path = Path(pending_path) if pending_path is not None else self.path.with_name(self.path.stem + ".pending.jsonl")
+        self.pending_path = (
+            Path(pending_path) if pending_path is not None else self.path.with_name(self.path.stem + ".pending.jsonl")
+        )
         self._pending: list[dict[str, Any]] = []
         self._committed_seq = self._last_committed_seq()
         self._clear_pending_file()
@@ -278,6 +308,7 @@ class _Battle:
     knockouts: dict = field(default_factory=dict)  # side -> count
     status_events: list = field(default_factory=list)  # permanent and temporary status changes seen on the field
     healed: dict = field(default_factory=dict)  # (side, member key...) -> HP seen regained
+    experience_start: dict = field(default_factory=dict)  # party identity -> total experience when the battle began
 
 
 class ChronicleRecorder:
@@ -294,10 +325,12 @@ class ChronicleRecorder:
         *,
         trainer_lookup: Callable[[], dict | None] | None = None,
         battle_probe: Callable[[], dict | None] | None = None,
+        wallet_probe: Callable[[], int | None] | None = None,
     ) -> None:
         self.store = store
         self._trainer_lookup = trainer_lookup
         self._battle_probe = battle_probe
+        self._wallet_probe = wallet_probe
         self._session_id: str | None = None
         self.reset_baseline()
 
@@ -336,6 +369,11 @@ class ChronicleRecorder:
         self._pending_badges: dict = {}
         self._pending_facts: dict = {}
         self._inventory_candidate: tuple | None = None
+        # The money ledger: the last held balance, a changed balance waiting to hold, and when a trainer was last beaten (its prize arrives about then).
+        self._wallet: int | None = None
+        self._wallet_candidate: tuple | None = None
+        self._wallet_read_frame: int | None = None
+        self._last_trainer_win_frame: int | None = None
 
     def discard(self) -> None:
         self.store.discard()
@@ -355,6 +393,8 @@ class ChronicleRecorder:
             "map_name": getattr(player, "map_name", None),
             "coordinates": list(getattr(player, "coordinates", None) or ()) or None,
         }
+        if kind in BALANCE_KINDS and self._wallet is not None:
+            details = {**details, "balance": self._wallet}
         self.store.append(
             {
                 "schema_version": SCHEMA_VERSION,
@@ -369,7 +409,9 @@ class ChronicleRecorder:
 
     # -- the frame ------------------------------------------------------------------------------------------------------
 
-    def observe(self, snapshot, events: Iterable = (), rules_state=None, campaign_facts=None, session_id: str | None = None) -> None:
+    def observe(
+        self, snapshot, events: Iterable = (), rules_state=None, campaign_facts=None, session_id: str | None = None
+    ) -> None:
         """Record what changed this frame. Never raises: a failure here must not touch the run."""
 
         try:
@@ -398,6 +440,7 @@ class ChronicleRecorder:
         self._diff_party(snapshot)
         self._flush_captures(snapshot)
         self._diff_inventory(snapshot)
+        self._diff_money(snapshot)
         self._diff_badges(snapshot)
         self._diff_facts(snapshot, campaign_facts)
         self._diff_encounters(snapshot, rules_state)
@@ -430,6 +473,7 @@ class ChronicleRecorder:
                 trainer=trainer,
                 opponent_species=tuple(event.opponent_species),
                 battle_type=tuple(str(name) for name in getattr(event, "battle_type", ()) or ()),
+                experience_start=self._party_experience(snapshot),
             )
             self._previous_hp = {}
             self._previous_status = {}
@@ -469,22 +513,41 @@ class ChronicleRecorder:
         try:
             from modules import battle_plan_log
 
-            return battle_plan_log.finish()
+            record = battle_plan_log.finish()
         except Exception:
-            return None
+            record = None
+        try:
+            from modules.nuzlocke import boss_fight_log
+
+            from modules.context import context
+
+            outcome = boss_fight_log.finish(getattr(context, "campaign_boss_plan", None))
+            if outcome:
+                from modules.console import print_always
+
+                for item in outcome:
+                    print_always(lambda item=item: f"CAMPAIGN_BOSS_PLAN_OUTCOME: {boss_fight_log.describe(item)}")
+                record = {**(record or {}), "boss_plan_outcome": outcome}
+        except Exception:  # the chronicle is a recording layer; it must never reach the run
+            pass
+        return record
 
     def _is_boss(self, trainer: dict | None) -> bool:
         if not trainer:
             return False
         if "is_boss" in trainer:
             return bool(trainer["is_boss"])  # the live lookup decided it from this game's own class names
-        return trainer.get("class_id") in BOSS_TRAINER_CLASSES  # a bare record: Emerald's numbering is all there is to go on
+        return (
+            trainer.get("class_id") in BOSS_TRAINER_CLASSES
+        )  # a bare record: Emerald's numbering is all there is to go on
 
     @staticmethod
     def _class_label(trainer: dict | None) -> str | None:
         trainer = trainer or {}
         if "class_name" in trainer:
-            return trainer["class_name"]  # None is an answer: the live lookup could not name the class, and Emerald's table must not label it
+            return trainer[
+                "class_name"
+            ]  # None is an answer: the live lookup could not name the class, and Emerald's table must not label it
         return BOSS_TRAINER_CLASSES.get(trainer.get("class_id"))
 
     @staticmethod
@@ -496,6 +559,36 @@ class ChronicleRecorder:
         except Exception:
             return None
 
+    @staticmethod
+    def _party_experience(snapshot) -> dict:
+        """Total experience by party identity (members whose experience cannot be read are left out: unknown is not zero)."""
+
+        result = {}
+        for member in getattr(snapshot, "party", ()):
+            experience = getattr(member, "experience", None)
+            if member.egg or member.identity is None or experience is None:
+                continue
+            result[member.identity] = (member.nickname, int(experience))
+        return result
+
+    def _battle_experience(self, snapshot, battle) -> dict | None:
+        """Experience each party member gained during ``battle`` (``None`` when it could not be measured).
+
+        ``total`` is the party's gain, ``by_member`` names who got it (members that gained nothing are omitted), so experience rates can be read
+        straight from the chronicle instead of being inferred from level-ups.
+        """
+
+        before = battle.experience_start
+        after = self._party_experience(snapshot)
+        if not before or not after:
+            return None
+        gained = {
+            after[identity][0]: after[identity][1] - before[identity][1]
+            for identity in before
+            if identity in after and after[identity][1] > before[identity][1]
+        }
+        return {"total": sum(gained.values()), "by_member": gained}
+
     def _on_battle_ended(self, snapshot, event) -> None:
         battle = self._battle
         self._battle = None
@@ -506,6 +599,7 @@ class ChronicleRecorder:
             return
         outcome = str(event.outcome)
         trainer = battle.trainer
+        experience = self._battle_experience(snapshot, battle)
         is_boss = self._is_boss(trainer)
         facts = BattleFacts(battle.is_trainer, is_boss, battle.encounter_eligible, outcome)
         opponent_knockouts = [hit for hit in battle.hits if hit.target_side == "opponent" and hit.fainted]
@@ -519,6 +613,7 @@ class ChronicleRecorder:
         # What the bot meant to do, next to how it went (``our_losses`` below is the outcome to compare with ``expected_faints``).
         plan = self._finish_battle_plan() if event.is_trainer else None
         if event.is_trainer and outcome.casefold() == "won":
+            self._last_trainer_win_frame = snapshot.frame
             self._entry(
                 "trainer_defeated",
                 snapshot,
@@ -529,9 +624,12 @@ class ChronicleRecorder:
                     "roster": (trainer or {}).get("roster"),
                     "double_battle": battle.is_double,
                     # A trainer cannot lose more Pokémon than it has: a flickering HP read can repeat a knockout (Tommy's two Geodudes read as four).
-                    "our_knockouts": min(len(opponent_knockouts), roster_size) if roster_size else len(opponent_knockouts),
+                    "our_knockouts": (
+                        min(len(opponent_knockouts), roster_size) if roster_size else len(opponent_knockouts)
+                    ),
                     "our_losses": sum(1 for hit in battle.hits if hit.target_side == "own" and hit.fainted),
                     "items_used": list(battle.items_used),
+                    "experience": experience,
                     "battle_report": report,
                     "battle_plan": plan,
                 },
@@ -541,7 +639,14 @@ class ChronicleRecorder:
             self._entry(
                 "trainer_battle_ended",
                 snapshot,
-                {"trainer": (trainer or {}).get("name"), "outcome": outcome, "boss": is_boss, "battle_report": report, "battle_plan": plan},
+                {
+                    "trainer": (trainer or {}).get("name"),
+                    "outcome": outcome,
+                    "boss": is_boss,
+                    "experience": experience,
+                    "battle_report": report,
+                    "battle_plan": plan,
+                },
                 frame=event.frame,
             )
         fled_by = "player" if outcome in PLAYER_LEFT_OUTCOMES else "wild" if outcome in WILD_LEFT_OUTCOMES else None
@@ -557,9 +662,25 @@ class ChronicleRecorder:
                     "opponent_level": battle.opponent_level,
                     "reason": (flee or {}).get("reason") if fled_by == "player" else None,
                     "detail": (flee or {}).get("rationale") if fled_by == "player" else None,
+                    "experience": experience,
                     "balls_thrown": sum(
-                        int(entry.get("quantity", 0) or 0) for entry in battle.items_used if str(entry.get("item", "")).endswith("Ball")
+                        int(entry.get("quantity", 0) or 0)
+                        for entry in battle.items_used
+                        if str(entry.get("item", "")).endswith("Ball")
                     ),
+                },
+                frame=event.frame,
+            )
+        if not event.is_trainer and fled_by is None:
+            # A wild battle that was fought to an end (won, caught, or lost): its own record, so experience per battle is measurable.
+            self._entry(
+                "wild_battle_ended",
+                snapshot,
+                {
+                    "outcome": outcome,
+                    "opponent_species": list(battle.opponent_species),
+                    "opponent_level": battle.opponent_level,
+                    "experience": experience,
                 },
                 frame=event.frame,
             )
@@ -581,7 +702,11 @@ class ChronicleRecorder:
         try:
             from .battle_report import build_battle_report
 
-            nicknames = {member.identity: member.nickname for member in getattr(snapshot, "party", ()) if getattr(member, "identity", None) is not None}
+            nicknames = {
+                member.identity: member.nickname
+                for member in getattr(snapshot, "party", ())
+                if getattr(member, "identity", None) is not None
+            }
             return build_battle_report(battle.hits, battle.status_events, own_nicknames=nicknames, healed=battle.healed)
         except Exception:
             return None
@@ -647,7 +772,9 @@ class ChronicleRecorder:
     @staticmethod
     def _level_of(snapshot, identity, species) -> int | None:
         for member in getattr(snapshot, "party", ()):
-            if (identity is not None and member.identity == identity) or (identity is None and member.species == species):
+            if (identity is not None and member.identity == identity) or (
+                identity is None and member.species == species
+            ):
                 return member.level
         return None
 
@@ -740,7 +867,12 @@ class ChronicleRecorder:
             previous = self._previous_status.get(key, status)
             self._previous_status[key] = status
             if status != previous:
-                event = {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": status if status != "none" else previous}
+                event = {
+                    "frame": frame,
+                    "side": "theirs" if side == "opponent" else "ours",
+                    "species": mon.species,
+                    "status": status if status != "none" else previous,
+                }
                 if previous == "none":
                     battle.status_events.append({**event, "change": "inflicted", "by": cause()})
                 elif status == "none":
@@ -755,11 +887,25 @@ class ChronicleRecorder:
             self._previous_temporary[key] = notable
             for name in sorted(notable - previous):
                 battle.status_events.append(
-                    {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": name, "change": "started", "by": cause()}
+                    {
+                        "frame": frame,
+                        "side": "theirs" if side == "opponent" else "ours",
+                        "species": mon.species,
+                        "status": name,
+                        "change": "started",
+                        "by": cause(),
+                    }
                 )
             for name in sorted(previous - notable):
                 battle.status_events.append(
-                    {"frame": frame, "side": "theirs" if side == "opponent" else "ours", "species": mon.species, "status": name, "change": "ended", "by": None}
+                    {
+                        "frame": frame,
+                        "side": "theirs" if side == "opponent" else "ours",
+                        "species": mon.species,
+                        "status": name,
+                        "change": "ended",
+                        "by": None,
+                    }
                 )
 
     # -- party, inventory, badges, facts, encounters -------------------------------------------------------------------
@@ -779,7 +925,9 @@ class ChronicleRecorder:
         if battle is not None and any("tutorial" in name.casefold() for name in battle.battle_type):
             return
         self._recent_captures[event.identity] = event.frame
-        balls = [entry for entry in (battle.items_used if battle else ()) if str(entry.get("item", "")).endswith("Ball")]
+        balls = [
+            entry for entry in (battle.items_used if battle else ()) if str(entry.get("item", "")).endswith("Ball")
+        ]
         self._pending_captures[event.identity] = {
             "species": event.species,
             "area": list(event.location) if getattr(event, "location", None) else None,
@@ -796,14 +944,20 @@ class ChronicleRecorder:
         if not self._pending_captures:
             return
         members = {
-            member.identity: member for member in getattr(snapshot, "party", ()) if not member.egg and member.identity is not None
+            member.identity: member
+            for member in getattr(snapshot, "party", ())
+            if not member.egg and member.identity is not None
         }
         for identity in list(self._pending_captures):
             details = dict(self._pending_captures[identity])
             frame = details.pop("_frame")
             member = members.get(identity)
             if member is not None:
-                destination = {"destination": "party", "nickname": member.nickname, "level": details["level"] or int(member.level)}
+                destination = {
+                    "destination": "party",
+                    "nickname": member.nickname,
+                    "level": details["level"] or int(member.level),
+                }
             elif identity in self._storage_entries:
                 box, slot, _stored = self._storage_entries[identity]
                 destination = {"destination": "box", "box": box, "slot": slot}
@@ -827,7 +981,9 @@ class ChronicleRecorder:
             self._tutorial_started_frame = snapshot.frame
 
     def _tutorial_battle_active(self) -> bool:
-        return self._tutorial_seen or (self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type))
+        return self._tutorial_seen or (
+            self._battle is not None and any("tutorial" in name.casefold() for name in self._battle.battle_type)
+        )
 
     def _take_back_the_lent_pokemon(self, current: dict) -> dict:
         """After a tutorial battle: the party the player had is back and the Pokémon the game lent for it is gone. Everything recorded for the lent one
@@ -900,7 +1056,9 @@ class ChronicleRecorder:
         if previous is not None and current:
             if self._swapped_out is not None:
                 if set(current) & set(self._swapped_out):
-                    previous = self._swapped_out  # the party is back: compare with what it was, so the return is not a "join"
+                    previous = (
+                        self._swapped_out
+                    )  # the party is back: compare with what it was, so the return is not a "join"
                     self._swapped_out = None
                 else:
                     return  # still the lent party; ``self._party`` stays the player's real one
@@ -944,7 +1102,12 @@ class ChronicleRecorder:
                 self._entry(
                     "evolution",
                     snapshot,
-                    {"nickname": member.nickname, "from_species": before.species, "to_species": member.species, "level": member.level},
+                    {
+                        "nickname": member.nickname,
+                        "from_species": before.species,
+                        "to_species": member.species,
+                        "level": member.level,
+                    },
                 )
             if member.level > before.level:
                 self._entry(
@@ -964,7 +1127,13 @@ class ChronicleRecorder:
                 self._entry(
                     "moves_changed",
                     snapshot,
-                    {"nickname": member.nickname, "species": member.species, "learned": learned, "forgotten": forgotten, **battle_context},
+                    {
+                        "nickname": member.nickname,
+                        "species": member.species,
+                        "learned": learned,
+                        "forgotten": forgotten,
+                        **battle_context,
+                    },
                 )
 
     def _after_battle_context(self, snapshot) -> dict:
@@ -981,7 +1150,13 @@ class ChronicleRecorder:
             }
         summary = self._last_battle_summary
         if summary and 0 <= snapshot.frame - summary["frame"] <= 60 * 30:
-            return {"after_battle": {"trainer": summary["trainer"], "opponent_species": summary["opponent_species"], "outcome": summary["outcome"]}}
+            return {
+                "after_battle": {
+                    "trainer": summary["trainer"],
+                    "opponent_species": summary["opponent_species"],
+                    "outcome": summary["outcome"],
+                }
+            }
         return {}
 
     @staticmethod
@@ -1040,6 +1215,57 @@ class ChronicleRecorder:
         self._facts = names
         for name in self._held(names, self._emitted_facts, self._pending_facts):
             self._entry("story_milestone", snapshot, {"fact": name})
+
+    def _diff_money(self, snapshot) -> None:
+        """Record every held change of the wallet as ``money_changed`` (balance, delta and a cause), so runs can be compared.
+
+        The cause is read from context, not inferred from the amount: a gain during or just after a trainer battle is that trainer's payout, a change
+        inside a Mart is a purchase or a sale, anything else is ``other`` (a found item sold, Pay Day, a gift). A read that is not a possible wallet, or
+        a gain no single event pays (``MAX_PLAUSIBLE_PAYOUT``), is a bad decode and is thrown away rather than recorded.
+        """
+
+        if self._wallet_probe is None or not self._campaign_active(snapshot):
+            return
+        if self._wallet_read_frame is not None and snapshot.frame - self._wallet_read_frame < WALLET_READ_INTERVAL:
+            return
+        self._wallet_read_frame = snapshot.frame
+        try:
+            reading = self._wallet_probe()
+        except Exception:
+            return
+        if isinstance(reading, bool) or not isinstance(reading, int) or not 0 <= reading <= MAX_WALLET:
+            return
+        if self._wallet is None:
+            self._wallet = reading
+            return
+        if reading == self._wallet:
+            self._wallet_candidate = None
+            return
+        in_mart = "MART" in str(getattr(getattr(snapshot, "player", None), "map_name", "") or "").upper()
+        if reading - self._wallet > MAX_PLAUSIBLE_PAYOUT and not in_mart:
+            return
+        candidate, count = self._wallet_candidate or (None, 0)
+        count = count + 1 if candidate == reading else 1
+        self._wallet_candidate = (reading, count)
+        if count < WALLET_STABLE_READS:
+            return
+        self._wallet_candidate = None
+        delta = reading - self._wallet
+        in_trainer_battle = self._battle is not None and self._battle.is_trainer
+        recent_win = (
+            self._last_trainer_win_frame is not None
+            and snapshot.frame - self._last_trainer_win_frame <= PAYOUT_WINDOW_FRAMES
+        )
+        if in_mart:
+            cause = "purchase" if delta < 0 else "sale"
+        elif delta > 0 and (in_trainer_battle or recent_win):
+            cause = "trainer_payout"
+        else:
+            cause = "other"
+        previous, self._wallet = self._wallet, reading
+        self._entry(
+            "money_changed", snapshot, {"balance": reading, "previous": previous, "delta": delta, "cause": cause}
+        )
 
     def _diff_inventory(self, snapshot) -> None:
         if not getattr(snapshot, "inventory_available", True):

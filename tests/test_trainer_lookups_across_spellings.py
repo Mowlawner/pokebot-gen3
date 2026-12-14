@@ -12,7 +12,13 @@ STATIC = "trainer:Petalburg Woods (24, 11):10"
 def overworld():
     return SimpleNamespace(
         objects=(SimpleNamespace(trainer_id=LIVE, script="PetalburgWoods_EventScript_James"),),
-        triggers=(SimpleNamespace(affordance_id=STATIC, trigger_id="static_object:10:PetalburgWoods_EventScript_James", script_symbol="PetalburgWoods_EventScript_James"),),
+        triggers=(
+            SimpleNamespace(
+                affordance_id=STATIC,
+                trigger_id="static_object:10:PetalburgWoods_EventScript_James",
+                script_symbol="PetalburgWoods_EventScript_James",
+            ),
+        ),
     )
 
 

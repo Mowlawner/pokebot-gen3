@@ -16,22 +16,34 @@ from modules.battle_move_learning import (
 
 def move(name, *, power=0, accuracy=1.0, effect="HIT", pp=20, hm=False):
     return SimpleNamespace(
-        name=name, base_power=power, accuracy=accuracy, effect=effect, secondary_accuracy=0.0,
-        type=SimpleNamespace(name="Normal"), pp=pp,
+        name=name,
+        base_power=power,
+        accuracy=accuracy,
+        effect=effect,
+        secondary_accuracy=0.0,
+        type=SimpleNamespace(name="Normal"),
+        pp=pp,
         tm_hm=SimpleNamespace(name="HM01 " + name) if hm else None,
     )
 
 
 def pokemon(*moves):
     return SimpleNamespace(
-        name="Gilberto", index=0,
-        moves=tuple(SimpleNamespace(move=item, pp=getattr(item, "pp", 1)) if item is not None else None for item in moves),
+        name="Gilberto",
+        index=0,
+        moves=tuple(
+            SimpleNamespace(move=item, pp=getattr(item, "pp", 1)) if item is not None else None for item in moves
+        ),
         species=SimpleNamespace(types=(SimpleNamespace(name="Water"),)),
     )
 
 
 TACKLE, SCRATCH = move("Tackle", power=35), move("Scratch", power=40)
-GROWL, TAIL_WHIP, PROTECT = move("Growl", effect="ATTACK_DOWN"), move("Tail Whip", effect="DEFENSE_DOWN"), move("Protect", effect="PROTECT")
+GROWL, TAIL_WHIP, PROTECT = (
+    move("Growl", effect="ATTACK_DOWN"),
+    move("Tail Whip", effect="DEFENSE_DOWN"),
+    move("Protect", effect="PROTECT"),
+)
 WATER_GUN = move("Water Gun", power=40)
 
 
@@ -66,7 +78,12 @@ def test_an_hm_slot_is_never_a_candidate_even_when_the_model_prefers_it():
     evaluator = scripted(
         {
             frozenset({"Cut", "Tackle", "Growl", "Tail Whip"}): (0.5, 0.2, 0.0, True),
-            frozenset({"Water Gun", "Tackle", "Growl", "Tail Whip"}): (0.99, 0.0, 0.0, True),  # forgetting Cut: the best set
+            frozenset({"Water Gun", "Tackle", "Growl", "Tail Whip"}): (
+                0.99,
+                0.0,
+                0.0,
+                True,
+            ),  # forgetting Cut: the best set
             frozenset({"Cut", "Water Gun", "Growl", "Tail Whip"}): (0.9, 0.0, 0.0, True),
         }
     )
@@ -108,8 +125,18 @@ def test_a_small_gain_does_not_replace_a_move_the_model_cannot_value():
     evaluator = scripted(
         {
             base: (0.60, 0.1, 0.0, True),
-            frozenset({"Tackle", "Scratch", "Water Gun", "Tail Whip"}): (0.64, 0.1, 0.0, True),  # +0.04: under the 0.05 bar
-            frozenset({"Water Gun", "Scratch", "Protect", "Tail Whip"}): (0.62, 0.1, 0.0, True),  # +0.02: enough for an attack
+            frozenset({"Tackle", "Scratch", "Water Gun", "Tail Whip"}): (
+                0.64,
+                0.1,
+                0.0,
+                True,
+            ),  # +0.04: under the 0.05 bar
+            frozenset({"Water Gun", "Scratch", "Protect", "Tail Whip"}): (
+                0.62,
+                0.1,
+                0.0,
+                True,
+            ),  # +0.02: enough for an attack
             frozenset({"Tackle", "Water Gun", "Protect", "Tail Whip"}): (0.40, 0.1, 0.0, True),
             frozenset({"Tackle", "Scratch", "Protect", "Water Gun"}): (0.60, 0.1, 0.0, True),
         }
@@ -177,15 +204,23 @@ def test_pp_shortfall_counts_the_roster_the_pp_cannot_finish():
     damage = lambda mv, a, d: (mv.base_power, mv.base_power, 0)  # noqa: E731
     strong_only = [move("Hydro Pump", power=50, pp=2)]
     both = [move("Hydro Pump", power=50, pp=2), move("Water Gun", power=40, pp=25)]
-    assert pp_shortfall(strong_only, attacker, defenders, damage) == 1.0  # 2 uses finish the first opponent; the second is untouched
+    assert (
+        pp_shortfall(strong_only, attacker, defenders, damage) == 1.0
+    )  # 2 uses finish the first opponent; the second is untouched
     assert pp_shortfall(both, attacker, defenders, damage) == 0.0
 
 
 def test_upcoming_opponents_skip_cleared_and_unresolved_checkpoints():
-    cleared = SimpleNamespace(mandatory=True, clearance_fact="done", party=(SimpleNamespace(species="Geodude", level=12),))
+    cleared = SimpleNamespace(
+        mandatory=True, clearance_fact="done", party=(SimpleNamespace(species="Geodude", level=12),)
+    )
     unresolved = SimpleNamespace(mandatory=True, clearance_fact="later", party=())
-    ahead = SimpleNamespace(mandatory=True, clearance_fact="next", party=(SimpleNamespace(species="Nosepass", level=15),))
-    optional = SimpleNamespace(mandatory=False, clearance_fact="opt", party=(SimpleNamespace(species="Zubat", level=9),))
+    ahead = SimpleNamespace(
+        mandatory=True, clearance_fact="next", party=(SimpleNamespace(species="Nosepass", level=15),)
+    )
+    optional = SimpleNamespace(
+        mandatory=False, clearance_fact="opt", party=(SimpleNamespace(species="Zubat", level=9),)
+    )
     facts = SimpleNamespace(done=SimpleNamespace(status=SimpleNamespace(name="K"), value=True))
 
     from modules.nuzlocke.campaign_state import FactStatus
@@ -208,7 +243,13 @@ def test_the_battle_model_learns_a_super_effective_attack_against_the_roster_ahe
         return SimpleNamespace(move=real, pp=real.pp)
 
     mon = SimpleNamespace(
-        name="Gilberto", index=0, species=species, level=10, current_hp=34, total_hp=34, stats=stats,
+        name="Gilberto",
+        index=0,
+        species=species,
+        level=10,
+        current_hp=34,
+        total_hp=34,
+        stats=stats,
         moves=(learned("Tackle"), learned("Growl"), learned("Mud Sport"), learned("Tail Whip")),
     )
     geodude = SimpleNamespace(species="Geodude", level=14, moves=("Tackle", "Defense Curl", "Rock Throw"))
@@ -236,7 +277,13 @@ def test_the_pool_runs_the_searches_and_the_decision_is_the_same(monkeypatch):
         return SimpleNamespace(move=real, pp=real.pp)
 
     mon = SimpleNamespace(
-        name="Gilberto", index=0, species=species, level=10, current_hp=34, total_hp=34, stats=stats,
+        name="Gilberto",
+        index=0,
+        species=species,
+        level=10,
+        current_hp=34,
+        total_hp=34,
+        stats=stats,
         moves=(learned("Tackle"), learned("Growl"), learned("Mud Sport"), learned("Tail Whip")),
     )
     geodude = SimpleNamespace(species="Geodude", level=14, moves=("Tackle", "Defense Curl", "Rock Throw"))
@@ -254,7 +301,11 @@ def test_the_pool_runs_the_searches_and_the_decision_is_the_same(monkeypatch):
         pooled, evaluations = choose_campaign_move_replacement(mon, get_move_by_name("Water Gun"), opponents=[geodude])
 
     assert submitted and set(submitted) == {"_run_search"}
-    assert pooled.replacement_index in (1, 2, 3)  # the same answer the sequential path gives (checked in the end-to-end test above)
+    assert pooled.replacement_index in (
+        1,
+        2,
+        3,
+    )  # the same answer the sequential path gives (checked in the end-to-end test above)
     assert any(item.resolved for item in evaluations)
 
 
@@ -274,7 +325,13 @@ def test_a_pool_that_cannot_start_leaves_the_decision_to_the_sequential_path(mon
         return SimpleNamespace(move=real, pp=real.pp)
 
     mon = SimpleNamespace(
-        name="Gilberto", index=0, species=species, level=10, current_hp=34, total_hp=34, stats=stats,
+        name="Gilberto",
+        index=0,
+        species=species,
+        level=10,
+        current_hp=34,
+        total_hp=34,
+        stats=stats,
         moves=(learned("Tackle"), learned("Growl"), learned("Mud Sport"), learned("Tail Whip")),
     )
     geodude = SimpleNamespace(species="Geodude", level=14, moves=("Tackle", "Defense Curl", "Rock Throw"))

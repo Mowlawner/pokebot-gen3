@@ -203,13 +203,7 @@ class TestOverworldPerception(unittest.TestCase):
         # Billy cannot stand in the loop's interior, so his sight lines do
         # not turn that grass into a filled hazard rectangle.
         self.assertEqual(len(hazards), 30)
-        self.assertFalse(
-            any(
-                (map_id, (x, y)) in hazards
-                for x in range(19, 24)
-                for y in range(68, 72)
-            )
-        )
+        self.assertFalse(any((map_id, (x, y)) in hazards for x in range(19, 24) for y in range(68, 72)))
 
     def test_defeated_trainer_has_no_hazards_and_objects_block_sight(self):
         map_id = (1, 2)
@@ -228,9 +222,7 @@ class TestOverworldPerception(unittest.TestCase):
     def test_normal_trainer_engagement_uses_current_facing_line(self):
         map_id = (1, 2)
         tiles = tuple(
-            TileObservation((map_id, (x, y)), False, frozenset(Direction))
-            for x in range(5)
-            for y in range(5)
+            TileObservation((map_id, (x, y)), False, frozenset(Direction)) for x in range(5) for y in range(5)
         )
         trainer = ObjectObservation(
             1, (map_id, (2, 2)), facing="Down", trainer_type="Normal", trainer_range=3, trainer_defeated=False
@@ -340,9 +332,7 @@ class TestOverworldPerception(unittest.TestCase):
             "modules.overworld.get_event_flag_by_number",
             side_effect=lambda flag_id: flag_id == already_cut.flag_id,
         ):
-            blocked = static_blocked_object_coordinates(
-                (0, 31), SimpleNamespace(objects=(cut_tree, already_cut, npc))
-            )
+            blocked = static_blocked_object_coordinates((0, 31), SimpleNamespace(objects=(cut_tree, already_cut, npc)))
 
         self.assertEqual(blocked, frozenset({cut_tree.local_coordinates}))
 
@@ -795,8 +785,14 @@ def test_the_tile_index_is_shared_within_a_frame_and_rebuilt_for_new_tiles():
         )
 
     trainer = ObjectObservation(
-        1, (map_id, (1, 1)), script="T", facing="East", movement_type="FACE_RIGHT",
-        trainer_type="Normal", trainer_range=5, trainer_defeated=False,
+        1,
+        (map_id, (1, 1)),
+        script="T",
+        facing="East",
+        movement_type="FACE_RIGHT",
+        trainer_type="Normal",
+        trainer_range=5,
+        trainer_defeated=False,
     )
     open_tiles = tiles_with_wall(None)
     assert _tile_index(open_tiles) is _tile_index(open_tiles)  # one index per tile collection

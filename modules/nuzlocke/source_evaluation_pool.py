@@ -140,7 +140,9 @@ class SourceEvaluationPool:
             except Exception:  # a late job is a bonus; failing to start one never fails the evaluation
                 return
             self._late[key] = future
-            future.add_done_callback(self._record_late(key, (checkpoint, expected_exp, required_hp_ratio), self._clock()))
+            future.add_done_callback(
+                self._record_late(key, (checkpoint, expected_exp, required_hp_ratio), self._clock())
+            )
 
     def _record_late(self, key, meta, started):
         def done(future):
@@ -249,7 +251,12 @@ class SourceEvaluationPool:
         if self.broken:
             return None
         keyed = [
-            (_live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio), checkpoint, members, expected_exp)
+            (
+                _live_assessment_key(checkpoint, members, expected_exp, required_hp_ratio),
+                checkpoint,
+                members,
+                expected_exp,
+            )
             for checkpoint, members, expected_exp in requests
         ]
         for stale in [key for key, (future, _s, _b) in self._inflight.items() if future.done()]:
@@ -320,9 +327,7 @@ class SourceEvaluationPool:
                 remember_assessment(key, timeout, per_source_seconds)
                 results[index] = timeout
         if self._batch_started is not None:
-            self._report(
-                len(keyed), self._batch_submitted, self._clock() - self._batch_started, timed_out=len(pending)
-            )
+            self._report(len(keyed), self._batch_submitted, self._clock() - self._batch_started, timed_out=len(pending))
             self._batch_started = None
             self._batch_submitted = 0
         return [result for result in results]  # type: ignore[misc]

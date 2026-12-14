@@ -14,7 +14,9 @@ CHRONICLE_FILE = "chronicle.jsonl"
 
 
 # Class names (as the ROM spells them, upper-cased) whose battles are set pieces. Names, not ids: every game numbers its trainer classes differently.
-_BOSS_CLASS_NAMES = frozenset({"GYM LEADER", "LEADER", "ELITE FOUR", "CHAMPION", "AQUA LEADER", "MAGMA LEADER", "RIVAL"})
+_BOSS_CLASS_NAMES = frozenset(
+    {"GYM LEADER", "LEADER", "ELITE FOUR", "CHAMPION", "AQUA LEADER", "MAGMA LEADER", "RIVAL"}
+)
 _CLASS_NAME_SIZE = 13  # ``gTrainerClassNames[][13]`` in every game
 _class_names: dict = {}
 
@@ -110,7 +112,25 @@ def live_battle_probe() -> dict | None:
                 temporary[slot] = [status.name for status in mon.status_temporary]
             except Exception:  # one unreadable battler costs only its temporary statuses
                 continue
-        return {"critical": critical, "attacker": attacker, "target": target, "move": move, "levels": levels, "temporary": temporary}
+        return {
+            "critical": critical,
+            "attacker": attacker,
+            "target": target,
+            "move": move,
+            "levels": levels,
+            "temporary": temporary,
+        }
+    except Exception:
+        return None
+
+
+def live_wallet_probe() -> int | None:
+    """The player's money, or ``None`` when the read is not a possible amount."""
+
+    try:
+        from modules.player import get_player
+
+        return get_player().valid_money
     except Exception:
         return None
 
@@ -120,7 +140,9 @@ def attach_chronicle(runtime, profile_path: Path | str) -> ChronicleRecorder | N
 
     try:
         store = ChronicleStore(Path(profile_path) / CHRONICLE_FILE)
-        recorder = ChronicleRecorder(store, trainer_lookup=live_trainer_lookup, battle_probe=live_battle_probe)
+        recorder = ChronicleRecorder(
+            store, trainer_lookup=live_trainer_lookup, battle_probe=live_battle_probe, wallet_probe=live_wallet_probe
+        )
         runtime.add_frame_observer(recorder)
         return recorder
     except Exception:

@@ -25,13 +25,28 @@ def roots(decision):
 def context(*, switch_history, defense=6):
     stages = (("defense", defense),)
     return PlannerContext(
-        active_name="Kakuna", active_hp=23, active_max_hp=23, opponent_name="Kakuna", opponent_hp=23, opponent_max_hp=23,
+        active_name="Kakuna",
+        active_hp=23,
+        active_max_hp=23,
+        opponent_name="Kakuna",
+        opponent_hp=23,
+        opponent_max_hp=23,
         moves=(HARDEN,),
         switches=(PlannerSwitch(0, "Ned", 31, 31, 0, moves=(TACKLE, VINE_WHIP), speed=12, level=10),),
         opponent_moves=(PlannerOpponentMove("Harden", 0, 0, effect="DEFENSE_UP"),),
-        active_speed=5, opponent_speed=5, is_trainer=True, is_wild=False, can_switch=True, campaign_owned=True,
-        opponent_response_facts_complete=True, battle_objective="defeat", active_party_index=1, experience_reward=20,
-        active_stat_stages=stages, opponent_stat_stages=stages, switch_history=switch_history,
+        active_speed=5,
+        opponent_speed=5,
+        is_trainer=True,
+        is_wild=False,
+        can_switch=True,
+        campaign_owned=True,
+        opponent_response_facts_complete=True,
+        battle_objective="defeat",
+        active_party_index=1,
+        experience_reward=20,
+        active_stat_stages=stages,
+        opponent_stat_stages=stages,
+        switch_history=switch_history,
     )
 
 
@@ -39,7 +54,9 @@ def test_a_member_that_cannot_damage_goes_back_at_once_not_after_six_hardens():
     # Boosts do not survive a switch, so Hardening first accomplishes nothing: the switch is taken on the first turn, not the last.
     for defense in (0, 3, 6):
         decision = BattlePlanner().plan(context(switch_history=(0, 1), defense=defense))
-        assert "Ned" in roots(decision), defense  # offline on the captured live context the search scores this switch 95642 against 14217
+        assert "Ned" in roots(
+            decision
+        ), defense  # offline on the captured live context the search scores this switch 95642 against 14217
 
 
 def test_without_history_the_same_position_switches():

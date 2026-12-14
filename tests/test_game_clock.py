@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from modules import game_clock
 from modules.nuzlocke import campaign_controller as cc
 
@@ -149,7 +151,9 @@ def test_a_long_battle_does_not_make_the_no_progress_watchdog_fire():
 def test_a_loop_that_keeps_entering_battles_without_progress_is_still_caught():
     holder, patcher = _clock_at(0)
     printed = []
-    wall_floor = patch.object(cc, "_WATCHDOG_MIN_WALL_SECONDS", 0.0)  # the frames are synthetic; this test has no real time to wait
+    wall_floor = patch.object(
+        cc, "_WATCHDOG_MIN_WALL_SECONDS", 0.0
+    )  # the frames are synthetic; this test has no real time to wait
     wall_floor.start()
     try:
         controller = _no_progress_controller()
@@ -177,7 +181,11 @@ def test_game_time_alone_does_not_report_while_little_real_time_has_passed():
     game = [0.0]
     wall = [0.0]
     watchdog = cc._ProgressWatchdog(
-        first_report_after=240.0, repeat_every=240.0, clock=lambda: game[0], min_wall_seconds=60.0, wall_clock=lambda: wall[0]
+        first_report_after=240.0,
+        repeat_every=240.0,
+        clock=lambda: game[0],
+        min_wall_seconds=60.0,
+        wall_clock=lambda: wall[0],
     )
     assert watchdog.observe("same", active=True) is None
     game[0], wall[0] = 300.0, 35.0  # game threshold passed, real floor not
@@ -190,7 +198,11 @@ def test_at_one_times_speed_the_real_floor_changes_nothing():
     game = [0.0]
     wall = [0.0]
     watchdog = cc._ProgressWatchdog(
-        first_report_after=240.0, repeat_every=240.0, clock=lambda: game[0], min_wall_seconds=60.0, wall_clock=lambda: wall[0]
+        first_report_after=240.0,
+        repeat_every=240.0,
+        clock=lambda: game[0],
+        min_wall_seconds=60.0,
+        wall_clock=lambda: wall[0],
     )
     watchdog.observe("same", active=True)
     game[0], wall[0] = 241.0, 241.0
@@ -201,7 +213,11 @@ def test_a_change_restarts_both_clocks():
     game = [0.0]
     wall = [0.0]
     watchdog = cc._ProgressWatchdog(
-        first_report_after=240.0, repeat_every=240.0, clock=lambda: game[0], min_wall_seconds=60.0, wall_clock=lambda: wall[0]
+        first_report_after=240.0,
+        repeat_every=240.0,
+        clock=lambda: game[0],
+        min_wall_seconds=60.0,
+        wall_clock=lambda: wall[0],
     )
     watchdog.observe("a", active=True)
     game[0], wall[0] = 200.0, 50.0
@@ -273,6 +289,8 @@ def test_an_end_without_a_start_never_turns_pacing_on_or_off():
 def test_the_emulator_lets_pacing_lapse_if_an_end_is_never_reported():
     from unittest.mock import patch
 
+    # modules.libmgba loads the native mGBA library; CI's unit tier has only the Python extension, so this skips there.
+    pytest.importorskip("mgba.audio", exc_type=ImportError)
     from modules.libmgba import LibmgbaEmulator
 
     emulator = LibmgbaEmulator.__new__(LibmgbaEmulator)  # no ROM needed: only the pacing state is exercised

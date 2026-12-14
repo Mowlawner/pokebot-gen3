@@ -76,10 +76,16 @@ def derive_frlg_campaign_facts(
     first_badge = _flag(observation.flags, "BADGE01_GET", available)
 
     ball_count = (
-        sum(item.quantity for item in inventory.value.poke_balls if item.name.casefold() != "master ball") if inventory.is_known else None
+        sum(item.quantity for item in inventory.value.poke_balls if item.name.casefold() != "master ball")
+        if inventory.is_known
+        else None
     )
     balls = Fact.known(ball_count > 0) if inventory.is_known else Fact(None, inventory.status)
-    sufficient = Fact.known(not pokeball_policy.needs_restock(ball_count)) if inventory.is_known else Fact(None, inventory.status)
+    sufficient = (
+        Fact.known(not pokeball_policy.needs_restock(ball_count))
+        if inventory.is_known
+        else Fact(None, inventory.status)
+    )
 
     text_speed = raw_text_speed
     if require_set_battle_style:
@@ -87,9 +93,11 @@ def derive_frlg_campaign_facts(
         text_speed = (
             Fact.known(True)
             if raw_text_speed.is_known and raw_text_speed.value and battle_style_set.is_known and battle_style_set.value
-            else Fact.known(False)
-            if raw_text_speed.is_known and battle_style_set.is_known
-            else Fact(None, raw_text_speed.status if not raw_text_speed.is_known else battle_style_set.status)
+            else (
+                Fact.known(False)
+                if raw_text_speed.is_known and battle_style_set.is_known
+                else Fact(None, raw_text_speed.status if not raw_text_speed.is_known else battle_style_set.status)
+            )
         )
 
     return CampaignFacts(

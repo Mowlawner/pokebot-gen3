@@ -33,8 +33,13 @@ def member_at(species_name: str, level: int):
 
     battler = _trainer_battler(species_name, level)
     return SimpleNamespace(
-        species=battler.species, level=level, stats=battler.stats, total_hp=battler.stats.hp,
-        current_hp=battler.stats.hp, ability=None, nickname=species_name,
+        species=battler.species,
+        level=level,
+        stats=battler.stats,
+        total_hp=battler.stats.hp,
+        current_hp=battler.stats.hp,
+        ability=None,
+        nickname=species_name,
         moves=tuple(SimpleNamespace(move=get_move_by_name(name), pp=20) for name in default_moves(species_name, level)),
     )
 
@@ -110,7 +115,9 @@ def main() -> None:
         print(f"{name} (Lv{current}): " + " | ".join(f"Lv{lv}: {sorted(c)}" for lv, c in table[name]))
     total = sum(weights.values())
     now = set().union(*[table[name][0][1] for name, _ in party])
-    print(f"\ncovered now: {sum(weights[s] for s in now) / total:.0%} (need {required:.0%}); uncovered: {sorted(set(weights) - now)}")
+    print(
+        f"\ncovered now: {sum(weights[s] for s in now) / total:.0%} (need {required:.0%}); uncovered: {sorted(set(weights) - now)}"
+    )
     best_peak, best_cost = plan(party, table, weights, required)
     for label, best in (("lowest peak level", best_peak), ("fewest levels gained", best_cost)):
         if best is None:

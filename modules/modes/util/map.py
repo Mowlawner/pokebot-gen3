@@ -81,7 +81,10 @@ _closest_pokemon_centers: dict[MapFRLG | MapRSE, list[PokemonCenter]] = {
     # Kanto
     MapFRLG.ROUTE1: [PokemonCenter.PalletTown, PokemonCenter.ViridianCity],
     MapFRLG.ROUTE2: [PokemonCenter.ViridianCity, PokemonCenter.PewterCity],
-    MapFRLG.VIRIDIAN_FOREST: [PokemonCenter.ViridianCity, PokemonCenter.PewterCity],  # between Route 2's two halves; nothing was registered, so preparation in the forest could pick no Center
+    MapFRLG.VIRIDIAN_FOREST: [
+        PokemonCenter.ViridianCity,
+        PokemonCenter.PewterCity,
+    ],  # between Route 2's two halves; nothing was registered, so preparation in the forest could pick no Center
     MapFRLG.ROUTE3: [PokemonCenter.PewterCity, PokemonCenter.Route4],
     MapFRLG.ROUTE4: [PokemonCenter.Route4, PokemonCenter.CeruleanCity],
     MapFRLG.ROUTE6: [PokemonCenter.VermilionCity],

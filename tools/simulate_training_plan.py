@@ -48,11 +48,21 @@ def main() -> None:
     required = float(_option(args, "--required", "0.9"))
     boss = _option(args, "--boss", "Roxanne")
     train_maps = _pairs(args, "--train-maps") or DEFAULT_TRAIN_MAPS
-    flag_values = {profile, _option(args, "--area", ""), _option(args, "--trainer-level", ""), _option(args, "--cap", ""),
-                   _option(args, "--required", ""), boss}
+    flag_values = {
+        profile,
+        _option(args, "--area", ""),
+        _option(args, "--trainer-level", ""),
+        _option(args, "--cap", ""),
+        _option(args, "--required", ""),
+        boss,
+    }
     members = [a for a in args if ":" in a and not a.startswith("--") and a not in flag_values]
     party = [(a.split(":")[0], int(a.split(":")[1])) for a in members] or [
-        ("Mudkip", 9), ("Poochyena", 2), ("Wurmple", 4), ("Wingull", 4)]
+        ("Mudkip", 9),
+        ("Poochyena", 2),
+        ("Wurmple", 4),
+        ("Wingull", 4),
+    ]
     boot(profile)
 
     from modules.nuzlocke.capture_coverage import DEFAULT_FAINT_BOUND
@@ -87,8 +97,10 @@ def main() -> None:
                 continue
             solo = assess_training_health(member_at(member, current[member]), encounters).viable_when_healed
             partners = tuple(
-                other for other in current
-                if other != member and assess_training_health(member_at(other, current[other]), encounters).viable_when_healed
+                other
+                for other in current
+                if other != member
+                and assess_training_health(member_at(other, current[other]), encounters).viable_when_healed
             )
             if solo or partners:  # alone where it survives the worst wild hit at full HP, else with a partner who does
                 found.append(TrainRoute(map_id, solo, partners, expected_wild_exp(encounters)))
@@ -102,17 +114,22 @@ def main() -> None:
         return simulate(start, targets, routes_at, exp_to_reach).reached
 
     print(f"area {area}: " + ", ".join(f"{n} {w}% Lv{levels[n]}" for n, w in weights.items()))
-    print(f"party: {party}; trainer level {trainer_level}, cap {cap}, required {required:.0%}; boss {boss}: "
-          f"importance {{" + ", ".join(f"{n}: {v:.2f}" for n, v in importance.items()) + "}")
-    plan = plan_coverage(options, weights, required=required, trainer_top_level=trainer_level, level_cap=cap,
-                         trainable=is_trainable)
+    print(
+        f"party: {party}; trainer level {trainer_level}, cap {cap}, required {required:.0%}; boss {boss}: "
+        f"importance {{" + ", ".join(f"{n}: {v:.2f}" for n, v in importance.items()) + "}"
+    )
+    plan = plan_coverage(
+        options, weights, required=required, trainer_top_level=trainer_level, level_cap=cap, trainable=is_trainable
+    )
     if plan is None:
         print("\nno plan reaches the required coverage within the search span")
         return
     print("\nPLAN:", plan.describe())
     result = simulate(start, dict(plan.targets), routes_at, exp_to_reach)
-    print(f"\nSIMULATION: reached={result.reached} fights={result.fights} final={result.levels} "
-          f"exceeded_targets={result.exceeded or 'none'}")
+    print(
+        f"\nSIMULATION: reached={result.reached} fights={result.fights} final={result.levels} "
+        f"exceeded_targets={result.exceeded or 'none'}"
+    )
     for fights, trainee, map_id, partner in result.steps:
         print(f"  from fight {fights}: train {trainee} on {map_id}" + (f" with {partner}" if partner else " alone"))
     if result.no_route is not None:

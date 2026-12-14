@@ -4,11 +4,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
+
 from modules.profiles import ProfileLock
 
 
 class TestHeadlessLifecycle(unittest.TestCase):
     def test_keyboard_interrupt_saves_state_and_releases_profile(self):
+        # modules.gui.headless imports modules.libmgba, which loads the native mGBA library; CI's unit tier has only the Python extension.
+        pytest.importorskip("mgba.audio", exc_type=ImportError)
         from modules.gui.headless import PokebotHeadless
 
         with tempfile.TemporaryDirectory() as directory:
@@ -40,6 +44,9 @@ class TestHeadlessLifecycle(unittest.TestCase):
                 debug_profile=False,
                 stutter_trace=False,
                 stutter_threshold_ms=50.0,
+                frame_time_log=False,
+                frame_time_threshold_ms=16.7,
+                verbose_console=False,
                 bot_mode="Manual",
                 no_save_state=False,
             )

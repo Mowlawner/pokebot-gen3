@@ -36,7 +36,6 @@ def test_a_block_with_no_recorded_frame_is_kept():
     assert destination in loop._locally_blocked_destinations
 
 
-
 def test_a_repeated_rejection_does_not_renew_the_block():
     """Every rejection of a step into a learned block re-learns it; the first refusal's stamp must stand or the block never ages out (run 44)."""
 

@@ -26,9 +26,7 @@ def test_incidental_encounter_trains_when_the_bench_is_under_its_floor():
     transit = WildBattlePolicyInput(transit_requested=True, opportunistic_training=True)
     assert choose_wild_battle_intent(transit) is WildBattleIntent.TRAIN
     # without the signal the encounter is still transit, as before
-    assert (
-        choose_wild_battle_intent(WildBattlePolicyInput(transit_requested=True)) is WildBattleIntent.TRANSIT
-    )
+    assert choose_wild_battle_intent(WildBattlePolicyInput(transit_requested=True)) is WildBattleIntent.TRANSIT
     assert choose_wild_battle_intent(WildBattlePolicyInput()) is WildBattleIntent.AVOID
 
 
@@ -49,9 +47,7 @@ def test_duplicate_encounters_train_unless_the_policy_says_defeat():
     duplicate = dict(duplicate_encounter=True, opportunistic_training=True)
     assert choose_wild_battle_intent(WildBattlePolicyInput(**duplicate)) is WildBattleIntent.TRAIN
     assert (
-        choose_wild_battle_intent(
-            WildBattlePolicyInput(duplicate_policy=DuplicateEncounterPolicy.DEFEAT, **duplicate)
-        )
+        choose_wild_battle_intent(WildBattlePolicyInput(duplicate_policy=DuplicateEncounterPolicy.DEFEAT, **duplicate))
         is WildBattleIntent.DEFEAT
     )
 
@@ -69,7 +65,9 @@ def _member(level, hp=20, total=20, status="Healthy"):
 def _wanted(party, area_top=5, cap=None):
     with (
         patch.object(campaign_mode, "get_party", return_value=party),
-        patch("modules.battle_strategies.nuzlocke_level_balancing._field_encounter_level_ceiling", return_value=area_top),
+        patch(
+            "modules.battle_strategies.nuzlocke_level_balancing._field_encounter_level_ceiling", return_value=area_top
+        ),
         patch("modules.battle_strategies.nuzlocke_level_balancing._active_level_cap", return_value=cap),
         patch("modules.battle_strategies.nuzlocke_level_balancing._is_eligible_pokemon", return_value=True),
     ):

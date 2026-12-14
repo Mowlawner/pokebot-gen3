@@ -60,6 +60,9 @@ class PokemonSnapshot:
     # excluded from equality so a transient unreadable value can never look
     # like a change to the Pokémon, and ``None`` means unknown, not "traded".
     met_location: str | None = dataclass_field(default=None, kw_only=True, compare=False)
+    # Total experience points (``None`` when unreadable). Excluded from equality like ``met_location``: the chronicle diffs it across a battle to
+    # record the experience each member gained, and a change in it alone is not a change to the Pokémon.
+    experience: int | None = dataclass_field(default=None, kw_only=True, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,6 +199,17 @@ _FRESH_START_GAME_STATE_NAMES = frozenset(
 )
 
 
+def _new_game_scene_active() -> bool:
+    """Whether the new-game introduction is up (the controls guide, Oak's or Birch's speech): a fresh start, though its game state is not a menu. Never raises."""
+
+    try:
+        from modules.new_game_scene import new_game_has_begun
+
+        return new_game_has_begun()
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return False
+
+
 @dataclass(frozen=True, slots=True)
 class CampaignObservationSnapshot:
     """Raw, save-backed inputs used by the pure campaign-fact reducer."""
@@ -309,6 +323,10 @@ def _build_pokemon_snapshot(pokemon) -> PokemonSnapshot:
         met_location = pokemon.location_met
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         met_location = None
+    try:
+        experience = int(pokemon.total_exp)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        experience = None
     return PokemonSnapshot(
         species=pokemon.species.name,
         nickname=pokemon.nickname,
@@ -326,6 +344,7 @@ def _build_pokemon_snapshot(pokemon) -> PokemonSnapshot:
         egg=pokemon.is_egg,
         identity=PokemonIdentity.from_pokemon(pokemon),
         met_location=met_location,
+        experience=experience,
     )
 
 
@@ -436,6 +455,7 @@ def _battle(game_state: GameState) -> BattleSnapshot | None:
             return None
 
     from modules.battle_state import BattleState, BattleType, get_battle_state, get_last_battle_outcome
+
     if in_battle_game_state:
         from modules.memory import GameState
 
@@ -570,7 +590,9 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
         save_backed = game_has_started()
         if save_backed:
             lifecycle = CampaignObservationLifecycle.ACTIVE
-        elif getattr(game_state, "name", None) in _FRESH_START_GAME_STATE_NAMES:
+        elif getattr(game_state, "name", None) in _FRESH_START_GAME_STATE_NAMES or (
+            game_state is not None and _new_game_scene_active()
+        ):
             # mGBA exposes an all-0xff placeholder save after opening a
             # profile with no game save.  Keep the title/menu usable by the
             # opening executor, but never expose those bytes as facts.

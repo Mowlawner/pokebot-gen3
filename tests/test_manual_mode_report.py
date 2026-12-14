@@ -7,7 +7,9 @@ from modules.context import context
 
 def test_manual_mode_is_reported_with_its_message_and_callers(monkeypatch):
     lines = []
-    monkeypatch.setattr("modules.console.print_always", lambda message: lines.append(message() if callable(message) else message))
+    monkeypatch.setattr(
+        "modules.console.print_always", lambda message: lines.append(message() if callable(message) else message)
+    )
     monkeypatch.setattr(context, "_current_bot_mode", "Campaign Progression")
     monkeypatch.setattr(context, "_current_message", "Dustox is attempting to learn Gust. Switching to manual mode.")
     monkeypatch.setattr(context, "emulator", Mock(), raising=False)

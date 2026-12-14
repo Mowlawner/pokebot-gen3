@@ -10,7 +10,9 @@ from modules.battle_planner import _wild_initial_moveset_names, _wild_level_up_m
 
 
 def learnset(*entries):
-    return SimpleNamespace(level_up=tuple(SimpleNamespace(level=level, move=SimpleNamespace(name=name)) for level, name in entries))
+    return SimpleNamespace(
+        level_up=tuple(SimpleNamespace(level=level, move=SimpleNamespace(name=name)) for level, name in entries)
+    )
 
 
 def wild(level, *entries):
@@ -39,8 +41,14 @@ def test_unreadable_learnset_gives_nothing():
 
 def deadly_state(foe_moves):
     return SearchState(
-        player_hp=10, player_max_hp=10, opponent_hp=10, opponent_max_hp=10, player_moves=(SearchMove(0, "Tackle", 10, 10),),
-        opponent_moves=foe_moves, player_speed=10, opponent_speed=20,
+        player_hp=10,
+        player_max_hp=10,
+        opponent_hp=10,
+        opponent_max_hp=10,
+        player_moves=(SearchMove(0, "Tackle", 10, 10),),
+        opponent_moves=foe_moves,
+        player_speed=10,
+        opponent_speed=20,
     )
 
 
@@ -68,22 +76,43 @@ def plan_wild(*, trainer=False, opted_out=False, first_battle=False):
 
     move = SimpleNamespace(name="Scratch", base_power=40)
     active = SimpleNamespace(
-        party_index=0, species=SimpleNamespace(name="Treecko"), current_hp=20, total_hp=20, moves=(SimpleNamespace(move=move, pp=10),),
-        disabled_move=None, ability=SimpleNamespace(name="Overgrow"), is_loafing_around=False,
-    )
-    opponent = SimpleNamespace(
-        species=SimpleNamespace(name="Foo", learnset=learnset(*ENTRIES)), level=15, current_hp=30, moves=(), ability=SimpleNamespace(name="Blaze"),
+        party_index=0,
+        species=SimpleNamespace(name="Treecko"),
+        current_hp=20,
+        total_hp=20,
+        moves=(SimpleNamespace(move=move, pp=10),),
+        disabled_move=None,
+        ability=SimpleNamespace(name="Overgrow"),
         is_loafing_around=False,
     )
-    battle_state = SimpleNamespace(own_side=SimpleNamespace(active_battler=active), opponent=SimpleNamespace(active_battler=opponent), is_trainer_battle=trainer)
-    util = SimpleNamespace(calculate_move_damage_range=lambda *args: SimpleNamespace(min=3, max=4), can_switch=lambda: True, get_escape_chance=lambda: 0)
+    opponent = SimpleNamespace(
+        species=SimpleNamespace(name="Foo", learnset=learnset(*ENTRIES)),
+        level=15,
+        current_hp=30,
+        moves=(),
+        ability=SimpleNamespace(name="Blaze"),
+        is_loafing_around=False,
+    )
+    battle_state = SimpleNamespace(
+        own_side=SimpleNamespace(active_battler=active),
+        opponent=SimpleNamespace(active_battler=opponent),
+        is_trainer_battle=trainer,
+    )
+    util = SimpleNamespace(
+        calculate_move_damage_range=lambda *args: SimpleNamespace(min=3, max=4),
+        can_switch=lambda: True,
+        get_escape_chance=lambda: 0,
+    )
     captured = []
     knowledge = BattleKnowledge("wild-1", KnowledgePolicy.HUMAN_KNOWLEDGE)
     with (
         patch("modules.pokemon_party.get_party", return_value=[]),
         patch("modules.battle_strategies._util.BattleStrategyUtil", return_value=util),
         patch("modules.pokemon.get_move_by_name", return_value=move),
-        patch("modules.battle_planner.search_planner_context", side_effect=lambda ctx, config=None: captured.append((ctx, config))),
+        patch(
+            "modules.battle_planner.search_planner_context",
+            side_effect=lambda ctx, config=None: captured.append((ctx, config)),
+        ),
         patch.object(planner_module.context, "campaign_wild_foe_model", not opted_out, create=True),
     ):
         plan_battle_state(battle_state, knowledge)
@@ -109,7 +138,9 @@ def test_a_trainer_is_never_flagged_exact():
 def test_the_roms_own_table_keeps_a_repeated_move_the_species_data_collapses():
     """Cascoon lists Harden at levels 1 and 7: a level-5 wild Cascoon knows Harden, which the de-duplicated data would not give it."""
 
-    cascoon = SimpleNamespace(level=5, species=SimpleNamespace(name="Cascoon", index=293, learnset=learnset((7, "Harden"))))
+    cascoon = SimpleNamespace(
+        level=5, species=SimpleNamespace(name="Cascoon", index=293, learnset=learnset((7, "Harden")))
+    )
     with patch("modules.battle_planner._rom_level_up_entries", return_value=None):
         assert _wild_initial_moveset_names(cascoon) == set()  # the species data alone: wrong
     with patch("modules.battle_planner._rom_level_up_entries", return_value=((1, 106), (7, 106))), patch(
@@ -134,8 +165,12 @@ def test_the_rom_table_reader_stops_at_the_terminator_and_distrusts_a_truncated_
     pointer = (0x08300000).to_bytes(4, "little")
     for terminate, expected in ((True, ((1, 106), (7, 106))), (False, None)):
         _rom_level_up_entries_cached.cache_clear()
-        emulator = SimpleNamespace(read_bytes=lambda address, size, data=table(((1, 106), (7, 106)), terminate): data[:size])
-        with patch("modules.memory.read_symbol", return_value=pointer), patch("modules.context.context.emulator", emulator, create=True):
+        emulator = SimpleNamespace(
+            read_bytes=lambda address, size, data=table(((1, 106), (7, 106)), terminate): data[:size]
+        )
+        with patch("modules.memory.read_symbol", return_value=pointer), patch(
+            "modules.context.context.emulator", emulator, create=True
+        ):
             assert _rom_level_up_entries_cached("rom", 293) == expected
     _rom_level_up_entries_cached.cache_clear()
 

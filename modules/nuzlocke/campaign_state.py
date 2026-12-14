@@ -231,9 +231,7 @@ def derive_campaign_facts(
     battle_style_set = (
         Fact.unavailable()
         if not available
-        else Fact.known(observation.battle_style_set)
-        if observation.battle_style_set is not None
-        else Fact.unknown()
+        else Fact.known(observation.battle_style_set) if observation.battle_style_set is not None else Fact.unknown()
     )
     # Preserve the historical ``text_speed_fast`` fact as the startup
     # settings completion boundary. When the optional Set rule is enabled,
@@ -244,11 +242,13 @@ def derive_campaign_facts(
         else (
             Fact.known(True)
             if raw_text_speed.is_known and raw_text_speed.value and battle_style_set.is_known and battle_style_set.value
-            else Fact.known(False)
-            if raw_text_speed.is_known and battle_style_set.is_known
-            else Fact(
-                None,
-                raw_text_speed.status if not raw_text_speed.is_known else battle_style_set.status,
+            else (
+                Fact.known(False)
+                if raw_text_speed.is_known and battle_style_set.is_known
+                else Fact(
+                    None,
+                    raw_text_speed.status if not raw_text_speed.is_known else battle_style_set.status,
+                )
             )
         )
     )
@@ -367,11 +367,7 @@ def derive_campaign_facts(
     elif not snapshot.party_available:
         surf_available = Fact.unknown()
     else:
-        has_surf = any(
-            move.name.casefold() == "surf"
-            for pokemon in snapshot.party
-            for move in pokemon.moves
-        )
+        has_surf = any(move.name.casefold() == "surf" for pokemon in snapshot.party for move in pokemon.moves)
         surf_available = Fact.known(has_surf)
     return CampaignFacts(
         text_speed,

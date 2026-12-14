@@ -25,7 +25,9 @@ def test_the_antidote_cures_the_poison_the_executor_rejected_in_run_12():
 
     antidote = get_item_by_name("Antidote")
     poisoned = target(StatusCondition.Poison)
-    battle_state = SimpleNamespace(own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, **vars(poisoned))))
+    battle_state = SimpleNamespace(
+        own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, **vars(poisoned)))
+    )
     assert _battle_item_target_has_effect(antidote, 0, battle_state) is True
 
 
@@ -66,18 +68,26 @@ def test_anything_the_planner_can_select_the_executor_accepts(status):
             item = get_item_by_name(name.title())
         except Exception:
             continue  # an alias that is not an item in this game (e.g. "paralyze heal")
-        planner_cures = (
-            "ALL" in _recovery_item(item, 1).status_healed
-            or normalize_status(status) in {normalize_status(v) for v in _recovery_item(item, 1).status_healed}
-        )
+        planner_cures = "ALL" in _recovery_item(item, 1).status_healed or normalize_status(status) in {
+            normalize_status(v) for v in _recovery_item(item, 1).status_healed
+        }
         executor_accepts = _battle_item_target_has_effect(
-            item, 0, SimpleNamespace(own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, **vars(target(status, 29, 29)))))
+            item,
+            0,
+            SimpleNamespace(
+                own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, **vars(target(status, 29, 29))))
+            ),
         )
         assert executor_accepts == planner_cures, (name, status)
 
 
 def test_status_spellings_normalize_to_one_form():
-    assert normalize_status(StatusCondition.Poison) == normalize_status("poison") == normalize_status("Poisoned") == "poison"
+    assert (
+        normalize_status(StatusCondition.Poison)
+        == normalize_status("poison")
+        == normalize_status("Poisoned")
+        == "poison"
+    )
     assert normalize_status(StatusCondition.Paralysis) == normalize_status("paralyzed") == "paralysed"
     assert normalize_status(StatusCondition.BadPoison) == "badly poisoned"
     assert normalize_status(None) == "" and status_cures_for("nonsense") == frozenset()
@@ -92,7 +102,13 @@ def test_a_repeatedly_rejected_item_is_reported_without_any_debug_flag(monkeypat
     messages = []
     monkeypatch.setattr(bas, "print_always", lambda producer: messages.append(producer()))
     antidote = SimpleNamespace(name="Antidote")
-    state = SimpleNamespace(own_side=SimpleNamespace(active_battler=SimpleNamespace(party_index=0, current_hp=24, total_hp=29, status_condition=StatusCondition.Poison)))
+    state = SimpleNamespace(
+        own_side=SimpleNamespace(
+            active_battler=SimpleNamespace(
+                party_index=0, current_hp=24, total_hp=29, status_condition=StatusCondition.Poison
+            )
+        )
+    )
     for _ in range(5):
         bas._report_repeated_item_rejection(antidote, 0, state)
     assert len(messages) == 2  # the 2nd and the 4th rejection

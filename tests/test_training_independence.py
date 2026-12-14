@@ -2,15 +2,29 @@
 
 from types import SimpleNamespace
 
-from modules.nuzlocke.training_independence import SOLO_MINIMUM_SHARE, assess_trainee, can_finish_wild_fight, finish_share
+from modules.nuzlocke.training_independence import (
+    SOLO_MINIMUM_SHARE,
+    assess_trainee,
+    can_finish_wild_fight,
+    finish_share,
+)
 from modules.nuzlocke.wild_threat import assess_training_health
 from modules.pokemon import get_move_by_name, get_species_by_name
 from modules.trainer_readiness import _neutral_stats
 
 # Route 102's land table as the bot read it in run 9: (species, max level, encounter rate)
 ROUTE_102 = (
-    ("Lotad", 3, 10), ("Lotad", 4, 10), ("Poochyena", 3, 20), ("Poochyena", 4, 10), ("Ralts", 4, 4), ("Seedot", 3, 1),
-    ("Wurmple", 3, 20), ("Wurmple", 4, 10), ("Zigzagoon", 3, 5), ("Zigzagoon", 4, 1), ("Zigzagoon", 4, 4),
+    ("Lotad", 3, 10),
+    ("Lotad", 4, 10),
+    ("Poochyena", 3, 20),
+    ("Poochyena", 4, 10),
+    ("Ralts", 4, 4),
+    ("Seedot", 3, 1),
+    ("Wurmple", 3, 20),
+    ("Wurmple", 4, 10),
+    ("Zigzagoon", 3, 5),
+    ("Zigzagoon", 4, 1),
+    ("Zigzagoon", 4, 4),
 )
 
 
@@ -25,7 +39,13 @@ def mon(species_name, level, moves):
     species = get_species_by_name(species_name)
     stats = _neutral_stats(species, level)
     return SimpleNamespace(
-        species=species, level=level, stats=stats, nickname=species_name, total_hp=stats.hp, current_hp=stats.hp, ability=None,
+        species=species,
+        level=level,
+        stats=stats,
+        nickname=species_name,
+        total_hp=stats.hp,
+        current_hp=stats.hp,
+        ability=None,
         moves=tuple(SimpleNamespace(move=get_move_by_name(name), pp=20) for name in moves),
     )
 
@@ -55,7 +75,10 @@ def test_a_single_fight_is_judged_by_the_live_trainings_own_rule():
 
 
 def test_an_unknown_share_keeps_the_old_verdict_and_an_unsafe_map_is_still_unsafe():
-    assert assess_trainee(mon(*WINGULL), ()).viable_when_healed == assess_training_health(mon(*WINGULL), ()).viable_when_healed
+    assert (
+        assess_trainee(mon(*WINGULL), ()).viable_when_healed
+        == assess_training_health(mon(*WINGULL), ()).viable_when_healed
+    )
     brittle = mon("Wurmple", 3, ("Tackle",))
     dangerous = table((("Poochyena", 14, 100),))
     base = assess_training_health(brittle, dangerous)
@@ -65,13 +88,30 @@ def test_an_unknown_share_keeps_the_old_verdict_and_an_unsafe_map_is_still_unsaf
 
 # The land tables as the bot read them from the ROM in run 9: (species, min level, max level, encounter rate)
 WOODS_ROWS = (
-    ("Cascoon", 5, 5, 10), ("Poochyena", 5, 5, 20), ("Poochyena", 6, 6, 10), ("Shroomish", 5, 5, 10), ("Shroomish", 6, 6, 5),
-    ("Silcoon", 5, 5, 10), ("Slakoth", 5, 5, 4), ("Slakoth", 6, 6, 1), ("Taillow", 5, 5, 4), ("Taillow", 6, 6, 1),
-    ("Wurmple", 5, 5, 20), ("Wurmple", 6, 6, 5),
+    ("Cascoon", 5, 5, 10),
+    ("Poochyena", 5, 5, 20),
+    ("Poochyena", 6, 6, 10),
+    ("Shroomish", 5, 5, 10),
+    ("Shroomish", 6, 6, 5),
+    ("Silcoon", 5, 5, 10),
+    ("Slakoth", 5, 5, 4),
+    ("Slakoth", 6, 6, 1),
+    ("Taillow", 5, 5, 4),
+    ("Taillow", 6, 6, 1),
+    ("Wurmple", 5, 5, 20),
+    ("Wurmple", 6, 6, 5),
 )
 ROUTE_104_ROWS = (
-    ("Marill", 4, 4, 10), ("Marill", 5, 5, 10), ("Poochyena", 4, 4, 20), ("Poochyena", 5, 5, 10), ("Taillow", 4, 4, 5),
-    ("Taillow", 5, 5, 5), ("Wingull", 3, 3, 1), ("Wingull", 4, 4, 4), ("Wingull", 5, 5, 1), ("Wurmple", 4, 4, 20),
+    ("Marill", 4, 4, 10),
+    ("Marill", 5, 5, 10),
+    ("Poochyena", 4, 4, 20),
+    ("Poochyena", 5, 5, 10),
+    ("Taillow", 4, 4, 5),
+    ("Taillow", 5, 5, 5),
+    ("Wingull", 3, 3, 1),
+    ("Wingull", 4, 4, 4),
+    ("Wingull", 5, 5, 1),
+    ("Wurmple", 4, 4, 20),
 )
 
 
@@ -96,8 +136,14 @@ def _plans(monkeypatch, treecko_level, *, escape_aware=False):
     def at_level(member, level):
         stats = _neutral_stats(member.species, level)
         return SimpleNamespace(
-            species=member.species, level=level, stats=stats, nickname=member.nickname, total_hp=stats.hp,
-            current_hp=stats.hp, ability=None, moves=member.moves,
+            species=member.species,
+            level=level,
+            stats=stats,
+            nickname=member.nickname,
+            total_hp=stats.hp,
+            current_hp=stats.hp,
+            ability=None,
+            moves=member.moves,
         )
 
     monkeypatch.setattr(capture_coverage, "_member_at_level", at_level)
@@ -111,8 +157,15 @@ def _plans(monkeypatch, treecko_level, *, escape_aware=False):
 
     def outcome(health):
         return plan_capture_training(
-            party, full_table(WOODS_ROWS), trainer_level=9, level_cap=15, required=0.8, boss_types=(),
-            train_maps=maps, health=health, member_at_level=at_level,
+            party,
+            full_table(WOODS_ROWS),
+            trainer_level=9,
+            level_cap=15,
+            required=0.8,
+            boss_types=(),
+            train_maps=maps,
+            health=health,
+            member_at_level=at_level,
         )
 
     return outcome

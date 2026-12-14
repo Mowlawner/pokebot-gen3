@@ -261,7 +261,9 @@ class TestTriggerBindings(unittest.TestCase):
             flag_id=723,
         )
 
-        with patch("modules.trigger_bindings.get_event_flag_by_number", side_effect=RuntimeError("save block settling")):
+        with patch(
+            "modules.trigger_bindings.get_event_flag_by_number", side_effect=RuntimeError("save block settling")
+        ):
             resolution = resolve_trigger_binding(
                 binding,
                 (),

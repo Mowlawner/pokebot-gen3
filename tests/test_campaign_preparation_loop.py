@@ -59,7 +59,9 @@ def test_campaign_preparation_mount_does_not_recover_a_healthy_party():
 
 
 def _table(yield_, max_level):
-    return [SimpleNamespace(species=SimpleNamespace(base_experience_yield=yield_), max_level=max_level, min_level=max_level)]
+    return [
+        SimpleNamespace(species=SimpleNamespace(base_experience_yield=yield_), max_level=max_level, min_level=max_level)
+    ]
 
 
 def _member(index, level, room_ok):
@@ -143,7 +145,10 @@ def test_the_lead_is_settled_after_the_walk_and_assessed_before_it_is_swapped():
     controller._travel_to_spot = travel
     with (
         patch("modules.nuzlocke.campaign_preparation_loop.get_map_data_for_current_position", return_value=spot),
-        patch("modules.nuzlocke.campaign_preparation_loop.find_closest_pokemon_center", return_value=PokemonCenter.OldaleTown),
+        patch(
+            "modules.nuzlocke.campaign_preparation_loop.find_closest_pokemon_center",
+            return_value=PokemonCenter.OldaleTown,
+        ),
         patch("modules.nuzlocke.campaign_preparation_loop.get_map_enum", return_value=MapRSE.ROUTE101),
         patch("modules.nuzlocke.campaign_preparation_loop.apply_white_flute_if_available", return_value=iter(())),
     ):
@@ -157,7 +162,10 @@ def _loop_patches(position):
     spot = SimpleNamespace(local_position=position, has_encounters=True, is_surfable=False)
     return (
         patch("modules.nuzlocke.campaign_preparation_loop.get_map_data_for_current_position", return_value=spot),
-        patch("modules.nuzlocke.campaign_preparation_loop.find_closest_pokemon_center", return_value=PokemonCenter.OldaleTown),
+        patch(
+            "modules.nuzlocke.campaign_preparation_loop.find_closest_pokemon_center",
+            return_value=PokemonCenter.OldaleTown,
+        ),
         patch("modules.nuzlocke.campaign_preparation_loop.get_map_enum", return_value=MapRSE.ROUTE101),
         patch("modules.nuzlocke.campaign_preparation_loop.apply_white_flute_if_available", return_value=iter(())),
     )

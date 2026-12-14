@@ -13,7 +13,16 @@ from dataclasses import dataclass, replace
 from uuid import uuid4
 from typing import TYPE_CHECKING
 
-from .events import BattleEnded, BattleStarted, Event, NuzlockeEventObserver, NuzlockeStarted, PokemonFainted, RunFailed, WhiteoutOccurred
+from .events import (
+    BattleEnded,
+    BattleStarted,
+    Event,
+    NuzlockeEventObserver,
+    NuzlockeStarted,
+    PokemonFainted,
+    RunFailed,
+    WhiteoutOccurred,
+)
 from .policy import EventSink, EventStatistics, PersistenceClass, classify_event
 from .snapshots import NuzlockeSnapshot, get_nuzlocke_snapshot
 from .campaign_state import Fact, derive_campaign_facts
@@ -28,7 +37,7 @@ from .rules import (
 )
 from .rule_config import CampaignRulesConfig, CampaignRuleId
 from .persistence import JsonEventStore
-from modules.console import diagnostic_print
+from modules.console import diagnostic_print, print_always
 
 if TYPE_CHECKING:
     from typing import Deque
@@ -334,7 +343,11 @@ class NuzlockeRuntime:
             area = None
         snapshot = self._latest_snapshot
         owned = None
-        if snapshot is not None and getattr(snapshot, "party_available", False) and getattr(snapshot, "pc_available", False):
+        if (
+            snapshot is not None
+            and getattr(snapshot, "party_available", False)
+            and getattr(snapshot, "pc_available", False)
+        ):
             owned = tuple(getattr(snapshot, "party", ())) + tuple(getattr(getattr(snapshot, "pc", None), "pokemon", ()))
         recorded = tuple(
             encounter.pokemon_identity
@@ -408,8 +421,10 @@ class NuzlockeRuntime:
             trace=True,
         )
         if not is_wild or is_trainer or location is None:
-            reason = "trainer battle is never capture-eligible" if is_trainer else (
-                "battle is not wild" if not is_wild else "encounter location is unavailable"
+            reason = (
+                "trainer battle is never capture-eligible"
+                if is_trainer
+                else ("battle is not wild" if not is_wild else "encounter location is unavailable")
             )
             return result(False, reason)
 
@@ -423,9 +438,13 @@ class NuzlockeRuntime:
             return result(False, "one-encounter-per-area rule is disabled")
         gift_claim = self.gift_claim_for(location)
         if gift_claim.status.value == "claimed":
-            return result(False, f"area is claimed by a gifted Pokémon under the met-location policy: {gift_claim.reason}")
+            return result(
+                False, f"area is claimed by a gifted Pokémon under the met-location policy: {gift_claim.reason}"
+            )
         if gift_claim.status.value == "unknown":
-            return result(False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}")
+            return result(
+                False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}"
+            )
 
         encounters = tuple(item for item in projection.state.encounters if item.location == location)
         encounter = next((item for item in encounters if item.eligible), None)
@@ -434,11 +453,7 @@ class NuzlockeRuntime:
         # something to run from (supervised runs 4 and 5 fled 15 of 16 preparation fights this way). An unknown
         # outcome is not "spent", so the duplicate flag stays on and the bot stays conservative.
         area_encounter_spent = encounter is not None and encounter.status in (CAPTURED, LOST, FAINTED)
-        if (
-            projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE)
-            and species
-            and not area_encounter_spent
-        ):
+        if projection.rule_config.is_enabled(CampaignRuleId.SPECIES_CLAUSE) and species and not area_encounter_spent:
             conflict = species_clause_conflict_reason(
                 projection.state,
                 species,
@@ -673,7 +688,8 @@ class NuzlockeRuntime:
                         event.opponent_species,
                         location=event.location,
                         max_duplicates=self._rule_config.species_clause_max_duplicates_per_area,
-                    ) is not None
+                    )
+                    is not None
                 ):
                     # A duplicate species is still a real battle, but it is
                     # not the route's eligible encounter under Species Clause.
@@ -699,10 +715,7 @@ class NuzlockeRuntime:
             )
             if isinstance(event, BattleEnded) and event.is_wild and not event.is_trainer and event.location is not None:
                 resolved_encounter = self._rules_projection.state.encounter_for(event.location)
-                if (
-                    previous_encounter is not None
-                    and previous_encounter.status != resolved_encounter.status
-                ):
+                if previous_encounter is not None and previous_encounter.status != resolved_encounter.status:
                     diagnostic_print(
                         lambda event=event, previous_encounter=previous_encounter, resolved_encounter=resolved_encounter: (
                             "NUZLOCKE_ENCOUNTER_TRANSITION: "
@@ -753,6 +766,16 @@ class NuzlockeRuntime:
                 )
             persistence_class = classify_event(event)
             self._event_statistics.record(event, persistence_class)
+            if isinstance(event, (BattleStarted, BattleEnded)):
+                # The event store only receives these at a save boundary, which a supervised run never reaches; the normal log
+                # keeps them so ``tools/run_timing.py`` can split battle from non-battle time on any run.
+                print_always(
+                    lambda event=event: (
+                        f"NUZLOCKE_BATTLE_BOUNDARY: event={type(event).__name__!r} frame={event.frame} "
+                        f"trainer={event.is_trainer} wild={event.is_wild} double={event.is_double}"
+                        + (f" outcome={event.outcome!r}" if isinstance(event, BattleEnded) else "")
+                    )
+                )
             if persistence_class is PersistenceClass.DURABLE and self._event_sink is not None:
                 self._persist_or_defer(event)
             elif persistence_class is PersistenceClass.DIAGNOSTIC and self._diagnostic_sink is not None:
@@ -857,6 +880,36 @@ class NuzlockeRuntime:
         """Return the number of durable events awaiting a save boundary."""
 
         return len(self._pending_durable_events)
+
+    def export_events_snapshot(self, destination) -> int:
+        """Write the event history as the next save boundary would leave it to ``destination``; the profile's own store is not touched.
+
+        A state captured from a live run is only replayable beside the campaign history it was taken with. With persistence deferred (and
+        ``--no-save-state``) the profile's sidecar holds none of it, so a replay from that state alone starts a fresh campaign (supervised run
+        190802). Copy the store and its provenance, then deliver the pending events to the copy. Returns the number of pending events written.
+        """
+
+        import shutil
+        from pathlib import Path
+
+        from .persistence import JsonEventStore
+
+        destination = Path(destination)
+        source = getattr(self._event_store, "path", None)
+        if source is not None and Path(source).exists():
+            for suffix in ("", ".append", ".provenance"):
+                original = Path(str(source) + suffix)
+                if original.exists():
+                    shutil.copy2(original, Path(str(destination) + suffix))
+        store = JsonEventStore(destination, session_id=self._session_id, create_on_open=True)
+        written = 0
+        for event, session_id in list(self._pending_durable_events):
+            store(event, session_id)
+            written += 1
+        if self._latest_snapshot is not None and self._latest_campaign_facts is not None:
+            observation = self._campaign_provenance_observation(self._latest_snapshot, self._latest_campaign_facts)
+            store.campaign_history_compatible(observation, enforce=False, persist=True)
+        return written
 
     def commit_pending_events(self, boundary: str = "save") -> int:
         """Persist events observed since the previous successful save.

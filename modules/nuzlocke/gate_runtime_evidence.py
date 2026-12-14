@@ -15,7 +15,6 @@ from typing import Iterable
 from .gate_discovery import GateCandidate
 from .gate_impact import EdgeKey, GateEdgeEffect
 
-
 _CONFIDENCE_ORDER = {"unknown": 0, "low": 1, "medium": 2, "high": 3}
 
 
@@ -76,9 +75,7 @@ def observe_gate_edge_effect(
             diagnostics.append(f"ignored observation for {observation.candidate_id!r}")
             continue
         if observation.guard_state != "unsatisfied":
-            diagnostics.append(
-                f"ignored {observation.observation_id!r}: guard state is {observation.guard_state!r}"
-            )
+            diagnostics.append(f"ignored {observation.observation_id!r}: guard state is {observation.guard_state!r}")
             continue
         by_edge.setdefault(observation.edge, set()).add(observation.blocked)
         if not observation.blocked:
@@ -100,9 +97,7 @@ def observe_gate_edge_effect(
         if previous is None or _CONFIDENCE_ORDER[observation.confidence] > _CONFIDENCE_ORDER[previous.confidence]:
             unique[observation.edge] = observation
     selected = tuple(unique.values())
-    evidence = tuple(
-        sorted((observation.source_kind, observation.observation_id) for observation in selected)
-    )
+    evidence = tuple(sorted((observation.source_kind, observation.observation_id) for observation in selected))
     if not selected:
         explanation = "no explicit blocked edge observation"
     else:

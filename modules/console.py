@@ -14,7 +14,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.theme import Theme
 
-from modules.map_data import MapRSE
+from modules.map_data import MapFRLG, MapRSE
 from modules.map_formatting import format_location, format_map_ids_in_text
 from modules.battle_readiness import established_search_probability
 
@@ -275,7 +275,40 @@ def _tolerate_unencodable_output(*streams) -> None:
 
 
 _tolerate_unencodable_output(sys.stdout, sys.stderr)
-console = Console(theme=theme)
+# Panels and tables that stay visible in the default (narrated) console: failures that need a human, and the encounter announcement. Every other
+# Rich panel is a diagnostic; it is skipped unless ``--verbose-console`` is given (the same facts are in the event log and the narrator's lines).
+_ALWAYS_VISIBLE_PANEL_TITLES = (
+    "Battle Safety Stop",
+    "Recovery Failure",
+    "Restock Failure",
+    "Money Trainer Failure",
+    "encountered",
+)
+# ``KIND: ...`` diagnostics from ``print_always`` that stay visible in the narrated console.
+_ALWAYS_VISIBLE_DIAGNOSTIC = re.compile(r"(FAILED|EXCEPTION|ERROR|ABORT)")
+
+
+def _console_is_verbose() -> bool:
+    try:
+        from modules.context import context
+
+        return bool(getattr(context, "verbose_console", False))
+    except Exception:  # noqa: BLE001 - import-time or test contexts without a context: behave as before
+        return True
+
+
+class NarratedConsole(Console):
+    """The bot's console. In the default narrated mode it drops diagnostic Rich panels and tables (see ``_ALWAYS_VISIBLE_PANEL_TITLES``)."""
+
+    def print(self, *objects, **kwargs):  # noqa: A003
+        if objects and isinstance(objects[0], (Panel, Table)) and not _console_is_verbose():
+            title = str(getattr(objects[0], "title", "") or "")
+            if not any(visible in title for visible in _ALWAYS_VISIBLE_PANEL_TITLES):
+                return None
+        return super().print(*objects, **kwargs)
+
+
+console = NarratedConsole(theme=theme)
 
 
 _ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))")
@@ -380,16 +413,18 @@ def print_battle_action(
 
         fields = [part.strip() for part in value.split(";") if part.strip()]
         structured = any(
-            part.startswith((
-                "expectiminimax selected",
-                "win=",
-                "party-wipe risk=",
-                "category=",
-                "line=",
-                "immediate=",
-                "switches=",
-                "escape=",
-            ))
+            part.startswith(
+                (
+                    "expectiminimax selected",
+                    "win=",
+                    "party-wipe risk=",
+                    "category=",
+                    "line=",
+                    "immediate=",
+                    "switches=",
+                    "escape=",
+                )
+            )
             for part in fields
         )
         if not structured:
@@ -413,7 +448,7 @@ def print_battle_action(
                 opponent_marker = "] opponent=["
                 order_marker = "] order=["
                 if immediate.startswith(player_marker) and opponent_marker in immediate and order_marker in immediate:
-                    player, remainder = immediate[len(player_marker):].split(opponent_marker, 1)
+                    player, remainder = immediate[len(player_marker) :].split(opponent_marker, 1)
                     opponent, order = remainder.split(order_marker, 1)
                     order = order.removesuffix("]")
                     projection = Table.grid(padding=(0, 1))
@@ -926,9 +961,19 @@ def format_campaign_objective_id(objective_id: str) -> str:
     if len(parts) != 3:
         return objective_id
     try:
-        return f"obtain_encounter:{MapRSE((int(parts[1]), int(parts[2]))).pretty_name}"
+        return f"obtain_encounter:{_map_table()((int(parts[1]), int(parts[2]))).pretty_name}"
     except (TypeError, ValueError):
         return objective_id
+
+
+def _map_table():
+    """The running game's map enum: a FireRed run named Viridian Forest (1, 0) after Emerald's "Littleroot Town, Brendan's House (1F)" and
+    showed Route 2 and Route 22 as bare ids. Hoenn when no ROM is loaded (the previous behaviour)."""
+
+    from modules.context import context
+
+    rom = getattr(context, "rom", None)
+    return MapFRLG if getattr(rom, "is_frlg", False) is True else MapRSE
 
 
 _announced_completed_objectives: set[str] = set()
@@ -946,6 +991,26 @@ def _announce_completed_objectives(completed) -> None:
     for objective_id in sorted({str(item) for item in (completed or ())} - _announced_completed_objectives):
         _announced_completed_objectives.add(objective_id)
         print_always(lambda objective_id=objective_id: f"CAMPAIGN_OBJECTIVE_COMPLETED: objective='{objective_id}'")
+        _print_level_spread(objective_id)
+
+
+def _print_level_spread(objective_id: str) -> None:
+    """``CAMPAIGN_LEVEL_SPREAD`` at a milestone: the team's level spread against the configured band (``nuzlocke.level_band``). Never raises."""
+
+    try:
+        from modules.context import context
+        from modules.nuzlocke.level_band import describe_spread
+        from modules.pokemon_party import get_party
+
+        band = int(context.config.nuzlocke_rules.party_level_band)
+        levels = {
+            str(getattr(pokemon, "nickname", None) or pokemon.species.name): int(pokemon.level)
+            for pokemon in get_party()
+            if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+        }
+        print_always(lambda: f"CAMPAIGN_LEVEL_SPREAD: objective='{objective_id}' {describe_spread(levels, band)}")
+    except Exception:  # a log line must never stop the campaign
+        pass
 
 
 def reset_completed_objective_announcements() -> None:
@@ -1042,24 +1107,24 @@ def print_campaign_frontier(
             return str(value)
 
         for detail in encounter_portfolio:
-            selection = "SELECTED" if detail.get("selected") else (
-                "PORTFOLIO" if detail.get("portfolio_selected") else ""
+            selection = (
+                "SELECTED" if detail.get("selected") else ("PORTFOLIO" if detail.get("portfolio_selected") else "")
             )
             objective = format_campaign_objective_id(str(detail.get("task_id", "unknown")))
             method = detail.get("method") or "unknown"
             area = detail.get("area")
-            location = format_campaign_objective_id(
-                f"obtain_encounter:{area[0]}:{area[1]}"
-            ) if isinstance(area, tuple) and len(area) == 2 else str(area or "unknown")
+            location = (
+                format_campaign_objective_id(f"obtain_encounter:{area[0]}:{area[1]}")
+                if isinstance(area, tuple) and len(area) == 2
+                else str(area or "unknown")
+            )
             species = ", ".join(str(item) for item in (detail.get("species") or ())) or "unknown"
             portfolio.add_row(
                 str(detail.get("rank", "?")),
                 selection,
                 escape(f"{objective} ({location}, {method})"),
                 portfolio_number(detail.get("score")),
-                escape(
-                    f"{detail.get('policy', 'unknown')}/{detail.get('classification', 'unknown')}"
-                ),
+                escape(f"{detail.get('policy', 'unknown')}/{detail.get('classification', 'unknown')}"),
                 portfolio_number(detail.get("route_cost")),
                 portfolio_number(detail.get("detour_cost")),
                 portfolio_number(detail.get("trainer_preparation_gain")),
@@ -1127,39 +1192,43 @@ def print_campaign_encounter_stage(evidence) -> None:
             escape(getattr(permissive, "status", "—") if permissive is not None else "—"),
             str(getattr(safe, "route_cost", "—") if safe is not None else "—"),
             str(getattr(permissive, "route_cost", "—") if permissive is not None else "—"),
-            escape(
-                f"safe={exposure(safe)}; permissive={exposure(permissive)}"
-            ),
+            escape(f"safe={exposure(safe)}; permissive={exposure(permissive)}"),
             escape(f"safe={grass(safe)}; perm={grass(permissive)}"),
         )
     if not indexes:
         details.add_row("—", "no candidate evidence", "—", "—", "—", "—", "—", "—")
 
-    hazards = ", ".join(
-        str(item)
-        for item in (
-            tuple(getattr(evidence, "known_hazard_ids", ()) or ())
-            + tuple(getattr(evidence, "unresolved_hazard_ids", ()) or ())
+    hazards = (
+        ", ".join(
+            str(item)
+            for item in (
+                tuple(getattr(evidence, "known_hazard_ids", ()) or ())
+                + tuple(getattr(evidence, "unresolved_hazard_ids", ()) or ())
+            )
         )
-    ) or "none"
-    trainer_geometry = "; ".join(
-        (
-            f"{getattr(item, 'trainer_id', None)!r} "
-            f"object={getattr(item, 'object_id', None)!r} "
-            f"location={getattr(item, 'location', None)!r} "
-            f"type={getattr(item, 'trainer_type', None)!r} "
-            f"range={getattr(item, 'trainer_range', None)!r} "
-            f"facing={getattr(item, 'facing', None)!r} "
-            f"movement={getattr(item, 'movement_type', None)!r} "
-            f"movement_range={getattr(item, 'movement_range', None)!r} "
-            f"movement_origin={getattr(item, 'movement_origin', None)!r} "
-            f"defeated={getattr(item, 'defeated', None)!r} "
-            f"hazards={tuple(getattr(item, 'hazard_locations', ()) or ())!r} "
-            f"engagement={tuple(getattr(item, 'engagement_locations', ()) or ())!r} "
-            f"activation={tuple(getattr(item, 'activation_locations', ()) or ())!r}"
+        or "none"
+    )
+    trainer_geometry = (
+        "; ".join(
+            (
+                f"{getattr(item, 'trainer_id', None)!r} "
+                f"object={getattr(item, 'object_id', None)!r} "
+                f"location={getattr(item, 'location', None)!r} "
+                f"type={getattr(item, 'trainer_type', None)!r} "
+                f"range={getattr(item, 'trainer_range', None)!r} "
+                f"facing={getattr(item, 'facing', None)!r} "
+                f"movement={getattr(item, 'movement_type', None)!r} "
+                f"movement_range={getattr(item, 'movement_range', None)!r} "
+                f"movement_origin={getattr(item, 'movement_origin', None)!r} "
+                f"defeated={getattr(item, 'defeated', None)!r} "
+                f"hazards={tuple(getattr(item, 'hazard_locations', ()) or ())!r} "
+                f"engagement={tuple(getattr(item, 'engagement_locations', ()) or ())!r} "
+                f"activation={tuple(getattr(item, 'activation_locations', ()) or ())!r}"
+            )
+            for item in tuple(getattr(evidence, "trainer_evidence", ()) or ())
         )
-        for item in tuple(getattr(evidence, "trainer_evidence", ()) or ())
-    ) or "none"
+        or "none"
+    )
     status = "BLOCKED" if getattr(evidence, "blocked", False) else "SELECTED"
     summary = Table.grid(padding=(0, 1), expand=True)
     summary.add_column(style="bold cyan", width=18, no_wrap=True)
@@ -1222,8 +1291,7 @@ def print_campaign_snapshot(
             f"{identity} "
             f"Lv{getattr(pokemon, 'level', '?')} "
             f"HP {getattr(pokemon, 'current_hp', '?')}/{getattr(pokemon, 'max_hp', '?')} "
-            f"({state})"
-            + (f" [met: {met_location}]" if met_location else "")
+            f"({state})" + (f" [met: {met_location}]" if met_location else "")
         )
     party_text = ", ".join(party_rows) if party_rows else "unknown"
 
@@ -1278,15 +1346,18 @@ def print_campaign_snapshot(
         clearance = getattr(fact, "clearance_fact", None)
         return f"{role}; cleared by {clearance}" if clearance else role
 
-    trainer_facts_text = format_map_ids_in_text("; ".join(
-        (
-            f"{getattr(fact, 'display_name', 'unknown')} "
-            f"[{getattr(fact, 'trainer_affordance_id', 'unknown')}] "
-            f"role={fact_role(fact)} "
-            f"sources={fact_sources(fact)}"
+    trainer_facts_text = format_map_ids_in_text(
+        "; ".join(
+            (
+                f"{getattr(fact, 'display_name', 'unknown')} "
+                f"[{getattr(fact, 'trainer_affordance_id', 'unknown')}] "
+                f"role={fact_role(fact)} "
+                f"sources={fact_sources(fact)}"
+            )
+            for fact in facts
         )
-        for fact in facts
-    ) or "none (unknown)")
+        or "none (unknown)"
+    )
 
     details = Table.grid(padding=(0, 1), expand=True)
     details.add_column(style="bold cyan", width=16, no_wrap=True)
@@ -1361,8 +1432,7 @@ def print_campaign_snapshot(
                 trainer_plan.add_row(
                     "Opponent lead",
                     escape(
-                        f"{getattr(opponent_lead, 'species', 'unknown')} "
-                        f"Lv{getattr(opponent_lead, 'level', '?')}"
+                        f"{getattr(opponent_lead, 'species', 'unknown')} " f"Lv{getattr(opponent_lead, 'level', '?')}"
                     ),
                 )
         if trainer_readiness is None:
@@ -1442,7 +1512,9 @@ def _panel_allowed(key: str, limit: int, window_seconds: float = 1.0) -> bool:
     started, count, dropped = _PANEL_WINDOWS.get(key, (now, 0, 0))
     if now - started >= window_seconds:
         if dropped:
-            console.print(f"[dim]{key}: {dropped} more panels in the last {window_seconds:g}s were not drawn (see the events file)[/]")
+            console.print(
+                f"[dim]{key}: {dropped} more panels in the last {window_seconds:g}s were not drawn (see the events file)[/]"
+            )
         started, count, dropped = now, 0, 0
     if count >= limit:
         _PANEL_WINDOWS[key] = (started, count, dropped + 1)
@@ -1587,9 +1659,7 @@ def print_navigation_cancellation(
     details.add_column(ratio=1, overflow="fold")
     details.add_row(
         "Event",
-        escape(
-            f"NAVIGATION_PATHFINDING_CANCELLED phase={phase} reason={reason!r}"
-        ),
+        escape(f"NAVIGATION_PATHFINDING_CANCELLED phase={phase} reason={reason!r}"),
     )
     if worker is not None:
         details.add_row("Worker", escape(worker))
@@ -1655,10 +1725,7 @@ def print_navigation_invalidation(
     details.add_column(ratio=1, overflow="fold")
     details.add_row(
         "Event",
-        escape(
-            f"NAVIGATION_PATH_INVALIDATED frame={getattr(context, 'frame', None)!r} "
-            f"reason={reason!r}"
-        ),
+        escape(f"NAVIGATION_PATH_INVALIDATED frame={getattr(context, 'frame', None)!r} " f"reason={reason!r}"),
     )
     if route_id is not None:
         details.add_row("Route", escape(str(route_id)))
@@ -1784,9 +1851,7 @@ def print_recovery_plan(
     details.add_row("Reason", escape(reason or "—"))
     details.add_row(
         "Route analysis",
-        escape(
-            f"candidates={route_analysis_candidates}; eligible={route_analysis_eligible}"
-        ),
+        escape(f"candidates={route_analysis_candidates}; eligible={route_analysis_eligible}"),
     )
     details.add_row(
         "Observed route",
@@ -1837,11 +1902,7 @@ def print_campaign_field_lead(
             species_value = getattr(pokemon, "species", None)
             species = getattr(species_value, "name", None) or str(species_value or "unknown")
         nickname = getattr(pokemon, "nickname", None)
-        identity = (
-            f'{species} "{nickname}"'
-            if nickname and str(nickname).casefold() != species.casefold()
-            else species
-        )
+        identity = f'{species} "{nickname}"' if nickname and str(nickname).casefold() != species.casefold() else species
         level = getattr(pokemon, "level", None)
         return f"{identity} Lv{level}" if level is not None else identity
 
@@ -1863,6 +1924,7 @@ def print_campaign_field_lead(
     if maps:
         details.add_row("Route maps", escape(repr(maps)))
     console.print(Panel(details, title="[bold magenta]Campaign Field Lead[/]", border_style="magenta", expand=True))
+
 
 _DIAGNOSTIC_LOG_WHITELIST = (
     # Keep the timing-sensitive recovery experiment small: retain recovery
@@ -2056,6 +2118,30 @@ def diagnostic_print(message: str | Callable[[], str], *, trace: bool = False, p
             file.flush()
 
 
+# The same line, character for character, inside this window is written once and counted. A line that repeats identically is one fact being
+# re-stated (supervised run 190802 wrote one funding-heal line 5,318 times), and it buries the lines around it.
+_REPEAT_WINDOW_SECONDS = 30.0
+_REPEAT_TABLE_LIMIT = 512
+_repeat_table: dict[str, list] = {}
+
+
+def _repeat_suffix(rendered: str, now: float) -> str | None:
+    """``""`` for a line to write as is, ``" [repeated N times ...]"`` for the first line after a run of repeats, ``None`` to drop it."""
+
+    entry = _repeat_table.get(rendered)
+    if entry is None:
+        if len(_repeat_table) >= _REPEAT_TABLE_LIMIT:
+            _repeat_table.clear()
+        _repeat_table[rendered] = [now, 0]
+        return ""
+    if now - entry[0] < _REPEAT_WINDOW_SECONDS:
+        entry[1] += 1
+        return None
+    suffix = f" [repeated {entry[1]} more times in the last {now - entry[0]:.0f}s]" if entry[1] else ""
+    entry[0], entry[1] = now, 0
+    return suffix
+
+
 def print_always(message: str | Callable[[], str]) -> None:
     """Print a rare, decisive diagnostic regardless of the debug flags.
 
@@ -2069,9 +2155,17 @@ def print_always(message: str | Callable[[], str]) -> None:
     """
 
     rendered = message() if callable(message) else message
+    from time import monotonic
+
+    suffix = _repeat_suffix(rendered, monotonic())
+    if suffix is None:
+        return
+    rendered += suffix
     from modules import event_log
 
     event_log.record_text(rendered)
+    if not _console_is_verbose() and not _ALWAYS_VISIBLE_DIAGNOSTIC.search(rendered.split(":", 1)[0]):
+        return  # in the event log, and the narrator says the important ones in plain words
     # Diagnostic text is plain: a bracketed list such as ``[none uncovered]`` or a ``[map=(…)]`` suffix
     # would otherwise be parsed as Rich markup and silently dropped from the log.
     console.print(escape(format_map_ids_in_text(rendered)))

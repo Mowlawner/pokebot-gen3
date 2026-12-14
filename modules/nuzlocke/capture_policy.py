@@ -169,8 +169,7 @@ def conditioned_species_rates(
     if total <= 0:
         return ()
     return tuple(
-        (display, weight / total)
-        for display, weight in sorted(merged.values(), key=lambda item: _species_key(item[0]))
+        (display, weight / total) for display, weight in sorted(merged.values(), key=lambda item: _species_key(item[0]))
     )
 
 
@@ -214,22 +213,14 @@ def score_encounter(candidate: EncounterCandidate, context: CapturePolicyContext
     raw_duplicate = 0.0
     if context.species_clause_enabled and raw_total > 0:
         captured = {_species_key(species) for species in context.captured_species}
-        raw_duplicate = sum(
-            max(0.0, float(rate))
-            for species, rate in raw_rates
-            if _species_key(species) in captured
-        ) / raw_total
+        raw_duplicate = (
+            sum(max(0.0, float(rate)) for species, rate in raw_rates if _species_key(species) in captured) / raw_total
+        )
     revisit_risk = max(0.0, 1.0 - candidate.revisit_likelihood)
     capacity_gain = (
-        max(0, int(context.open_party_slots)) * weights.open_party_slot
-        if context.open_party_slots is not None
-        else 0.0
+        max(0, int(context.open_party_slots)) * weights.open_party_slot if context.open_party_slots is not None else 0.0
     )
-    clause_certainty = (
-        conditioned_pool_certainty(candidate, context)
-        if context.species_clause_enabled
-        else 0.0
-    )
+    clause_certainty = conditioned_pool_certainty(candidate, context) if context.species_clause_enabled else 0.0
     return (
         boss_gain * weights.boss_type_coverage
         + team_gain * weights.team_type_coverage
@@ -312,9 +303,7 @@ def choose_encounter_portfolio(
     else:
         selected_portfolio = ranked
     expected_new_species = sum(
-        1.0
-        for candidate in selected_portfolio
-        if conditioned_species_rates(candidate, context.capture)
+        1.0 for candidate in selected_portfolio if conditioned_species_rates(candidate, context.capture)
     )
     total_score = sum(score_portfolio_candidate(candidate, context) for candidate in selected_portfolio)
     if not selected_portfolio:
@@ -348,10 +337,7 @@ def choose_encounter(
     current = tuple(
         c
         for c in candidates
-        if c.pending
-        and c.reachable
-        and not c.future_only
-        and conditioned_species_rates(c, context)
+        if c.pending and c.reachable and not c.future_only and conditioned_species_rates(c, context)
     )
     if not current:
         return CaptureRecommendation(None, False, None, "no reachable pending encounter")

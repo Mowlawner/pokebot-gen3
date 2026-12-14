@@ -151,8 +151,13 @@ def load(source_root: str | Path) -> SourceModel:
                         row_parts = [part.strip() for part in row_arguments.split(",") if part.strip()]
                         if len(row_parts) == 3 and row_parts[2] in scripts:
                             model.entries.append(
-                                Entry(map_id, "map_script", row_parts[2], (row_parts[0], row_parts[1]),
-                                      script_effects(row_parts[2], scripts))
+                                Entry(
+                                    map_id,
+                                    "map_script",
+                                    row_parts[2],
+                                    (row_parts[0], row_parts[1]),
+                                    script_effects(row_parts[2], scripts),
+                                )
                             )
                 else:
                     model.entries.append(Entry(map_id, "map_script", parts[1], None, script_effects(parts[1], scripts)))
@@ -183,7 +188,9 @@ def cut_maps(model: SourceModel, start: str, target: str) -> list[str]:
     path = shortest_path(model, start, target) or []
     cuts = []
     for candidate in path[1:-1]:
-        reduced = SourceModel(entries=[], edges={m: {n for n in ns if n != candidate} for m, ns in model.edges.items() if m != candidate})
+        reduced = SourceModel(
+            entries=[], edges={m: {n for n in ns if n != candidate} for m, ns in model.edges.items() if m != candidate}
+        )
         if shortest_path(reduced, start, target) is None:
             cuts.append(candidate)
     return cuts
@@ -233,7 +240,8 @@ class Need:
 
 def blockers_on(model: SourceModel, maps: list[str]) -> list[Entry]:
     return [
-        entry for entry in model.entries
+        entry
+        for entry in model.entries
         if entry.map_id in maps and entry.kind == "coord_event" and entry.guard and entry.effects.pushes_player_back
     ]
 
@@ -247,7 +255,9 @@ def explain(model: SourceModel, start: str, target_map: str, target_script: str 
         return [f"no map route from {start} to {target_map}"]
     cuts = cut_maps(model, start, target_map)
     lines.append("route (maps): " + " -> ".join(m.replace("MAP_", "") for m in path))
-    lines.append("maps every route crosses: " + (", ".join(m.replace("MAP_", "") for m in cuts) or "none beyond the endpoints"))
+    lines.append(
+        "maps every route crosses: " + (", ".join(m.replace("MAP_", "") for m in cuts) or "none beyond the endpoints")
+    )
     detours = detour_maps(model, path)
     for via, detour in detours:
         lines.append(
@@ -274,26 +284,36 @@ def explain(model: SourceModel, start: str, target_map: str, target_script: str 
         for producer in producers[:4]:
             battle_note = f" [BATTLE {', '.join(producer.effects.battles)}]" if producer.effects.battles else ""
             wild_note = " [WILD BATTLE]" if producer.effects.wild_battle else ""
-            lines.append(f"{indent}{variable} leaves {value} via {producer.name.replace('MAP_', '')}{battle_note}{wild_note}")
+            lines.append(
+                f"{indent}{variable} leaves {value} via {producer.name.replace('MAP_', '')}{battle_note}{wild_note}"
+            )
             if producer.guard and producer.guard[0] != variable:
                 lines.append(f"{indent}  that trigger needs {producer.guard[0]} == {producer.guard[1]}")
                 need_state_not_guard(producer.guard, depth + 1, indent + "    ")
 
     def need_state_not_guard(guard, depth, indent):
         variable, value = guard
-        producers = [e for e in model.entries if any(n == variable and v == value for c, n, v in e.effects.sets if c == "setvar")]
+        producers = [
+            e for e in model.entries if any(n == variable and v == value for c, n, v in e.effects.sets if c == "setvar")
+        ]
         for producer in producers[:3]:
             battle_note = f" [BATTLE {', '.join(producer.effects.battles)}]" if producer.effects.battles else ""
             lines.append(f"{indent}{variable} becomes {value} via {producer.name.replace('MAP_', '')}{battle_note}")
 
     for blocker in blockers_on(model, path):
         variable, value = blocker.guard
-        lines.append(f"BLOCKER on {blocker.map_id.replace('MAP_', '')}: {blocker.script.split('EventScript_')[-1]} while {variable} == {value}")
+        lines.append(
+            f"BLOCKER on {blocker.map_id.replace('MAP_', '')}: {blocker.script.split('EventScript_')[-1]} while {variable} == {value}"
+        )
         need_state_not(variable, value, 0, "    ")
     scenes = [
-        entry for entry in model.entries
-        if entry.map_id in path and entry.kind == "coord_event" and entry.guard
-        and (entry.effects.battles or entry.effects.wild_battle) and not entry.effects.pushes_player_back
+        entry
+        for entry in model.entries
+        if entry.map_id in path
+        and entry.kind == "coord_event"
+        and entry.guard
+        and (entry.effects.battles or entry.effects.wild_battle)
+        and not entry.effects.pushes_player_back
     ]
     for scene in scenes:
         which = "CUT MAP" if scene.map_id in cuts else "on the route's maps"
@@ -311,4 +331,16 @@ def explain(model: SourceModel, start: str, target_map: str, target_script: str 
     return lines
 
 
-__all__ = ["detour_maps", "Effects", "Entry", "SourceModel", "blockers_on", "cut_maps", "explain", "load", "producers_of", "script_effects", "shortest_path"]
+__all__ = [
+    "detour_maps",
+    "Effects",
+    "Entry",
+    "SourceModel",
+    "blockers_on",
+    "cut_maps",
+    "explain",
+    "load",
+    "producers_of",
+    "script_effects",
+    "shortest_path",
+]

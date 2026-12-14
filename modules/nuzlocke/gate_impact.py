@@ -329,14 +329,16 @@ def gate_impact_cache_key(
         "guard_state": guard_state,
         "origin": origin,
         "destinations": sorted(set(destinations), key=repr),
-        "effect": {
-            "candidate_id": effect.candidate_id,
-            "blocked_edges": [edge.to_dict() for edge in effect.blocked_edges],
-            "confidence": effect.confidence,
-            "evidence": effect.evidence,
-        }
-        if effect is not None
-        else None,
+        "effect": (
+            {
+                "candidate_id": effect.candidate_id,
+                "blocked_edges": [edge.to_dict() for edge in effect.blocked_edges],
+                "confidence": effect.confidence,
+                "evidence": effect.evidence,
+            }
+            if effect is not None
+            else None
+        ),
     }
     serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=repr)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()

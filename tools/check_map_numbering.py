@@ -15,6 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from modules.local_settings import pret_source_tree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -33,7 +34,9 @@ def enum_name(map_name: str) -> str:
 
 
 def compare(emerald: dict, ruby: dict) -> dict:
-    mismatched = {key: (emerald[key], ruby[key]) for key in sorted(emerald.keys() & ruby.keys()) if emerald[key] != ruby[key]}
+    mismatched = {
+        key: (emerald[key], ruby[key]) for key in sorted(emerald.keys() & ruby.keys()) if emerald[key] != ruby[key]
+    }
     ruby_only = {key: name for key, name in ruby.items() if key not in emerald}
     return {"mismatched": mismatched, "ruby_only": ruby_only, "shared": len(emerald.keys() & ruby.keys())}
 
@@ -41,7 +44,7 @@ def compare(emerald: dict, ruby: dict) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ruby-tree", required=True)
-    parser.add_argument("--emerald-tree", default="/private/tmp/pokeemerald_scan")
+    parser.add_argument("--emerald-tree", default=str(pret_source_tree("emerald")))
     parser.add_argument("--list", action="store_true", help="list every mismatched id")
     args = parser.parse_args(argv)
 
@@ -53,10 +56,12 @@ def main(argv: list[str] | None = None) -> int:
     on_ruby = {member.value: member for member in MapRSE if member.exists_on_rs}
     affected = {key: pair for key, pair in mismatched.items() if key in on_ruby}
     print(f"{len(emerald)} Emerald maps, {len(ruby)} Ruby maps, {result['shared']} ids in both")
-    print(f"{len(mismatched)} ids have different names in the two games; {len(affected)} of them are MapRSE members marked as existing on Ruby")
+    print(
+        f"{len(mismatched)} ids have different names in the two games; {len(affected)} of them are MapRSE members marked as existing on Ruby"
+    )
     print(f"{len(result['ruby_only'])} Ruby ids have no Emerald id: {sorted(result['ruby_only'].items())[:6]}")
     by_group: dict[int, int] = {}
-    for (group, _number) in mismatched:
+    for group, _number in mismatched:
         by_group[group] = by_group.get(group, 0) + 1
     print("mismatches per group:", dict(sorted(by_group.items())))
     if args.list:

@@ -113,7 +113,8 @@ def _is_battle_finish_text() -> bool:
 
 def _is_frlg_first_battle() -> bool:
     """Whether the active battle is FireRed's or LeafGreen's first rival battle in Oak's lab (``BATTLE_TYPE_FIRST_BATTLE``): Oak's controller prints a long scripted text
-    before the first turn (about 1,400 frames at the game's default text speed), so it gets the tutorial battles' budget."""
+    before the first turn (about 1,400 frames at the game's default text speed), so it gets the tutorial battles' budget.
+    """
 
     try:
         return bool(context.rom.is_frlg) and BattleType.FirstBattle in get_battle_state().type
@@ -177,7 +178,9 @@ def _battle_setup_transition_is_active() -> bool:
     """Return whether the ROM is still preparing the battle's first turn."""
 
     callback = get_main_battle_callback()
-    if _rom_owned_battle_setup_callbacks() is _RS_ROM_OWNED_BATTLE_SETUP_CALLBACKS and callback.startswith(_RS_ROM_OWNED_BATTLE_CALLBACK_PREFIXES):
+    if _rom_owned_battle_setup_callbacks() is _RS_ROM_OWNED_BATTLE_SETUP_CALLBACKS and callback.startswith(
+        _RS_ROM_OWNED_BATTLE_CALLBACK_PREFIXES
+    ):
         return True
     return callback in _rom_owned_battle_setup_callbacks() or callback.startswith(
         (
@@ -602,28 +605,30 @@ def _print_battle_end(
         names_by_party = {}
         try:
             names_by_party.update(
-                {
-                    pokemon.index: battle_pokemon_display_name(pokemon, party=get_party())
-                    for pokemon in get_party()
-                }
+                {pokemon.index: battle_pokemon_display_name(pokemon, party=get_party()) for pokemon in get_party()}
             )
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
             pass
         if knowledge is not None:
             for observation in knowledge.observations:
                 for pokemon in observation.player_party:
-                    names_by_party.setdefault(pokemon.party_index, (
-                    f'{pokemon.species} "{pokemon.nickname}"'
-                    if getattr(pokemon, "nickname", None)
-                    and str(pokemon.nickname).casefold() != str(pokemon.species).casefold()
-                    else pokemon.species or f"slot {pokemon.party_index}"
-                    ))
+                    names_by_party.setdefault(
+                        pokemon.party_index,
+                        (
+                            f'{pokemon.species} "{pokemon.nickname}"'
+                            if getattr(pokemon, "nickname", None)
+                            and str(pokemon.nickname).casefold() != str(pokemon.species).casefold()
+                            else pokemon.species or f"slot {pokemon.party_index}"
+                        ),
+                    )
         print_battle_end(
             outcome=getattr(outcome, "name", outcome),
             battle_type=battle_type,
             opponent_roster=opponent_roster,
             total_damage_taken=total_damage,
-            damage_by_pokemon=((names_by_party.get(index, f"slot {index}"), amount) for index, amount in damage_by_party.items()),
+            damage_by_pokemon=(
+                (names_by_party.get(index, f"slot {index}"), amount) for index, amount in damage_by_party.items()
+            ),
             total_damage_dealt=sum(dealt_by_party.values()),
             damage_dealt_by_pokemon=(
                 (names_by_party.get(index, f"slot {index}"), amount) for index, amount in dealt_by_party.items()
@@ -1054,10 +1059,7 @@ def handle_battle(
     names_by_party = {}
     try:
         names_by_party.update(
-            {
-                pokemon.index: battle_pokemon_display_name(pokemon, party=get_party())
-                for pokemon in get_party()
-            }
+            {pokemon.index: battle_pokemon_display_name(pokemon, party=get_party()) for pokemon in get_party()}
         )
     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         pass
@@ -1065,10 +1067,7 @@ def handle_battle(
         outcome,
         knowledge=terminal_knowledge,
         actions=terminal_actions,
-        experience_gained=(
-            (names_by_party.get(index, f"slot {index}"), amount)
-            for index, amount in experience_gained
-        ),
+        experience_gained=((names_by_party.get(index, f"slot {index}"), amount) for index, amount in experience_gained),
     )
 
     return result
@@ -1174,7 +1173,7 @@ def handle_fainted_pokemon(strategy: BattleStrategy):
         lambda: (
             "BATTLE_FAINT_REPLACEMENT: "
             f"strategy={type(strategy).__name__!r} available={replacement_available!r} "
-        f"party={[(battle_pokemon_display_name(pokemon, party=get_party()), pokemon.current_hp, pokemon.is_egg) for pokemon in get_party()]!r} "
+            f"party={[(battle_pokemon_display_name(pokemon, party=get_party()), pokemon.current_hp, pokemon.is_egg) for pokemon in get_party()]!r} "
             f"active={[battler.party_index for battler in battle_state.own_side.active_battlers]!r}"
         ),
         trace=True,
@@ -1239,8 +1238,7 @@ def handle_fainted_pokemon(strategy: BattleStrategy):
         raise RuntimeError(f"Cannot send out {new_lead.name} (#{new_lead_index}) because it has 0 HP.")
 
     forced_reason = (
-        getattr(context, "battle_decision_detail", None)
-        or "forced replacement selected by the battle strategy"
+        getattr(context, "battle_decision_detail", None) or "forced replacement selected by the battle strategy"
     )
     print_forced_replacement(
         fainted=fainted_name,

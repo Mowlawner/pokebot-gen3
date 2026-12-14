@@ -9,7 +9,9 @@ def move(base_power=0, effect="DEFENSE_UP"):
 
 
 def species(*entries):
-    return SimpleNamespace(learnset=SimpleNamespace(level_up=tuple(SimpleNamespace(level=level, move=m) for level, m in entries)))
+    return SimpleNamespace(
+        learnset=SimpleNamespace(level_up=tuple(SimpleNamespace(level=level, move=m) for level, m in entries))
+    )
 
 
 def test_a_species_that_only_changes_stats_is_harmless_at_any_level():
@@ -42,11 +44,17 @@ def test_the_real_rom_data_agrees_for_the_cocoons_and_not_for_their_larvae():
 def test_a_harmless_foe_with_experience_to_give_is_trained_not_fled():
     transit = WildBattlePolicyInput(transit_requested=True)
     assert choose_wild_battle_intent(transit) is WildBattleIntent.TRANSIT
-    assert choose_wild_battle_intent(WildBattlePolicyInput(transit_requested=True, harmless_foe_exp=True)) is WildBattleIntent.TRAIN
+    assert (
+        choose_wild_battle_intent(WildBattlePolicyInput(transit_requested=True, harmless_foe_exp=True))
+        is WildBattleIntent.TRAIN
+    )
 
 
 def test_a_harmless_foe_never_overrides_a_capture_or_an_explicit_objective_intent():
-    assert choose_wild_battle_intent(WildBattlePolicyInput(legal_capture_target=True, harmless_foe_exp=True)) is WildBattleIntent.CAPTURE
+    assert (
+        choose_wild_battle_intent(WildBattlePolicyInput(legal_capture_target=True, harmless_foe_exp=True))
+        is WildBattleIntent.CAPTURE
+    )
     explicit = WildBattlePolicyInput(policy_intent=WildBattleIntent.AVOID, harmless_foe_exp=True)
     assert choose_wild_battle_intent(explicit) is WildBattleIntent.AVOID
 
@@ -71,4 +79,6 @@ def test_the_campaign_fights_a_harmless_foe_unless_everyone_is_at_the_level_cap(
         with patch.object(campaign, "get_party", return_value=[capped, SimpleNamespace(level=15, current_hp=9)]):
             assert not campaign._harmless_foe_exp_worth(_encounter())  # nobody can use the experience
         with patch.object(campaign, "get_party", return_value=[below]):
-            assert not campaign._harmless_foe_exp_worth(_encounter("Wurmple", 5))  # a foe that can hurt is not this rule's business
+            assert not campaign._harmless_foe_exp_worth(
+                _encounter("Wurmple", 5)
+            )  # a foe that can hurt is not this rule's business

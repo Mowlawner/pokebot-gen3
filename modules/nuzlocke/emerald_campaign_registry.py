@@ -28,15 +28,13 @@ from .campaign_registry_types import (  # noqa: F401  (re-exported: other module
 from .campaign_state import CampaignFacts, CampaignState, Fact, FactStatus
 from .campaign_access import CampaignAccessRequirement
 
-
 EMERALD_MAP_ACCESS_REQUIREMENTS: tuple[CampaignAccessRequirement, ...] = (
     CampaignAccessRequirement(
         "route102:oldale_adventure_started",
         MapRSE.ROUTE102.value,
         required_facts=("pokedex_received",),
         description=(
-            "Oldale's westward exit into Route 102 requires the Pokédex "
-            "handoff that sets FLAG_ADVENTURE_STARTED"
+            "Oldale's westward exit into Route 102 requires the Pokédex " "handoff that sets FLAG_ADVENTURE_STARTED"
         ),
         candidate_id="emerald:script_event:34df85740152dad2b963",
         provenance=(
@@ -71,10 +69,7 @@ EMERALD_MAP_ACCESS_REQUIREMENTS: tuple[CampaignAccessRequirement, ...] = (
         "route104:petalburg_wally",
         MapRSE.ROUTE104.value,
         required_facts=("petalburg_wally_scene_complete",),
-        description=(
-            "Petalburg westward traversal into Route 104 requires the "
-            "completed Wally scene"
-        ),
+        description=("Petalburg westward traversal into Route 104 requires the " "completed Wally scene"),
     ),
     CampaignAccessRequirement(
         "route110:rustboro_corridor",

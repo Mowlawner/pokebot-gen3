@@ -160,9 +160,7 @@ def distribute_gen3_experience(
         participant_pool = base_reward
         exp_share_pool = 0
 
-    participant_each = (
-        participant_pool // len(participant_indices) if participant_indices else 0
-    )
+    participant_each = participant_pool // len(participant_indices) if participant_indices else 0
     share_each = exp_share_pool // len(share_indices) if share_indices else 0
     recipients = set(participant_indices) | set(share_indices)
     awards: list[tuple[int, int]] = []

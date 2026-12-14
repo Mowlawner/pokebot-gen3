@@ -31,7 +31,9 @@ def slow_call(name: str | None = None, threshold: float = DEFAULT_THRESHOLD_SECO
                 elapsed = perf_counter() - started
                 if elapsed >= threshold:
                     _counts[label] += 1
-                    print_always(lambda: f"CAMPAIGN_SLOW_CALL: call={label!r} elapsed_s={elapsed:.2f} occurrence={_counts[label]}")
+                    print_always(
+                        lambda: f"CAMPAIGN_SLOW_CALL: call={label!r} elapsed_s={elapsed:.2f} occurrence={_counts[label]}"
+                    )
 
         return wrapper
 

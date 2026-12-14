@@ -163,7 +163,9 @@ class RateSampler:
             stack = []
             while frame is not None and len(stack) < depth:
                 code = frame.f_code
-                stack.append(f"{frame.f_globals.get('__name__', '?')}.{getattr(code, 'co_qualname', code.co_name)}:{frame.f_lineno}")
+                stack.append(
+                    f"{frame.f_globals.get('__name__', '?')}.{getattr(code, 'co_qualname', code.co_name)}:{frame.f_lineno}"
+                )
                 frame = frame.f_back
             name = "main" if ident == self._thread_id else names.get(ident, str(ident))
             self._thread_counts[name] += 1
@@ -217,7 +219,9 @@ def configured_threshold_seconds() -> float | None:
     return value / 1000.0 if value > 0 else None
 
 
-def start_from_environment(emit: Callable[[str], None], context_fn: Callable[[], str] | None = None) -> StallSampler | None:
+def start_from_environment(
+    emit: Callable[[str], None], context_fn: Callable[[], str] | None = None
+) -> StallSampler | None:
     """Start the sampler on the calling (main) thread when the environment asks for it."""
 
     global _sampler
@@ -229,7 +233,9 @@ def start_from_environment(emit: Callable[[str], None], context_fn: Callable[[],
     return _sampler
 
 
-def start_rate_from_environment(emit: Callable[[str], None], context_fn: Callable[[], str] | None = None) -> RateSampler | None:
+def start_rate_from_environment(
+    emit: Callable[[str], None], context_fn: Callable[[], str] | None = None
+) -> RateSampler | None:
     global _rate_sampler
     raw = os.environ.get("POKEBOT_SLOW_RATE_RATIO")
     try:
@@ -274,4 +280,14 @@ def beat() -> None:
         _rate_sampler.beat()
 
 
-__all__ = ["DEFAULT_SWITCH_INTERVAL_SECONDS", "configure_switch_interval", "RateSampler", "start_rate_from_environment", "StallSampler", "beat", "capture_stack", "configured_threshold_seconds", "start_from_environment"]
+__all__ = [
+    "DEFAULT_SWITCH_INTERVAL_SECONDS",
+    "configure_switch_interval",
+    "RateSampler",
+    "start_rate_from_environment",
+    "StallSampler",
+    "beat",
+    "capture_stack",
+    "configured_threshold_seconds",
+    "start_from_environment",
+]

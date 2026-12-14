@@ -61,6 +61,9 @@ class StartupSettings:
     debug_profile: bool = False
     stutter_trace: bool = False
     stutter_threshold_ms: float = 50.0
+    frame_time_log: bool = False
+    verbose_console: bool = False
+    frame_time_threshold_ms: float = 16.7
     debug_log_path: pathlib.Path | None = None
     no_save_state: bool = False
     gate_live_config: pathlib.Path | None = None
@@ -162,6 +165,22 @@ def parse_arguments(bot_mode_names: list[str]) -> StartupSettings:
         help="Stutter trace total-frame threshold in milliseconds (default: 50).",
     )
     parser.add_argument(
+        "--verbose-console",
+        action="store_true",
+        help="Also print the Rich diagnostic panels and KIND: lines. By default the console shows short plain-language lines about what the bot is doing.",
+    )
+    parser.add_argument(
+        "--frame-time-log",
+        action="store_true",
+        help="Write every frame whose work exceeds the threshold, with what the bot was doing, to frame_times.jsonl in the profile directory.",
+    )
+    parser.add_argument(
+        "--frame-time-threshold-ms",
+        type=float,
+        default=16.7,
+        help="Frame-time log threshold in milliseconds (default: 16.7, one frame at 60 FPS).",
+    )
+    parser.add_argument(
         "--debug-log",
         "--log-file",
         dest="debug_log_path",
@@ -205,6 +224,9 @@ def parse_arguments(bot_mode_names: list[str]) -> StartupSettings:
         debug_profile=bool(args.debug_profile),
         stutter_trace=bool(args.stutter_trace),
         stutter_threshold_ms=float(args.stutter_threshold_ms),
+        frame_time_log=bool(args.frame_time_log),
+        verbose_console=bool(args.verbose_console),
+        frame_time_threshold_ms=float(args.frame_time_threshold_ms),
         debug_log_path=args.debug_log_path,
         no_save_state=bool(args.no_save_state),
         gate_live_config=args.gate_live_config,

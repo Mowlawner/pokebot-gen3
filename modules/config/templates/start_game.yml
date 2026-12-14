@@ -1,4 +1,5 @@
 player_gender: random
 player_name: random
+rival_name: random # FireRed/LeafGreen only; `random` draws a male first name
 clock_time_mode: system_time
 starter: null # `Treecko`, `Torchic`, `Mudkip`, or `Random`

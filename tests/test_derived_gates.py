@@ -63,7 +63,9 @@ def replace_map(campaign_state, map_id):
 
 def test_a_route_through_a_derived_gate_needs_preparation_until_the_trainer_is_defeated():
     g = graph(("trainer:B:1",))
-    blocked = assess_campaign_reachability(state(), C, graph=g, checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset())
+    blocked = assess_campaign_reachability(
+        state(), C, graph=g, checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset()
+    )
     assert blocked.status is CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION
     assert blocked.checkpoint_ids == ("gate:trainer:B:1",)
     cleared = assess_campaign_reachability(
@@ -74,23 +76,33 @@ def test_a_route_through_a_derived_gate_needs_preparation_until_the_trainer_is_d
 
 def test_a_joint_gate_marker_is_stripped_and_still_blocks():
     result = assess_campaign_reachability(
-        state(), C, graph=graph(("~trainer:B:2",)), checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset()
+        state(),
+        C,
+        graph=graph(("~trainer:B:2",)),
+        checkpoints=(),
+        access_requirements=(),
+        defeated_trainer_ids=frozenset(),
     )
-    assert result.status is CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION and "trainer:B:2" in result.blockers[0]
+    assert (
+        result.status is CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION and "trainer:B:2" in result.blockers[0]
+    )
 
 
 def test_no_gate_means_the_route_is_open():
-    result = assess_campaign_reachability(state(), C, graph=graph(()), checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset())
+    result = assess_campaign_reachability(
+        state(), C, graph=graph(()), checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset()
+    )
     assert result.status is CampaignReachabilityStatus.REACHABLE_NOW
 
 
 def test_the_destination_and_current_maps_are_never_crossed():
     """Only intermediate maps gate: the player stands on the first and arrives at the last."""
 
-    g = WorldMapGraph(
-        (WorldEdge(A, B, "warp", ((1, 1),), ((0, 0),)),), reachability=GateProvider(("trainer:B:1",))
+    g = WorldMapGraph((WorldEdge(A, B, "warp", ((1, 1),), ((0, 0),)),), reachability=GateProvider(("trainer:B:1",)))
+    assert (
+        assess_campaign_reachability(state(), B, graph=g, checkpoints=(), access_requirements=()).status
+        is CampaignReachabilityStatus.REACHABLE_NOW
     )
-    assert assess_campaign_reachability(state(), B, graph=g, checkpoints=(), access_requirements=()).status is CampaignReachabilityStatus.REACHABLE_NOW
 
 
 # --- the ROM (emulator tier) -------------------------------------------------------------------------------------------------------
@@ -113,7 +125,9 @@ def graph_rom():
 
 
 def _gates(graph, source, target):
-    return {(map_id, trainer_id) for map_id, trainer_id in graph.route_gates(graph.route(source, target, check_ports=True))}
+    return {
+        (map_id, trainer_id) for map_id, trainer_id in graph.route_gates(graph.route(source, target, check_ports=True))
+    }
 
 
 @pytest.mark.emulator
@@ -141,12 +155,22 @@ def test_a_route_with_no_trainer_between_is_open(graph_rom):
 def test_the_campaign_gates_everything_beyond_calvin_until_he_is_defeated(graph_rom):
     state_at_oldale = replace_map(state(), OLDALE)
     beyond = assess_campaign_reachability(
-        state_at_oldale, PETALBURG, graph=graph_rom, checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset()
+        state_at_oldale,
+        PETALBURG,
+        graph=graph_rom,
+        checkpoints=(),
+        access_requirements=(),
+        defeated_trainer_ids=frozenset(),
     )
     assert beyond.status is CampaignReachabilityStatus.REACHABLE_AFTER_PREPARATION
     assert any("trainer:(0, 17):2" in blocker for blocker in beyond.blockers)
     after = assess_campaign_reachability(
-        state_at_oldale, PETALBURG, graph=graph_rom, checkpoints=(), access_requirements=(), defeated_trainer_ids=frozenset({"trainer:(0, 17):2"})
+        state_at_oldale,
+        PETALBURG,
+        graph=graph_rom,
+        checkpoints=(),
+        access_requirements=(),
+        defeated_trainer_ids=frozenset({"trainer:(0, 17):2"}),
     )
     assert not any("trainer:(0, 17):2" in blocker for blocker in after.blockers)
 
@@ -175,16 +199,31 @@ def test_route_analysis_promotes_calvin_and_no_other_route_102_trainer(graph_rom
     start = (48, 10)
     observation = _with_trainer_triggers(
         OverworldObservation(
-            map_id=ROUTE_102, player_coordinates=start, facing=Direction.West, controllable=True, tiles=static.tiles,
-            warps=static.warps, objects=(), triggers=static.triggers, transitions=static.transitions,
-            player_elevation=3, player_current_elevation=3,
+            map_id=ROUTE_102,
+            player_coordinates=start,
+            facing=Direction.West,
+            controllable=True,
+            tiles=static.tiles,
+            warps=static.warps,
+            objects=(),
+            triggers=static.triggers,
+            transitions=static.transitions,
+            player_elevation=3,
+            player_current_elevation=3,
         )
     )
-    observation = replace(observation, dynamic_blocked_coordinates=static_trainer_blocked_coordinates(ROUTE_102, get_map_metadata(ROUTE_102)))
-    goal = NavigationGoal(
-        SemanticTarget.map(PETALBURG), constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID), encounter_mode=EncounterMode.AVOID
+    observation = replace(
+        observation,
+        dynamic_blocked_coordinates=static_trainer_blocked_coordinates(ROUTE_102, get_map_metadata(ROUTE_102)),
     )
-    analysis = RouteCostAnalyzer(NavigationWorld.from_overworld(observation), graph=graph_rom).analyze((ROUTE_102, start), goal)
+    goal = NavigationGoal(
+        SemanticTarget.map(PETALBURG),
+        constraints=GoalConstraints(trainer_mode=TrainerMode.AVOID),
+        encounter_mode=EncounterMode.AVOID,
+    )
+    analysis = RouteCostAnalyzer(NavigationWorld.from_overworld(observation), graph=graph_rom).analyze(
+        (ROUTE_102, start), goal
+    )
     policy = CampaignReadinessPolicy()
     promoted = {risk.trainer_id for risk in analysis.trainer_risks if policy.trainer_risk_requires_engagement(risk)}
     assert promoted == {"trainer:(0, 17):2"}
@@ -215,7 +254,9 @@ def test_a_route_is_judged_for_gates_once_not_on_every_campaign_evaluation(graph
     graph_rom.route_gates(route)  # warm
     calls = []
     real = provider._derive_gate_trainers
-    monkeypatch.setattr(provider, "_derive_gate_trainers", lambda *args, **kwargs: calls.append(args) or real(*args, **kwargs))
+    monkeypatch.setattr(
+        provider, "_derive_gate_trainers", lambda *args, **kwargs: calls.append(args) or real(*args, **kwargs)
+    )
     for _ in range(5):
         graph_rom.route_gates(route)
     assert calls == []
@@ -245,5 +286,5 @@ def test_readiness_for_a_promoted_trainer_resolves_it_the_way_route_risks_do():
 
     source = inspect.getsource(campaign)
     marker = "if isinstance(trainer_target, EngageTrainer):"
-    block = source[source.index(marker):][:900]
+    block = source[source.index(marker) :][:900]
     assert "trainer_checkpoint_for_route_risk(" in block and "trainer_checkpoint_for_source(" not in block

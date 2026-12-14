@@ -18,7 +18,12 @@ class _ShopEmulator:
 class BuyInShopTests(unittest.TestCase):
     def test_shop_wait_advances_post_purchase_dialogue_before_task_condition(self):
         from modules.agent_control import AgentAction, AgentActionType, ActionDecision, AgentObservation
-        from modules.interaction_state import InteractionObservation, InteractionPhase, InteractionType, classify_interaction
+        from modules.interaction_state import (
+            InteractionObservation,
+            InteractionPhase,
+            InteractionType,
+            classify_interaction,
+        )
         from modules.memory import GameState
         from modules.modes.util import higher_level_actions as actions
 

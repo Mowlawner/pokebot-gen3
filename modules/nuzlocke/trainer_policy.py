@@ -45,10 +45,15 @@ def choose_trainer_mode(value: TrainerPolicyInput) -> TrainerMode:
 
     battle_ready = value.battle_readiness.ready if value.battle_readiness is not None else value.party_can_survive
 
-    mandatory = value.trainer_required or value.exposure is TrainerExposureKind.MANDATORY or value.checkpoint_kind in {
-        TrainerCheckpointKind.STORY,
-        TrainerCheckpointKind.MANDATORY_BATTLE,
-    }
+    mandatory = (
+        value.trainer_required
+        or value.exposure is TrainerExposureKind.MANDATORY
+        or value.checkpoint_kind
+        in {
+            TrainerCheckpointKind.STORY,
+            TrainerCheckpointKind.MANDATORY_BATTLE,
+        }
+    )
     if mandatory:
         if battle_ready is False:
             # The checkpoint remains part of the route, but the tactical

@@ -40,7 +40,6 @@ from modules.menuing import get_current_party_menu_index, scroll_to_item_in_bag,
 from modules.pokemon_party import get_opponent_party, get_party, get_party_size
 from modules.state_cache import state_cache
 
-
 _BATTLE_ACTION_MAIN_CALLBACKS = (
     "HandleTurnActionSelectionState",
     "sub_8012324",
@@ -204,9 +203,7 @@ def _battle_item_target_has_effect(
         return False
 
 
-def _battle_move_is_executable(
-    battle_state: BattleState, battler_index: int, move_index: int
-) -> tuple[bool, str]:
+def _battle_move_is_executable(battle_state: BattleState, battler_index: int, move_index: int) -> tuple[bool, str]:
     """Validate a move decision at the exact menu boundary.
 
     A planner decision is made from a snapshot, but PP, Disable, fainting, or
@@ -477,9 +474,7 @@ def _resolve_battle_party_menu_index(
 
     resolved_index = visible_index if visible_index is not None else mapped_index
     if resolved_index is None:
-        raise RuntimeError(
-            f"Could not resolve battle party menu slot for regular party index #{regular_party_index}."
-        )
+        raise RuntimeError(f"Could not resolve battle party menu slot for regular party index #{regular_party_index}.")
 
     diagnostic_print(
         lambda: (
@@ -561,9 +556,7 @@ def _battle_party_member_name(index: int) -> str:
 def _switch_matchup_names(battle_state: BattleState, battler_index: int) -> tuple[str, str]:
     own_side = getattr(battle_state, "own_side", None)
     active = (
-        getattr(own_side, "right_battler", None)
-        if battler_index == 2
-        else getattr(own_side, "active_battler", None)
+        getattr(own_side, "right_battler", None) if battler_index == 2 else getattr(own_side, "active_battler", None)
     )
     opponent = _battle_action_target(battle_state, TurnAction.RotateLead, active)
     return (
@@ -612,11 +605,7 @@ def _register_pending_switch(
         pending = []
         context.battle_pending_switches = pending
     existing = next(
-        (
-            request
-            for request in pending
-            if request.get("battler_index") == battler_index
-        ),
+        (request for request in pending if request.get("battler_index") == battler_index),
         None,
     )
     if existing is not None:
@@ -760,10 +749,7 @@ def _battle_action_details(
         capture = capture_target
         if capture:
             try:
-                capture = any(
-                    getattr(ball, "quantity", 0) > 0
-                    for ball in get_item_bag().poke_balls
-                )
+                capture = any(getattr(ball, "quantity", 0) > 0 for ball in get_item_bag().poke_balls)
             except (AttributeError, RuntimeError, TypeError, ValueError, IndexError):
                 # A synthetic or transient action snapshot may not expose the
                 # bag. Preserve the encounter objective until an authoritative
@@ -1047,9 +1033,7 @@ def _trace_battle_replacement_boundary(event: str, battle_state: BattleState | N
         script_instruction = get_current_battle_script_instruction()
         controller_callbacks = tuple(_safe_callback(index) for index in range(4))
         game_state = get_game_state()
-        active_own = _battler_trace_summary(
-            getattr(getattr(battle_state, "own_side", None), "active_battler", None)
-        )
+        active_own = _battler_trace_summary(getattr(getattr(battle_state, "own_side", None), "active_battler", None))
         active_opponent = _battler_trace_summary(
             getattr(getattr(battle_state, "opponent", None), "active_battler", None)
         )
@@ -1158,10 +1142,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             trace=True,
             prefix="BATTLE_REPLACEMENT_DISPATCH:",
         )
-        if (
-            replacement_prompt_visible
-            and controller_callback in native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS)
-        ):
+        if replacement_prompt_visible and controller_callback in native_symbols(_TRAINER_REPLACEMENT_TEXT_CALLBACKS):
             # The optional-switch message is first owned by the battle text
             # printer.  Advance that message explicitly.  B is safe at this
             # boundary because the Yes/No prompt has not been handed to the
@@ -1209,10 +1190,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                         break
                     yield
             continue
-        if (
-            replacement_prompt_visible
-            and controller_callback == _TRAINER_REPLACEMENT_BUFFER_CALLBACK
-        ):
+        if replacement_prompt_visible and controller_callback == _TRAINER_REPLACEMENT_BUFFER_CALLBACK:
             # Emerald keeps PlayerBufferRunCommand installed while it owns
             # the replacement yes/no input. It does not transition through
             # PlayerHandleYesNoBox/Input on this path, so reproduce the
@@ -1234,12 +1212,8 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                         trace=True,
                     )
                     trainer_replacement_decision = None
-                if (
-                    trainer_replacement_decision is not None
-                    and (
-                        trainer_replacement_decision < 0
-                        or trainer_replacement_decision >= get_party_size()
-                    )
+                if trainer_replacement_decision is not None and (
+                    trainer_replacement_decision < 0 or trainer_replacement_decision >= get_party_size()
                 ):
                     diagnostic_print(
                         lambda: (
@@ -1252,7 +1226,11 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
 
                 _log_trainer_replacement_choice(
                     battle_state,
-                    None if trainer_replacement_decision is _TRAINER_REPLACEMENT_UNSET else trainer_replacement_decision,
+                    (
+                        None
+                        if trainer_replacement_decision is _TRAINER_REPLACEMENT_UNSET
+                        else trainer_replacement_decision
+                    ),
                     "TRAINER REPLACEMENT POLICY",
                 )
                 if trainer_replacement_decision is not None:
@@ -1291,10 +1269,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 button = "A"
                 trainer_replacement_buffer_step = None
             diagnostic_print(
-                lambda: (
-                    "BATTLE_REPLACEMENT_INPUT: "
-                    f"phase='buffer_prompt_navigation' button={button!r}"
-                ),
+                lambda: ("BATTLE_REPLACEMENT_INPUT: " f"phase='buffer_prompt_navigation' button={button!r}"),
                 trace=True,
                 prefix="BATTLE_REPLACEMENT_INPUT:",
             )
@@ -1345,10 +1320,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 continue
             if replacement_index < 0 or replacement_index >= get_party_size():
                 diagnostic_print(
-                    lambda: (
-                        "TRAINER_REPLACEMENT_PROMPT: "
-                        f"invalid_party_index={replacement_index!r} answer='No'"
-                    ),
+                    lambda: ("TRAINER_REPLACEMENT_PROMPT: " f"invalid_party_index={replacement_index!r} answer='No'"),
                     trace=True,
                 )
                 context.emulator.press_button("B")
@@ -1358,10 +1330,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             _log_trainer_replacement_choice(battle_state, replacement_index, "TRAINER REPLACEMENT POLICY")
             trainer_replacement_pokemon = _capture_party_member(replacement_index)
             diagnostic_print(
-                lambda: (
-                    "TRAINER_REPLACEMENT_PROMPT: "
-                    f"answer='Yes' replacement_party_index={replacement_index!r}"
-                ),
+                lambda: ("TRAINER_REPLACEMENT_PROMPT: " f"answer='Yes' replacement_party_index={replacement_index!r}"),
                 trace=True,
             )
             # The battle yes/no box opens with No selected in the Gen III
@@ -1458,8 +1427,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
             action, index = strategy.decide_turn_in_double_battle(battle_state, 1)
 
         elif get_battle_controller_callback(0) in _MOVE_MENU_CALLBACKS or (
-            battle_state.is_double_battle
-            and get_battle_controller_callback(2) in _MOVE_MENU_CALLBACKS
+            battle_state.is_double_battle and get_battle_controller_callback(2) in _MOVE_MENU_CALLBACKS
         ):
             context.emulator.press_button("B")
             yield
@@ -1488,10 +1456,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
         # battle boundary. A retry request deliberately uses the existing
         # SwitchToManual transport without changing bot mode or pressing a
         # battle button; the next frame rebuilds the live planner facts.
-        if (
-            action is TurnAction.SwitchToManual
-            and getattr(context, "battle_planner_retry_requested", False)
-        ):
+        if action is TurnAction.SwitchToManual and getattr(context, "battle_planner_retry_requested", False):
             context.battle_planner_retry_requested = False
             diagnostic_print(
                 lambda: (
@@ -1507,11 +1472,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
         if action is TurnAction.RotateLead:
             pending_switches = getattr(context, "battle_pending_switches", None)
             pending_for_battler = next(
-                (
-                    request
-                    for request in (pending_switches or ())
-                    if request.get("battler_index") == battler_index
-                ),
+                (request for request in (pending_switches or ()) if request.get("battler_index") == battler_index),
                 None,
             )
             if pending_for_battler is not None:
@@ -1520,7 +1481,9 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                     f"deferred switch until transaction {pending_for_battler.get('transaction_id')!r} "
                     f"to party slot {pending_for_battler.get('final_index')!r} is observed"
                 )
-                context.message = f"BATTLE REPLAN: waiting for switch transaction {pending_for_battler.get('transaction_id')!r}"
+                context.message = (
+                    f"BATTLE REPLAN: waiting for switch transaction {pending_for_battler.get('transaction_id')!r}"
+                )
                 diagnostic_print(
                     lambda: (
                         "BATTLE_SWITCH_RECONCILIATION: "
@@ -1566,8 +1529,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 f"battle-state change for {progress_guard.repetitions + 1} consecutive decisions"
             )
             context.message = (
-                "BATTLE SAFETY STOP: no observable progress after repeated identical actions; "
-                "manual review required"
+                "BATTLE SAFETY STOP: no observable progress after repeated identical actions; " "manual review required"
             )
             try:
                 _, _, _, action_label, _, _, active_name, opponent_name = _battle_action_details(
@@ -1577,11 +1539,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 action_label = f"{getattr(action, 'name', action)}({index!r})"
                 active_name = "unknown"
                 opponent_name = "unknown"
-            target_label = (
-                f"party slot {index}"
-                if action is TurnAction.RotateLead
-                else str(index)
-            )
+            target_label = f"party slot {index}" if action is TurnAction.RotateLead else str(index)
             print_battle_safety_stop(
                 action=action_label,
                 target=target_label,
@@ -1683,12 +1641,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
 
             case TurnAction.RotateLead:
                 requested_switch_index = index
-                if (
-                    not isinstance(index, int)
-                    or isinstance(index, bool)
-                    or index < 0
-                    or index >= get_party_size()
-                ):
+                if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index >= get_party_size():
                     reason = f"requested party slot {index!r} is outside the observed party"
                     _log_switch_resolution(
                         battle_state=battle_state,
@@ -1710,9 +1663,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                         )
                         yield
                         continue
-                    raise RuntimeError(
-                        f"Cannot switch in party slot #{index}: {reason}."
-                    )
+                    raise RuntimeError(f"Cannot switch in party slot #{index}: {reason}.")
 
                 active_indices = _active_party_indices(battle_state)
                 if index in active_indices:
@@ -1794,9 +1745,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                                 f"using {getattr(fallback, 'name', fallback)} instead"
                             )
                             if fallback is TurnAction.UseMove:
-                                yield from battle_action_use_move(
-                                    fallback, battler_index, fallback_index, battle_state
-                                )
+                                yield from battle_action_use_move(fallback, battler_index, fallback_index, battle_state)
                             elif fallback in (TurnAction.RunAway, SafariTurnAction.RunAway):
                                 yield from scroll_to_battle_action(3, battler_index > 1)
                                 context.emulator.press_button("A")
@@ -1809,9 +1758,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                             context.battle_decision_detail = (
                                 f"rejected party slot {index}; it is already active and no legal fallback was found"
                             )
-                            context.message = (
-                                f"BATTLE SWITCH GUARD: slot {index} is already active; no legal fallback"
-                            )
+                            context.message = f"BATTLE SWITCH GUARD: slot {index} is already active; no legal fallback"
                             context.set_manual_mode()
                             yield
                         continue
@@ -1829,8 +1776,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                     )
                     diagnostic_print(
                         lambda: (
-                            "BATTLE_SWITCH_REJECTED: "
-                            f"requested={index!r} reason='selector returned active slot'"
+                            "BATTLE_SWITCH_REJECTED: " f"requested={index!r} reason='selector returned active slot'"
                         ),
                         trace=True,
                     )
@@ -1877,9 +1823,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                 switch_rejection_reason = "strategy validator rejected the target"
                 validator = getattr(strategy, "is_switch_target_valid", None)
                 if planner_owned_actions:
-                    is_valid_switch, switch_rejection_reason = _mechanical_switch_validation(
-                        battle_state, index
-                    )
+                    is_valid_switch, switch_rejection_reason = _mechanical_switch_validation(battle_state, index)
                 elif not callable(validator):
                     # Third-party/legacy strategies may implement the
                     # original BattleStrategy contract without the optional
@@ -1940,10 +1884,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                             reason=switch_rejection_reason,
                         )
                         diagnostic_print(
-                            lambda: (
-                                "BATTLE_SWITCH_REPLANNED: "
-                                f"requested={index!r} replacement={fallback_index!r}"
-                            ),
+                            lambda: ("BATTLE_SWITCH_REPLANNED: " f"requested={index!r} replacement={fallback_index!r}"),
                             trace=True,
                         )
                         index = fallback_index
@@ -2001,9 +1942,7 @@ def handle_battle_action_selection(strategy: BattleStrategy) -> Generator:
                                 TurnAction.UseMoveAgainstRightSideOpponent,
                                 TurnAction.UseMoveAgainstPartner,
                             ):
-                                yield from battle_action_use_move(
-                                    fallback, battler_index, fallback_index, battle_state
-                                )
+                                yield from battle_action_use_move(fallback, battler_index, fallback_index, battle_state)
                             elif fallback is TurnAction.UseItem:
                                 yield from battle_action_use_item(battle_state, fallback_index, None, battler_index)
                             elif fallback is TurnAction.RunAway:
@@ -2335,8 +2274,7 @@ def battle_action_use_move(
         for _ in range(_BATTLE_MOVE_CALLBACK_TIMEOUT):
             if not (
                 get_main_battle_callback() in ("HandleTurnActionSelectionState", "sub_8012324")
-                and get_battle_controller_callback(battler_index)
-                not in _MOVE_MENU_CALLBACKS
+                and get_battle_controller_callback(battler_index) not in _MOVE_MENU_CALLBACKS
             ):
                 break
             context.emulator.press_button("A")
@@ -2354,11 +2292,7 @@ def battle_action_use_move(
     # Select move and target. The fourth cursor position is absent when the
     # active Pokémon knows fewer than four moves; pass the occupied slots to
     # the menu navigator so it never probes that empty position.
-    active_battler = (
-        battle_state.own_side.right_battler
-        if battler_index == 2
-        else battle_state.own_side.active_battler
-    )
+    active_battler = battle_state.own_side.right_battler if battler_index == 2 else battle_state.own_side.active_battler
     move_count = len(getattr(active_battler, "moves", ()))
     yield from scroll_to_move(
         move_index,

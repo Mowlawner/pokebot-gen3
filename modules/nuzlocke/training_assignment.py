@@ -36,6 +36,8 @@ class TrainingMember:
     support_reason: str = ""
     matchup_score: float = 0.0
     hp_ratio: float = 1.0
+    # How much the next boss fight leans on this member (``boss_plan.counter_weights``). Within the level band the counters train first.
+    boss_priority: float = 0.0
 
     @property
     def deficit(self) -> int:
@@ -63,8 +65,9 @@ def _trainable(member: TrainingMember) -> bool:
 
 
 def _rank(member: TrainingMember) -> tuple:
-    # The largest deficit first (the member that needs the most), then the best matchup, then the healthiest, then the lowest slot.
-    return (member.deficit, member.matchup_score, member.hp_ratio, -member.party_index)
+    # The boss's counters first (every member's target already sits inside the level band, so this only orders who reaches it first), then the
+    # largest deficit (the member that needs the most), then the best matchup, then the healthiest, then the lowest slot.
+    return (member.boss_priority, member.deficit, member.matchup_score, member.hp_ratio, -member.party_index)
 
 
 def release_reason(assignment: TrainingAssignment, member: TrainingMember | None) -> str | None:
@@ -90,7 +93,11 @@ def maintain(current: TrainingAssignment | None, members: Iterable[TrainingMembe
     if current is not None:
         why = release_reason(current, by_identity.get(current.identity))
         if why is None:
-            deck = [member for member in sorted(roster, key=_rank, reverse=True) if _trainable(member) and member.identity != current.identity]
+            deck = [
+                member
+                for member in sorted(roster, key=_rank, reverse=True)
+                if _trainable(member) and member.identity != current.identity
+            ]
             return AssignmentOutcome(current, deck[0].identity if deck else None, False, "standing assignment holds")
         note = f"released: {why}"
     ranked = [member for member in sorted(roster, key=_rank, reverse=True) if _trainable(member)]

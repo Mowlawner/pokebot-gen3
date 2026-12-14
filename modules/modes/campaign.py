@@ -76,7 +76,7 @@ from modules.overworld import (
     trainer_hazard_locations,
 )
 from modules.interaction_state import InteractionPhase, observe_interaction
-from modules.player import get_player_avatar, player_avatar_is_controllable
+from modules.player import get_player_avatar, get_player_location, player_avatar_is_controllable
 from modules.memory import GameState, get_game_state
 from modules.pokemon_party import get_party
 from modules.pokemon import get_species_by_index
@@ -99,7 +99,13 @@ from modules.navigation import (
     TrainerRouteRisk,
 )
 from modules.stutter_trace import suppress_background_instrumentation
-from modules.world_navigation import get_world_map_graph
+from modules.world_navigation import (
+    PlanningRoutePending,
+    get_world_map_graph,
+    planning_pass,
+    planning_pass_mode,
+    planning_tables_ready,
+)
 from modules.modes.util.map import pokemon_center_candidates
 from modules.battle_strategies.nuzlocke_level_balancing import (
     EmeraldIntroRivalBattleStrategy,
@@ -134,7 +140,6 @@ from modules.trainer_checkpoints import (
 )
 from modules.nuzlocke.trainer_preparation import build_exp_budget, projected_trainer_experience
 from modules.trainer_readiness import assess_live_trainer_checkpoint, live_storage_readiness_members
-
 
 _RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS = 4000
 # Recovery is a safety action.  It may spend longer composing a known Center
@@ -192,15 +197,16 @@ def _advisory_route_cooldown(consecutive_timeouts: int) -> float:
     count = max(0, int(consecutive_timeouts))
     if count >= _ADVISORY_ROUTE_GIVE_UP_AFTER:
         return _ADVISORY_ROUTE_GIVE_UP_COOLDOWN_SECONDS
-    return min(_ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS * (2 ** max(0, count - 1)), _ADVISORY_ROUTE_COOLDOWN_CEILING_SECONDS)
+    return min(
+        _ADVISORY_ROUTE_RETRY_COOLDOWN_SECONDS * (2 ** max(0, count - 1)), _ADVISORY_ROUTE_COOLDOWN_CEILING_SECONDS
+    )
 
 
 def _campaign_goal_owns_trainer_exposure(goal) -> bool:
     """Return whether the tactical loop stages a concrete trainer battle."""
 
     return isinstance(goal, EngageTrainer) or (
-        isinstance(goal, NavigationGoal)
-        and isinstance(getattr(goal, "target", None), EngageTrainer)
+        isinstance(goal, NavigationGoal) and isinstance(getattr(goal, "target", None), EngageTrainer)
     )
 
 
@@ -577,10 +583,7 @@ def _known_trainers_on_route(overworld, readiness_goal, route_analysis) -> tuple
             )
             if isinstance(location, tuple) and len(location) == 2
         )
-        route_hazards = {
-            (getattr(location[0], "value", location[0]), location[1])
-            for location in hazard_locations
-        }
+        route_hazards = {(getattr(location[0], "value", location[0]), location[1]) for location in hazard_locations}
         hazard_intersection = route_hazards.intersection(route_locations)
         if not hazard_intersection:
             # IGNORE explicitly permits the route to approach the trainer.
@@ -618,7 +621,10 @@ def _known_trainers_on_route(overworld, readiness_goal, route_analysis) -> tuple
             script_symbol=_trainer_script_for_id(overworld, trainer_id),
         )
         if checkpoint is not None and not _checkpoint_is_cleared(campaign_facts, checkpoint):
-            reached = min((route_order[location] for location in hazard_intersection if location in route_order), default=len(route_order))
+            reached = min(
+                (route_order[location] for location in hazard_intersection if location in route_order),
+                default=len(route_order),
+            )
             found.append((reached, trainer_id))
 
     if found:
@@ -647,10 +653,13 @@ def _known_trainers_on_route(overworld, readiness_goal, route_analysis) -> tuple
             )
             if trainer is None and not matching_triggers:
                 continue
-            if trainer_checkpoint_for_source(
-                trainer_id,
-                script_symbol=_trainer_script_for_id(overworld, trainer_id),
-            ) is not None:
+            if (
+                trainer_checkpoint_for_source(
+                    trainer_id,
+                    script_symbol=_trainer_script_for_id(overworld, trainer_id),
+                )
+                is not None
+            ):
                 return (trainer_id,)
     return ()
 
@@ -718,7 +727,9 @@ def clear_trainer_floors() -> None:
     _trainer_floor_by_objective.clear()
 
 
-def _remember_trainer_floor(objective, trainer_checkpoint, trainer_readiness, trainer_engagement_required, *, now: float | None = None) -> None:
+def _remember_trainer_floor(
+    objective, trainer_checkpoint, trainer_readiness, trainer_engagement_required, *, now: float | None = None
+) -> None:
     """Keep the HP ratio the trainer ahead needs, from this pass's readiness, for the next pass's recovery planning.
 
     Recovery is planned BEFORE the trainer's readiness is computed in the same pass, and a heal the trainer needs must be planned as critical
@@ -807,14 +818,29 @@ def _sticky_forget_reason(trainer_id, since, overworld, now) -> str | None:
         None,
     )
     return (
-        "expired" if now - since > _STICKY_ENGAGEMENT_SECONDS
-        else "unparsed" if parsed is None
-        else "on_the_trainers_map" if current_map == parsed[0] and _trainer_reachable_from_here(overworld, trainer_id)
-        else "no_trainer_fact" if fact is None
-        else "defeated" if _trainer_checkpoint_is_defeated(fact)
-        else "declined" if trainer_engagement_declined(trainer_id)
-        else "unreachable" if _trainer_is_excluded_as_unreachable(trainer_id)
-        else None
+        "expired"
+        if now - since > _STICKY_ENGAGEMENT_SECONDS
+        else (
+            "unparsed"
+            if parsed is None
+            else (
+                "on_the_trainers_map"
+                if current_map == parsed[0] and _trainer_reachable_from_here(overworld, trainer_id)
+                else (
+                    "no_trainer_fact"
+                    if fact is None
+                    else (
+                        "defeated"
+                        if _trainer_checkpoint_is_defeated(fact)
+                        else (
+                            "declined"
+                            if trainer_engagement_declined(trainer_id)
+                            else "unreachable" if _trainer_is_excluded_as_unreachable(trainer_id) else None
+                        )
+                    )
+                )
+            )
+        )
     )
 
 
@@ -886,7 +912,9 @@ def _apply_sticky_engagement(objective, overworld, selected, *, now: float | Non
 _last_reported_trainer_goal: tuple | None = None
 
 
-def _report_trainer_goal_source(overworld, selected, *, route_trainer_id, promoted_risk_trainer_id, static_facts, objective) -> None:
+def _report_trainer_goal_source(
+    overworld, selected, *, route_trainer_id, promoted_risk_trainer_id, static_facts, objective
+) -> None:
     """Say, when the selected route trainer changes, which source chose it (a diagnostic only; it changes nothing).
 
     Supervised run 114853 flipped between two trainers' goals at a warp for 4 minutes and the log could not say why one of them, a defeated
@@ -938,10 +966,7 @@ def _static_route_trainer_facts(overworld, route_analysis) -> tuple:
             # Resolve the checkpoint facts from the same static object table
             # used by perception. This also keeps the ROM trainer catalog and
             # the route hazard identity on one stable map/local-object ID.
-            map_facts = {
-                fact.trainer_affordance_id: fact
-                for fact in trainer_checkpoints_for_map(map_id)
-            }
+            map_facts = {fact.trainer_affordance_id: fact for fact in trainer_checkpoints_for_map(map_id)}
             from modules.map import get_map_metadata
 
             metadata = get_map_metadata(map_id)
@@ -1184,8 +1209,7 @@ def _mandatory_trainer_on_outbound_map(overworld, readiness_goal, route_analysis
     if len(corridor_maps) <= 2 and current_map != target_map:
         try:
             corridor_maps.update(
-                getattr(map_id, "value", map_id)
-                for map_id in get_world_map_graph().route(current_map, target_map).maps
+                getattr(map_id, "value", map_id) for map_id in get_world_map_graph().route(current_map, target_map).maps
             )
         except (AttributeError, KeyError, RuntimeError, TypeError, ValueError):
             # An unavailable static graph is unknown evidence. Do not turn it
@@ -1273,6 +1297,103 @@ def _training_declined_needs_recovery(outcome, intent, wild, party) -> bool:
 _BOSS_ASSESSMENT_WAIT_SECONDS = 180.0
 
 
+def _boss_cap_crossing_text(checkpoint) -> str:
+    """Who would pass the level cap on the first experience of the boss fight (allowed, and a valid option); empty when unknown."""
+
+    try:
+        from modules.battle_strategies.nuzlocke_level_balancing import _active_level_cap
+        from modules.nuzlocke.boss_plan import cap_crossing_options
+        from modules.nuzlocke.experience import gen3_battle_experience_reward
+        from modules.nuzlocke.level_cap import experience_remaining_in_cap
+
+        cap = _active_level_cap()
+        roster = tuple(getattr(checkpoint, "party", ()) or ())
+        if cap is None or not roster:
+            return ""
+        first = roster[0]
+        reward = gen3_battle_experience_reward(
+            int(getattr(first.species, "base_experience_yield", 0) or 0), int(first.level), trainer_battle=True
+        )
+        members = [
+            (
+                index,
+                str(getattr(p, "nickname", None) or p.species.name),
+                int(p.level),
+                experience_remaining_in_cap(p, cap),
+            )
+            for index, p in enumerate(get_party())
+            if not getattr(p, "is_egg", False) and getattr(p, "current_hp", 0) > 0
+        ]
+        return "; ".join(
+            f"{o.name} L{o.level} room {o.room} < first KO ~{o.first_reward}"
+            for o in cap_crossing_options(members, cap, reward)
+        )
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return ""
+
+
+def _count_wild_battle_experience(*, begin: bool) -> None:
+    """Feed the training stall tracker one wild battle (its experience before and after), so a flee loop can be seen and released. Never raises."""
+
+    try:
+        from modules.nuzlocke import training_ceiling
+
+        total = sum(int(pokemon.total_exp) for pokemon in get_party() if not getattr(pokemon, "is_egg", False))
+        if begin:
+            training_ceiling.shared_tracker.begin(total)
+        else:
+            training_ceiling.shared_tracker.end(total)
+    except Exception:  # an aid: a battle boundary must never fail on it
+        return
+
+
+def _log_boss_plan(objective_id, checkpoint, readiness) -> None:
+    """Log who leads, who answers each boss Pokémon and who is the fallback (``CAMPAIGN_BOSS_PLAN``); how the fight then went is in the battle plan log."""
+
+    try:
+        from modules.nuzlocke.boss_plan import build_boss_plan
+
+        members = {
+            index: (str(getattr(getattr(p, "species", None), "name", "?")), int(getattr(p, "level", 0) or 0))
+            for index, p in enumerate(get_party())
+        }
+        from dataclasses import replace
+
+        from modules.battle_strategies.nuzlocke_level_balancing import boss_lead_decision
+
+        # One lead decision (``nuzlocke.boss_lead``): the plan, the readiness and the field lead all follow it.
+        decision = boss_lead_decision(objective_id, readiness, checkpoint)
+        plan = build_boss_plan(
+            str(objective_id), readiness, tuple(getattr(checkpoint, "party", ()) or ()), members, decision
+        )
+        if plan is None:
+            return
+        if decision is not None and decision.lead is not None:
+            try:
+                readiness = replace(readiness, lead_party_index=decision.lead, lead_name=decision.lead_name)
+                if getattr(context, "campaign_trainer_readiness", None) is not None:
+                    context.campaign_trainer_readiness = readiness
+            except TypeError:
+                pass
+        context.campaign_boss_plan = plan
+        # Kept apart from ``campaign_trainer_readiness``: the next campaign refresh clears that one (the boss is no route trainer), and the
+        # fight's plan hint (``battle_planner._readiness_plan_hint``) reads this one when the other is gone.
+        context.campaign_boss_readiness = readiness
+        crossing = _boss_cap_crossing_text(checkpoint)
+        from modules.state_capture import capture_boss_plan_state
+
+        capture_boss_plan_state(objective_id, plan.describe() + "|" + plan.describe_lead())
+        print_always(
+            lambda: (
+                f"CAMPAIGN_BOSS_PLAN: objective={objective_id!r} lead={plan.describe_lead()} uncovered={plan.uncovered!r} "
+                f"no_fallback={plan.single_points_of_failure!r} plan=[{plan.describe()}] cap_crossing=[{crossing}] "
+                f"lead_decision=[{decision.describe() if decision is not None else 'none'}]"
+            )
+        )
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+
+
 def _await_boss_assessment_for_lead(objective):
     """Make the boss's own readiness assessment available to the lead choice, waiting for it (bounded).
 
@@ -1316,6 +1437,7 @@ def _await_boss_assessment_for_lead(objective):
             if tuple(getattr(readiness, "lead_assessments", ()) or ()):
                 context.campaign_trainer_checkpoint = checkpoint
                 context.campaign_trainer_readiness = readiness
+                _log_boss_plan(objective_id, checkpoint, readiness)
                 print_always(
                     lambda: (
                         "CAMPAIGN_BOSS_LEAD_ASSESSMENT: "
@@ -1371,11 +1493,77 @@ def _hazard_may_not_own_boss_preparation(trainer_id, route_analysis=None) -> boo
     return declinable
 
 
-def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, exclude_trainer_ids=frozenset()):
+def _current_map_value():
+    try:
+        location = get_player_location()
+        return tuple(getattr(location[0], "value", location[0]))
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+
+
+def _arrival_lead_due(objective_id, current_map, checked) -> bool:
+    """Whether the player has just arrived on the map an ``obtain_encounter:<group>:<number>`` objective hunts, and the lead was not re-chosen there yet."""
+
+    if not isinstance(objective_id, str) or not objective_id.startswith("obtain_encounter:") or current_map is None:
+        return False
+    try:
+        _, group, number = objective_id.split(":")
+        target = (int(group), int(number))
+    except ValueError:
+        return False
+    return tuple(current_map) == target and checked != (objective_id, tuple(current_map))
+
+
+def _engage_all_trainers() -> bool:
+    """Config ``nuzlocke_rules.trainer_policy``: ``engage`` (the default) fights every reachable trainer the planner rates safe."""
+
+    try:
+        return getattr(context.config.nuzlocke_rules, "trainer_policy", "engage") == "engage"
+    except (AttributeError, TypeError):
+        return True
+
+
+def _hunt_readiness_of(trainer_id):
+    """The planner's readiness verdict for one reachable trainer against the party as it stands now (``None`` when it cannot be assessed)."""
+
+    try:
+        checkpoint = next(
+            (
+                fact
+                for fact in tuple(getattr(context, "campaign_trainer_facts", ()) or ())
+                if trainer_ids_match(getattr(fact, "trainer_affordance_id", None), trainer_id)
+            ),
+            None,
+        ) or trainer_checkpoint_for_id(trainer_id)
+        if checkpoint is None:
+            # A trainer outside the camera has no live object or script: the ROM's static map template resolves the same roster. Without this
+            # fallback Sammy (Viridian Forest, local id 5) read "no readiness assessment is available" and was deferred for the whole run,
+            # then cut the only way out of the Forest (supervised run 160054).
+            from modules.trainer_checkpoints import trainer_checkpoint_for_route_risk
+
+            checkpoint = trainer_checkpoint_for_route_risk(trainer_id)
+        if checkpoint is None or not getattr(checkpoint, "party", ()):
+            return None
+        return assess_live_trainer_checkpoint(
+            checkpoint,
+            get_party(),
+            expected_exp=projected_trainer_experience(checkpoint),
+            pc_candidates=_pc_trainer_readiness_candidates(),
+        )
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return None
+
+
+def _trainer_risk_selected_for_engagement(
+    route_analysis, readiness_policy, exclude_trainer_ids=frozenset(), readiness_of=None
+):
     """Choose the strongest route risk promoted by campaign policy.
 
     ``exclude_trainer_ids`` drops trainers the objective itself owns: a scripted battle's own trainer is the
     objective, not a route risk to prepare for first.
+
+    Under ``trainer_policy: engage`` every known risk is a candidate; the ones the route does not require are taken only when ``readiness_of``
+    rates them READY and are otherwise deferred (``CAMPAIGN_TRAINER_HUNT``), see ``trainer_hunt``.
     """
 
     if route_analysis is None:
@@ -1397,15 +1585,41 @@ def _trainer_risk_selected_for_engagement(route_analysis, readiness_policy, excl
         "unavoidable": 3,
         "imminent": 4,
     }
-    selected = max(
+    ranked = sorted(
         candidates,
         key=lambda risk: (
             order.get(getattr(getattr(risk, "avoidability", None), "value", None), -1),
             -(getattr(risk, "detour", None) or 0),
             str(getattr(risk, "trainer_id", "")),
         ),
+        reverse=True,
     )
-    return getattr(selected, "trainer_id", None)
+    from modules.nuzlocke.trainer_hunt import select_engagement
+
+    def log(decision) -> None:
+        log_once(
+            ("trainer_hunt", decision.trainer_id, decision.action, decision.reason),
+            f"CAMPAIGN_TRAINER_HUNT: decision={decision.action!r} trainer={decision.trainer_id!r} reason={decision.reason!r}",
+        )
+
+    selected = select_engagement(
+        ranked,
+        is_optional=getattr(readiness_policy, "trainer_risk_is_optional", lambda _: False),
+        readiness_of=readiness_of or (lambda _trainer_id: None),
+        declined=trainer_engagement_declined,
+        log=log,
+    )
+    chosen = getattr(selected, "trainer_id", None)
+    # Remembered for the boss-preparation ownership rule below: a trainer the planner has just rated safe to fight is not a mere hazard.
+    _hunt_state["engaged"] = (
+        chosen
+        if chosen is not None and getattr(readiness_policy, "trainer_risk_is_optional", lambda _: False)(selected)
+        else None
+    )
+    return chosen
+
+
+_hunt_state: dict = {"engaged": None}
 
 
 def _scripted_route_evidence_risks(overworld, objective=None) -> tuple[TrainerRouteRisk, ...]:
@@ -1418,8 +1632,14 @@ def _scripted_route_evidence_risks(overworld, objective=None) -> tuple[TrainerRo
     evidence = getattr(context, "campaign_scripted_route", None)
     if evidence is None:
         return ()
-    # Travel evidence (a map target whose every exit was cut under AVOID) applies to any objective; the scripted kind
-    # only to an objective that owns a story battle.
+    # Travel evidence (a map target whose every exit was cut under AVOID) applies to any MANDATORY objective (a boss, a story gate, the way out); the
+    # scripted kind only to an objective that owns a story battle. An optional objective (preparation, an encounter hunt, a pickup) never turns a
+    # trainer into a required fight: supervised run 181116 promoted Forest trainer 5 for a Poké Ball pickup, readiness failed, preparation took over,
+    # the pickup was re-selected, and the two swapped for 140k frames.
+    from modules.nuzlocke.campaign_controller import _objective_is_optional_work
+
+    if _objective_is_optional_work(getattr(objective, "objective_id", None)):
+        return ()
     if not (getattr(evidence, "travel", False) or _objective_owns_scripted_trainer_battle(objective)):
         return ()
     from modules.nuzlocke.resource_runtime import _cleared_trainer_ids
@@ -1448,9 +1668,7 @@ def _encounter_stage_route_risks(overworld, objective=None) -> tuple[TrainerRout
     if evidence is None:
         return ()
     evidence_reason = str(getattr(evidence, "reason", ""))
-    if not getattr(evidence, "blocked", False) and not evidence_reason.startswith(
-        "forced_trainer_exposure:"
-    ):
+    if not getattr(evidence, "blocked", False) and not evidence_reason.startswith("forced_trainer_exposure:"):
         return ()
     current_map = getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None))
     evidence_map = getattr(getattr(evidence, "current_map", None), "value", getattr(evidence, "current_map", None))
@@ -1468,11 +1686,7 @@ def _encounter_stage_route_risks(overworld, objective=None) -> tuple[TrainerRout
         risks.append(
             TrainerRouteRisk(
                 trainer_id=trainer_id,
-                avoidability=(
-                    TrainerAvoidability.UNAVOIDABLE
-                    if forced_exposure
-                    else TrainerAvoidability.UNKNOWN
-                ),
+                avoidability=(TrainerAvoidability.UNAVOIDABLE if forced_exposure else TrainerAvoidability.UNKNOWN),
                 exposed_on_normal_route=True,
                 confidence="known" if forced_exposure else "unknown",
                 reason=(
@@ -1630,16 +1844,12 @@ def _merge_route_trainer_facts(overworld, visible_facts, route_analysis, additio
             if _trainer_checkpoint_is_defeated(checkpoint):
                 continue
             identity = trainer_checkpoint_identity(checkpoint)
-            facts_by_identity[identity] = merge_trainer_checkpoints(
-                facts_by_identity.get(identity), checkpoint
-            )
+            facts_by_identity[identity] = merge_trainer_checkpoints(facts_by_identity.get(identity), checkpoint)
     for checkpoint in tuple(additional_facts or ()):
         if _trainer_checkpoint_is_defeated(checkpoint):
             continue
         identity = trainer_checkpoint_identity(checkpoint)
-        facts_by_identity[identity] = merge_trainer_checkpoints(
-            facts_by_identity.get(identity), checkpoint
-        )
+        facts_by_identity[identity] = merge_trainer_checkpoints(facts_by_identity.get(identity), checkpoint)
     return tuple(
         sorted(
             facts_by_identity.values(),
@@ -1660,8 +1870,7 @@ def _remember_campaign_trainer_fact(checkpoint) -> tuple:
     merged = {
         trainer_checkpoint_identity(fact): fact
         for fact in existing
-        if getattr(fact, "checkpoint_id", None) is not None
-        and not _trainer_checkpoint_is_defeated(fact)
+        if getattr(fact, "checkpoint_id", None) is not None and not _trainer_checkpoint_is_defeated(fact)
     }
     if getattr(checkpoint, "checkpoint_id", None) is not None and not _trainer_checkpoint_is_defeated(checkpoint):
         identity = trainer_checkpoint_identity(checkpoint)
@@ -1683,9 +1892,8 @@ def _is_map_traversal_readiness_goal(goal) -> bool:
     """Return whether readiness should inspect the route for trainer hazards."""
 
     target = getattr(goal, "target", goal)
-    return (
-        getattr(getattr(target, "kind", None), "name", None) in {"MAP", "LOCATION", "INTERACTION"}
-        or isinstance(target, (ReachLocation, ReachWarp))
+    return getattr(getattr(target, "kind", None), "name", None) in {"MAP", "LOCATION", "INTERACTION"} or isinstance(
+        target, (ReachLocation, ReachWarp)
     )
 
 
@@ -1741,9 +1949,7 @@ def _report_scripted_trainer_readiness(
 def _objective_owns_scripted_trainer_battle(objective) -> bool:
     """Return whether the objective's capability owns a story battle scene."""
 
-    return bool(
-        getattr(getattr(objective, "resource_policy", None), "mandatory_battle", False)
-    )
+    return bool(getattr(getattr(objective, "resource_policy", None), "mandatory_battle", False))
 
 
 class _RoutePlanningBudget:
@@ -1971,9 +2177,7 @@ class _SingleFlightBackgroundPlanner:
                 current_domain = self._key_domain(key)
                 other_domain = self._key_domain(other_key)
                 domain_owner_must_harvest = (
-                    other_domain is not None
-                    and current_domain != other_domain
-                    and priority >= other["priority"]
+                    other_domain is not None and current_domain != other_domain and priority >= other["priority"]
                 )
                 if not domain_owner_must_harvest:
                     self._harvest(other_key, other)
@@ -2047,8 +2251,10 @@ class _SingleFlightBackgroundPlanner:
             value = None
             error = caught
         self._jobs.pop(key, None)
-        if error is not None and job.get("timeout_requested", False) and not job.get(
-            "terminal_timeout_reported", False
+        if (
+            error is not None
+            and job.get("timeout_requested", False)
+            and not job.get("terminal_timeout_reported", False)
         ):
             self._emit_cancellation(
                 key=key,
@@ -2192,6 +2398,27 @@ def _report_incoherent_position(overworld) -> None:
         pass
 
 
+def _require_planning_route_tables(state) -> None:
+    """Raise ``PlanningRoutePending`` (requesting the builds) when an asynchronous planning pass would need a route table from the player's tile
+    that is not built yet: with and without Surf, the two sets ``_walkable_route`` asks for. Nothing to check outside an ``"async"`` pass.
+    """
+
+    if planning_pass_mode() != "async":
+        return
+    try:
+        if not state.coordinates.is_known or not state.raw_map.is_known:
+            return
+        from modules.nuzlocke.walking_capabilities import walking_capabilities
+
+        source_map = state.raw_map.value
+        coordinate = tuple(state.coordinates.value)
+        capabilities = frozenset(walking_capabilities(state))
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return  # the planner itself decides what an unreadable position means
+    if not planning_tables_ready(source_map, coordinate, (capabilities, capabilities | {"surf"})):
+        raise PlanningRoutePending(f"route tables from {source_map!r} {coordinate!r} are still being built")
+
+
 class CampaignProgressionMode(BotMode):
     """Bot mode that delegates each frame to observation-driven campaign planning."""
 
@@ -2253,9 +2480,7 @@ class CampaignProgressionMode(BotMode):
             (
                 entry.move
                 for entry in getattr(getattr(species, "learnset", None), "level_up", ())
-                if entry.level > level
-                and entry.move.name not in target_moves
-                and entry.move.name not in banned_moves
+                if entry.level > level and entry.move.name not in target_moves and entry.move.name not in banned_moves
             ),
             None,
         )
@@ -2292,10 +2517,13 @@ class CampaignProgressionMode(BotMode):
         context.message = "Whiteout recovered; replacing the fainted party from the PC."
         return True
 
+    # While the campaign is complete the mode idles and re-evaluates this often (frames; about 4 s at 1x).
+    COMPLETE_RECHECK_FRAMES = 240
+
     def __init__(self):
         """Create the campaign controller and readiness scheduler."""
 
-        self._readiness_policy = CampaignReadinessPolicy()
+        self._readiness_policy = CampaignReadinessPolicy(engage_all_trainers=_engage_all_trainers())
         self._readiness_scheduler = ReadinessObservationScheduler(
             self._readiness_input,
             self._cheap_readiness_context,
@@ -2447,7 +2675,11 @@ class CampaignProgressionMode(BotMode):
             )
             self._campaign_selection_key = None
             self._campaign_selection = None
-        selection = plan_campaign(state)
+        with planning_pass():
+            # The planner's port-checked routes start from the player's tile; while their tables are still building the whole pass waits
+            # (``PlanningRoutePending``, handled by the controller), instead of searching them one destination at a time on this thread.
+            _require_planning_route_tables(state)
+            selection = plan_campaign(state)
         self._campaign_selection_key = key
         self._campaign_selection = selection
         return selection
@@ -2469,7 +2701,9 @@ class CampaignProgressionMode(BotMode):
             context.campaign_recovery_research_requested = False
             self._recovery_failed_state = None
             self._recovery_retry_not_before = None
-            if getattr(self, "_prepared_recovery_request", None) is not None and hasattr(self._prepared_recovery_request, "key"):
+            if getattr(self, "_prepared_recovery_request", None) is not None and hasattr(
+                self._prepared_recovery_request, "key"
+            ):
                 planner.discard(("recovery", self._prepared_recovery_request.key))
             self._prepared_recovery_request = None
         retry_gate = getattr(self, "_recovery_retry_not_before", None)
@@ -2558,7 +2792,7 @@ class CampaignProgressionMode(BotMode):
         # resets it.
         timeouts = getattr(self, "_recovery_consecutive_timeouts", 0)
         recovery_budget = min(
-            _RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS * (2 ** timeouts),
+            _RECOVERY_ROUTE_SEARCH_TIMEOUT_SECONDS * (2**timeouts),
             _RECOVERY_ROUTE_SEARCH_TIMEOUT_CEILING_SECONDS,
         )
         status, result, error = planner.poll(
@@ -2569,11 +2803,7 @@ class CampaignProgressionMode(BotMode):
         )
         if status == "pending":
             elapsed_getter = getattr(planner, "elapsed_seconds", None)
-            elapsed_seconds = (
-                elapsed_getter(("recovery", prepared.key))
-                if callable(elapsed_getter)
-                else None
-            )
+            elapsed_seconds = elapsed_getter(("recovery", prepared.key)) if callable(elapsed_getter) else None
             calculation_panel_key = ("pending", prepared.key)
             if calculation_panel_key != getattr(self, "_last_recovery_calculation_panel_key", None):
                 self._last_recovery_calculation_panel_key = calculation_panel_key
@@ -2654,8 +2884,7 @@ class CampaignProgressionMode(BotMode):
                     candidate_diagnostics=destination_diagnostics,
                 )
             candidate_search_incomplete = any(
-                getattr(item, "outcome", None) in {"pruned", "pending", "timed_out"}
-                for item in destination_diagnostics
+                getattr(item, "outcome", None) in {"pruned", "pending", "timed_out"} for item in destination_diagnostics
             )
             if timed_out or candidate_search_incomplete:
                 planner.discard(("recovery", prepared.key))
@@ -2700,15 +2929,10 @@ class CampaignProgressionMode(BotMode):
                 start=getattr(prepared, "location", None),
                 destination=getattr(result, "center_location", None),
                 source_id=getattr(getattr(result, "healing_source", None), "source_id", None),
-                route_actions=(
-                    len(getattr(selected_route, "actions", ()))
-                    if selected_route is not None
-                    else None
-                ),
+                route_actions=(len(getattr(selected_route, "actions", ())) if selected_route is not None else None),
                 route_cost=getattr(selected_metrics, "total_route_cost", None),
                 detail=(
-                    "partial recovery route calculated after candidate timeout; "
-                    "awaiting campaign controller mount"
+                    "partial recovery route calculated after candidate timeout; " "awaiting campaign controller mount"
                     if getattr(result, "calculation_timed_out", False)
                     else "recovery route calculated; awaiting campaign controller mount"
                 ),
@@ -2718,7 +2942,12 @@ class CampaignProgressionMode(BotMode):
         if destination_panel_key != self._last_recovery_destination_panel_key:
             self._last_recovery_destination_panel_key = destination_panel_key
             print_recovery_destinations(destination_diagnostics)
-        if not critical and anchor is not None and getattr(result, "center_available", False) and not getattr(result, "calculation_timed_out", False):
+        if (
+            not critical
+            and anchor is not None
+            and getattr(result, "center_available", False)
+            and not getattr(result, "calculation_timed_out", False)
+        ):
             self._recovery_reusable = (anchor[:2], time.monotonic(), result)
         else:
             self._recovery_reusable = None
@@ -2808,9 +3037,7 @@ class CampaignProgressionMode(BotMode):
         active_loop = getattr(context, "active_agent_control_loop", None)
         active_loop_goal = getattr(active_loop, "_goal", None)
         tactical_owner_goal = (
-            active_loop_goal
-            if _campaign_goal_owns_trainer_exposure(active_loop_goal)
-            else tactical_goal
+            active_loop_goal if _campaign_goal_owns_trainer_exposure(active_loop_goal) else tactical_goal
         )
         trainer_owner_id = _campaign_trainer_id(tactical_owner_goal)
         trainer_checkpoint = trainer_checkpoint_for_id(trainer_owner_id)
@@ -2836,11 +3063,15 @@ class CampaignProgressionMode(BotMode):
 
         planner = getattr(self, "_background_route_planner", None)
         if planner is None:
-            return RouteCostAnalyzer(
-                world,
-                graph=graph,
-                max_expansions=_RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS,
-            ).analyze(start, goal, candidates), False, False
+            return (
+                RouteCostAnalyzer(
+                    world,
+                    graph=graph,
+                    max_expansions=_RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS,
+                ).analyze(start, goal, candidates),
+                False,
+                False,
+            )
 
         # Tactical navigation has priority over campaign diagnostics. On the
         # first readiness pass the tactical generator has not been mounted
@@ -2851,16 +3082,9 @@ class CampaignProgressionMode(BotMode):
         tactical_owner_mounted = active_loop is not None and (
             tactical_goal is None or active_loop_goal == tactical_goal
         )
-        if (
-            tactical_goal is not None
-            and not tactical_owner_mounted
-            and not allow_without_tactical_owner
-        ):
+        if tactical_goal is not None and not tactical_owner_mounted and not allow_without_tactical_owner:
             diagnostic_print(
-                lambda: (
-                    "CAMPAIGN_RECOVERY_ROUTE_ANALYSIS: "
-                    "state='deferred' reason='tactical_loop_mount_pending'"
-                ),
+                lambda: ("CAMPAIGN_RECOVERY_ROUTE_ANALYSIS: " "state='deferred' reason='tactical_loop_mount_pending'"),
                 trace=True,
                 prefix="CAMPAIGN_RECOVERY_ROUTE_ANALYSIS",
             )
@@ -2873,8 +3097,7 @@ class CampaignProgressionMode(BotMode):
         if navigation_background_search_active():
             diagnostic_print(
                 lambda: (
-                    "CAMPAIGN_RECOVERY_ROUTE_ANALYSIS: "
-                    "state='deferred' reason='tactical_navigation_search_active'"
+                    "CAMPAIGN_RECOVERY_ROUTE_ANALYSIS: " "state='deferred' reason='tactical_navigation_search_active'"
                 ),
                 trace=True,
                 prefix="CAMPAIGN_RECOVERY_ROUTE_ANALYSIS",
@@ -2921,10 +3144,10 @@ class CampaignProgressionMode(BotMode):
         owner_checkpoint = getattr(trainer_checkpoint, "checkpoint_id", None)
         diagnostic_edge = (start, getattr(getattr(goal, "target", goal), "target_map", None), len(candidates))
         operation = lambda budget: RouteCostAnalyzer(
-                world,
-                graph=graph,
-                max_expansions=_RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS,
-            ).analyze(start, goal, candidates, cancel_check=budget.check)
+            world,
+            graph=graph,
+            max_expansions=_RECOVERY_ROUTE_ANALYSIS_MAX_EXPANSIONS,
+        ).analyze(start, goal, candidates, cancel_check=budget.check)
         pending = getattr(self, "_pending_route_analysis", None)
         if pending is not None and pending["key"] != key:
             # A changed map, objective, or trainer hazard envelope invalidates
@@ -3267,9 +3490,7 @@ class CampaignProgressionMode(BotMode):
                 prefix="CAMPAIGN_TRAINER_FACTS",
             )
         trainer_target = (
-            getattr(readiness_goal, "target", None)
-            if not isinstance(readiness_goal, EngageTrainer)
-            else readiness_goal
+            getattr(readiness_goal, "target", None) if not isinstance(readiness_goal, EngageTrainer) else readiness_goal
         )
         if isinstance(trainer_target, EngageTrainer):
             trainer_engagement_required = True
@@ -3507,16 +3728,20 @@ class CampaignProgressionMode(BotMode):
         # check is eligible.
         # Only observe recovery when the policy could want it: the same benefit test, against the road toward this objective (its
         # trainers are not known yet, so this is the road without them; the policy re-judges with everything once recovery is known).
-        opportunistic_recovery_needed = resource_observation_valid and heal_benefit(
-            supplies_from_resources(resources.party),
-            _route_difficulty_for_readiness(objective, None, False),
-        ).should_heal
+        opportunistic_recovery_needed = (
+            resource_observation_valid
+            and heal_benefit(
+                supplies_from_resources(resources.party),
+                _route_difficulty_for_readiness(objective, None, False),
+            ).should_heal
+        )
         # An explicit request (the money routine wants the party healed before a funding fight; a battle policy declined a fight) must
         # get its recovery route observed even when the real-difficulty test says the party does not need healing: the controller can only
         # force the recovery once it knows the route. Without this the funding gate waited for a recovery that was never computed
         # (run 20: 61 requests in 18 s, then the no-progress stop).
         explicit_recovery_requested = bool(
-            resource_observation_valid and getattr(getattr(self, "controller", None), "_wild_battle_recovery_pending", False)
+            resource_observation_valid
+            and getattr(getattr(self, "controller", None), "_wild_battle_recovery_pending", False)
         )
         recovery_needed = critical_recovery_needed or opportunistic_recovery_needed or explicit_recovery_requested
         # Critical recovery is a safety decision, not a detour optimization.
@@ -3799,11 +4024,7 @@ class CampaignProgressionMode(BotMode):
         # normal route for Calvin's sight line. Reuse the bounded background
         # analyzer with no intermediate destinations to obtain that route.
         trainer_route_goal = readiness_goal or getattr(recovery, "navigation_goal", None)
-        if (
-            recovery_needed
-            and getattr(recovery, "calculation_pending", False)
-            and route_analysis is None
-        ):
+        if recovery_needed and getattr(recovery, "calculation_pending", False) and route_analysis is None:
             # Recovery owns the shared route worker until its selected healing
             # route is known. Trainer-risk analysis is advisory at this
             # boundary; launching it here only queues stale work behind the
@@ -3827,15 +4048,12 @@ class CampaignProgressionMode(BotMode):
             and (
                 goal is not None
                 or getattr(objective, "objective_id", "").startswith("reach_")
-                    or getattr(objective, "objective_id", "").startswith("obtain_encounter:")
-                    or (
-                        getattr(objective, "destination", None) is not None
-                        and getattr(objective, "objective_id", None) != "receive_pokedex"
-                    )
-                    or (
-                    direct_targetless_recovery
-                    and getattr(objective, "objective_id", "").startswith("restock_")
+                or getattr(objective, "objective_id", "").startswith("obtain_encounter:")
+                or (
+                    getattr(objective, "destination", None) is not None
+                    and getattr(objective, "objective_id", None) != "receive_pokedex"
                 )
+                or (direct_targetless_recovery and getattr(objective, "objective_id", "").startswith("restock_"))
             )
         ):
             try:
@@ -3879,8 +4097,7 @@ class CampaignProgressionMode(BotMode):
             else:
                 route_analysis = replace(
                     route_analysis,
-                    trainer_risks=tuple(getattr(route_analysis, "trainer_risks", ()) or ())
-                    + encounter_stage_risks,
+                    trainer_risks=tuple(getattr(route_analysis, "trainer_risks", ()) or ()) + encounter_stage_risks,
                 )
             for risk in encounter_stage_risks:
                 if getattr(risk, "confidence", "known") != "known":
@@ -3986,6 +4203,7 @@ class CampaignProgressionMode(BotMode):
             route_analysis,
             readiness_policy,
             exclude_trainer_ids=own_trainer_ids,
+            readiness_of=_hunt_readiness_of,
         )
         # An encounter route owns movement only while it can avoid the
         # trainer. A route risk that reaches the preparation threshold changes
@@ -4006,6 +4224,7 @@ class CampaignProgressionMode(BotMode):
         if (
             selected_route_trainer_id is not None
             and str(getattr(objective, "objective_id", "")).startswith("prepare_")
+            and not trainer_ids_match(_hunt_state["engaged"], selected_route_trainer_id)
             and _hazard_may_not_own_boss_preparation(selected_route_trainer_id, route_analysis)
         ):
             # A boss preparation is judged against the BOSS (cap, gym trainers, near-cap hand-off). A trainer that is only a hazard on the
@@ -4253,6 +4472,8 @@ class CampaignProgressionMode(BotMode):
 
         begin_battle_roster()  # who is over the level cap is decided as the battle begins, not by levels gained during it
         self._active_battle_wild = encounter is not None
+        if encounter is not None:
+            _count_wild_battle_experience(begin=True)
         self._active_trainer_checkpoints = ()
         context.campaign_wild_battle_intent = None
         try:
@@ -4427,10 +4648,9 @@ class CampaignProgressionMode(BotMode):
             resource_policy = getattr(objective, "resource_policy", None)
             duplicate_encounter = False
             try:
-                encounter_species = (
-                    getattr(getattr(encounter, "pokemon", None), "species_name_for_stats", None)
-                    or getattr(getattr(getattr(encounter, "pokemon", None), "species", None), "name", None)
-                )
+                encounter_species = getattr(
+                    getattr(encounter, "pokemon", None), "species_name_for_stats", None
+                ) or getattr(getattr(getattr(encounter, "pokemon", None), "species", None), "name", None)
                 if runtime is not None and encounter_species:
                     eligibility = runtime.capture_eligibility_for(
                         location,
@@ -4528,13 +4748,10 @@ class CampaignProgressionMode(BotMode):
                         trace=True,
                     )
             request_recovery = getattr(controller, "request_recovery_after_wild_battle", None)
-            resource_boundary_requires_recovery = (
-                low_health_for_preparation
-                or (
-                    decision is ResourceDecision.PREFER_RUN
-                    and snapshot is not None
-                    and heal_benefit(supplies_from_resources(snapshot.party), PERMISSIVE_DIFFICULTY).should_heal
-                )
+            resource_boundary_requires_recovery = low_health_for_preparation or (
+                decision is ResourceDecision.PREFER_RUN
+                and snapshot is not None
+                and heal_benefit(supplies_from_resources(snapshot.party), PERMISSIVE_DIFFICULTY).should_heal
             )
             if encounter is not None and resource_boundary_requires_recovery and callable(request_recovery):
                 request_recovery("wild_battle_resource_boundary")
@@ -4574,6 +4791,8 @@ class CampaignProgressionMode(BotMode):
         from modules.nuzlocke.benching import end_battle_roster
 
         end_battle_roster()
+        if getattr(self, "_active_battle_wild", None) is True:
+            _count_wild_battle_experience(begin=False)
         if outcome is BattleOutcome.Won and getattr(self, "_active_battle_wild", None) is not True:
             checkpoints = tuple(getattr(self, "_active_trainer_checkpoints", ()) or ())
             if not checkpoints:
@@ -4716,7 +4935,15 @@ class CampaignProgressionMode(BotMode):
         # Fail closed: no verified campaign profile for this game, no campaign (raises UnsupportedGameError).
         require_campaign_profile(context.rom)
 
+        from modules.native_wait_guard import live_guard
+
+        native_wait_guard = live_guard()
+        from modules.native_wait_guard import live_start_menu_guard
+
+        start_menu_guard = live_start_menu_guard()
         while True:
+            native_wait_guard.step()  # a script waiting for A/B that no capability answers (a sign's message) is released after 90 frames
+            start_menu_guard.step()  # a start menu left open by a dropped errand is closed after 600 frames
             apply_battle_scene_preference()  # a no-op unless battle animations are switched off for development
             apply_text_speed_preference()  # a no-op unless the game's profile says the bot writes its text speed (FireRed, LeafGreen)
             if getattr(self, "_whiteout_continuation_pending", False):
@@ -4744,8 +4971,7 @@ class CampaignProgressionMode(BotMode):
                         # fresh run; manual mode must never be the loss path.
                         diagnostic_print(
                             lambda: (
-                                "CAMPAIGN_RUN_LOST_RESTART: "
-                                f"reason={error!r} action='emulator_reset_and_restart'"
+                                "CAMPAIGN_RUN_LOST_RESTART: " f"reason={error!r} action='emulator_reset_and_restart'"
                             ),
                             trace=True,
                             prefix="CAMPAIGN_RUN_LOST_RESTART",
@@ -4760,14 +4986,26 @@ class CampaignProgressionMode(BotMode):
                 self.controller.request_refresh("whiteout_continuation_completed")
                 self._lead_handoff_pending = True
             controller = self._campaign_controller()
+            from modules.replay_bookkeeping import on_step as _replay_bookkeeping_on_step
+
+            _replay_bookkeeping_on_step(controller)
             self._observe_campaign_boundary(controller)
             state = controller.step()
             marker = (state.status, state.objective_id, state.reason)
-            lead_handoff_pending = getattr(self, "_lead_handoff_pending", False)
-            if (
-                getattr(state, "execution_phase", "CAMPAIGN") == "RECOVERY"
-                and previous_phase != "RECOVERY"
+            if _arrival_lead_due(
+                state.objective_id, _current_map_value(), getattr(self, "_lead_arrival_checked", None)
             ):
+                # The capture lead is only chosen once the player stands on the hunt map (``_capture_lead_candidate``), but the handoff that picks
+                # leads ran earlier, in another town (audit B1, the Route 22 Mankey). Arrival is a lead boundary too.
+                self._lead_arrival_checked = (state.objective_id, _current_map_value())
+                self._lead_handoff_pending = True
+                diagnostic_print(
+                    lambda: f"CAMPAIGN_FIELD_LEAD_ARRIVAL: objective={state.objective_id!r} map={_current_map_value()!r} reason='re-evaluate the capture lead on the hunt map'",
+                    trace=True,
+                    prefix="CAMPAIGN_FIELD_LEAD_ARRIVAL",
+                )
+            lead_handoff_pending = getattr(self, "_lead_handoff_pending", False)
+            if getattr(state, "execution_phase", "CAMPAIGN") == "RECOVERY" and previous_phase != "RECOVERY":
                 # A readiness pass may have started speculative trainer-route
                 # analysis while the recovery route was still being resolved.
                 # Once the controller owns the recovery stop, that analysis
@@ -4794,17 +5032,13 @@ class CampaignProgressionMode(BotMode):
                 reason = (
                     "battle_or_capture_completed"
                     if lead_handoff_pending
-                    else "recovery_completed"
-                    if previous_phase == "RECOVERY"
-                    else "campaign_objective_handoff"
+                    else "recovery_completed" if previous_phase == "RECOVERY" else "campaign_objective_handoff"
                 )
                 self._lead_handoff_pending = False
                 # Trainer exposure has its own final staging boundary. The
                 # general field-lead policy must not rotate the party here,
                 # between trainer readiness and the engagement route.
-                trainer_exposure_owner = _campaign_goal_owns_trainer_exposure(
-                    getattr(state, "tactical_goal", None)
-                )
+                trainer_exposure_owner = _campaign_goal_owns_trainer_exposure(getattr(state, "tactical_goal", None))
                 if trainer_exposure_owner:
                     diagnostic_print(
                         lambda: (
@@ -4862,6 +5096,18 @@ class CampaignProgressionMode(BotMode):
             # emulator phases and are not ownership handoffs.
             if state.status.value in {"unknown", "blocked"}:
                 yield
+                continue
+            if state.status.value == "complete":
+                # Returning here made the main loop build a fresh mode (and controller) every other frame for as long as the campaign
+                # stayed complete: ~400 console calls a second after the Brock win (audit 2026-12-09). Stay mounted and idle instead, and look
+                # again after a pause in case the campaign's facts change.
+                if not getattr(self, "_completion_announced", False):
+                    self._completion_announced = True
+                    print_always(
+                        lambda: "CAMPAIGN_COMPLETE: every objective of the campaign goal is done; waiting (checking again every few seconds)"
+                    )
+                for _ in range(self.COMPLETE_RECHECK_FRAMES):
+                    yield
                 continue
             if state.status.value != "ready":
                 return

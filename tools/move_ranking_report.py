@@ -77,7 +77,14 @@ def main() -> int:
         (fighter("Taillow", 15), moves("Peck", "Growl", "Focus Energy", "Quick Attack")),
         (fighter("Whismur", 15), moves("Pound", "Uproar", "Astonish", "Howl")),
     ]
-    show("D. as C, teammates with no Grass move (Absorb is the team's only Grass)", current, "Absorb", me, [*boss, grunt, *wild], team_without_grass)
+    show(
+        "D. as C, teammates with no Grass move (Absorb is the team's only Grass)",
+        current,
+        "Absorb",
+        me,
+        [*boss, grunt, *wild],
+        team_without_grass,
+    )
     team_with_grass = [
         (fighter("Treecko", 15), moves("Pound", "Leer", "Absorb", "Quick Attack")),
         (fighter("Shroomish", 15), moves("Tackle", "Absorb", "Stun Spore", "Leech Seed")),

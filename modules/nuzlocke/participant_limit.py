@@ -101,7 +101,9 @@ def plan_participants(
         # The finisher itself cannot take the entry hit: nothing here is safe to plan, so keep to the minimum.
         return ParticipantPlan(2, (), float("inf"), "the finisher cannot take the entry hit")
     fight_hit = foe.damage_expected if finisher.damage_expected is None else finisher.damage_expected
-    fight = max(1.0, float(foe.turns_to_ko)) * (float(fight_hit) / max(1, finisher.hp) + float(foe.status_chance) * STATUS_HARM)
+    fight = max(1.0, float(foe.turns_to_ko)) * (
+        float(fight_hit) / max(1, finisher.hp) + float(foe.status_chance) * STATUS_HARM
+    )
     ranked = sorted(
         (
             (harm, member)

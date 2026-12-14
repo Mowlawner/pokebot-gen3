@@ -20,12 +20,19 @@ def test_random_is_drawn_once_announced_and_kept_across_restarts(tmp_path):
     path = tmp_path / "optional_fights.json"
     seen = []
     first = FightDecisions(path)
-    answer = first.should_fight("rival_route22", "random", random.Random(3), lambda key, value: seen.append((key, value)))
+    answer = first.should_fight(
+        "rival_route22", "random", random.Random(3), lambda key, value: seen.append((key, value))
+    )
     assert seen == [("rival_route22", answer)]
     # asked again, with a different random stream: the answer does not change and is not announced again
-    assert first.should_fight("rival_route22", "random", random.Random(99), lambda key, value: seen.append((key, value))) is answer
+    assert (
+        first.should_fight("rival_route22", "random", random.Random(99), lambda key, value: seen.append((key, value)))
+        is answer
+    )
     assert len(seen) == 1
-    assert FightDecisions(path).should_fight("rival_route22", "random", random.Random(99)) is answer  # a restart keeps it
+    assert (
+        FightDecisions(path).should_fight("rival_route22", "random", random.Random(99)) is answer
+    )  # a restart keeps it
 
 
 def test_random_draws_both_answers_over_many_runs():

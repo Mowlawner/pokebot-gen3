@@ -429,7 +429,9 @@ class GoalAwareNavigationTests(TestCase):
             with self.assertRaises(NavigationError):
                 navigator.plan((("test"), (0, 0)), goal)
 
-        calls = [call for call in trace.call_args_list if call.kwargs.get("prefix") == "NAVIGATION_REACH_WARP_DIAGNOSTIC:"]
+        calls = [
+            call for call in trace.call_args_list if call.kwargs.get("prefix") == "NAVIGATION_REACH_WARP_DIAGNOSTIC:"
+        ]
         self.assertEqual(len(calls), 1)
         rendered = calls[0].args[0]()
         self.assertIn("target_source=('test', (1, 0))", rendered)

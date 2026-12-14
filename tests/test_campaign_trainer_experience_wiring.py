@@ -56,7 +56,9 @@ def _member(level, hp=20):
     return SimpleNamespace(level=level, current_hp=hp, total_hp=20, is_egg=False)
 
 
-def _marker(party, *, active_index=0, partner=1, trainer=True, double=False, campaign=True, blocked=False, considered=False):
+def _marker(
+    party, *, active_index=0, partner=1, trainer=True, double=False, campaign=True, blocked=False, considered=False
+):
     strategy = _strategy()
     strategy._opening_considered = considered
     battle_state = SimpleNamespace(is_trainer_battle=trainer, is_double_battle=double)

@@ -2,7 +2,9 @@
 
 from collections import deque
 import heapq
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Mapping, Protocol
@@ -72,6 +74,103 @@ class WorldNavigationError(RuntimeError):
     pass
 
 
+class RouteNotReady(RuntimeError):
+    """A port-checked route was asked for under ``defer_unready_routes`` and the background table that answers it is still being built.
+
+    Not a ``WorldNavigationError``: this is not "no route", it is "no answer yet", and a caller must never read it as either an open or a closed way.
+    """
+
+
+_deferral = threading.local()
+
+
+@contextmanager
+def defer_unready_routes():
+    """Inside the block a port-checked route whose background table is not ready raises ``RouteNotReady`` instead of searching on the calling thread.
+
+    A frame-thread caller with something it can finish next refresh (pickup discovery priced hundreds of round trips synchronously, up to 4.5 s in a
+    single frame) opts in; the table is built in the background and the answer is there on a later call.
+    """
+
+    previous = getattr(_deferral, "active", False)
+    _deferral.active = True
+    try:
+        yield
+    finally:
+        _deferral.active = previous
+
+
+class PlanningRoutePending(BaseException):
+    """A campaign planning pass needs a port-checked route whose table is still being built on the route-table worker.
+
+    The pass is abandoned whole and run again once the table is there: the controller idles (no input, no tactical step) in the meantime,
+    so no decision is ever made on a partial answer. A ``BaseException`` on purpose: planning code that
+    catches ``Exception`` (or ``RuntimeError``, which ``RouteNotReady`` is) to fall back to "cannot judge" must not turn "no answer yet"
+    into an answer, or cache it as one.
+    """
+
+
+_planning = threading.local()
+
+# ``"async"``: a planning pass whose route tables are not ready is held (``PlanningRoutePending``) until the worker has built them. ``"sync"``:
+# the pass builds a missing table itself, on the calling thread. Both read every port-checked planning route from the same table, so they
+# reach the same decisions; only when a decision is made can differ. Live runs switch to ``"async"`` at start-up (``modules/main.py``) unless
+# ``POKEBOT_SYNC_PLANNING_ROUTES=1``; tests and anything that does not run the frame loop stay ``"sync"``.
+PLANNING_ROUTE_MODE = "sync"
+
+
+def planning_route_mode() -> str:
+    return PLANNING_ROUTE_MODE
+
+
+def set_planning_route_mode(mode: str) -> None:
+    global PLANNING_ROUTE_MODE
+    if mode not in ("async", "sync"):
+        raise ValueError(f"unknown planning route mode {mode!r}")
+    PLANNING_ROUTE_MODE = mode
+
+
+@contextmanager
+def planning_pass(mode: str | None = None):
+    """A campaign planning pass: every port-checked route inside it is answered by the route table (built in the call when ``"sync"``,
+    ``PlanningRoutePending`` while the worker builds it when ``"async"``). Nested passes keep the outermost mode."""
+
+    previous = getattr(_planning, "mode", None)
+    if previous is None:
+        _planning.mode = mode or PLANNING_ROUTE_MODE
+    try:
+        yield
+    finally:
+        _planning.mode = previous
+
+
+def planning_pass_mode() -> str | None:
+    """The mode of the planning pass running on this thread, or ``None`` outside one."""
+
+    return getattr(_planning, "mode", None)
+
+
+def planning_tables_ready(source_map: MapId, from_coordinate: Coordinate | None, capability_sets) -> bool:
+    """Whether the live graph's route tables from this tile are built for every capability set; missing ones are requested on the worker.
+
+    ``True`` outside an ``"async"`` pass, for a graph without background tables, or for an unknown tile: there is then nothing to wait for.
+    """
+
+    if planning_pass_mode() != "async" or from_coordinate is None:
+        return True
+    graph = get_world_map_graph()
+    if not graph.background_tables or graph.reachability is None:
+        return True
+    ready = True
+    for capabilities in capability_sets:
+        coordinate, capabilities = tuple(from_coordinate), frozenset(capabilities)
+        if graph.table_for(
+            source_map, coordinate, capabilities, request=True
+        ) is None and not graph.planning_need_not_wait(source_map, coordinate, capabilities):
+            ready = False
+    return ready
+
+
 class PortReachability(Protocol):
     """Answers whether a map's exit can be walked to from where the player arrives, inside that one map.
 
@@ -82,7 +181,11 @@ class PortReachability(Protocol):
     """
 
     def exit_reachable(
-        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge", capabilities: frozenset = frozenset()
+        self,
+        map_id: MapId,
+        arrivals: tuple[Coordinate, ...] | None,
+        edge: "WorldEdge",
+        capabilities: frozenset = frozenset(),
     ) -> bool | None:
         """Whether ``edge``'s exit can be reached on foot from any of ``arrivals`` (``None`` arrivals: anywhere)."""
 
@@ -96,7 +199,11 @@ class PortReachability(Protocol):
         """Whether ``coordinate`` (or a standable tile beside it) can be reached on foot from any of ``arrivals``."""
 
     def exit_distance(
-        self, map_id: MapId, arrivals: tuple[Coordinate, ...] | None, edge: "WorldEdge", capabilities: frozenset = frozenset()
+        self,
+        map_id: MapId,
+        arrivals: tuple[Coordinate, ...] | None,
+        edge: "WorldEdge",
+        capabilities: frozenset = frozenset(),
     ) -> int | None:
         """Walking steps from the nearest arrival to ``edge``'s exit; ``None`` when unknown or unreachable."""
 
@@ -123,7 +230,6 @@ class WalkingCost:
     cost: int | None = None
     requires: frozenset = frozenset()
     route: "WorldRoute | None" = None
-
 
 
 def route_with_edge_filter(graph: "WorldMapGraph", source_map: MapId, target_map: MapId, edge_allowed) -> WorldRoute:
@@ -218,14 +324,20 @@ class WorldMapGraph:
     def __init__(self, edges: tuple[WorldEdge, ...] = (), reachability: PortReachability | None = None):
         self.edges = edges
         self.reachability = reachability
-        self.unresolved_warps: tuple[tuple[MapId, int, str], ...] = ()  # (source map, warp index, reason) of warps with no describable destination
+        self.unresolved_warps: tuple[
+            tuple[MapId, int, str], ...
+        ] = ()  # (source map, warp index, reason) of warps with no describable destination
         self._route_failures: dict = {}  # route arguments -> the message of the WorldNavigationError they raise
-        self._port_tables: dict = {}  # (source, arrival tile, capabilities, reachability) -> the port-checked search from that source
+        self._port_tables: dict = (
+            {}
+        )  # (source, arrival tile, capabilities, reachability) -> the port-checked search from that source
         # ``True`` (the live graph): a table is built on a worker thread and the per-destination search answers until it is ready, so the frame
         # thread never waits for the walkability of the whole world. ``False`` (the default, and every test): the table is built in the call.
         self.background_tables = False
         self._table_executor = None
         self._table_pending: set = set()
+        self._table_failed: set = set()  # tables whose build raised: a planning pass never waits for them
+        self._table_waits: dict = {}  # table key -> when a planning pass first waited for it
         self._outgoing: dict[MapId, tuple[WorldEdge, ...]] = {}
         self._incoming: dict[MapId, tuple[WorldEdge, ...]] = {}
         for edge in edges:
@@ -412,24 +524,56 @@ class WorldMapGraph:
                     pass
         # ``lru_cache`` does not remember an exception, and most candidate areas have NO walkable route: every refresh redid those searches in
         # full (up to 32 rejection rounds each). A failure is as pure a function of the arguments as a route, so it is remembered too.
-        failure_key = (source_map, target_map, prefer_interior, check_ports, from_coordinate, to_coordinate, capabilities, id(self.reachability))
+        failure_key = (
+            source_map,
+            target_map,
+            prefer_interior,
+            check_ports,
+            from_coordinate,
+            to_coordinate,
+            capabilities,
+            id(self.reachability),
+        )
         failure = self._route_failures.get(failure_key)
         if failure is not None:
             raise WorldNavigationError(failure)
-        if (
-            check_ports
-            and not prefer_interior
-            and self.reachability is not None
-            and source_map != target_map
-        ):
+        if check_ports and not prefer_interior and self.reachability is not None and source_map != target_map:
             # One search from the source answers every destination (``_port_table``); the per-destination search below stays for the cases it
             # does not cover (a destination tile, an interior preference, the same map) and for the moments before a background table is ready.
-            table = self._port_table(source_map, from_coordinate, capabilities)
+            pass_mode = getattr(_planning, "mode", None)
+            table_key = (source_map, from_coordinate, capabilities, id(self.reachability))
+            if pass_mode is not None and table_key in self._table_failed:
+                table = None  # a planning pass answers a table that cannot be built with the per-destination search
+            elif pass_mode == "sync":
+                # A synchronous planning pass reads the same table an asynchronous one waits for, built here when it is missing.
+                table = self._port_tables.get(table_key)
+                if table is None:
+                    try:
+                        table = self._build_port_table(table_key)
+                    except Exception:  # as on the worker: the per-destination search answers this table's routes
+                        self._table_failed.add(table_key)
+                        table = None
+            else:
+                table = self._port_table(source_map, from_coordinate, capabilities)
             if table is not None:
                 route = table.route_to(target_map, to_coordinate, self.reachability, capabilities)
                 if route is None:
                     raise WorldNavigationError(f"No port-checked map route from {source_map!r} to {target_map!r}")
                 return route
+            if pass_mode == "async" and self.background_tables and table_key not in self._table_failed:
+                now = time.monotonic()
+                waited = now - self._table_waits.setdefault(table_key, now)
+                if waited < self._PLANNING_HOLD_LIMIT_SECONDS:
+                    raise PlanningRoutePending(f"the route table from {source_map!r} is still being built")
+                # A worker that has not delivered in this long is not going to soon: build it here, as the synchronous pass does,
+                # rather than hold the campaign indefinitely. The answer is the same table.
+                table = self._port_tables.get(table_key) or self._build_port_table(table_key)
+                route = table.route_to(target_map, to_coordinate, self.reachability, capabilities)
+                if route is None:
+                    raise WorldNavigationError(f"No port-checked map route from {source_map!r} to {target_map!r}")
+                return route
+            if getattr(_deferral, "active", False) and self.background_tables:
+                raise RouteNotReady(f"the route table from {source_map!r} is still being built")
         misses_before = self._route.cache_info().misses
         started = time.perf_counter()
         try:
@@ -452,8 +596,47 @@ class WorldMapGraph:
         return route
 
     _PORT_TABLE_LIMIT = 256
+    _PLANNING_HOLD_LIMIT_SECONDS = 20.0
 
-    def _port_table(self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> "_PortTable | None":
+    def table_for(
+        self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset, *, request: bool = False
+    ) -> "_PortTable | None":
+        """The built route table for a route from this tile (its walking area's representative), or ``None``; ``request`` queues a missing one."""
+
+        key = self._table_key(source_map, from_coordinate, capabilities)
+        table = self._port_tables.get(key)
+        if table is None and request:
+            table = self._port_table(key[0], key[1], key[2])
+        return table
+
+    def _table_key(self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> tuple:
+        """The route-table key ``route`` uses for a port-checked route from this tile: its walking area's representative tile."""
+
+        capabilities = frozenset(capabilities)
+        if from_coordinate is not None and self.reachability is not None:
+            representative = getattr(self.reachability, "region_representative", None)
+            if callable(representative):
+                try:
+                    from_coordinate = representative(source_map, from_coordinate, capabilities)
+                except Exception:  # an unreadable map keeps the exact tile, as ``route`` does
+                    pass
+        return (source_map, from_coordinate, capabilities, id(self.reachability))
+
+    def planning_need_not_wait(
+        self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset
+    ) -> bool:
+        """Whether a planning pass should stop waiting for this tile's table: its build failed, or the wait reached the hold limit (``route``
+        then answers without it, as it would in a synchronous pass)."""
+
+        key = self._table_key(source_map, from_coordinate, capabilities)
+        if key in self._table_failed:
+            return True
+        now = time.monotonic()
+        return now - self._table_waits.setdefault(key, now) >= self._PLANNING_HOLD_LIMIT_SECONDS
+
+    def _port_table(
+        self, source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset
+    ) -> "_PortTable | None":
         """The port-checked search from ``source_map``, built once and answering every destination (``None``: still being built).
 
         The per-destination search found a route, asked the port check about the edges on it, forbade a rejected pair and searched again; a
@@ -480,13 +663,14 @@ class WorldMapGraph:
                 self._table_executor.submit(self._build_port_table_quietly, key)
             except Exception:  # no worker: the per-destination search keeps answering
                 self._table_pending.discard(key)
+                self._table_failed.add(key)
         return None
 
     def _build_port_table_quietly(self, key: tuple) -> None:
         try:
             self._build_port_table(key)
         except Exception:  # a failed build leaves the per-destination search in charge
-            pass
+            self._table_failed.add(key)
         finally:
             self._table_pending.discard(key)
 
@@ -497,6 +681,9 @@ class WorldMapGraph:
         started = time.perf_counter()
         table = _PortTable.build(self, source_map, from_coordinate, capabilities)
         self._port_tables[key] = table
+        self._table_waits.pop(
+            key, None
+        )  # a later wait for this key (after the table cache is cleared) starts its own clock
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         if elapsed_ms >= 5.0:
             try:
@@ -620,7 +807,10 @@ class WorldMapGraph:
                 for edge_out in self.outgoing(map_id):
                     if edge_out.destination_map == edge_in.source_map:
                         continue
-                    for trainer_id in gate_trainers(map_id, tuple(edge_in.destination_coordinates), edge_out, frozenset(capabilities)) or ():
+                    for trainer_id in (
+                        gate_trainers(map_id, tuple(edge_in.destination_coordinates), edge_out, frozenset(capabilities))
+                        or ()
+                    ):
                         found.add(trainer_id.lstrip("~"))
         cache[key] = tuple(sorted(found))
         return cache[key]
@@ -704,6 +894,8 @@ class WorldMapGraph:
                 )
             except WorldNavigationError:
                 continue
+            except RouteNotReady:
+                return WalkingCost("pending")
             cost = self.route_cost(route, from_coordinate, to_coordinate, tried)
             if cost is None:
                 return WalkingCost("unknown", self.estimate_location_cost(source, target), route=route)
@@ -731,7 +923,10 @@ class WorldMapGraph:
             # part), which has to be walked around through other maps.
             if from_coordinate is None or to_coordinate is None:
                 return WorldRoute((source_map,), ())
-            if self.reachability.arrival_reaches(source_map, (from_coordinate,), to_coordinate, capabilities) is not False:
+            if (
+                self.reachability.arrival_reaches(source_map, (from_coordinate,), to_coordinate, capabilities)
+                is not False
+            ):
                 return WorldRoute((source_map,), ())
         forbidden_pairs: set[tuple[WorldEdge | None, WorldEdge]] = set()
         forbidden_ends: set[WorldEdge] = set()
@@ -800,9 +995,7 @@ class WorldMapGraph:
                     edges.append(walker[1])
                     walker = previous_state
                 edges.reverse()
-                return WorldRoute(
-                    (source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance
-                )
+                return WorldRoute((source_map, *(edge.destination_map for edge in edges)), tuple(edges), distance)
             for edge in self.outgoing(current):
                 if (incoming, edge) in forbidden_pairs:
                     continue
@@ -852,7 +1045,9 @@ class _PortTable:
         self.states = 0
 
     @classmethod
-    def build(cls, graph: "WorldMapGraph", source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset) -> "_PortTable":
+    def build(
+        cls, graph: "WorldMapGraph", source_map: MapId, from_coordinate: Coordinate | None, capabilities: frozenset
+    ) -> "_PortTable":
         table = cls(source_map)
         reachability = graph.reachability
         start = (source_map, None)
@@ -870,8 +1065,10 @@ class _PortTable:
             current, incoming = state
             if incoming is not None and current not in table.best:
                 table.best[current] = (distance, state)
-            arrivals = (from_coordinate,) if incoming is None and from_coordinate is not None else (
-                None if incoming is None else incoming.destination_coordinates
+            arrivals = (
+                (from_coordinate,)
+                if incoming is None and from_coordinate is not None
+                else (None if incoming is None else incoming.destination_coordinates)
             )
             for edge in graph.outgoing(current):
                 if reachability.exit_reachable(current, arrivals, edge, capabilities) is False:
@@ -886,7 +1083,9 @@ class _PortTable:
                 heapq.heappush(queue, (next_distance, order, next_state))
         return table
 
-    def route_to(self, target_map: MapId, to_coordinate=None, reachability=None, capabilities: frozenset = frozenset()) -> "WorldRoute | None":
+    def route_to(
+        self, target_map: MapId, to_coordinate=None, reachability=None, capabilities: frozenset = frozenset()
+    ) -> "WorldRoute | None":
         """The cheapest port-checked route to ``target_map``; with ``to_coordinate`` the arrival must also walk to that tile.
 
         A map can be entered by more than one edge (Route 104's south half from Petalburg, its north half out of the Woods), and which entry reaches a given tile is the
@@ -904,11 +1103,21 @@ class _PortTable:
         else:
             found = None
             candidates = sorted(
-                ((distance, state) for state, distance in self.distances.items() if state[0] == target_map and state[1] is not None),
+                (
+                    (distance, state)
+                    for state, distance in self.distances.items()
+                    if state[0] == target_map and state[1] is not None
+                ),
                 key=lambda item: item[0],
             )
             for distance, state in candidates:
-                if reachability is None or reachability.arrival_reaches(target_map, state[1].destination_coordinates, to_coordinate, capabilities) is not False:
+                if (
+                    reachability is None
+                    or reachability.arrival_reaches(
+                        target_map, state[1].destination_coordinates, to_coordinate, capabilities
+                    )
+                    is not False
+                ):
                     found = (distance, state)
                     break
         if found is None:

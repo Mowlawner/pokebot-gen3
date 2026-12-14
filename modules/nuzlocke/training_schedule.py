@@ -128,7 +128,10 @@ def choose_assignment(
             )
         _, _, route, partner = max(options, key=lambda item: (item[0], item[1], str(item[2].map_id)))
         return Assignment(
-            name, route.map_id, partner, False,
+            name,
+            route.map_id,
+            partner,
+            False,
             f"{name} cannot train alone yet: assisted by {partner} (headroom {headroom(partner)})",
         )
 
@@ -185,7 +188,9 @@ def simulate(
             result.no_route = decision
             break
         route = next(
-            r for r in routes_at(decision.trainee, current) if r.map_id == decision.map_id and r.independent == decision.independent
+            r
+            for r in routes_at(decision.trainee, current)
+            if r.map_id == decision.map_id and r.independent == decision.independent
         )
         participants = [decision.trainee] + ([decision.partner] if decision.partner else [])
         if decision.partner:
@@ -198,7 +203,11 @@ def simulate(
                 ),
                 key=lambda name: (current[name], name),
             )
-            limit = max_participants if route.participants is None else max(2, min(max_participants, int(route.participants)))
+            limit = (
+                max_participants
+                if route.participants is None
+                else max(2, min(max_participants, int(route.participants)))
+            )
             participants += joiners[: max(0, limit - len(participants))]
         share = route.exp_per_win / len(participants)
         for member in participants:

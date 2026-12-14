@@ -160,7 +160,11 @@ class BattleObservationTests(unittest.TestCase):
         transient = PokemonObservation("player", 1, "Zigzagoon", 5, 13, 13, None)
         incoming = PokemonObservation("player", 1, "Treecko", 9, 27, 27, None)
         before = PokemonObservation("player", 1, "Treecko", 9, 27, 27, None)
-        frames = [observation(1, player=(outgoing,)), observation(2, player=(transient,)), observation(3, player=(incoming,))]
+        frames = [
+            observation(1, player=(outgoing,)),
+            observation(2, player=(transient,)),
+            observation(3, player=(incoming,)),
+        ]
         events = [event for old, new in zip(frames, frames[1:]) for event in events_between(old, new)]
         self.assertEqual([e for e in events if isinstance(e, DamageOccurred)], [])
         # a real hit on the same member right afterwards is still recorded
@@ -169,12 +173,8 @@ class BattleObservationTests(unittest.TestCase):
         self.assertEqual([e.amount for e in events if isinstance(e, DamageOccurred)], [3])
 
     def test_same_party_slot_identity_refresh_is_not_a_switch(self):
-        old = PokemonObservation(
-            "player", 0, "Treecko", 5, 20, 20, None, personality_value=11
-        )
-        refreshed = PokemonObservation(
-            "player", 0, "Treecko", 5, 20, 20, None, personality_value=22
-        )
+        old = PokemonObservation("player", 0, "Treecko", 5, 20, 20, None, personality_value=11)
+        refreshed = PokemonObservation("player", 0, "Treecko", 5, 20, 20, None, personality_value=22)
 
         events = events_between(
             observation(1, player=(old,)),
@@ -293,18 +293,14 @@ class BattleObservationTests(unittest.TestCase):
 
     def test_explicit_battle_boundary_discards_previous_battle_damage_without_inactive_frame(self):
         recorder = BattleKnowledgeRecorder(KnowledgePolicy.HUMAN_KNOWLEDGE)
-        recorder.record(
-            observation(1, player=(pokemon("player", 0, 20),), opponent=(pokemon("opponent", 0, 20),))
-        )
+        recorder.record(observation(1, player=(pokemon("player", 0, 20),), opponent=(pokemon("opponent", 0, 20),)))
         first = recorder.record(
             observation(2, player=(pokemon("player", 0, 12),), opponent=(pokemon("opponent", 0, 20),))
         )
         self.assertEqual([event.amount for event in first.damage_history], [8])
 
         recorder.begin_battle("battle-2")
-        recorder.record(
-            observation(3, player=(pokemon("player", 0, 20),), opponent=(pokemon("opponent", 0, 20),))
-        )
+        recorder.record(observation(3, player=(pokemon("player", 0, 20),), opponent=(pokemon("opponent", 0, 20),)))
         second = recorder.record(
             observation(4, player=(pokemon("player", 0, 18),), opponent=(pokemon("opponent", 0, 20),))
         )

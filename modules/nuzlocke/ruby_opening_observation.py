@@ -167,7 +167,9 @@ def observe_ruby_confirmation() -> EmeraldConfirmationObservation | None:
             script_identity=identity,
             consequences=consequences,
         )
-    draw, process = native_symbol("Task_NewGameBirchSpeech_CreateNameYesNo"), native_symbol("Task_NewGameBirchSpeech_ProcessNameYesNoMenu")
+    draw, process = native_symbol("Task_NewGameBirchSpeech_CreateNameYesNo"), native_symbol(
+        "Task_NewGameBirchSpeech_ProcessNameYesNoMenu"
+    )
     task_name = process if process in active else draw if draw in active else None
     if task_name is None:
         # A yes/no a field script raises (the starter's nickname, "go see your rival"): ``Task_HandleYesNoInput`` in both games, owned by the script on the stack.
@@ -197,7 +199,11 @@ def observe_ruby_naming() -> EmeraldNamingObservation | None:
     data = bytes(context.emulator.read_bytes(pointer, 0x46))
     target = _NAMING_SCREEN_TEMPLATES.get(data[0x01], EmeraldNamingTarget.UNKNOWN)
     screen = get_naming_screen_data()
-    keyboard_ready = bool(screen is not None and getattr(screen, "enabled", False) and getattr(screen, "state", None) is NamingScreenState.HandleInput)
+    keyboard_ready = bool(
+        screen is not None
+        and getattr(screen, "enabled", False)
+        and getattr(screen, "state", None) is NamingScreenState.HandleInput
+    )
     species_id = species_name = pokemon_gender = personality = None
     if target in {EmeraldNamingTarget.POKEMON_NICKNAME, EmeraldNamingTarget.CAUGHT_POKEMON_NICKNAME}:
         from modules.pokemon import get_species_by_index
@@ -206,7 +212,9 @@ def observe_ruby_naming() -> EmeraldNamingObservation | None:
         species_name = get_species_by_index(species_id).name
         pokemon_gender = {0: "male", 254: "female", 255: None}.get(unpack_uint16(data[0x40:0x42]))
         personality = unpack_uint32(data[0x42:0x46])
-    return EmeraldNamingObservation(target, data[0x01], pointer, keyboard_ready, species_id, species_name, pokemon_gender, personality)
+    return EmeraldNamingObservation(
+        target, data[0x01], pointer, keyboard_ready, species_id, species_name, pokemon_gender, personality
+    )
 
 
 __all__ = [

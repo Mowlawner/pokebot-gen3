@@ -216,9 +216,7 @@ class TestWorldMapGraph(unittest.TestCase):
             facing=Direction.North,
             transitions=(live_exit,),
         )
-        graph = WorldMapGraph(
-            (edge(source, destination, source_coordinate=(6, 18), destination_coordinate=(7, 8)),)
-        )
+        graph = WorldMapGraph((edge(source, destination, source_coordinate=(6, 18), destination_coordinate=(7, 8)),))
 
         with patch("modules.navigation.static_map_transitions", return_value=(static_duplicate,)):
             global_world = _global_navigation_world(observed, graph, enrich_maps=())
@@ -258,9 +256,7 @@ class TestWorldMapGraph(unittest.TestCase):
             facing=Direction.South,
             transitions=(live_exit,),
         )
-        graph = WorldMapGraph(
-            (edge(source, destination, source_coordinate=(6, 18), destination_coordinate=(7, 8)),)
-        )
+        graph = WorldMapGraph((edge(source, destination, source_coordinate=(6, 18), destination_coordinate=(7, 8)),))
 
         with patch("modules.navigation.static_map_transitions", return_value=(static_duplicate,)):
             global_world = _global_navigation_world(observed, graph, enrich_maps=())
@@ -1699,11 +1695,7 @@ class TestTrainerAvoidance(unittest.TestCase):
 
     def test_route_104_shape_avoids_lady_cindy_sight_line(self):
         route104 = MapRSE.ROUTE104.value
-        coordinates = {
-            (x, y)
-            for x in range(10, 15)
-            for y in range(40, 45)
-        }
+        coordinates = {(x, y) for x in range(10, 15) for y in range(40, 45)}
         tiles = {
             (route104, coordinate): NavigableTile(
                 (route104, coordinate),
@@ -1717,9 +1709,7 @@ class TestTrainerAvoidance(unittest.TestCase):
             affordance_id=f"trainer:{route104}:26",
             kind="trainer_hazard",
             hazard_kind="trainer",
-            hazard_locations=frozenset(
-                (route104, coordinate) for coordinate in ((11, 41), (11, 42), (11, 43))
-            ),
+            hazard_locations=frozenset((route104, coordinate) for coordinate in ((11, 41), (11, 42), (11, 43))),
         )
         world = NavigationWorld(tiles=tiles, triggers=(cindy,))
         goal = NavigationGoal(
@@ -1729,11 +1719,7 @@ class TestTrainerAvoidance(unittest.TestCase):
 
         plan = GoalAwareNavigator(world).plan((route104, (13, 43)), goal)
 
-        destinations = {
-            action.destination
-            for action in plan.actions
-            if action.destination is not None
-        }
+        destinations = {action.destination for action in plan.actions if action.destination is not None}
         self.assertTrue(plan.actions)
         self.assertTrue(destinations.isdisjoint(cindy.hazard_locations))
         self.assertFalse(plan.forced_trainer_exposure)
@@ -1748,11 +1734,7 @@ class TestTrainerAvoidance(unittest.TestCase):
         # grass strip reaches the Woods boundary without entering either
         # sight line.  Keep the real map identities and a real Woods exit so
         # the test exercises the same cross-map goal contract.
-        coordinates = {
-            (x, y)
-            for y in range(0, 5)
-            for x in range(0, 7)
-        }
+        coordinates = {(x, y) for y in range(0, 5) for x in range(0, 7)}
         grass = {(x, 0) for x in range(1, 6)}
         tiles = {
             (route104, coordinate): NavigableTile(
@@ -1762,12 +1744,8 @@ class TestTrainerAvoidance(unittest.TestCase):
             )
             for coordinate in coordinates
         }
-        cindy_hazards = frozenset(
-            (route104, coordinate) for coordinate in ((2, 2), (2, 3), (2, 4))
-        )
-        billy_hazards = frozenset(
-            (route104, coordinate) for coordinate in ((4, 2), (4, 3), (4, 4))
-        )
+        cindy_hazards = frozenset((route104, coordinate) for coordinate in ((2, 2), (2, 3), (2, 4)))
+        billy_hazards = frozenset((route104, coordinate) for coordinate in ((4, 2), (4, 3), (4, 4)))
         triggers = (
             TriggerObservation(
                 "static_object:26:Route104_EventScript_LadyCindy",
@@ -1801,11 +1779,7 @@ class TestTrainerAvoidance(unittest.TestCase):
 
         plan = GoalAwareNavigator(world).plan((route104, (0, 2)), goal)
 
-        destinations = {
-            action.destination
-            for action in plan.actions
-            if action.destination is not None
-        }
+        destinations = {action.destination for action in plan.actions if action.destination is not None}
         self.assertTrue(destinations & {(route104, coordinate) for coordinate in grass})
         self.assertTrue(destinations.isdisjoint(cindy_hazards | billy_hazards))
         self.assertFalse(plan.forced_trainer_exposure)
@@ -1898,11 +1872,7 @@ class TestTrainerAvoidance(unittest.TestCase):
     def test_avoid_allows_passing_known_trainer_activation_position(self):
         """Known sight lines constrain movement; adjacent A positions do not."""
 
-        coordinates = {
-            (x, y)
-            for x in range(4)
-            for y in range(2)
-        }
+        coordinates = {(x, y) for x in range(4) for y in range(2)}
         tiles = {
             (self.MAP, coordinate): NavigableTile(
                 (self.MAP, coordinate),
@@ -1977,9 +1947,7 @@ class TestTrainerAvoidance(unittest.TestCase):
         world = NavigationWorld(
             tiles={
                 source: NavigableTile(source, False, frozenset(Direction)),
-                (source_map, (1, 0)): NavigableTile(
-                    (source_map, (1, 0)), False, frozenset(Direction)
-                ),
+                (source_map, (1, 0)): NavigableTile((source_map, (1, 0)), False, frozenset(Direction)),
             },
             transitions=(transition,),
             facing=Direction.East,
@@ -2122,9 +2090,7 @@ def test_exact_cross_map_warp_chain_shares_local_search_for_connection_candidate
     )
 
     assert plan is not None
-    connection_warps = tuple(
-        action for action in plan.actions if action.transition_kind == "map_connection"
-    )
+    connection_warps = tuple(action for action in plan.actions if action.transition_kind == "map_connection")
     assert connection_warps
     assert connection_warps[0].source == (source_map, (0, 1))
 
@@ -2174,9 +2140,7 @@ class NeighborCostTests(unittest.TestCase):
             entry: NavigableTile(entry, False, frozenset({Direction.East})),  # North is not allowed in
         }
         plain = NavigationWorld(tiles=tiles)
-        with_transition = NavigationWorld(
-            tiles=tiles, transitions=(WorldTransition(entry, ((0, 2), (0, 0))),)
-        )
+        with_transition = NavigationWorld(tiles=tiles, transitions=(WorldTransition(entry, ((0, 2), (0, 0))),))
         south_tile = ((0, 1), (2, 2))
         self.assertNotIn(entry, [dest for _, dest, _ in plain.neighbors(south_tile)])
         self.assertIn(entry, [dest for _, dest, _ in with_transition.neighbors(south_tile)])
@@ -2191,9 +2155,7 @@ class GrassTurnPricingTests(unittest.TestCase):
         from modules.map_path import Direction
 
         tiles = {
-            (self.MAP, (x, y)): NavigableTile(
-                (self.MAP, (x, y)), False, frozenset(Direction), has_encounters=grass
-            )
+            (self.MAP, (x, y)): NavigableTile((self.MAP, (x, y)), False, frozenset(Direction), has_encounters=grass)
             for x in range(size)
             for y in range(size)
         }
@@ -2227,9 +2189,7 @@ class GrassTurnPricingTests(unittest.TestCase):
         world = self._world(10, grass=False, facing=Direction.East)
         # 100 tiles. The search used to key states by arrival direction and could expand a
         # tile up to four times, so this bound fails on the old behavior.
-        plan = GoalAwareNavigator(world).plan(
-            (self.MAP, (0, 0)), ReachLocation((self.MAP, (9, 9))), max_expansions=100
-        )
+        plan = GoalAwareNavigator(world).plan((self.MAP, (0, 0)), ReachLocation((self.MAP, (9, 9))), max_expansions=100)
         self.assertEqual(plan.metrics.movement_actions, 18)
 
 
@@ -2309,7 +2269,9 @@ class TestDefeatedTrainerIsNoHazard(unittest.TestCase):
 
     def test_a_beaten_trainer_does_not_close_the_corridor(self):
         plan = self._plan(self._corridor(defeated=True))
-        self.assertIn((self.MAP, (3, 0)), {action.destination for action in plan.actions if action.destination is not None})
+        self.assertIn(
+            (self.MAP, (3, 0)), {action.destination for action in plan.actions if action.destination is not None}
+        )
         self.assertFalse(plan.forced_trainer_exposure)
 
     def test_an_undefeated_or_unknown_trainer_with_no_envelope_still_closes_it(self):

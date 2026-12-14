@@ -39,7 +39,11 @@ class CampaignObservationMigrationTests(unittest.TestCase):
 
     def test_post_startup_capabilities_are_observation_driven_and_not_legacy(self):
         emulator = SimpleNamespace(press_button=lambda _: None)
-        fake_context = SimpleNamespace(emulator=emulator, config=SimpleNamespace(), debug=False)
+        # obtain_starter reads start_game.starter through modules.nuzlocke.emerald_starter_selection's own context, so that module is
+        # patched too; otherwise the test reads the machine's profiles/start_game.yml (null by default) and fails off the owner's machine.
+        fake_context = SimpleNamespace(
+            emulator=emulator, config=SimpleNamespace(start_game=SimpleNamespace(starter="Torchic")), debug=False
+        )
         wait = self.observation(coordinates=(9, 9), clock_target=None)
         for objective_id in (
             "set_wall_clock",
@@ -51,6 +55,7 @@ class CampaignObservationMigrationTests(unittest.TestCase):
             with self.subTest(objective_id=objective_id):
                 with (
                     patch("modules.nuzlocke.emerald_capabilities.context", fake_context),
+                    patch("modules.nuzlocke.emerald_starter_selection.context", fake_context),
                     patch("modules.nuzlocke.emerald_capabilities._emerald_observation", return_value=wait),
                     patch("modules.modes.opening.EmeraldOpeningCapability") as legacy,
                 ):

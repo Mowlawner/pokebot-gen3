@@ -38,8 +38,10 @@ def _target_text(target: SemanticTarget | None) -> str:
     if target.kind is SemanticTargetKind.LOCATION:
         map_name = map_display_name(target.target_map)
         location = target.location[1] if target.location is not None else None
-        return f"map {target.target_map}" + (f" ({map_name})" if map_name is not None else "") + (
-            f" at {location}" if location is not None else ""
+        return (
+            f"map {target.target_map}"
+            + (f" ({map_name})" if map_name is not None else "")
+            + (f" at {location}" if location is not None else "")
         )
     map_name = next(
         (member.name.replace("_", " ").title() for member in MapRSE if member.value == target.target_map), None
@@ -139,7 +141,14 @@ def _overworld_reason(status: CampaignStatus, readiness) -> str:
     return plain.get(status.intent, status.intent)
 
 
-def format_status_panel(status: CampaignStatus | None, *, plan=None, in_battle: bool = False, badges_earned: int | None = None, readiness=None) -> str:
+def format_status_panel(
+    status: CampaignStatus | None,
+    *,
+    plan=None,
+    in_battle: bool = False,
+    badges_earned: int | None = None,
+    readiness=None,
+) -> str:
     """The GUI status: short lines that fit the window.
 
     Overworld: the next badge, the current step, and why the bot is doing it. In a battle with a plan: the idea, what it is expected to cost, who may be
@@ -151,7 +160,9 @@ def format_status_panel(status: CampaignStatus | None, *, plan=None, in_battle: 
     if in_battle and plan is not None:
         lines = ["Battle plan: " + plan.intent]
         wrapped = _wrap(lines[0], lines=2)
-        cost = f"Cost: ~{plan.expected_faints:.1f} faints, ~{plan.turns:.0f} turns" + (f", ~{plan.potions:.0f} Potions" if plan.potions >= 0.5 else "")
+        cost = f"Cost: ~{plan.expected_faints:.1f} faints, ~{plan.turns:.0f} turns" + (
+            f", ~{plan.potions:.0f} Potions" if plan.potions >= 0.5 else ""
+        )
         out = [*wrapped, _fit(cost)]
         if plan.sacrifice:
             out.append(_fit(f"Expects to lose: {plan.sacrifice}"))
@@ -172,4 +183,11 @@ def format_status_panel(status: CampaignStatus | None, *, plan=None, in_battle: 
     return "\n".join(out)
 
 
-__all__ = ["BADGES", "CampaignStatus", "format_campaign_status", "format_status_panel", "next_badge_text", "recovery_status"]
+__all__ = [
+    "BADGES",
+    "CampaignStatus",
+    "format_campaign_status",
+    "format_status_panel",
+    "next_badge_text",
+    "recovery_status",
+]

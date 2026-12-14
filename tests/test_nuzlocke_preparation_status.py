@@ -53,8 +53,7 @@ def test_trainer_preparation_target_uses_script_and_stable_id():
     )
 
     assert result.description == (
-        "Normal trainer on Route 116 at (12, 17) "
-        "[script=Route116_EventScript_Trainer, id=trainer:(0, 31):6]"
+        "Normal trainer on Route 116 at (12, 17) " "[script=Route116_EventScript_Trainer, id=trainer:(0, 31):6]"
     )
     assert result.semantic_target.interaction_id == result.description
 

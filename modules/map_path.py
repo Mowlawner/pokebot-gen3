@@ -25,8 +25,9 @@ class Direction(IntEnum):
     South = 2
     West = 3
 
-    def __hash__(self):
-        return self.value
+    # The same hash as before (the member's int value), computed in C. A Python ``__hash__`` returning ``self.value`` ran on every dict and set
+    # lookup keyed by a (tile, facing) search state, and was among the top frame-thread costs of a navigation search (frame bench 2026-12-11).
+    __hash__ = int.__hash__
 
     def opposite(self):
         return Direction((self.value + 2) % 4)
@@ -88,7 +89,20 @@ class PathTile:
         )
 
 
-_tile_build_lock = threading.RLock()
+# One build lock per map. A single lock for every map made the frame thread wait for the route-table worker to finish building some other
+# map: the worker builds map after map and Python locks are not fair, so the frame thread lost the race repeatedly (frame bench, 2026-12-11:
+# 3.9-4.2 s frames parked on ``PathMap.tiles`` in Viridian Forest, Pewter City and a wild battle while ``nuzbot-routetable`` built maps).
+# ``_build_tiles`` reads only its own map, so a build never needs a second map's lock and per-map locks cannot deadlock.
+_tile_build_locks: dict[tuple[int, int], threading.RLock] = {}
+_tile_build_locks_guard = threading.Lock()
+
+
+def _tile_build_lock(map_group_and_number: tuple[int, int]) -> threading.RLock:
+    lock = _tile_build_locks.get(map_group_and_number)
+    if lock is None:
+        with _tile_build_locks_guard:
+            lock = _tile_build_locks.setdefault(map_group_and_number, threading.RLock())
+    return lock
 
 
 @dataclass
@@ -109,7 +123,7 @@ class PathMap:
         # in place, so a reader on another thread (the route worker, the map warmer) saw an empty or half-built grid, and
         # an exception mid-build left the empty list cached for the rest of the run (Petalburg City: ``tiles=0``, "avatar
         # coordinate is not present in current overworld topology", every route "No legal route").
-        with _tile_build_lock:
+        with _tile_build_lock(tuple(self.map_group_and_number)):
             if self._tiles is None:
                 self._tiles = self._build_tiles()
             return self._tiles

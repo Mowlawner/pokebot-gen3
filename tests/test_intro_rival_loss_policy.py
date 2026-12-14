@@ -29,7 +29,10 @@ def test_the_loss_counts_as_a_death_by_default_everywhere():
     assert CampaignRulesConfig().intro_rival_loss_counts_as_death is True
     assert NuzlockeRules().intro_rival_loss_counts_as_death is True
     assert CampaignRulesConfig.from_names(()).intro_rival_loss_counts_as_death is True
-    assert CampaignRulesConfig.from_names((), intro_rival_loss_counts_as_death=False).intro_rival_loss_counts_as_death is False
+    assert (
+        CampaignRulesConfig.from_names((), intro_rival_loss_counts_as_death=False).intro_rival_loss_counts_as_death
+        is False
+    )
     assert NuzlockeRules(intro_rival_loss_counts_as_death=False).intro_rival_loss_counts_as_death is False
 
 
@@ -43,10 +46,14 @@ def test_option_off_drops_the_faint_in_the_intro_rival_battle_and_makes_the_whit
     runtime = _runtime(False)
     kept = runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.known(False)), [_faint()])
     assert kept == []
-    after = runtime._without_exempt_intro_rival_faints(_snapshot(trainer=False), _facts(Fact.known(True)), [WhiteoutOccurred(11, run_ending=True)])
+    after = runtime._without_exempt_intro_rival_faints(
+        _snapshot(trainer=False), _facts(Fact.known(True)), [WhiteoutOccurred(11, run_ending=True)]
+    )
     assert after == [WhiteoutOccurred(11, run_ending=False)]
     # the exemption is consumed: a later whiteout is an ordinary one
-    later = runtime._without_exempt_intro_rival_faints(_snapshot(trainer=False), _facts(Fact.known(True)), [WhiteoutOccurred(99, run_ending=True)])
+    later = runtime._without_exempt_intro_rival_faints(
+        _snapshot(trainer=False), _facts(Fact.known(True)), [WhiteoutOccurred(99, run_ending=True)]
+    )
     assert later == [WhiteoutOccurred(99, run_ending=True)]
 
 
@@ -54,13 +61,23 @@ def test_option_off_never_exempts_other_battles_or_unknown_facts():
     runtime = _runtime(False)
     faint = _faint()
     # a wild battle, a trainer battle after the rival, a fact that is unknown, and a faint outside battle are all ordinary deaths
-    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=False), _facts(Fact.known(False)), [faint]) == [faint]
-    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.known(True)), [faint]) == [faint]
-    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.unknown()), [faint]) == [faint]
+    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=False), _facts(Fact.known(False)), [faint]) == [
+        faint
+    ]
+    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.known(True)), [faint]) == [
+        faint
+    ]
+    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.unknown()), [faint]) == [
+        faint
+    ]
     poison = _faint("poison")
-    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.known(False)), [poison]) == [poison]
+    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=True), _facts(Fact.known(False)), [poison]) == [
+        poison
+    ]
     ordinary_whiteout = WhiteoutOccurred(5, run_ending=True)
-    assert runtime._without_exempt_intro_rival_faints(_snapshot(trainer=False), _facts(Fact.known(True)), [ordinary_whiteout]) == [ordinary_whiteout]
+    assert runtime._without_exempt_intro_rival_faints(
+        _snapshot(trainer=False), _facts(Fact.known(True)), [ordinary_whiteout]
+    ) == [ordinary_whiteout]
 
 
 def _ended(outcome="Lost", *, trainer=True):

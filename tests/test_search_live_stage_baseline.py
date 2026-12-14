@@ -19,9 +19,25 @@ def state(**changes):
         opponent_moves=(TACKLE,),
     )
     values.update(changes)
-    return SearchState(*[values[name] for name in ("player_hp", "player_max_hp", "opponent_hp", "opponent_max_hp", "player_moves", "opponent_moves")], **{
-        key: value for key, value in values.items() if key not in ("player_hp", "player_max_hp", "opponent_hp", "opponent_max_hp", "player_moves", "opponent_moves")
-    })
+    return SearchState(
+        *[
+            values[name]
+            for name in (
+                "player_hp",
+                "player_max_hp",
+                "opponent_hp",
+                "opponent_max_hp",
+                "player_moves",
+                "opponent_moves",
+            )
+        ],
+        **{
+            key: value
+            for key, value in values.items()
+            if key
+            not in ("player_hp", "player_max_hp", "opponent_hp", "opponent_max_hp", "player_moves", "opponent_moves")
+        }
+    )
 
 
 def test_damage_at_the_live_stage_is_not_scaled_again():

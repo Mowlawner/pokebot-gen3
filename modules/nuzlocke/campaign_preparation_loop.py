@@ -37,7 +37,6 @@ from modules.nuzlocke.wild_threat import assess_training_health, land_encounters
 from modules.console import print_always
 
 
-
 def _describe_empty_encounters(current_location, effective_encounters) -> str:
     """Name the facts behind an empty effective-encounter list so the failure explains itself.
 
@@ -63,6 +62,7 @@ def _describe_empty_encounters(current_location, effective_encounters) -> str:
         )
     except (AttributeError, IndexError, TypeError, ValueError):
         return "diagnostics unavailable"
+
 
 class TrainingMapUnsafe(BotModeError):
     """A full-HP lead cannot safely train on this map, so healing cannot help."""
@@ -225,7 +225,9 @@ class CampaignPreparationLoopController:
                 identity = PokemonIdentity.from_pokemon(pokemon)
                 if identity is not None:
                     levels[identity] = int(pokemon.level)
-                    names[identity] = str(getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", ""))
+                    names[identity] = str(
+                        getattr(pokemon, "nickname", None) or getattr(getattr(pokemon, "species", None), "name", "")
+                    )
             step = training_ceiling.relax_weakest_blocked(levels, targets, active_level_cap(), names)
             if step is None:
                 return False
@@ -233,17 +235,44 @@ class CampaignPreparationLoopController:
             training_ceiling.record(step)
             self._fruitless.reset()
             self._lead_stale = False
+            from modules.nuzlocke.campaign_controller import _party_level_band
+            from modules.nuzlocke.level_band import level_spread
+
+            spread, band = level_spread(levels), _party_level_band()
             print_always(
                 lambda: (
                     "CAMPAIGN_TRAINING_CEILING_RELAXED: "
                     f"member={step.name!r} level={step.level} target {step.old_target}->{step.new_target} "
-                    f"reason='{self._fruitless.limit} encounters in a row without experience: the weakest blocked member may take part again, "
-                    "one level at a time'"
+                    f"level_spread={spread} band={band} "
+                    f"reason='{self._fruitless.limit} encounters in a row without experience: the level band is a preference, so the weakest blocked "
+                    "member may take part again, one level at a time'"
                 )
             )
             return True
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return False
+
+    def _log_flee_loop(self, consecutive: int) -> None:
+        """Name the loop as a planning problem: where, with whom in front, and how little experience the window held (``CAMPAIGN_TRAINING_FLEE_LOOP``)."""
+
+        def read(producer):
+            try:
+                return producer()
+            except Exception:  # each fact is optional: a log line never changes the decision
+                return None
+
+        tracker = self._fruitless
+        location = read(get_player_location)
+        lead = read(lambda: get_party().first_non_fainted)
+        where = None if location is None else (getattr(location[0], "name", location[0]), tuple(location[1]))
+        print_always(
+            lambda: (
+                "CAMPAIGN_TRAINING_FLEE_LOOP: "
+                f"where={where!r} lead={getattr(lead, 'nickname', None)!r} consecutive_fruitless={consecutive} "
+                f"fruitless_in_last_{tracker.window}={tracker.windowed_fruitless} "
+                "action='planning problem: training here is not producing experience; releasing the plan'"
+            )
+        )
 
     def _release_stalled_plan(self) -> None:
         """After encounter after encounter with no experience, stop holding members back (a flagged exception)."""
@@ -251,8 +280,11 @@ class CampaignPreparationLoopController:
         if not getattr(context, "campaign_training_targets", None):
             self._fruitless.reset()  # no plan is holding anyone back: nothing to release
             return
-        if self._fruitless.end(self._party_total_experience()):
+        # The standalone loop counts its own battles (begin/end here); in the campaign the mode counts them at its battle boundaries, because the
+        # nested loop is never told a battle started and ``end`` without ``begin`` records nothing (run 181116: 46 flees in a row, no release).
+        if self._fruitless.end(self._party_total_experience()) | self._fruitless.consume_trigger():
             count = self._fruitless.fruitless
+            self._log_flee_loop(count)
             if self._relax_one_member():
                 return
             context.campaign_training_targets = {}
@@ -369,7 +401,7 @@ class CampaignPreparationLoopController:
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             return None
 
-    @slow_call('assess_lead_health')
+    @slow_call("assess_lead_health")
     def _assess_lead_health(self) -> None:
         """Heal when whoever is exposed on this map cannot survive its worst wild hit.
 
@@ -395,7 +427,10 @@ class CampaignPreparationLoopController:
                 return
             encounters = land_encounters_for_map(get_player_location()[0])
             partners = training_partners(
-                lead, party, getattr(context, "campaign_training_targets", None), identity_of=PokemonIdentity.from_pokemon
+                lead,
+                party,
+                getattr(context, "campaign_training_targets", None),
+                identity_of=PokemonIdentity.from_pokemon,
             )
             line = assess_training_line(
                 lead, partners, encounters, swap_hazard_fraction=swap_hazard_fraction(lead, encounters)
@@ -432,9 +467,7 @@ class CampaignPreparationLoopController:
         lead_pokemon = get_party().non_eggs[0]
         if not self.battle_strategy().pokemon_can_battle(lead_pokemon):
             lead_knows_damaging_moves = any(
-                learned_move.move.base_power
-                for learned_move in lead_pokemon.moves
-                if learned_move is not None
+                learned_move.move.base_power for learned_move in lead_pokemon.moves if learned_move is not None
             )
             if (
                 lead_pokemon.current_hp <= 0

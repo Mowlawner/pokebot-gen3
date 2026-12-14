@@ -7,7 +7,15 @@ import pytest
 
 from modules.map_items import load_map_items
 from modules.nuzlocke.item_pickups import (
-    PickupPolicy, PickupSituation, PickupVerdict, SupplyPosition, area_is_risky, assess_pickup, capture_gap, item_facts, pickup_value,
+    PickupPolicy,
+    PickupSituation,
+    PickupVerdict,
+    SupplyPosition,
+    area_is_risky,
+    assess_pickup,
+    capture_gap,
+    item_facts,
+    pickup_value,
 )
 from modules.scene_battles import FIRERED
 
@@ -16,7 +24,11 @@ STOCKED = SupplyPosition(pokeballs=12, pokeball_target=10, antidotes=6, antidote
 
 
 def pickup(map_const, item, kind=None):
-    return next(p for p in load_map_items(FIRERED) if p.map_const == map_const and p.item == item and (kind is None or p.kind == kind))
+    return next(
+        p
+        for p in load_map_items(FIRERED)
+        if p.map_const == map_const and p.item == item and (kind is None or p.kind == kind)
+    )
 
 
 def test_items_resolve_by_constant_including_tms_and_odd_spellings():
@@ -74,7 +86,11 @@ def test_danger_raises_the_cost_of_a_detour():
 
 def test_an_unclaimed_encounter_without_capture_readiness_defers_even_on_route():
     verdict = assess_pickup(pickup("MAP_ROUTE2", "ITEM_ETHER"), situation(capture_gap="no Poké Ball in the bag"), SHORT)
-    assert verdict.verdict is PickupVerdict.DEFER and "first encounter" in verdict.reason and "no Poké Ball" in verdict.reason
+    assert (
+        verdict.verdict is PickupVerdict.DEFER
+        and "first encounter" in verdict.reason
+        and "no Poké Ball" in verdict.reason
+    )
 
 
 def test_unavailable_and_unknown_pickups_are_skipped_never_collected():
@@ -85,7 +101,10 @@ def test_unavailable_and_unknown_pickups_are_skipped_never_collected():
 
 
 def test_a_pickup_behind_a_trainer_battle_is_skipped():
-    assert assess_pickup(replace(pickup("MAP_ROUTE2", "ITEM_ETHER"), needs_battle=True), situation(), SHORT).verdict is PickupVerdict.SKIP
+    assert (
+        assess_pickup(replace(pickup("MAP_ROUTE2", "ITEM_ETHER"), needs_battle=True), situation(), SHORT).verdict
+        is PickupVerdict.SKIP
+    )
 
 
 def test_capture_gap_names_what_is_missing():
@@ -93,9 +112,13 @@ def test_capture_gap_names_what_is_missing():
     ready = SimpleNamespace(ready=True, covered_fraction=1.0, required_fraction=0.8)
     short = SimpleNamespace(ready=False, covered_fraction=0.5, required_fraction=0.8)
     assert capture_gap(table, (), 0, first_encounter_open=True) == "no Poké Ball in the bag"
-    assert capture_gap(table, (), 3, first_encounter_open=True, coverage_fn=lambda *a: short) .startswith("the party carries 50%")
+    assert capture_gap(table, (), 3, first_encounter_open=True, coverage_fn=lambda *a: short).startswith(
+        "the party carries 50%"
+    )
     assert capture_gap(table, (), 3, first_encounter_open=True, coverage_fn=lambda *a: ready) is None
-    assert capture_gap(table, (), 0, first_encounter_open=False) is None  # the encounter is already owned: nothing to burn
+    assert (
+        capture_gap(table, (), 0, first_encounter_open=False) is None
+    )  # the encounter is already owned: nothing to burn
     assert capture_gap((), (), 0, first_encounter_open=True) is None  # no wild table here
 
 
@@ -106,4 +129,7 @@ def test_area_risk_follows_the_carry_and_unknown_is_not_risky_or_safe():
     assert area_is_risky((member,), ("a",), exposure_fn=clears) is False
     assert area_is_risky((member,), ("a",), exposure_fn=fails) is True
     assert area_is_risky((member,), (), exposure_fn=fails) is None
-    assert area_is_risky((member,), ("a",), exposure_fn=lambda m, e: SimpleNamespace(floor=None, viable_when_healed=True)) is None
+    assert (
+        area_is_risky((member,), ("a",), exposure_fn=lambda m, e: SimpleNamespace(floor=None, viable_when_healed=True))
+        is None
+    )

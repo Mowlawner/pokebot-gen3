@@ -8,8 +8,14 @@ from modules.trainer_readiness import _trainer_battler
 def mon(species, level, moves):
     battler = _trainer_battler(species, level)
     return SimpleNamespace(
-        species=battler.species, level=level, stats=battler.stats, ability=None,
-        current_hp=battler.stats.hp, total_hp=battler.stats.hp, is_egg=False, nickname=species,
+        species=battler.species,
+        level=level,
+        stats=battler.stats,
+        ability=None,
+        current_hp=battler.stats.hp,
+        total_hp=battler.stats.hp,
+        is_egg=False,
+        nickname=species,
         moves=tuple(SimpleNamespace(move=get_move_by_name(name), pp=20) for name in moves),
     )
 
@@ -22,8 +28,12 @@ def table(*entries):
 
 
 WOODS = table(
-    ("Wurmple", 5, 6, 45), ("Silcoon", 5, 6, 10), ("Cascoon", 5, 6, 10),
-    ("Shroomish", 5, 6, 10), ("Taillow", 5, 6, 10), ("Slakoth", 5, 6, 15),
+    ("Wurmple", 5, 6, 45),
+    ("Silcoon", 5, 6, 10),
+    ("Cascoon", 5, 6, 10),
+    ("Shroomish", 5, 6, 10),
+    ("Taillow", 5, 6, 10),
+    ("Slakoth", 5, 6, 15),
 )
 
 
@@ -166,11 +176,17 @@ def test_covering_levels_are_empty_when_everything_is_covered_or_unassessed():
 def test_an_empty_encounter_failure_names_repel_and_the_table(monkeypatch):
     from modules.nuzlocke import campaign_preparation_loop as loop
 
-    lead = SimpleNamespace(species=SimpleNamespace(name="Wurmple"), level=3, ability=SimpleNamespace(name="Shield Dust"))
+    lead = SimpleNamespace(
+        species=SimpleNamespace(name="Wurmple"), level=3, ability=SimpleNamespace(name="Shield Dust")
+    )
     monkeypatch.setattr(loop, "get_party", lambda: [lead])
     effective = SimpleNamespace(
-        map_group=24, map_number=11, repel_level=9, regular_encounters=SimpleNamespace(land_encounters=[1, 2, 3], surf_encounters=[]),
-        land_encounters=[], surf_encounters=[],
+        map_group=24,
+        map_number=11,
+        repel_level=9,
+        regular_encounters=SimpleNamespace(land_encounters=[1, 2, 3], surf_encounters=[]),
+        land_encounters=[],
+        surf_encounters=[],
     )
     text = loop._describe_empty_encounters(SimpleNamespace(is_surfable=False), effective)
     assert "repel_level=9" in text and "table_land=3" in text and "effective_land=0" in text and "Wurmple Lv3" in text
