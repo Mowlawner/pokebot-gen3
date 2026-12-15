@@ -17,6 +17,7 @@ import sys
 import time
 
 STILL_HANDOFFS = 2000  # ~600 bytes each: the 2 MB tail holds about 3400
+STILL_TERMINALS = 300  # controller terminal failures at one position: round 15 logged 2,257 and was never caught
 STOP_AFTER_CAPTURE_SECONDS = 20
 _HANDOFF_AT = re.compile(r"CAMPAIGN_HANDOFF: frame=\d+ at=(\([^)]*\)[^ ]*)")
 
@@ -35,11 +36,56 @@ def still_handoffs(tail_text: str) -> int:
     return count
 
 
-def _tail(path: str, size: int = 2_000_000) -> str:
-    with open(path, "rb") as handle:  # the tail only: a 40 MB events file re-read five times a second is itself a load
-        handle.seek(0, os.SEEK_END)
-        handle.seek(max(0, handle.tell() - size))
-        return handle.read().decode("utf-8", "replace")
+class StillTracker:
+    """Counts hand-offs (and controller terminal failures) at one position across everything read so far, not just a tail window.
+
+    Round 15 (FireRed, Route 3 (16, 6)) logged 2,260 hand-offs and 2,257 ``CAMPAIGN_CONTROLLER_TERMINAL`` lines at one position, but
+    ``FRAME_STALL`` and slow-call lines sat between them, so the newest 2 MB held only 123 hand-offs and the tail count never reached
+    ``STILL_HANDOFFS``. Reading the file incrementally keeps the count independent of how noisy the log is.
+    """
+
+    def __init__(self) -> None:
+        self.path = None
+        self.offset = 0
+        self.carry = b""
+        self.position = None
+        self.handoffs = 0
+        self.terminals = 0
+        self.stalled = False
+
+    def feed_text(self, text: str) -> None:
+        if "CAMPAIGN_CONTROLLER_STALLED" in text:
+            self.stalled = True
+        for line in text.splitlines():
+            match = _HANDOFF_AT.search(line)
+            if match:
+                if match.group(1) != self.position:
+                    self.position = match.group(1)
+                    self.handoffs = 0
+                    self.terminals = 0
+                self.handoffs += 1
+            elif "CAMPAIGN_CONTROLLER_TERMINAL" in line and '"kind"' in line:
+                self.terminals += 1
+
+    def poll(self, path: str) -> None:
+        if path != self.path:
+            self.__init__()
+            self.path = path
+        size = os.path.getsize(path)
+        if size < self.offset:
+            self.__init__()
+            self.path = path
+        with open(path, "rb") as handle:
+            handle.seek(self.offset)
+            data = self.carry + handle.read(size - self.offset)
+            self.offset = size
+        cut = data.rfind(b"\n") + 1
+        self.carry = data[cut:]
+        self.feed_text(data[:cut].decode("utf-8", "replace"))
+
+    @property
+    def still(self) -> bool:
+        return self.handoffs >= STILL_HANDOFFS or self.terminals >= STILL_TERMINALS
 
 
 def main() -> None:
@@ -47,15 +93,18 @@ def main() -> None:
     timeout = float(sys.argv[2]) if len(sys.argv) > 2 else 6 * 3600.0  # the whole five-game chain
     start = time.time()
     checked = 0.0
+    tracker = StillTracker()
     while time.time() - start < timeout:
         files = sorted(glob.glob(os.path.join(root, "*.events.jsonl")), key=os.path.getmtime)
         if files and os.path.getmtime(files[-1]) > start - 5:
             try:
-                tail = _tail(files[-1])
-                stalled = "CAMPAIGN_CONTROLLER_STALLED" in tail
-                still = time.time() - checked > 5 and still_handoffs(tail) >= STILL_HANDOFFS
+                stalled = False
+                still = False
                 if time.time() - checked > 5:
                     checked = time.time()
+                    tracker.poll(files[-1])
+                    stalled = tracker.stalled
+                    still = tracker.still
                 if stalled or still:
                     pids = subprocess.run(["pgrep", "-f", "pokebot.py"], capture_output=True, text=True).stdout.split()
                     for pid in pids:
