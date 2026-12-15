@@ -102,7 +102,13 @@ from .resource_policy import (
     best_hp_recovery_item,
     classify_recovery_item,
 )
-from .resource_policy import RecoveryCandidateDiagnostic, ResourceDecision, RouteRecovery, assess_campaign_resources
+from .resource_policy import (
+    RecoveryCandidateDiagnostic,
+    ResourceDecision,
+    RouteRecovery,
+    assess_campaign_resources,
+    select_field_recovery_item,
+)
 from .trainer_preparation import (
     TrainerSource,
     build_exp_budget,
@@ -7298,25 +7304,9 @@ def _wait_for_healing_interior(source) -> Iterator[object]:
 
 
 def _select_bag_recovery_item(snapshot: ResourceSnapshot) -> HealingResource | None:
-    """Select a medicine that can improve the observed party.
+    """The medicine the executor would use; the planner asks the same question (``select_field_recovery_item``)."""
 
-    A Potion is not a recovery action when every living member is at full HP.
-    Returning it in that state causes callers to open the bag and attempt a
-    no-op use, which is especially harmful when no safe Center route exists.
-    Poison is the one exception: an HP item can provide the bridge needed to
-    reach a Center before overworld poison drains the affected member.
-    """
-
-    for member in snapshot.status_party:
-        candidates = [item for item in snapshot.bag_status_items if item.cures(member.status)]
-        if candidates:
-            return min(candidates, key=lambda item: (item.cures_all_statuses, item.reserve_tier, item.name))
-    # A one-point deficit above the safety floor is not worth consuming a
-    # medicine. This also prevents a Max Potion or Full Restore from being
-    # selected just because it is the only HP-capable item in the bag.
-    if snapshot.total_missing_hp <= 1 and not snapshot.has_poisoned_party:
-        return None
-    return best_hp_recovery_item(snapshot, minimum_hp_ratio=0.5)
+    return select_field_recovery_item(snapshot)
 
 
 def _recovery_target_index(item: HealingResource):

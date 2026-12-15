@@ -235,6 +235,18 @@ def _poison_cure_stop(
     )
 
 
+def _field_recovery_item_usable(resources: Any) -> bool:
+    """Whether the executor would find a medicine to use: the bag holding only an Antidote while the party is paralysed is not a field recovery."""
+
+    from .resource_policy import select_field_recovery_item
+
+    try:
+        return select_field_recovery_item(resources) is not None
+    except AttributeError:
+        # A partial resource view (older fixtures) cannot be judged; keep the historical "any bag medicine" answer.
+        return bool(getattr(resources, "bag_healing_items", ()))
+
+
 def build_campaign_plan(
     objective: CampaignObjective,
     readiness: Any | None = None,
@@ -347,7 +359,7 @@ def build_campaign_plan(
         if (
             not requires_center_recovery
             and resources is not None
-            and getattr(resources, "bag_healing_items", ())
+            and _field_recovery_item_usable(resources)
             and isinstance(current_map, tuple)
             and len(current_map) == 2
             and isinstance(current_coordinates, tuple)
