@@ -726,6 +726,7 @@ class NavigationWorld:
     transition_revision: tuple | None = None
     _transitions_by_source: dict[Location, tuple[WorldTransition, ...]] = field(init=False, repr=False, compare=False)
     _transition_entries: frozenset = field(init=False, repr=False, compare=False)
+    _step_on_entries: frozenset = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         """Index executable transition sources without changing their order."""
@@ -756,6 +757,19 @@ class NavigationWorld:
             self,
             "_transition_entries",
             frozenset(transition.entry for transition in (self.transitions or self.warps)),
+        )
+        # Tiles where merely stepping on warps the avatar (a cave ladder in the middle of a floor): a route cannot continue across them.
+        object.__setattr__(
+            self,
+            "_step_on_entries",
+            frozenset(
+                transition.entry
+                for transition in (self.transitions or self.warps)
+                if getattr(transition, "kind", None) == "warp"
+                and getattr(transition, "activation", None) is WarpActivation.STEP_ON
+                and not getattr(transition, "activation_locations", ())
+                and transition.destination is not None
+            ),
         )
 
     def revision_key(self) -> tuple[tuple, tuple]:
@@ -898,10 +912,23 @@ class NavigationWorld:
             return self.surfing
         return False
 
-    def neighbors(self, location: Location) -> tuple[tuple[Direction, Location, bool], ...]:
+    def fires_on_entry(self, location: Location) -> bool:
+        """Whether stepping onto ``location`` already warps the avatar, so no ordinary step can continue from it."""
+
+        return location in self._step_on_entries
+
+    def neighbors(
+        self, location: Location, *, ordinary_moves: bool = True
+    ) -> tuple[tuple[Direction, Location, bool], ...]:
         tile = self.tiles.get(location)
         if tile is None or tile.blocked:
             return ()
+        if not ordinary_moves:
+            return tuple(
+                (self._warp_direction(location, transition), transition.destination, True)
+                for transition in self._transitions_by_source.get(location, ())
+                if transition.destination is not None and self._elevation_allows_step(location, transition.destination)
+            )
         x, y = location[1]
         candidates = (
             (Direction.North, (x, y - 1)),
@@ -956,6 +983,23 @@ class NavigationWorld:
                 if direction is not None:
                     return direction
         return warp.required_facing if warp.required_facing is not None else Direction.South
+
+
+def _landed_on(came_from: dict, state) -> bool:
+    """Whether the search is standing on ``state``'s tile without having stepped onto it: its start, or the arrival tile of a warp.
+
+    Stepping onto a step-on warp tile fires the warp, so a route cannot walk on from one; but the tile a warp drops the avatar on is not stepped onto,
+    and the avatar walks off it (the paired cave ladder, for one).
+    """
+
+    while True:
+        entry = came_from.get(state)
+        if entry is None:
+            return True
+        previous, _direction, is_warp, _turn_cost, is_turn = entry
+        if not is_turn:
+            return bool(is_warp)
+        state = previous
 
 
 def resolve_trainer_engagement_plan(world: NavigationWorld, trainer_id: str) -> TrainerEngagementPlan:
@@ -4455,7 +4499,9 @@ class GoalAwareNavigator:
                         generated += 1
                         frontier_max = max(frontier_max, len(queue))
             current_has_encounters = None
-            for direction, neighbour, is_warp in self.world.neighbors(current):
+            for direction, neighbour, is_warp in self.world.neighbors(
+                current, ordinary_moves=not (self.world.fires_on_entry(current) and not _landed_on(came_from, state))
+            ):
                 diagnostic_successors += 1
                 diagnostic_movement_successors += int(not is_warp)
                 diagnostic_warp_successors += int(is_warp)
@@ -4728,7 +4774,9 @@ class GoalAwareNavigator:
                         break
             if expansion_undesirable(current):
                 continue
-            for direction, neighbour, is_warp in self.world.neighbors(current):
+            for direction, neighbour, is_warp in self.world.neighbors(
+                current, ordinary_moves=not (self.world.fires_on_entry(current) and not _landed_on(came_from, state))
+            ):
                 if is_warp:
                     step_cost = 1
                     encounter = 0

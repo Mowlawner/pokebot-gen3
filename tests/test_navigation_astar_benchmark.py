@@ -275,7 +275,8 @@ class TestAStarComparison(unittest.TestCase):
         source = (11, 0)
         target = (12, 0)
         world = NavigationWorld(
-            tiles={(source, (x, 0)): NavigableTile((source, (x, 0))) for x in range(10)},
+            # Two rows: stepping onto a warp tile warps, so the targets beside the warps must be reachable around them.
+            tiles={(source, (x, y)): NavigableTile((source, (x, y))) for x in range(10) for y in (0, 1)},
             warps=tuple(WarpObservation((source, (x, 0)), (target, (0, 0))) for x in (2, 5, 8)),
             facing=Direction.East,
         )
