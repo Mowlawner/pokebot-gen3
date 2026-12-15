@@ -69,6 +69,28 @@ class StepOnWarpRouteTests(unittest.TestCase):
         plan = GoalAwareNavigator(world).plan((MAP, (1, 1)), ReachLocation((OTHER, (3, 0))))
         self.assertEqual(plan.destination, (OTHER, (3, 0)))
 
+    def test_standing_on_the_ladder_the_route_steps_off_and_back_on_instead_of_pressing_into_the_wall(self):
+        """Round 20, Mt. Moon B2F (17,31): the avatar stood on the step-on ladder it wanted to take, and the plan was one WARP action (pressing into
+        the wall 175 times). The warp fires when the tile is stepped onto, so the plan must leave the tile and come back.
+        """
+        from modules.goals import ReachWarp
+        from modules.navigation import NavigationActionType
+
+        warp = WarpObservation((MAP, (0, 0)), (OTHER, (5, 5)))
+        world = NavigationWorld(floor(), transitions=(warp,), facing=Direction.West)
+        plan, _ = plan_with_world_navigation(
+            world,
+            (MAP, (0, 0)),
+            ReachWarp(destination_map=OTHER, destination=warp.destination, warp=warp),
+            caller="test",
+        )
+        kinds = [action.action_type for action in plan.actions]
+        self.assertGreaterEqual(len(plan.actions), 2)
+        self.assertEqual(plan.actions[0].source, (MAP, (0, 0)))
+        self.assertNotEqual(plan.actions[0].destination, (MAP, (0, 0)))
+        self.assertEqual(plan.actions[-1].destination, warp.destination)
+        self.assertIn(NavigationActionType.WARP, kinds)
+
 
 if __name__ == "__main__":
     unittest.main()

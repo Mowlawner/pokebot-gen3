@@ -3818,6 +3818,62 @@ def plan_with_world_navigation(
     )
 
 
+def _neighbour_location(location: Location, direction: Direction) -> Location:
+    dx, dy = {Direction.North: (0, -1), Direction.East: (1, 0), Direction.South: (0, 1), Direction.West: (-1, 0)}[
+        direction
+    ]
+    return location[0], (location[1][0] + dx, location[1][1] + dy)
+
+
+def _step_off_and_back_onto_entry(
+    world: NavigationWorld,
+    start: Location,
+    selected,
+    navigation_goal: NavigationGoal,
+    *,
+    max_expansions=None,
+    max_route_cost=None,
+    cost_ceiling=None,
+    cancel_check=None,
+    caller=None,
+) -> NavigationPlan | None:
+    """A plan that leaves the entry tile of a step-on warp the avatar is standing on and walks back onto it, or ``None`` when no neighbour allows it."""
+
+    navigator = GoalAwareNavigator(world)
+    for direction in Direction:
+        neighbour = _neighbour_location(start, direction)
+        try:
+            off = navigator.plan(
+                start,
+                replace(navigation_goal, target=ReachLocation(neighbour)),
+                max_expansions=max_expansions,
+                max_route_cost=max_route_cost,
+                cancel_check=cancel_check,
+                caller=f"{caller}.step_off" if caller else "navigation.step_off",
+            )
+            if len(off.actions) != 1 or off.destination != neighbour:
+                continue
+            back = plan_observed_warp_locally(
+                world,
+                neighbour,
+                navigation_goal,
+                max_expansions=max_expansions,
+                max_route_cost=max_route_cost,
+                cost_ceiling=cost_ceiling,
+                cancel_check=cancel_check,
+                caller=caller,
+            )
+        except RuntimeError:  # NavigationError and PathFindingError: this neighbour has no legal way off and back on
+            continue
+        actions = off.actions + back.actions
+        return NavigationPlan(
+            actions,
+            back.destination,
+            navigator._metrics(actions, navigation_goal.encounter_mode, navigation_goal.encounter_penalty),
+        )
+    return None
+
+
 def plan_observed_warp_locally(
     world: NavigationWorld,
     start: Location,
@@ -3928,6 +3984,23 @@ def plan_observed_warp_locally(
         )
         _enforce_plan_limits(result, max_route_cost=max_route_cost, cost_ceiling=cost_ceiling)
         return result
+    if selected.activation is WarpActivation.STEP_ON and start == selected.entry:
+        # Standing on the entry tile of a step-on warp that has not fired (the tile a warp or a soft reset dropped the avatar on) is not entering
+        # it: the warp fires when the tile is stepped ONTO. Round 20 (Mt. Moon B2F ladder (17,31)): the synthetic WARP below pressed Left into the
+        # wall 175 times and the controller stalled. Step off to a neighbour and take the ordinary route back on.
+        stepped = _step_off_and_back_onto_entry(
+            world,
+            start,
+            selected,
+            navigation_goal,
+            max_expansions=max_expansions,
+            max_route_cost=max_route_cost,
+            cost_ceiling=cost_ceiling,
+            cancel_check=cancel_check,
+            caller=caller,
+        )
+        if stepped is not None:
+            return stepped
     local_plan = GoalAwareNavigator(world).plan(
         start,
         navigation_goal,

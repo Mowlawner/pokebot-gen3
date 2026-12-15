@@ -84,3 +84,23 @@ def test_the_defeated_trainer_set_round_trips_and_survives_the_session_check():
         }
     finally:
         context.campaign_defeated_trainer_ids = set()
+
+
+def test_the_restock_deferral_round_trips_and_an_older_capture_restores_it_from_the_session_record():
+    context.campaign_restock_deferral = ("restock_pokeballs", (1, 3))
+    context.campaign_restock_deferred = {"restock_pokeballs": (1, 3)}
+    data = json.loads(json.dumps(replay_bookkeeping.snapshot(None), default=repr))
+    context.campaign_restock_deferral = None
+    context.campaign_restock_deferred = None
+    try:
+        replay_bookkeeping.apply(data, None)
+        assert context.campaign_restock_deferral == ("restock_pokeballs", (1, 3))
+        assert context.campaign_restock_deferred == {"restock_pokeballs": (1, 3)}
+        # A capture from before the fields existed carries it only in the session view.
+        old = {"campaign_session": {"objective": {"restock_deferral": "('restock_pokeballs', (1, 3))"}}}
+        context.campaign_restock_deferral = None
+        replay_bookkeeping.apply(old, None)
+        assert context.campaign_restock_deferral == ("restock_pokeballs", (1, 3))
+    finally:
+        context.campaign_restock_deferral = None
+        context.campaign_restock_deferred = None

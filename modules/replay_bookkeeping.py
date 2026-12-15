@@ -140,6 +140,13 @@ def snapshot(controller=None, *, sidecar=None) -> dict:
     except Exception:
         pass
     try:
+        # The restock deferral decides which objective runs first on a map; without it a replay starts a different objective than the capture
+        # did (round 20: capture on prepare_misty, replay started restock_pokeballs).
+        data["restock_deferral"] = repr(getattr(context, "campaign_restock_deferral", None))
+        data["restock_deferred"] = repr(getattr(context, "campaign_restock_deferred", None))
+    except Exception:
+        pass
+    try:
         from modules.map import get_map_data_for_current_position
 
         here = get_map_data_for_current_position()
@@ -206,6 +213,11 @@ def apply(data: dict, controller=None) -> None:
         session_id = getattr(getattr(context, "nuzlocke_runtime", None), "session_id", None)
         if session_id is not None:
             context.campaign_defeated_trainer_session_id = session_id
+    session_objective = dict(dict(data.get("campaign_session") or {}).get("objective") or {})
+    for name in ("restock_deferral", "restock_deferred"):
+        parsed = _literal(data.get(name) if name in data else session_objective.get(name))
+        if parsed is not None:
+            setattr(context, f"campaign_{name}", parsed)
     from modules.modes import campaign as campaign_mode
 
     now = time.monotonic()
