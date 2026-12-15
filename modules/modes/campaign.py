@@ -855,6 +855,24 @@ def _trainer_is_excluded_as_unreachable(trainer_id) -> bool:
         return False
 
 
+def _without_declined_trainer(objective, selected):
+    """Drop a selected trainer the campaign declined for the current party, for a preparation or an encounter objective.
+
+    A declined trainer stays an avoided hazard. Rounds 15 and 17 (FireRed, Route 3, trainer 9): the selection honoured a decline only for ``prepare_``
+    objectives, so the Mt. Moon encounter objective (``obtain_encounter:1:1``) kept promoting the trainer it had just beaten, whose ROM defeat flag
+    still read undefeated, and the controller failed 2,257 times in a row with the decline in force and ignored.
+    """
+
+    objective_id = str(getattr(objective, "objective_id", ""))
+    if (
+        selected is not None
+        and objective_id.startswith(("prepare_", "obtain_encounter:"))
+        and trainer_engagement_declined(selected)
+    ):
+        return None
+    return selected
+
+
 def _apply_sticky_engagement(objective, overworld, selected, *, now: float | None = None):
     """Keep a promoted trainer engagement while the way to the trainer leaves the player's side of the map, then hand back to the normal selection.
 
@@ -4260,13 +4278,7 @@ class CampaignProgressionMode(BotMode):
             # training map must not take it over (run 59: Karen's L9 became the ceiling, everyone stopped at L10 with the cap at 15 and the gym
             # never visited). It stays an avoided hazard; navigation keeps routing around it.
             selected_route_trainer_id = None
-        if (
-            selected_route_trainer_id is not None
-            and str(getattr(objective, "objective_id", "")).startswith("prepare_")
-            and trainer_engagement_declined(selected_route_trainer_id)
-        ):
-            # Declined with this party (preparation found no good line): the trainer stays an avoided hazard.
-            selected_route_trainer_id = None
+        selected_route_trainer_id = _without_declined_trainer(objective, selected_route_trainer_id)
         unheld_route_trainer_id = selected_route_trainer_id
         selected_route_trainer_id = _apply_sticky_engagement(objective, overworld, selected_route_trainer_id)
         _report_trainer_goal_source(
