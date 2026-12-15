@@ -912,18 +912,45 @@ def _apply_sticky_engagement(objective, overworld, selected, *, now: float | Non
 _last_reported_trainer_goal: tuple | None = None
 
 
+def _trainer_clearance_state(overworld, trainer_id) -> dict:
+    """The campaign record's and the ROM's view of one trainer: ``record`` (a defeat is recorded), ``rom`` (``trainer_defeated`` of each matching live trigger), ``declined``."""
+
+    if trainer_id is None:
+        return {"record": None, "rom": (), "declined": None}
+    recorded = tuple(getattr(context, "campaign_defeated_trainer_ids", ()) or ())
+    record = any(
+        trainer_ids_match(key[1] if isinstance(key, tuple) and len(key) == 2 else key, trainer_id) for key in recorded
+    )
+    rom = tuple(
+        getattr(trigger, "trainer_defeated", None)
+        for trigger in (getattr(overworld, "triggers", ()) or ())
+        if trainer_ids_match(getattr(trigger, "affordance_id", None), trainer_id)
+    )
+    return {"record": record, "rom": rom, "declined": trainer_engagement_declined(trainer_id)}
+
+
 def _report_trainer_goal_source(
-    overworld, selected, *, route_trainer_id, promoted_risk_trainer_id, static_facts, objective
+    overworld, selected, *, route_trainer_id, promoted_risk_trainer_id, static_facts, objective, unheld=None
 ) -> None:
-    """Say, when the selected route trainer changes, which source chose it (a diagnostic only; it changes nothing).
+    """Say, when the selected route trainer (or its clearance state) changes, which source chose it and whether it is cleared (a diagnostic only).
 
     Supervised run 114853 flipped between two trainers' goals at a warp for 4 minutes and the log could not say why one of them, a defeated
     trainer, was ever selected: the choice comes from the route trainer, the static future-map facts, the outbound-map fallback or the
-    promoted route risk, and none of them was recorded.
+    promoted route risk, and none of them was recorded. Round 15 (FireRed, Route 3) mounted a trainer 2,257 times that the ROM and the record
+    both showed cleared, and the log could not say which source selected it. ``record`` is whether the campaign recorded a defeat, ``rom`` the
+    ROM's ``trainer_defeated`` for each live trigger of that trainer (``None`` unknown), ``held`` whether a sticky engagement, not the
+    selector, produced it (``unheld`` is what the selector chose before the sticky step).
     """
 
     global _last_reported_trainer_goal
-    key = (getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None)), selected)
+    state = _trainer_clearance_state(overworld, selected)
+    key = (
+        getattr(getattr(overworld, "map_id", None), "value", getattr(overworld, "map_id", None)),
+        selected,
+        state["record"],
+        state["rom"],
+        state["declined"],
+    )
     if key == _last_reported_trainer_goal:
         return
     _last_reported_trainer_goal = key
@@ -933,7 +960,9 @@ def _report_trainer_goal_source(
             f"selected={selected!r} map={key[0]!r} position={getattr(overworld, 'player_coordinates', None)!r} "
             f"objective={getattr(objective, 'objective_id', None)!r} route_trainer={route_trainer_id!r} "
             f"promoted_risk={promoted_risk_trainer_id!r} "
-            f"static_facts={tuple(getattr(fact, 'trainer_affordance_id', None) for fact in static_facts)!r}"
+            f"static_facts={tuple(getattr(fact, 'trainer_affordance_id', None) for fact in static_facts)!r} "
+            f"held={selected is not None and (unheld is None or not trainer_ids_match(unheld, selected))} "
+            f"unheld={unheld!r} record_defeated={state['record']!r} rom_defeated={state['rom']!r} declined={state['declined']!r}"
         )
     )
 
@@ -4238,6 +4267,7 @@ class CampaignProgressionMode(BotMode):
         ):
             # Declined with this party (preparation found no good line): the trainer stays an avoided hazard.
             selected_route_trainer_id = None
+        unheld_route_trainer_id = selected_route_trainer_id
         selected_route_trainer_id = _apply_sticky_engagement(objective, overworld, selected_route_trainer_id)
         _report_trainer_goal_source(
             overworld,
@@ -4246,6 +4276,7 @@ class CampaignProgressionMode(BotMode):
             promoted_risk_trainer_id=promoted_risk_trainer_id,
             static_facts=static_route_trainer_facts,
             objective=objective,
+            unheld=unheld_route_trainer_id,
         )
         promote_bystander = scripted_objective and promoted_risk_trainer_id is not None
         if (
