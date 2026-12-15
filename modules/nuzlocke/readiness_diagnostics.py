@@ -9,7 +9,13 @@ from enum import Enum
 from typing import Any
 
 from .healing_benefit import HealBenefit, MemberSupplies, heal_benefit
-from .resource_policy import PartyResource, ResourceObservationStatus, ResourceSnapshot, RouteRecovery
+from .resource_policy import (
+    PartyResource,
+    ResourceObservationStatus,
+    ResourceSnapshot,
+    RouteRecovery,
+    retreat_reserve_shortfall,
+)
 from .snapshots import NuzlockeSnapshot
 from modules.console import diagnostic_print, print_always
 from typing import TYPE_CHECKING
@@ -63,6 +69,8 @@ class ReadinessReason(Enum):
     BATTLE_MAY_BE_LOST = "BATTLE_MAY_BE_LOST"
     CAPTURE_PARTY_UNSAFE = "CAPTURE_PARTY_UNSAFE"
     CAPTURE_PARTY_UNPREPARED = "CAPTURE_PARTY_UNPREPARED"
+    # Optional work far from a healing source, with too few members fit for the walk back and no field medicine to fix the rest.
+    RETREAT_RESERVE = "RETREAT_RESERVE"
 
 
 @dataclass(frozen=True, slots=True)
@@ -654,6 +662,8 @@ class CampaignReadinessPolicy:
         critical = readiness.lowest_hp_ratio < critical_threshold
         if critical:
             return self._recovery_result(readiness, ReadinessReason.CRITICAL_PARTY_HP)
+        if not restock_transaction_active and self._retreat_reserve_is_broken(readiness):
+            return self._recovery_result(readiness, ReadinessReason.RETREAT_RESERVE)
         trainer_readiness = getattr(readiness, "trainer_readiness", None)
         trainer_targeted = _is_trainer_engagement_goal(getattr(readiness, "navigation_goal", None)) or getattr(
             readiness, "trainer_engagement_required", False
@@ -960,6 +970,39 @@ class CampaignReadinessPolicy:
             return False
         distance = getattr(getattr(readiness, "recovery", None), "distance_to_center", None)
         return bool(distance is not None and distance <= self.opportunistic_detour_threshold)
+
+    # Optional work: training, free-item detours and encounter hunts. Required progression is never held back by the reserve.
+    _OPTIONAL_WORK_PREFIXES = ("prepare_", "collect_item:", "obtain_encounter:")
+
+    def _retreat_reserve_is_broken(self, readiness: ProgressionReadinessDiagnostic) -> bool:
+        """Whether optional work should stop for a retreat while a safe route back still exists.
+
+        Only when the healing source is FAR (beyond the opportunistic detour, which the ordinary benefit rule does not cover from there) and the
+        recovery worker holds a completed safe route to it. With no safe route there is nothing to retreat along; with a near Center the ordinary
+        rule heals. The reserve itself is ``resource_policy.retreat_reserve_shortfall``.
+        """
+
+        objective_id = getattr(readiness, "objective_id", None)
+        if not (isinstance(objective_id, str) and objective_id.startswith(self._OPTIONAL_WORK_PREFIXES)):
+            return False
+        snapshot = getattr(readiness, "resource_snapshot", None)
+        if snapshot is None or not self._completed_recovery_route_available(readiness):
+            return False
+        distance = getattr(getattr(readiness, "recovery", None), "distance_to_center", None)
+        if distance is None or distance <= self.opportunistic_detour_threshold:
+            return False
+        shortfall = retreat_reserve_shortfall(snapshot)
+        if shortfall is None:
+            return False
+        diagnostic_print(
+            lambda: (
+                "RETREAT_RESERVE_BROKEN: "
+                f"objective={objective_id!r} distance={distance!r} shortfall={shortfall!r} "
+                f"destination={getattr(getattr(readiness, 'recovery', None), 'center_location', None)!r}"
+            ),
+            trace=False,
+        )
+        return True
 
     @staticmethod
     def _completed_recovery_route_available(readiness: ProgressionReadinessDiagnostic) -> bool:

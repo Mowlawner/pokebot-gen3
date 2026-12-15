@@ -317,6 +317,16 @@ _RECOVERY_SEARCH_MAX_ROUTE_COST = 512
 # the strict encounter-free search has exhausted its budget.
 _RECOVERY_EMERGENCY_SEARCH_MAX_EXPANSIONS = _RECOVERY_SEARCH_MAX_EXPANSIONS * 2
 _RECOVERY_EMERGENCY_SEARCH_MAX_ROUTE_COST = _RECOVERY_SEARCH_MAX_ROUTE_COST * 2
+# The first strict search is the cheap one. A long dungeon (Mt. Moon B2F to the Route 4 Center: 6,000-10,000 expansions, a 169-cost trainer-free
+# route) exhausts it, and the encounter-risk fallback after it did not find that route either (its weighting costs the same route 1,142 against
+# a 1,024 cap). Round 19 read that as "no safe cataloged healing route", never retreated, and ended in CAMPAIGN_NO_VALID_ACTION. A strict retry
+# with this larger budget (about one second of work) comes before the fallback, so a strict route that exists is found as one.
+_RECOVERY_STRICT_RETRY_MAX_EXPANSIONS = _RECOVERY_SEARCH_MAX_EXPANSIONS * 8
+# The first strict search is the cheap one. A long dungeon (Mt. Moon B2F to the Route 4 Center: 6,000-10,000 expansions, a 169-cost trainer-free
+# route) exhausts it, and the encounter-risk fallback after it did not find that route either (its weighting costs the same route 1,142 against
+# a 1,024 cap). Round 19 read that as "no safe cataloged healing route", never retreated, and ended in CAMPAIGN_NO_VALID_ACTION. A strict retry
+# with this larger budget (about one second of work) comes before the fallback, so a strict route that exists is found as one.
+_RECOVERY_STRICT_RETRY_MAX_EXPANSIONS = _RECOVERY_SEARCH_MAX_EXPANSIONS * 8
 _RECOVERY_STATIC_CATALOG_CACHE_LIMIT = 16
 _recovery_static_catalog_cache: dict[tuple, tuple[tuple, tuple]] = {}
 
@@ -6902,20 +6912,35 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
         try:
             route_reason = "executable trainer-safe route"
             try:
-                plan, _ = plan_with_world_navigation(
-                    world,
-                    start,
-                    navigation_goal,
-                    request.graph,
-                    max_expansions=_RECOVERY_SEARCH_MAX_EXPANSIONS,
-                    max_route_cost=_RECOVERY_SEARCH_MAX_ROUTE_COST,
-                    cost_ceiling=(
-                        incumbent_prefix
-                        if request.critical
-                        else (incumbent_prefix[0] if incumbent_prefix is not None else None)
-                    ),
-                    cancel_check=cancel_check,
+                strict_ceiling = (
+                    incumbent_prefix
+                    if request.critical
+                    else (incumbent_prefix[0] if incumbent_prefix is not None else None)
                 )
+                try:
+                    plan, _ = plan_with_world_navigation(
+                        world,
+                        start,
+                        navigation_goal,
+                        request.graph,
+                        max_expansions=_RECOVERY_SEARCH_MAX_EXPANSIONS,
+                        max_route_cost=_RECOVERY_SEARCH_MAX_ROUTE_COST,
+                        cost_ceiling=strict_ceiling,
+                        cancel_check=cancel_check,
+                    )
+                except NavigationSearchLimitExceeded:
+                    # Same goal, same ceiling, a larger expansion budget: the encounter-free search that is exhausted at the small budget is
+                    # often only unfinished (see ``_RECOVERY_STRICT_RETRY_MAX_EXPANSIONS``).
+                    plan, _ = plan_with_world_navigation(
+                        world,
+                        start,
+                        navigation_goal,
+                        request.graph,
+                        max_expansions=_RECOVERY_STRICT_RETRY_MAX_EXPANSIONS,
+                        max_route_cost=_RECOVERY_SEARCH_MAX_ROUTE_COST,
+                        cost_ceiling=strict_ceiling,
+                        cancel_check=cancel_check,
+                    )
             except NavigationSearchLimitExceeded as strict_error:
                 # A non-critical recovery used to give up here, so from deep inside a big map (Viridian Forest: 3,700 tiles, grass on every path) it
                 # reported "no safe cataloged healing route" and the controller waited on it for good (LeafGreen run 54, FireRed run 56). It retries

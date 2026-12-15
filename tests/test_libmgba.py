@@ -132,6 +132,33 @@ class TestLibmgbaInputTransitions(unittest.TestCase):
             emulator.shutdown()
         create_save_state.assert_not_called()
 
+    def test_the_bots_own_named_captures_write_the_bookkeeping_companion_and_manual_saves_do_not(self):
+        import tempfile
+        from pathlib import Path
+
+        from modules.libmgba import LibmgbaEmulator
+
+        class _Shot:
+            def save(self, handle, **_):
+                handle.write(b"png")
+
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = LibmgbaEmulator.__new__(LibmgbaEmulator)
+            emulator._profile = types.SimpleNamespace(path=Path(directory))
+            emulator._current_state_path = Path(directory) / "current_state.ss1"
+            emulator.get_screenshot = lambda: _Shot()
+            emulator.get_save_state = lambda: b"state"
+            emulator._commit_nuzlocke_events = lambda *_: None
+            with patch("modules.replay_bookkeeping.write_companion") as write_companion, patch.object(
+                LibmgbaEmulator, "_export_nuzlocke_companion"
+            ) as export:
+                emulator.create_save_state(suffix="at_stall_NO_VALID_ACTION")
+                self.assertEqual(write_companion.call_count, 1)
+                self.assertEqual(export.call_count, 1)
+                emulator.create_save_state(suffix="Manual")
+                emulator.create_save_state()
+                self.assertEqual(write_companion.call_count, 1)
+
     def test_release_button_removes_held_a_on_next_frame(self):
         emulator, native_core = self._emulator()
 

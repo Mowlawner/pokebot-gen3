@@ -1161,6 +1161,7 @@ def _readiness_requires_hard_recovery(readiness, policy: CampaignReadinessPolicy
         ReadinessReason.FAINTED_PARTY_MEMBER.value,
         ReadinessReason.POISONED_PARTY.value,
         ReadinessReason.STATUS_CONDITION.value,
+        ReadinessReason.RETREAT_RESERVE.value,
     }:
         return True
     if getattr(readiness, "usable_count", None) == 0 or getattr(readiness, "fainted_count", None):
@@ -5915,6 +5916,8 @@ class CampaignController:
                     ReadinessReason.FAINTED_PARTY_MEMBER.value,
                     ReadinessReason.POISONED_PARTY.value,
                     ReadinessReason.STATUS_CONDITION.value,
+                    ReadinessReason.RETREAT_RESERVE.value,
+                    ReadinessReason.RETREAT_RESERVE.value,
                 }
                 eligible_candidates = tuple(
                     candidate

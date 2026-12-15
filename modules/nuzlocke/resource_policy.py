@@ -4,7 +4,7 @@ This module is deliberately pure: it contains no emulator reads and never
 executes navigation, battle, item, or healing actions.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from math import ceil
 from typing import Any, Iterable
@@ -700,6 +700,50 @@ def select_field_recovery_item(snapshot: ResourceSnapshot) -> HealingResource | 
     if snapshot.total_missing_hp <= 1 and not snapshot.has_poisoned_party:
         return None
     return best_hp_recovery_item(snapshot, minimum_hp_ratio=0.5)
+
+
+# A member is "fit" for the walk back when it is above this HP ratio with no status; above the prepare objectives' 0.5 critical floor, so the reserve
+# breaks while the retreat is still a choice and not yet an emergency.
+RETREAT_FIT_HP_RATIO = 0.6
+# The walk back needs a lead and one switch.
+RETREAT_MIN_FIT_MEMBERS = 2
+
+
+def retreat_reserve_shortfall(
+    snapshot: ResourceSnapshot,
+    *,
+    fit_hp_ratio: float = RETREAT_FIT_HP_RATIO,
+    minimum_fit_members: int = RETREAT_MIN_FIT_MEMBERS,
+) -> str | None:
+    """Why the party can no longer afford more optional work this far from a healing source, or ``None`` while the reserve holds.
+
+    The reserve is the means to walk back safely: fit members (HP at or above ``fit_hp_ratio`` and no status) plus whatever the bag can still
+    put right in the field. A status needs the MATCHING cure (an Antidote does nothing for paralysis), so the bag is judged with
+    ``select_field_recovery_item``, the selection the executor uses, on the members that are not fit. Round 19 (FireRed, Mt. Moon B2F) trained on
+    with a paralysed lead at 17/39 and only Antidotes in the bag.
+    """
+
+    usable = snapshot.usable_party
+    if not usable:
+        return None
+
+    def is_fit(member: PartyResource) -> bool:
+        return member.hp_ratio >= fit_hp_ratio and _canonical_status(member.status) in {"none", "normal"}
+
+    fit = [member for member in usable if is_fit(member)]
+    if len(fit) >= min(minimum_fit_members, len(usable)):
+        return None
+    # The bag counts only when it fixes each unfit member's own problem (judged one member at a time, so an Antidote cannot stand in for a
+    # paralysis cure and a Potion for one member cannot hide another member's status).
+    unfit = [member for member in usable if not is_fit(member)]
+    if all(select_field_recovery_item(replace(snapshot, party=(member,))) is not None for member in unfit):
+        return None
+    problems = ", ".join(
+        f"{member.hp_ratio:.2f} HP"
+        + ("" if _canonical_status(member.status) in {"none", "normal"} else f" {member.status}")
+        for member in unfit
+    )
+    return f"{len(fit)} of {len(usable)} members fit for the walk back and no field medicine that fixes the rest ({problems})"
 
 
 def _useful_item(

@@ -293,6 +293,7 @@ def build_campaign_plan(
         ReadinessReason.FAINTED_PARTY_MEMBER.value,
         ReadinessReason.POISONED_PARTY.value,
         ReadinessReason.STATUS_CONDITION.value,
+        ReadinessReason.RETREAT_RESERVE.value,
     }
     observed_recovery_stop = _observed_recovery_stop(objective, readiness, reason, critical)
     candidates = tuple(

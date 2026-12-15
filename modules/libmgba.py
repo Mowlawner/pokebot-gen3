@@ -280,6 +280,12 @@ class LibmgbaEmulator:
         except Exception as error:  # a diagnostic aid must not stop a run
             console.print(f"Nuzlocke events companion not written: {type(error).__name__}: {error}")
 
+    @staticmethod
+    def _is_named_capture(suffix: str) -> bool:
+        """The bot's own diagnostic captures carry an ``at_`` suffix; periodic and manual saves do not."""
+
+        return str(suffix or "").startswith("at_")
+
     def create_save_state(self, suffix: str = "", *, diagnostic: bool = False) -> None:
         """Save a state into ``states/``. ``diagnostic`` writes only that file: ``current_state.ss1`` stays as it is and no Nuzlocke events are committed
         (a state requested from a live run must not change what the run resumes from or when its events persist)."""
@@ -305,11 +311,14 @@ class LibmgbaEmulator:
             screenshot.save(state_file, format="PNG", pnginfo=extra_chunks)
 
         console.print(f"Save state {backup_path} created!")
-        if diagnostic:
+        if diagnostic or self._is_named_capture(suffix):
+            # The bot's own captures (``at_stall_*``, ``at_<objective>``, ...) get the same companions as a requested one: round 19's
+            # NO_VALID_ACTION state had none, so its replay started a fresh campaign record and could not be trusted for history.
             self._export_nuzlocke_companion(backup_path)
             from modules.replay_bookkeeping import write_companion
 
             write_companion(backup_path, backup_path.with_name(backup_path.name + ".nuzlocke_events.json"))
+        if diagnostic:
             return
 
         # Once that succeeds, override `current_state.ss1` (which is what the bot loads on startup.)

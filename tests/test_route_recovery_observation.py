@@ -369,6 +369,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         plans = (
             NavigationSearchLimitExceeded("candidate search budget exhausted"),
             NavigationSearchLimitExceeded("candidate search budget exhausted again, with the larger budget"),
+            NavigationSearchLimitExceeded("and the encounter-risk fallback too"),
             (
                 SimpleNamespace(
                     metrics=SimpleNamespace(encounter_opportunities=1, total_route_cost=20),
@@ -406,11 +407,11 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         self.assertTrue(result.center_available)
         self.assertEqual(result.center_location, sources[1].outdoor_location)
         self.assertEqual(result.distance_to_center, 20)
-        # The first candidate exhausts its budget twice (the strict search, then the larger one), so the second candidate is the third call.
-        self.assertEqual(world_plan.call_args_list[0].kwargs["cost_ceiling"], None)
-        self.assertEqual(world_plan.call_args_list[1].kwargs["cost_ceiling"], None)
-        self.assertEqual(world_plan.call_args_list[2].kwargs["cost_ceiling"], None)
-        self.assertEqual(world_plan.call_args_list[3].kwargs["cost_ceiling"], 20)
+        # The first candidate exhausts its budget three times (the strict search, the larger one, the fallback), so the second candidate is the
+        # fourth call and the third (searched against the incumbent's cost 20) the fifth.
+        for index in (0, 1, 2):
+            self.assertEqual(world_plan.call_args_list[index].kwargs["cost_ceiling"], None)
+        self.assertEqual(world_plan.call_args_list[4].kwargs["cost_ceiling"], 20)
 
     def test_zero_exposure_nearby_recovery_does_not_search_later_centers(self):
         first = SimpleNamespace(
@@ -644,20 +645,61 @@ class RouteRecoveryObservationTests(unittest.TestCase):
         )
         with patch(
             "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
-            side_effect=(NavigationSearchLimitExceeded("strict budget exhausted"), (plan, object())),
+            side_effect=(
+                NavigationSearchLimitExceeded("strict budget exhausted"),
+                NavigationSearchLimitExceeded("strict budget exhausted at the larger budget too"),
+                (plan, object()),
+            ),
         ) as world_plan:
             result = plan_route_recovery(request)
 
-        self.assertEqual(world_plan.call_count, 2)
+        self.assertEqual(world_plan.call_count, 3)
         strict_goal = world_plan.call_args_list[0].args[2]
-        emergency_goal = world_plan.call_args_list[1].args[2]
+        emergency_goal = world_plan.call_args_list[2].args[2]
         self.assertEqual(strict_goal.encounter_mode, EncounterMode.AVOID)
         self.assertEqual(emergency_goal.encounter_mode, EncounterMode.MOSTLY_AVOID)
         self.assertIs(result.route, plan)
         self.assertEqual(
             result.candidate_diagnostics[0].reason, "executable trainer-safe route after encounter-risk fallback"
         )
-        self.assertEqual(world_plan.call_args_list[1].kwargs["cost_ceiling"], None)
+        self.assertEqual(world_plan.call_args_list[2].kwargs["cost_ceiling"], None)
+
+    def test_a_strict_route_that_needs_a_larger_budget_is_found_as_a_strict_route(self):
+        """Round 19, Mt. Moon B2F: the trainer-free route to the Route 4 Center (cost 169) needs 6,000-10,000 expansions against a 4,000 cap, and the
+        encounter-risk fallback missed it too. Recovery read that as no route, never retreated and ended in CAMPAIGN_NO_VALID_ACTION. The strict
+        search now retries with a larger budget before it falls back, and keeps its encounter mode."""
+
+        source = SimpleNamespace(
+            source_id="pokemon_center:route4",
+            outdoor_location=(MapRSE.PETALBURG_CITY, (8, 18)),
+            interior_map=MapRSE.PETALBURG_CITY_POKEMON_CENTER_1F,
+        )
+        plan = SimpleNamespace(
+            metrics=SimpleNamespace(encounter_opportunities=139, total_route_cost=169),
+            destination=(MapRSE.PETALBURG_CITY_POKEMON_CENTER_1F.value, (6, 8)),
+            forced_trainer_exposure=False,
+        )
+        request = RouteRecoveryRequest(
+            location=(MapRSE.ROUTE104, (8, 18)),
+            world=object(),
+            graph=object(),
+            ordered_sources=((0, source),),
+            center_location=source.outdoor_location,
+            candidate_limit=1,
+            critical=True,
+        )
+        with patch(
+            "modules.nuzlocke.resource_runtime.plan_with_world_navigation",
+            side_effect=(NavigationSearchLimitExceeded("small budget"), (plan, object())),
+        ) as world_plan:
+            result = plan_route_recovery(request)
+
+        first, second = world_plan.call_args_list
+        self.assertEqual(first.args[2].encounter_mode, EncounterMode.AVOID)
+        self.assertEqual(second.args[2].encounter_mode, EncounterMode.AVOID)
+        self.assertGreaterEqual(second.kwargs["max_expansions"], 6 * first.kwargs["max_expansions"])
+        self.assertIs(result.route, plan)
+        self.assertEqual(result.candidate_diagnostics[0].reason, "executable trainer-safe route")
 
     def test_noncritical_recovery_retries_budget_exhaustion_with_the_larger_budget(self):
         """LeafGreen run 54 and FireRed run 56: from deep inside Viridian Forest an opportunistic recovery hit the 4,000-expansion budget, found no
@@ -717,7 +759,7 @@ class RouteRecoveryObservationTests(unittest.TestCase):
             with self.assertRaises(RecoveryPlanningError):
                 plan_route_recovery(request)
 
-        self.assertEqual(world_plan.call_count, 2)
+        self.assertEqual(world_plan.call_count, 3)
 
     def test_failed_recovery_plan_retains_diagnostics_for_every_candidate(self):
         sources = tuple(
