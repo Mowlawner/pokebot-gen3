@@ -11,6 +11,7 @@ from dataclasses import dataclass, field as dataclass_field, replace as dataclas
 from enum import Enum
 from typing import Generic, TypeVar
 
+from .areas import area_of
 from .events import BattleEnded
 from .projection import CampaignProjection, ObservedCampaignState
 from .rules import LocationEncounter, NuzlockeCampaignState, NuzlockeRulesProjection
@@ -609,6 +610,7 @@ class CampaignState:
 
         if not self.encounters.is_known:
             return Fact(None, self.encounters.status)
+        location = area_of(location)
         return Fact.known(
             next(
                 # Ineligible repeat battles are retained in the rules history

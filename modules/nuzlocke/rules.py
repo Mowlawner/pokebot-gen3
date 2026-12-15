@@ -23,6 +23,7 @@ from .events import (
     WhiteoutOccurred,
     NuzlockeStarted,
 )
+from .areas import area_of
 from .identity import PokemonIdentity
 from .rule_config import CampaignRuleId, CampaignRulesConfig, WurmpleClausePolicy
 from .persistence import JsonEventStore, deserialize_event
@@ -127,11 +128,12 @@ class NuzlockeCampaignState:
     def duplicates_at(self, location: tuple[int, int] | None) -> int:
         """Return how many duplicate-species encounters were skipped at a location."""
 
-        return dict(self.duplicate_encounters).get(location, 0)
+        return dict(self.duplicate_encounters).get(area_of(location), 0)
 
     def encounter_for(self, location: tuple[int, int]) -> LocationEncounter:
-        """Return the first encounter at a location, or an explicit empty view."""
-        return next((e for e in self.first_encounters if e.location == location), LocationEncounter(location))
+        """Return the first encounter in the area ``location`` belongs to, or an explicit empty view."""
+        area = area_of(location)
+        return next((e for e in self.first_encounters if e.location == area), LocationEncounter(area))
 
 
 class FaintingRule:
@@ -231,7 +233,7 @@ class OneEncounterPerAreaRule:
         if isinstance(event, BattleStarted):
             if not (encounter_eligible and event.is_wild and not event.is_trainer and event.location is not None):
                 return state
-            location = event.location
+            location = area_of(event.location)
             # History from before the encounter rule became active is kept for
             # auditability, but it does not own the area's first legal
             # encounter.  Looking up any record here made a later eligible
@@ -259,7 +261,7 @@ class OneEncounterPerAreaRule:
                 )
             active_wild[location] = event.opponent_pokemon_identities
         elif isinstance(event, PokemonCaptured):
-            locations = ((event.location, ()),) if event.location is not None else tuple(active_wild.items())
+            locations = ((area_of(event.location), ()),) if event.location is not None else tuple(active_wild.items())
             for location, opponent_ids in locations:
                 if not opponent_ids or event.identity in opponent_ids:
                     current = next(
@@ -272,8 +274,9 @@ class OneEncounterPerAreaRule:
                     if current is not None and current.status == PENDING:
                         return self._resolve(state, location, CAPTURED, event.identity)
         elif isinstance(event, BattleEnded) and event.is_wild and not event.is_trainer and event.location is not None:
+            area = area_of(event.location)
             current = next(
-                (e for e in state.encounters if e.location == event.location and e.eligible),
+                (e for e in state.encounters if e.location == area and e.eligible),
                 None,
             )
             if current is not None and current.status == PENDING:
@@ -283,8 +286,8 @@ class OneEncounterPerAreaRule:
                     if outcome in {"unknown", "incomplete", "in progress", "inprogress", ""}
                     else (FAINTED if outcome in {"fainted", "lost", "whiteout", "opponent fainted"} else LOST)
                 )
-                state = self._resolve(state, event.location, status, current.pokemon_identity)
-            active_wild.pop(event.location, None)
+                state = self._resolve(state, area, status, current.pokemon_identity)
+            active_wild.pop(area, None)
         return state
 
     def evaluate(self, state: NuzlockeCampaignState) -> RuleAssessment:
@@ -531,13 +534,14 @@ class SpeciesClauseRule:
         if isinstance(event, BattleStarted):
             if getattr(event, "species_clause_duplicate", False) and event.location is not None:
                 counts = dict(state.duplicate_encounters)
-                counts[event.location] = counts.get(event.location, 0) + 1
+                area = area_of(event.location)
+                counts[area] = counts.get(area, 0) + 1
                 return replace(state, duplicate_encounters=tuple(sorted(counts.items())))
             return state
         if not isinstance(event, PokemonCaptured):
             return state
 
-        locations = (event.location,) if event.location is not None else tuple(active_wild)
+        locations = (area_of(event.location),) if event.location is not None else tuple(active_wild)
         for location in locations:
             encounter = next(
                 (item for item in state.encounters if item.location == location and item.eligible),

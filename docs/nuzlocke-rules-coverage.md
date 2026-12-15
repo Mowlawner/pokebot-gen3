@@ -25,6 +25,7 @@ Scope decisions from the project owner:
 
 | Page rule | Specified | Implemented |
 | --- | --- | --- |
+| Area identity (multi-floor dungeons) | Yes | An area is the game's own region-map section (`modules/nuzlocke/areas.py`, `area_of`): every floor of Mt. Moon, Granite Cave, Rock Tunnel, Seafoam and the like is one area, keyed by its lowest-numbered wild map. House rule `safari_zone_single_area` (default true) keeps the whole Safari Zone one area; false makes each zone its own. Gifts and starters never use up an area under the default `gift_encounter_policy: exempt` (Route 101 stays open after the starter). |
 | Limited encounters (first wild Pokémon per area) | Yes | `one_encounter_per_area`. Open: whether fleeing a first encounter uses up the area. The campaign re-selected the area after a capture-planner flee, so it treats the encounter as still open. |
 | Double battle or horde: choose one | No | Not needed; Gen 3 has no wild double battles |
 | Dying: fainted Pokémon are dead | Yes | `fainting` |

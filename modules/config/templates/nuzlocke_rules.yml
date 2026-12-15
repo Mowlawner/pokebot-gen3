@@ -36,6 +36,10 @@ wurmple_clause: branch
 #                 encounter there is no longer legal (for example Route 101 when the starter was received there).
 gift_encounter_policy: exempt
 
+# House rule: areas are the game's own region-map sections, so every floor of a dungeon (Mt. Moon, Granite Cave, ...) is
+# one area. The Safari Zone's zones share one section too; set this to false to make each zone its own area.
+safari_zone_single_area: true
+
 # Share of an area's wild encounter table (by rate) the party must be able to carry within the faint bound before the
 # bot attempts the area's first encounter. Below it the campaign trains first (preparation). Higher means more
 # training and fewer burned first encounters; 0 never trains for captures.

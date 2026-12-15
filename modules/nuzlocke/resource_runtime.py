@@ -86,6 +86,7 @@ from .campaign_status import recovery_status
 from .preparation_status import describe_preparation_target
 from .ready_gate import ReadyGate
 from modules.goals import SemanticTarget
+from .areas import area_of
 from .capture_policy import EncounterMethod
 from .trainer_policy import TrainerPolicyInput, choose_trainer_mode
 from modules.trainer_checkpoints import KNOWN_TRAINER_CHECKPOINTS, trainer_checkpoint_for_source
@@ -3483,11 +3484,12 @@ def _preparation_encounter_resolved(training_map) -> bool:
     if state is None:
         return False
     location = _map_id_value(training_map)
+    area = area_of(location)
     encounter = next(
         (
             item
             for item in getattr(state, "encounters", ())
-            if getattr(item, "eligible", True) and item.location == location
+            if getattr(item, "eligible", True) and item.location == area
         ),
         None,
     )

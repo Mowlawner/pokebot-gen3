@@ -25,6 +25,8 @@ from .events import (
 )
 from .policy import EventSink, EventStatistics, PersistenceClass, classify_event
 from .snapshots import NuzlockeSnapshot, get_nuzlocke_snapshot
+from . import areas
+from .areas import area_of, section_name
 from .campaign_state import Fact, derive_campaign_facts
 from .projection import CampaignProjection
 from .rules import (
@@ -83,6 +85,7 @@ class NuzlockeRuntime:
         self._diagnostic_sink = diagnostic_sink
         self._session_id = session_id or str(uuid4())
         self._rule_config = rule_config or CampaignRulesConfig()
+        areas.configure(safari_zone_single_area=self._rule_config.safari_zone_single_area)
         self._event_sequence = 0
         self._observer = NuzlockeEventObserver()
         self._events: Deque[Event] = deque()
@@ -336,11 +339,7 @@ class NuzlockeRuntime:
         if config is None or config.gift_encounter_policy is not GiftEncounterPolicy.MET_LOCATION or location is None:
             return GiftClaim(ClaimStatus.NONE)
         try:
-            from modules.map import get_map_data
-            from modules.pokemon import LOCATION_MAP
-
-            index = get_map_data(tuple(location), (0, 0)).region_map_section_id
-            area = LOCATION_MAP[index] if index < len(LOCATION_MAP) else None
+            area = section_name(location)
         except (AttributeError, ImportError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
             area = None
         snapshot = self._latest_snapshot
@@ -448,7 +447,8 @@ class NuzlockeRuntime:
                 False, f"gift claim on this area is unknown under the met-location policy: {gift_claim.reason}"
             )
 
-        encounters = tuple(item for item in projection.state.encounters if item.location == location)
+        area = area_of(location)
+        encounters = tuple(item for item in projection.state.encounters if item.location == area)
         encounter = next((item for item in encounters if item.eligible), None)
         # A duplicate only matters for capture, and only while the area's encounter can still be taken. Once it is
         # captured, lost or fainted the area is spent: a species you already own is then an ordinary wild battle, not
@@ -507,7 +507,8 @@ class NuzlockeRuntime:
         if gift_claim.status.value == "unknown":
             return True
         encounter = next(
-            (item for item in projection.state.encounters if item.location == location and item.eligible), None
+            (item for item in projection.state.encounters if item.location == area_of(location) and item.eligible),
+            None,
         )
         if encounter is None:
             return True
@@ -730,7 +731,11 @@ class NuzlockeRuntime:
                     )
             if isinstance(event, BattleStarted):
                 encounter = next(
-                    (item for item in self._rules_projection.state.encounters if item.location == event.location),
+                    (
+                        item
+                        for item in self._rules_projection.state.encounters
+                        if item.location == area_of(event.location)
+                    ),
                     None,
                 )
                 species_clause_reason = (

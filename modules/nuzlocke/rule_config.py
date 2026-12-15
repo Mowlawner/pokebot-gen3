@@ -79,6 +79,8 @@ class CampaignRulesConfig:
     # is a duplicate.
     species_clause_max_duplicates_per_area: int | None = None
     gift_encounter_policy: GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT
+    # House rule: the whole Safari Zone is one area (its zones share a region-map section). ``False`` makes each zone its own area.
+    safari_zone_single_area: bool = True
     # Share of an area's wild table (by encounter rate) the party must be able to carry within the faint bound
     # before a first-encounter capture is attempted; below it the campaign trains first.
     capture_coverage_required_fraction: float = 0.9
@@ -129,6 +131,7 @@ class CampaignRulesConfig:
         recovery_cash_floor: int = 200,
         species_clause_max_duplicates_per_area: int | None = None,
         gift_encounter_policy: str | GiftEncounterPolicy = GiftEncounterPolicy.EXEMPT,
+        safari_zone_single_area: bool = True,
         capture_coverage_required_fraction: float = 0.9,
         wurmple_clause: str | WurmpleClausePolicy = WurmpleClausePolicy.BRANCH,
         capture_min_odds: float | str = 0.5,
@@ -149,6 +152,7 @@ class CampaignRulesConfig:
             ),
             species_clause_max_duplicates_per_area,
             GiftEncounterPolicy(gift_encounter_policy),
+            bool(safari_zone_single_area),
             capture_coverage_required_fraction,
             WurmpleClausePolicy(wurmple_clause),
             capture_min_odds,

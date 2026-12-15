@@ -115,6 +115,8 @@ class NuzlockeRules(BaseConfig):
     # wild catch claims the area its game met location names (so Route 101's wild encounter is not legal when the
     # starter's met location is Route 101).
     gift_encounter_policy: Literal["exempt", "met_location"] = "exempt"
+    # House rule: the whole Safari Zone is one area (the game's own region-map section). false: each zone is its own area.
+    safari_zone_single_area: bool = True
     # Share of an area's wild table the party must be able to carry (within the faint bound) before a first-encounter
     # capture; below it the campaign trains first. A burned first encounter is permanent, so this is high by default.
     capture_coverage_required_fraction: Annotated[float, Field(ge=0.0, le=1.0)] = 0.9

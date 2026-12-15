@@ -113,6 +113,7 @@ def main_loop() -> None:
                 context.config.nuzlocke_rules.species_clause_max_duplicates_per_area
             ),
             gift_encounter_policy=context.config.nuzlocke_rules.gift_encounter_policy,
+            safari_zone_single_area=context.config.nuzlocke_rules.safari_zone_single_area,
             capture_coverage_required_fraction=context.config.nuzlocke_rules.capture_coverage_required_fraction,
             wurmple_clause=context.config.nuzlocke_rules.wurmple_clause,
             capture_min_odds=context.config.nuzlocke_rules.capture_min_odds,

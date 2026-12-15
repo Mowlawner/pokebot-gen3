@@ -10,6 +10,7 @@ from modules.context import context
 from modules.map import get_map_all_tiles, get_map_data, get_maps_with_wild_encounters
 from modules.map import get_wild_encounters_for_map
 
+from .areas import area_of
 from .campaign_state import CampaignState
 from .capture_policy import EncounterCandidate, EncounterMethod
 
@@ -233,7 +234,9 @@ def _cached_encounter_opportunities(
             previous[2] or bool(eligible),
         )
     result = []
-    for location in sorted(set(world_locations)):
+    # One opportunity per area: a sibling floor of a multi-floor area (Mt. Moon's B1F and B2F) is not a second encounter, so only the area's key
+    # map is offered, and the area's record (kept under that key) decides whether it is consumed.
+    for location in sorted({area_of(item) for item in world_locations}):
         record = observed.get(location)
         if status != "known" or record is None:
             result.append(EncounterOpportunity(location, False, False, True))
