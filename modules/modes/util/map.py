@@ -87,6 +87,12 @@ _closest_pokemon_centers: dict[MapFRLG | MapRSE, list[PokemonCenter]] = {
     ],  # between Route 2's two halves; nothing was registered, so preparation in the forest could pick no Center
     MapFRLG.ROUTE3: [PokemonCenter.PewterCity, PokemonCenter.Route4],
     MapFRLG.ROUTE4: [PokemonCenter.Route4, PokemonCenter.CeruleanCity],
+    # Mt. Moon is a separate dungeon map group, so name-prefix discovery finds nothing; its two exits are Route 3's and Route 4's Centers.
+    # Round 16 (FireRed, B2F): preparation raised "no registered recovery Center" on every step until the run was stopped.
+    MapFRLG.MT_MOON_1F: [PokemonCenter.PewterCity, PokemonCenter.Route4],
+    MapFRLG.MT_MOON_B1F: [PokemonCenter.Route4, PokemonCenter.PewterCity],
+    MapFRLG.MT_MOON_B2F: [PokemonCenter.Route4, PokemonCenter.PewterCity],
+    MapFRLG.ROUTE5: [PokemonCenter.CeruleanCity],
     MapFRLG.ROUTE6: [PokemonCenter.VermilionCity],
     MapFRLG.ROUTE7: [PokemonCenter.CeladonCity],
     MapFRLG.ROUTE9: [PokemonCenter.Route10],
@@ -99,6 +105,7 @@ _closest_pokemon_centers: dict[MapFRLG | MapRSE, list[PokemonCenter]] = {
     MapFRLG.ROUTE21_SOUTH: [PokemonCenter.PalletTown, PokemonCenter.CinnabarIsland],
     MapFRLG.ROUTE22: [PokemonCenter.ViridianCity],
     MapFRLG.ROUTE24: [PokemonCenter.CeruleanCity],
+    MapFRLG.ROUTE25: [PokemonCenter.CeruleanCity],
     MapFRLG.VIRIDIAN_CITY: [PokemonCenter.ViridianCity],
     MapFRLG.PEWTER_CITY: [PokemonCenter.PewterCity],
     MapFRLG.CERULEAN_CITY: [PokemonCenter.CeruleanCity],

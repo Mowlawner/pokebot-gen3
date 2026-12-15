@@ -371,3 +371,33 @@ def test_closing_the_field_recovery_menus_answers_the_item_use_message_and_waits
         raise AssertionError("the menus were not closed")
     assert presses and presses[0][1] == "B" and presses[0][0] < 12  # the message is answered at once
     assert 230 < frames <= 360  # it waited past Emerald's 180-frame budget for the Start menu and closed it
+
+
+def test_every_map_on_the_second_badge_slice_has_a_recovery_center_candidate():
+    """Round 16 (FireRed): preparation in Mt. Moon B2F raised "no registered recovery Center" 1,105 times until the no-progress detector stopped the run."""
+
+    from modules.map_data import MapFRLG, MapRSE
+    from modules.modes.util.map import pokemon_center_candidates
+
+    kanto = (
+        MapFRLG.ROUTE3,
+        MapFRLG.MT_MOON_1F,
+        MapFRLG.MT_MOON_B1F,
+        MapFRLG.MT_MOON_B2F,
+        MapFRLG.ROUTE4,
+        MapFRLG.CERULEAN_CITY,
+        MapFRLG.CERULEAN_CITY_GYM,
+        MapFRLG.ROUTE24,
+        MapFRLG.ROUTE25,
+        MapFRLG.ROUTE5,
+    )
+    hoenn = (
+        MapRSE.ROUTE104,
+        MapRSE.ROUTE105,
+        MapRSE.ROUTE106,
+        MapRSE.DEWFORD_TOWN,
+        MapRSE.DEWFORD_TOWN_GYM,
+        MapRSE.ROUTE109,
+    )
+    for map_id in kanto + hoenn:
+        assert pokemon_center_candidates(map_id), map_id
