@@ -431,6 +431,8 @@ class NuzlockeEventObserver:
                 and battle.is_wild
                 and not battle.is_trainer
                 and battle.outcome.lower() in {"caught", "captured"}
+                # The Viridian old man's (and Wally's) tutorial catches a Pokémon in a scripted battle that is not the player's capture.
+                and "WallyTutorial" not in tuple(battle.battle_type or ())
                 and len(battle.opponent_active) == 1
                 and battle.opponent_active[0].identity is not None
             ):

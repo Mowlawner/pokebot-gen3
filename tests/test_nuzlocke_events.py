@@ -106,6 +106,25 @@ class TestNuzlockeEvents(unittest.TestCase):
             [type(e) for e in ended if isinstance(e, (PokemonCaptured, BattleEnded))], [PokemonCaptured, BattleEnded]
         )
 
+    def test_tutorial_battle_catch_is_not_the_players_capture(self):
+        """Round 18: the Viridian old man's demonstration catch of a Weedle was logged as a Viridian City capture."""
+
+        from modules.nuzlocke.events import BattleEnded, NuzlockeEventObserver, PokemonCaptured
+        from modules.nuzlocke.identity import PokemonIdentity
+        from modules.nuzlocke.snapshots import BattlePokemonSnapshot
+
+        opponent = BattlePokemonSnapshot(0, "Weedle", 5, 10, "none", False, False, (), PokemonIdentity(7, 2, 3))
+        battle = self.battle(outcome="Caught")
+        battle = battle.__class__(
+            ("IsMaster", "WallyTutorial"), False, True, False, (), (opponent,), battle.outcome, True
+        )
+        observer = NuzlockeEventObserver()
+        observer.observe(self.snapshot())
+        observer.observe(self.snapshot(frame=2, state=State.BATTLE, battle=battle))
+        ended = observer.observe(self.snapshot(frame=3, battle=None))
+        self.assertFalse(any(isinstance(e, PokemonCaptured) for e in ended))
+        self.assertTrue(any(isinstance(e, BattleEnded) for e in ended))
+
     def test_failed_capture_does_not_emit_capture_event(self):
         from modules.nuzlocke.events import NuzlockeEventObserver, PokemonCaptured
 
