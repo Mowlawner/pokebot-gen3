@@ -1,6 +1,7 @@
 """The replay companion: what a stalled state needs beyond the save and the sidecar (rounds 8, 9 and 11: Emerald, Route 116)."""
 
 import json
+from unittest.mock import patch
 
 import pytest
 
@@ -93,13 +94,16 @@ def test_the_restock_deferral_round_trips_and_an_older_capture_restores_it_from_
     context.campaign_restock_deferral = None
     context.campaign_restock_deferred = None
     try:
-        replay_bookkeeping.apply(data, None)
+        # Whether a player is readable depends on what earlier tests left booted; this test is about the stored values.
+        with patch.object(replay_bookkeeping, "_current_map", lambda: None):
+            replay_bookkeeping.apply(data, None)
         assert context.campaign_restock_deferral == ("restock_pokeballs", (1, 3))
         assert context.campaign_restock_deferred == {"restock_pokeballs": (1, 3)}
         # A capture from before the fields existed carries it only in the session view.
         old = {"campaign_session": {"objective": {"restock_deferral": "('restock_pokeballs', (1, 3))"}}}
         context.campaign_restock_deferral = None
-        replay_bookkeeping.apply(old, None)
+        with patch.object(replay_bookkeeping, "_current_map", lambda: None):
+            replay_bookkeeping.apply(old, None)
         assert context.campaign_restock_deferral == ("restock_pokeballs", (1, 3))
     finally:
         context.campaign_restock_deferral = None
