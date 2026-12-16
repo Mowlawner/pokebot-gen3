@@ -167,6 +167,35 @@ def write_companion(state_path, sidecar_path=None) -> Path | None:
         return None
 
 
+def _current_map():
+    """The map the emulator is on now, as ``(group, number)``; ``None`` when it cannot be read."""
+
+    try:
+        from modules.player import get_player_avatar
+
+        return tuple(get_player_avatar().map_group_and_number)
+    except Exception:
+        return None
+
+
+def _rekeyed(value, current_map):
+    """A restock deferral, moved onto ``current_map``.
+
+    A deferral is keyed to the map it was made on, and the first map change clears it. A capture can be taken a map later, mid-recovery: round 23
+    deferred ``restock_recovery_items`` in Viridian Forest, walked to Route 2 on a Center trip still running as ``prepare_brock``, and was captured
+    there. The replay re-chooses its objective, saw the deferral on another map, cleared it and started ``restock_recovery_items``, which the
+    capture never ran. The capture's objective is the fact; the deferral is restored on the map the replay starts on.
+    """
+
+    if current_map is None:
+        return value
+    if isinstance(value, dict):
+        return {objective: current_map for objective in value}
+    if isinstance(value, tuple) and len(value) == 2 and isinstance(value[0], str):
+        return (value[0], current_map)
+    return value
+
+
 def apply(data: dict, controller=None) -> None:
     """Restore the stores from ``data`` (a loaded companion)."""
 
@@ -214,10 +243,11 @@ def apply(data: dict, controller=None) -> None:
         if session_id is not None:
             context.campaign_defeated_trainer_session_id = session_id
     session_objective = dict(dict(data.get("campaign_session") or {}).get("objective") or {})
+    current_map = _current_map()
     for name in ("restock_deferral", "restock_deferred"):
         parsed = _literal(data.get(name) if name in data else session_objective.get(name))
         if parsed is not None:
-            setattr(context, f"campaign_{name}", parsed)
+            setattr(context, f"campaign_{name}", _rekeyed(parsed, current_map))
     from modules.modes import campaign as campaign_mode
 
     now = time.monotonic()

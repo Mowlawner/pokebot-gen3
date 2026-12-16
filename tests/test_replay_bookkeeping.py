@@ -104,3 +104,23 @@ def test_the_restock_deferral_round_trips_and_an_older_capture_restores_it_from_
     finally:
         context.campaign_restock_deferral = None
         context.campaign_restock_deferred = None
+
+
+def test_a_deferral_from_another_map_is_restored_on_the_map_the_replay_starts_on():
+    # Round 23: deferred in Viridian Forest (1, 0), captured on Route 2 (3, 20) mid-recovery as prepare_brock. The deferral is moved onto the
+    # replay's map, or the first map check clears it and the replay starts restock_recovery_items instead.
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    data = {
+        "restock_deferral": "('restock_recovery_items', (1, 0))",
+        "restock_deferred": "{'restock_recovery_items': (1, 0)}",
+    }
+    try:
+        with patch("modules.player.get_player_avatar", lambda: SimpleNamespace(map_group_and_number=(3, 20))):
+            replay_bookkeeping.apply(data, None)
+        assert context.campaign_restock_deferral == ("restock_recovery_items", (3, 20))
+        assert context.campaign_restock_deferred == {"restock_recovery_items": (3, 20)}
+    finally:
+        context.campaign_restock_deferral = None
+        context.campaign_restock_deferred = None
