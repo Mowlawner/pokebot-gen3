@@ -5060,12 +5060,28 @@ def _trainer_corridor_for(gym_maps) -> tuple:
         from .trainer_corridor import trainer_corridor_maps
 
         gyms = tuple(_map_id_value(gym) for gym in gym_maps)
+        graph = get_world_map_graph()
         maps = trainer_corridor_maps(
-            get_world_map_graph(), gyms, has_undefeated_trainers=lambda map_id: _undefeated_trainers_on_map(map_id) > 0
+            graph, gyms, has_undefeated_trainers=lambda map_id: _undefeated_trainers_on_map(map_id) > 0
         )
+        if not maps:
+            return ()
+        from .observed_blocks import blocked_route
+
+        current = _map_id_value(get_player_location()[0])
     except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
         return ()
-    return maps
+    # A map behind a connection the bot has learned is closed (round 21: Route 3 before Brock, the Pewter east exit ends in a script) is not a fight
+    # to take yet; the block lifts when the campaign facts change, and the map comes back with it. No route at all is not a route either.
+    reachable = []
+    for map_id in maps:
+        try:
+            route = graph.route(current, map_id)
+            if blocked_route(route.maps) is None:
+                reachable.append(map_id)
+        except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+            continue
+    return tuple(reachable)
 
 
 def _extra_trainer_map_pass(

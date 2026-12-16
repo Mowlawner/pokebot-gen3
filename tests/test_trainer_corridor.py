@@ -75,3 +75,29 @@ def test_preparation_passes_the_gym_first_then_the_corridor_and_never_forces_the
         ):
             pass
     assert calls == [(GYM, False), (CITY, False), (ROUTE24, False)]
+
+
+def test_a_corridor_map_behind_a_learned_closed_connection_is_left_out_until_the_block_lifts():
+    """Round 21: during prepare_brock the corridor kept sending the bot to Route 3 and Route 4, behind the Pewter east exit that ends in a script until
+    the badge is won; about 40% of the wall time to 1,834 s went on those attempts."""
+    from unittest.mock import patch
+
+    from modules.nuzlocke import resource_runtime as rr
+
+    routes = {CITY: SimpleNamespace(maps=((3, 2), CITY)), ROUTE24: SimpleNamespace(maps=((3, 2), (3, 21), ROUTE24))}
+    fake_graph = SimpleNamespace(outgoing=WORLD.outgoing, route=lambda source, target: routes[target])
+    closed = {"on": True}
+
+    def blocked(route_maps):
+        return object() if closed["on"] and (3, 21) in route_maps else None
+
+    with patch.object(rr, "get_world_map_graph", return_value=fake_graph), patch.object(
+        rr, "_undefeated_trainers_on_map", return_value=1
+    ), patch.object(rr, "get_player_location", return_value=((3, 2), (1, 1))), patch(
+        "modules.nuzlocke.observed_blocks.blocked_route", blocked
+    ), patch(
+        "modules.nuzlocke.trainer_corridor.trainer_corridor_maps", return_value=(CITY, ROUTE24)
+    ):
+        assert rr._trainer_corridor_for((GYM,)) == (CITY,)
+        closed["on"] = False
+        assert rr._trainer_corridor_for((GYM,)) == (CITY, ROUTE24)
