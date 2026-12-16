@@ -274,6 +274,10 @@ def _start_menu_diagnostics() -> str:
     return f"game_state={state} tasks=[{tasks}]"
 
 
+# Frames a Start press is given to open the menu before the next press (the menu is up by about the fifth frame).
+_START_MENU_OPEN_SETTLE_FRAMES = 8
+
+
 class StartMenuNavigator(BaseMenuNavigator):
     """
     Opens the start menu and moves to the option with the desired index from the menu.
@@ -336,6 +340,14 @@ class StartMenuNavigator(BaseMenuNavigator):
             context.emulator.press_button("Start")
             self.wait_counter += 1
             yield
+            # Opening takes a few frames (task50_startmenu, then the input task). A second Start edge inside that window cancels the menu, and
+            # the press-release cadence can lock onto it: supervised round 23 sent 120 presses and never saw the menu open. After a press the
+            # menu is given time to appear, with no press, before another is sent.
+            for _ in range(_START_MENU_OPEN_SETTLE_FRAMES):
+                self.update_start_menu()
+                if self.start_menu["open"]:
+                    break
+                yield
 
     # How many times a menu that closed under the navigator is opened again before it gives up.
     _MAX_REOPENS = 3

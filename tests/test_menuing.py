@@ -148,8 +148,11 @@ _MENU_ACTIONS = ["POKEDEX", "POKEMON", "BAG", "PLAYER", "SAVE", "OPTION", "EXIT"
 class _MenuModel:
     """A start menu that opens a few frames after Start, takes input a moment later, and closes on Start; Down/Up walk the avatar when closed."""
 
-    def __init__(self, open_delay=4, ready_lag=1, close_times=0, cursor=1):
+    def __init__(self, open_delay=4, ready_lag=1, close_times=0, cursor=1, cancel_while_opening=False):
         self.state, self.timer = "closed", 0
+        self.cancel_while_opening = (
+            cancel_while_opening  # a Start edge inside the opening window cancels the menu (round 23)
+        )
         self.open_delay, self.ready_lag, self.cursor = open_delay, ready_lag, cursor
         self.walks = 0
         self.confirmed = None
@@ -166,6 +169,8 @@ class _MenuModel:
             if button == "Start":
                 if self.state == "closed":
                     self.state, self.timer = "opening", self.open_delay
+                elif self.state == "opening" and self.cancel_while_opening:
+                    self.state = "closed"
                 elif self.state in ("shown", "ready"):
                     self.starts_while_open += 1
                     if self.state == "ready":
@@ -225,6 +230,13 @@ def test_the_start_menu_navigator_reaches_the_option_without_pressing_start_agai
     manual = _run_navigator(model)
     assert manual == [] and model.confirmed == _MENU_ACTIONS.index("BAG") and model.walks == 0
     assert model.starts_while_open == 0
+
+
+def test_start_is_not_pressed_again_while_the_menu_is_still_opening():
+    # Round 23, FireRed: 120 Start presses and the menu never opened, because every second press cancelled the opening menu.
+    model = _MenuModel(open_delay=4, cancel_while_opening=True)
+    manual = _run_navigator(model)
+    assert manual == [] and model.confirmed == _MENU_ACTIONS.index("BAG") and model.walks == 0
 
 
 def test_a_menu_that_closes_under_the_navigator_is_opened_again_and_the_avatar_never_walks():
