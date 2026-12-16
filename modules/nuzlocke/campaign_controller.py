@@ -377,6 +377,57 @@ def _block_optional_objective_id(controller, objective_id: str, reason: str) -> 
     return True
 
 
+_TRAVEL_FAILURES = frozenset({"NavigationError", "NavigationSearchCancelled"})
+
+
+def _pickup_map_const(objective_id) -> str | None:
+    """The map a ``collect_item:`` objective is on, or ``None`` for any other objective."""
+
+    if not isinstance(objective_id, str) or not objective_id.startswith("collect_item:"):
+        return None
+    return objective_id.removeprefix("collect_item:").split(":", 1)[0] or None
+
+
+def _note_pickup_travel_failure(controller, error: BaseException) -> bool:
+    """Give up every pickup on a map the walk there keeps failing for, whichever pickup of it was selected.
+
+    Supervised round 23 replay: the avatar stood at Route 3's west end and the planner alternated between the Mt. Moon Rare Candy and TM09
+    for 244 s. Every attempt failed to route (``No legal route`` under trainer avoidance, or the 10 s search budget), but the failures differed
+    in message and in objective id, so no streak of identical failures reached the give-up threshold. Failures to travel are counted per
+    destination map, and the whole map's pickups are set aside together until the campaign makes progress. Returns whether it blocked.
+    """
+
+    map_const = _pickup_map_const(getattr(controller, "current_objective_id", None))
+    if map_const is None or type(error).__name__ not in _TRAVEL_FAILURES:
+        return False
+    signature = getattr(controller, "_progress_signature", None)
+    counts = getattr(controller, "_pickup_travel_failures", None)
+    if counts is None or counts[0] != signature:
+        counts = controller._pickup_travel_failures = (signature, {})
+    tally = counts[1]
+    tally[map_const] = tally.get(map_const, 0) + 1
+    if tally[map_const] < _OPTIONAL_OBJECTIVE_ABANDON_AFTER:
+        return False
+    from modules.map_items import load_map_items
+    from modules.nuzlocke.pickup_tasks import collect_item_objective_id
+
+    reason = f"{type(error).__name__} travelling to {map_const}: {str(error)[:100]}"
+    ids = {collect_item_objective_id(p) for p in load_map_items() if p.map_const == map_const}
+    ids.add(controller.current_objective_id)
+    blocked = [name for name in sorted(ids) if _block_optional_objective_id(controller, name, reason)]
+    if not blocked:
+        return False
+    tally[map_const] = 0
+    print_always(
+        lambda: (
+            f"CAMPAIGN_PICKUP_TRAVEL_BLOCKED: map={map_const!r} pickups={len(blocked)} "
+            f"failures={_OPTIONAL_OBJECTIVE_ABANDON_AFTER} error={type(error).__name__}: {str(error)[:160]} "
+            "action='set the map's pickups aside until the campaign makes progress'"
+        )
+    )
+    return True
+
+
 def _set_aside_objective(controller, objective_id: str, reason: str) -> str | None:
     """Set one objective aside so the frontier moves on; returns how (``blocked`` or ``deferred``) or ``None`` when it is mandatory.
 
@@ -6565,6 +6616,8 @@ class CampaignController:
         if count >= _PLANNING_DEAD_END_AFTER and self._note_planning_dead_end(signature, error, count):
             pass
         if count >= _OPTIONAL_OBJECTIVE_ABANDON_AFTER and _block_failing_optional_objective(self, error, count):
+            return
+        if _note_pickup_travel_failure(self, error):
             return
         if count >= _TACTICAL_FAILURE_BACKOFF_AFTER:
             delay = min(_TACTICAL_FAILURE_BACKOFF_MAX_SECONDS, 2.0 ** (count - _TACTICAL_FAILURE_BACKOFF_AFTER + 1))

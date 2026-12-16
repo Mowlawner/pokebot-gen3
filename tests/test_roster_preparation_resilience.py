@@ -1081,3 +1081,61 @@ def test_a_runtime_error_that_is_not_a_navigation_error_is_not_a_planning_dead_e
     controller = FakeFailureController()
     printed = _failures(controller, 6)  # RuntimeError("No legal route ..."), as the older tests raise it
     assert not any(line.startswith("CAMPAIGN_PLANNING_DEAD_END") for line in printed)
+
+
+# --- pickups on one map whose walk keeps failing differently are given up together (round 23 replay: Mt. Moon Rare Candy / TM09, 244 s) ---
+
+
+def _pickup_controller(objective_id):
+    controller = FakeFailureController()
+    controller.current_objective_id = objective_id
+    controller.last_selection = SimpleNamespace(
+        objective=SimpleNamespace(objective_id=objective_id, task_kind="optional")
+    )
+    controller._progress_signature = ("sig", 1)
+    return controller
+
+
+def test_pickup_travel_failures_that_differ_are_counted_per_map_and_block_every_pickup_there():
+    from modules.navigation import NavigationError, NavigationSearchCancelled
+
+    ids = [
+        "collect_item:MAP_MT_MOON_1F:ground:11,35:ITEM_TM09",
+        "collect_item:MAP_MT_MOON_1F:ground:42,35:ITEM_RARE_CANDY",
+    ]
+    controller = _pickup_controller(ids[0])
+    errors = [
+        NavigationError("No legal route from ((3, 21), (0, 12))"),
+        NavigationSearchCancelled("navigation search exceeded 10 second budget"),
+        NavigationError("No legal route from ((3, 21), (0, 13))"),
+        NavigationSearchCancelled("navigation search exceeded 10 second budget"),
+    ]
+    printed = []
+    fake_context = SimpleNamespace()
+    pickups = [
+        SimpleNamespace(map_const="MAP_MT_MOON_1F", pickup_id=name.removeprefix("collect_item:")) for name in ids
+    ]
+    with (
+        patch.object(cc, "context", fake_context),
+        patch.object(cc, "print_always", lambda m: printed.append(m() if callable(m) else m)),
+        patch("modules.map_items.load_map_items", lambda *a, **k: tuple(pickups)),
+    ):
+        for index, error in enumerate(errors):
+            controller.current_objective_id = ids[index % 2]  # the planner alternates between the two pickups
+            controller._note_tactical_failure(error)
+    assert any(line.startswith("CAMPAIGN_PICKUP_TRAVEL_BLOCKED") for line in printed)
+    assert ids[0] in fake_context.campaign_blocked_objectives and ids[1] in fake_context.campaign_blocked_objectives
+
+
+def test_travel_failures_on_other_objectives_or_other_errors_do_not_block_pickups():
+    from modules.navigation import NavigationError
+
+    fake_context = SimpleNamespace()
+    controller = _pickup_controller("prepare_misty")
+    with patch.object(cc, "context", fake_context), patch.object(cc, "print_always", lambda m: None):
+        for _ in range(6):
+            assert cc._note_pickup_travel_failure(controller, NavigationError("x")) is False
+        controller.current_objective_id = "collect_item:MAP_MT_MOON_1F:ground:11,35:ITEM_TM09"
+        for _ in range(6):
+            assert cc._note_pickup_travel_failure(controller, RuntimeError("PICKUP_NO_STANDING_TILE")) is False
+    assert not hasattr(fake_context, "campaign_blocked_objectives")
