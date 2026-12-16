@@ -158,7 +158,11 @@ class TestTheFloor:
         assert reason([member("Mudkip", 14), member("Wurmple", 12)], ready_ok=True, guaranteed_ok=False) == "ready_line"
 
     def test_nothing_is_accepted_without_either(self):
-        assert reason([member("Mudkip", 14), member("Wurmple", 12)], ready_ok=False, guaranteed_ok=True) is None
+        # Round 24: at the floor, the cap is a ceiling, not a target: nobody is under the minimum, so the training stops.
+        assert (
+            reason([member("Mudkip", 14), member("Wurmple", 12)], ready_ok=False, guaranteed_ok=True)
+            == "minimum_reached"
+        )
         assert reason([member("Mudkip", 14), member("Wurmple", 10)], ready_ok=True, guaranteed_ok=None) is None
 
     def test_acceptance_records_why(self):

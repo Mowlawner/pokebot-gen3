@@ -69,6 +69,8 @@ def test_preparation_passes_the_gym_first_then_the_corridor_and_never_forces_the
         rr, "_trainer_corridor_for", return_value=(CITY, ROUTE24)
     ), patch.object(
         rr, "_active_preparation_level_cap_for_runtime", return_value=100
+    ), patch.object(
+        rr, "_reach_gym_town_first", lambda *a, **k: iter(())
     ):
         for _ in rr.execute_campaign_preparation(
             (3, 21), target_level=20, objective_id="prepare_misty", extra_trainer_maps=(GYM,)

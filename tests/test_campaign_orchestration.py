@@ -2040,10 +2040,14 @@ class SameNamedTrainerIdentityTests(unittest.TestCase):
 
     def test_the_same_trainer_under_two_spellings_still_matches(self):
         a = self._grunt(4, 351)
-        b = SimpleNamespace(checkpoint_id=None, trainer_affordance_id=None, rom_trainer_id=351, map_id=(1, 3), display_name="Grunt")
+        b = SimpleNamespace(
+            checkpoint_id=None, trainer_affordance_id=None, rom_trainer_id=351, map_id=(1, 3), display_name="Grunt"
+        )
         self.assertTrue(campaign_module._trainer_checkpoints_match(a, b))
         self.assertFalse(campaign_module._trainer_checkpoints_match(a, self._grunt(6, 353)))
 
     def test_a_name_only_checkpoint_keeps_the_name_identity(self):
-        named = SimpleNamespace(checkpoint_id=None, trainer_affordance_id=None, rom_trainer_id=None, map_id=(1, 3), display_name="Miguel")
+        named = SimpleNamespace(
+            checkpoint_id=None, trainer_affordance_id=None, rom_trainer_id=None, map_id=(1, 3), display_name="Miguel"
+        )
         self.assertIn(("display_name", (1, 3), "miguel"), campaign_module._trainer_checkpoint_keys(named))

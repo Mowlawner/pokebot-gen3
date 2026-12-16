@@ -67,7 +67,13 @@ def test_near_cap_ends_a_preparation_that_no_ready_line_ends():
         rr._preparation_readiness(
             living, minimum_level=12, ready_check=lambda: False, guaranteed_check=None, near_cap=False
         )
-        is None
+        == "minimum_reached"  # round 24: the cap is a ceiling; nobody is under the minimum, so the training stops
+    )
+    assert (
+        rr._preparation_readiness(
+            living, minimum_level=0, ready_check=lambda: False, guaranteed_check=None, near_cap=False
+        )
+        is None  # a preparation with no boss minimum keeps training to its target
     )
 
 

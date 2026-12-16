@@ -4897,14 +4897,17 @@ def _preparation_readiness(living, *, minimum_level, ready_check, guaranteed_che
         return "guaranteed_win" if guaranteed_check is not None and guaranteed_check() else None
     if ready_check is not None and ready_check():
         return "ready_line"
-    if not near_cap:
+    if not near_cap and minimum_level <= 0:
         return None
     settled = getattr(ready_check, "settled", None)
     if callable(settled) and not settled():
         # Near the cap there is no more level to gain, so the fight is the next step, but not before the boss assessment has an answer: an
         # unknown answer is not a go-ahead (run 085045).
         return None
-    return "near_level_cap"
+    if near_cap:
+        return "near_level_cap"
+    # The boss's level cap is a ceiling, not a target (owner, round 24): once nobody is under the boss's lowest level the training stops.
+    return "minimum_reached"
 
 
 def _report_roster_projection(ready_check) -> None:
@@ -4978,7 +4981,7 @@ def _accept_preparation_if_ready(
     print_always(
         lambda: (
             "CAMPAIGN_PREPARATION_ACCEPTED: "
-            f"objective={objective_id!r} reason={ {'guaranteed_win': 'guaranteed win against the boss, below the level floor', 'near_level_cap': 'the whole party is within a level of the cap and the gym is cleared'}.get(reason, 'ready line against the boss')!r} "
+            f"objective={objective_id!r} reason={ {'guaranteed_win': 'guaranteed win against the boss, below the level floor', 'near_level_cap': 'the whole party is within a level of the cap and the gym is cleared', 'minimum_reached': 'every member is at or above the boss minimum level'}.get(reason, 'ready line against the boss')!r} "
             f"levels={[int(p.level) for p in living]!r} minimum={minimum_level} target={target_level}"
         )
     )
@@ -5171,6 +5174,8 @@ def execute_campaign_preparation(
     current = training_map
     tried = {original}
     try:
+        if objective_id is not None and extra_trainer_maps and not carry_rule:
+            yield from _reach_gym_town_first(objective_id, extra_trainer_maps)
         if objective_id is not None:
             from .level_cap import party_near_level_cap
 
@@ -5295,6 +5300,74 @@ def execute_campaign_preparation(
         context.campaign_preparation_ceiling = None
         context.campaign_training_plan = None
         context.campaign_training_targets = {}
+
+
+# Boss preparations whose party has reached the boss's gym town: the preparation does not send the bot back there on every re-mount.
+_gym_town_reached: set = set()
+
+
+def _gym_town_for(gym_maps):
+    """The map the bot walks out of to enter the boss's gym (its town), from the world graph's route; ``None`` when it cannot be said."""
+
+    try:
+        graph = get_world_map_graph()
+        current = _map_id_value(get_player_location()[0])
+        gym = _map_id_value(gym_maps[0])
+        maps = tuple(_map_id_value(map_id) for map_id in graph.route(current, gym).maps)
+    except (AttributeError, BotModeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return None
+    return maps[-2] if len(maps) >= 2 and maps[-1] == gym else None
+
+
+def _reach_gym_town_first(objective_id, gym_maps) -> Iterator[object]:
+    """Walk to the boss's gym town before any preparation (owner, round 24: Mt. Moon prep for Misty took 90 minutes of a 137-minute game).
+
+    On the way the bot only does what travel needs: trainers it can fight safely are the campaign's usual hunts, and it grinds only when the
+    party cannot safely cross a map of the route (``_require_map_the_trainee_can_train``) or the travel itself fails; preparation then runs
+    where it was planned, as before. Once in town, preparation proceeds as usual, once per objective.
+    """
+
+    if objective_id in _gym_town_reached:
+        return
+    town = _gym_town_for(gym_maps)
+    if town is None:
+        return
+    try:
+        here = _map_id_value(get_player_location()[0])
+    except (AttributeError, BotModeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+    if here == town or here == _map_id_value(gym_maps[0]):
+        _gym_town_reached.add(objective_id)
+        return
+    try:
+        route_maps = tuple(_map_id_value(m) for m in get_world_map_graph().route(here, town).maps)
+        for route_map in route_maps:
+            if route_map != here:
+                _require_map_the_trainee_can_train(route_map)
+    except (TrainingMapUnsafe, TrainingMapUnreachable) as error:
+        print_always(
+            lambda: (
+                f"CAMPAIGN_GYM_TOWN_SKIPPED: objective={objective_id!r} town={town!r} "
+                f"reason='the party cannot safely cross the route' error={str(error)[:160]!r} action='prepare where planned'"
+            )
+        )
+        return
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+    print_always(
+        lambda: f"CAMPAIGN_GYM_TOWN_FIRST: objective={objective_id!r} from={here!r} town={town!r} reason='prepare once the boss's town is reached'"
+    )
+    try:
+        yield from _travel_to_training_map(town)
+    except (NavigationError, TrainingMapUnreachable, BotModeError) as error:
+        print_always(
+            lambda: (
+                f"CAMPAIGN_GYM_TOWN_SKIPPED: objective={objective_id!r} town={town!r} "
+                f"reason='travel failed' error={str(error)[:160]!r} action='prepare where planned'"
+            )
+        )
+        return
+    _gym_town_reached.add(objective_id)
 
 
 def _prefetch_training_map_evaluations(training_map) -> None:
@@ -5570,6 +5643,10 @@ def _execute_campaign_preparation(
             return trainer_line_ready(living)
         if bool(living) and all(pokemon.level >= target_level for pokemon in living):
             return True
+        if minimum_level > 0 and bool(living) and all(int(pokemon.level) >= minimum_level for pokemon in living):
+            return (
+                True  # a boss preparation: the cap is a ceiling, not a target; nobody is under the boss's lowest level
+            )
         if near_cap_check is not None and living and near_cap_check(living):
             return True  # the whole party is within a level of the cap and the gym is cleared: initiate the fight
         return trainer_line_ready(living)

@@ -3507,8 +3507,11 @@ class PreparationSettledAssessmentTests(unittest.TestCase):
     def test_a_ready_line_ends_it_whatever_the_cap(self):
         self.assertEqual(self._readiness_for("ready", near_cap=False), "ready_line")
 
-    def test_away_from_the_cap_nothing_changes(self):
-        self.assertIsNone(self._readiness_for("prepare", near_cap=False))
+    def test_away_from_the_cap_a_party_at_the_minimum_stops_training(self):
+        self.assertEqual(self._readiness_for("prepare", near_cap=False), "minimum_reached")
+        self.assertIsNone(
+            self._readiness_for("unknown", near_cap=False)
+        )  # still no go-ahead on an unanswered assessment
 
 
 class PreparationFailureExplanationTests(unittest.TestCase):

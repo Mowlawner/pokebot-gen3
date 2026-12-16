@@ -103,6 +103,9 @@ class TestWiring:
                 runtime, "_trainer_corridor_for", return_value=()
             ),  # the corridor has its own test (test_trainer_corridor)
             patch.object(runtime, "get_party", return_value=[member("Mudkip", 14)]),
+            patch.object(
+                runtime, "_reach_gym_town_first", lambda *a, **k: iter(())
+            ),  # its own tests: test_gym_town_first
         ):
             for _ in runtime.execute_campaign_preparation(
                 (0, 31), target_level=15, objective_id="prepare_roxanne", minimum_level=12, extra_trainer_maps=(GYM,)
