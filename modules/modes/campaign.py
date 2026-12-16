@@ -1100,7 +1100,9 @@ def _trainer_checkpoints_match(left, right) -> bool:
         except (TypeError, ValueError):
             pass
     left_parsed = parse_trainer_affordance(getattr(left, "trainer_affordance_id", None))
-    if left_parsed is not None and left_parsed != parse_trainer_affordance(getattr(right, "trainer_affordance_id", None)):
+    if left_parsed is not None and left_parsed != parse_trainer_affordance(
+        getattr(right, "trainer_affordance_id", None)
+    ):
         if parse_trainer_affordance(getattr(right, "trainer_affordance_id", None)) is not None:
             return False
     left_map = getattr(getattr(left, "map_id", None), "value", getattr(left, "map_id", None))
