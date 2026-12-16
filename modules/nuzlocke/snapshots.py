@@ -616,11 +616,15 @@ def get_nuzlocke_snapshot() -> NuzlockeSnapshot:
     if party_snapshots is None:
         party = None  # unreadable this frame: reported as unavailable, never as an empty or partial party
         party_snapshots = ()
-    inventory_snapshot = InventorySnapshot(
-        _items(bag.items) if bag is not None else (),
-        _items(bag.poke_balls) if bag is not None else (),
-        _items(bag.key_items) if bag is not None else (),
-    )
+    try:
+        inventory_snapshot = InventorySnapshot(
+            _items(bag.items) if bag is not None else (),
+            _items(bag.poke_balls) if bag is not None else (),
+            _items(bag.key_items) if bag is not None else (),
+        )
+    except IndexError:  # InvalidItemIndexError: a transient garbage bag slot; report the bag as unreadable
+        bag = None
+        inventory_snapshot = InventorySnapshot((), (), ())
     readiness_revision = (
         tuple(
             (

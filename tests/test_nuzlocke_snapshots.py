@@ -131,6 +131,19 @@ class TestNuzlockeSnapshots(unittest.TestCase):
                 boxes=(types.SimpleNamespace(number=0, slots=()),),
             )
             empty_storage_result = snapshots.get_nuzlocke_snapshot()
+
+            class InvalidItemIndexError(IndexError):
+                pass
+
+            class GarbageBag:
+                poke_balls = key_items = ()
+
+                @property
+                def items(self):
+                    raise InvalidItemIndexError("item index 32093 is outside the loaded item table")
+
+            readers["modules.items"].get_item_bag.return_value = GarbageBag()
+            garbage_bag_result = snapshots.get_nuzlocke_snapshot()
         finally:
             for name, module in old_modules.items():
                 if module is None:
@@ -147,6 +160,7 @@ class TestNuzlockeSnapshots(unittest.TestCase):
         self.assertEqual(empty_storage_result.pc.pokemon, ())
         self.assertTrue(empty_storage_result.pc_available)
         self.assertIsNone(result.battle)
+        self.assertFalse(garbage_bag_result.inventory_available)
         readers["modules.memory"].get_game_state.assert_called()
         readers["modules.items"].get_item_bag.assert_called()
 
