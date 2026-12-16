@@ -99,6 +99,9 @@ class TestWiring:
         with (
             patch.object(runtime, "_extra_trainer_map_pass", fake_extra),
             patch.object(runtime, "_execute_campaign_preparation", fake_main),
+            patch.object(
+                runtime, "_trainer_corridor_for", return_value=()
+            ),  # the corridor has its own test (test_trainer_corridor)
             patch.object(runtime, "get_party", return_value=[member("Mudkip", 14)]),
         ):
             for _ in runtime.execute_campaign_preparation(

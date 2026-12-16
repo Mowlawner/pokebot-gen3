@@ -73,6 +73,10 @@ class ReadinessReason(Enum):
     RETREAT_RESERVE = "RETREAT_RESERVE"
 
 
+# One line per change of the broken reserve, not one per evaluation (the policy is asked every few frames).
+_last_retreat_reserve_signature = None
+
+
 @dataclass(frozen=True, slots=True)
 class PartyReadinessMember:
     """Observed health and usability facts for one party member."""
@@ -994,13 +998,17 @@ class CampaignReadinessPolicy:
         shortfall = retreat_reserve_shortfall(snapshot)
         if shortfall is None:
             return False
-        diagnostic_print(
+        global _last_retreat_reserve_signature
+        signature = (objective_id, getattr(readiness, "current_map", None), shortfall)
+        if signature == _last_retreat_reserve_signature:
+            return True
+        _last_retreat_reserve_signature = signature
+        print_always(
             lambda: (
                 "RETREAT_RESERVE_BROKEN: "
                 f"objective={objective_id!r} distance={distance!r} shortfall={shortfall!r} "
                 f"destination={getattr(getattr(readiness, 'recovery', None), 'center_location', None)!r}"
             ),
-            trace=False,
         )
         return True
 

@@ -5051,6 +5051,23 @@ def _undefeated_trainers_on_map(map_id) -> int:
 _extra_trainer_pass_party: dict = {}
 
 
+def _trainer_corridor_for(gym_maps) -> tuple:
+    """The maps near the boss's gym with undefeated trainers (``trainer_corridor``); empty when the graph or the ROM cannot say. Never raises."""
+
+    if not gym_maps:
+        return ()
+    try:
+        from .trainer_corridor import trainer_corridor_maps
+
+        gyms = tuple(_map_id_value(gym) for gym in gym_maps)
+        maps = trainer_corridor_maps(
+            get_world_map_graph(), gyms, has_undefeated_trainers=lambda map_id: _undefeated_trainers_on_map(map_id) > 0
+        )
+    except (AttributeError, ImportError, KeyError, RuntimeError, TypeError, ValueError, IndexError):
+        return ()
+    return maps
+
+
 def _extra_trainer_map_pass(
     extra_map, *, objective_id, target_level, ready_check, minimum_level, guaranteed_check, force=False
 ) -> Iterator[object]:
@@ -5157,6 +5174,23 @@ def execute_campaign_preparation(
                     minimum_level=minimum_level,
                     guaranteed_check=guaranteed_check,
                     force=near_cap_now,
+                )
+            # The other maps near the gym that still hold trainers (owner rule: reachable trainers are fights to take when safe, before the boss).
+            # Never forced, and not part of ``gym_maps``: they add experience and money but are not a condition of the boss fight.
+            corridor = _trainer_corridor_for(extra_trainer_maps)
+            if corridor:
+                print_always(
+                    lambda: f"CAMPAIGN_TRAINER_CORRIDOR: objective={objective_id!r} maps={corridor!r} reason='reachable trainers near the gym before the boss'"
+                )
+            for corridor_map in corridor:
+                yield from _extra_trainer_map_pass(
+                    corridor_map,
+                    objective_id=objective_id,
+                    target_level=target_level,
+                    ready_check=ready_check,
+                    minimum_level=minimum_level,
+                    guaranteed_check=guaranteed_check,
+                    force=False,
                 )
         while True:
             try:
@@ -6929,6 +6963,13 @@ def plan_route_recovery(request: RouteRecoveryRequest, *, cancel_check=None) -> 
                         cancel_check=cancel_check,
                     )
                 except NavigationSearchLimitExceeded:
+                    print_always(
+                        lambda: (
+                            "CAMPAIGN_RECOVERY_STRICT_RETRY: "
+                            f"source={getattr(source, 'source_id', None)!r} budget={_RECOVERY_STRICT_RETRY_MAX_EXPANSIONS!r} "
+                            "reason='the strict search ran out of expansions; retrying it with a larger budget before the fallback'"
+                        )
+                    )
                     # Same goal, same ceiling, a larger expansion budget: the encounter-free search that is exhausted at the small budget is
                     # often only unfinished (see ``_RECOVERY_STRICT_RETRY_MAX_EXPANSIONS``).
                     plan, _ = plan_with_world_navigation(
