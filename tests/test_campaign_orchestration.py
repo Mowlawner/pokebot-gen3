@@ -2011,3 +2011,39 @@ class RefreshReasonsKeptWhenReadyTests(unittest.TestCase):
         from modules.nuzlocke.campaign_controller import _REFRESH_REASONS_KEPT_WHEN_READY
 
         self.assertIn("capture_preparation_skipped", _REFRESH_REASONS_KEPT_WHEN_READY)
+
+
+class SameNamedTrainerIdentityTests(unittest.TestCase):
+    """Round 24 (FireRed, Mt. Moon B2F): four trainers are all "Grunt"; beating one must not record the others as defeated."""
+
+    @staticmethod
+    def _grunt(local_id, rom_id):
+        return SimpleNamespace(
+            checkpoint_id=f"rom:BPRE1:{rom_id}",
+            trainer_affordance_id=f"trainer:(1, 3):{local_id}",
+            rom_trainer_id=rom_id,
+            map_id=(1, 3),
+            display_name="Grunt",
+        )
+
+    def test_defeating_one_grunt_does_not_defeat_the_others(self):
+        beaten, other = self._grunt(4, 351), self._grunt(6, 353)
+        with (
+            patch.object(campaign_module.context, "campaign_trainer_facts", (beaten, other)),
+            patch.object(campaign_module.context, "campaign_defeated_trainer_ids", set()),
+            patch.object(campaign_module.context, "campaign_trainer_checkpoint", None),
+        ):
+            campaign_module._remember_defeated_trainer(beaten)
+            self.assertEqual(campaign_module.context.campaign_trainer_facts, (other,))
+            self.assertFalse(campaign_module._trainer_checkpoint_is_defeated(other))
+            self.assertNotIn(("display_name", (1, 3), "grunt"), campaign_module.context.campaign_defeated_trainer_ids)
+
+    def test_the_same_trainer_under_two_spellings_still_matches(self):
+        a = self._grunt(4, 351)
+        b = SimpleNamespace(checkpoint_id=None, trainer_affordance_id=None, rom_trainer_id=351, map_id=(1, 3), display_name="Grunt")
+        self.assertTrue(campaign_module._trainer_checkpoints_match(a, b))
+        self.assertFalse(campaign_module._trainer_checkpoints_match(a, self._grunt(6, 353)))
+
+    def test_a_name_only_checkpoint_keeps_the_name_identity(self):
+        named = SimpleNamespace(checkpoint_id=None, trainer_affordance_id=None, rom_trainer_id=None, map_id=(1, 3), display_name="Miguel")
+        self.assertIn(("display_name", (1, 3), "miguel"), campaign_module._trainer_checkpoint_keys(named))

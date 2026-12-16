@@ -1052,9 +1052,19 @@ def _trainer_checkpoint_keys(checkpoint) -> set[tuple]:
     if rom_id is not None:
         keys.add(("rom_trainer_id", int(rom_id)))
     display_name = str(getattr(checkpoint, "display_name", "") or "").strip().casefold()
-    if map_id is not None and display_name:
+    # A name is the identity of last resort. Round 24 (FireRed, Mt. Moon B2F): four trainers are all "Grunt"; beating one recorded the name,
+    # which marked the other three defeated while the ROM showed them undefeated, and the campaign bounced on a ladder for 403 rounds.
+    if map_id is not None and display_name and not _checkpoint_has_distinct_identity(checkpoint):
         keys.add(("display_name", map_id, display_name))
     return keys
+
+
+def _checkpoint_has_distinct_identity(checkpoint) -> bool:
+    """Whether the checkpoint carries a ROM trainer id or a map-and-object affordance id, which tell same-named trainers apart."""
+
+    if getattr(checkpoint, "rom_trainer_id", None) is not None:
+        return True
+    return parse_trainer_affordance(getattr(checkpoint, "trainer_affordance_id", None)) is not None
 
 
 def _trainer_checkpoint_is_defeated(checkpoint) -> bool:
@@ -1086,8 +1096,13 @@ def _trainer_checkpoints_match(left, right) -> bool:
         try:
             if int(left_rom_id) == int(right_rom_id):
                 return True
+            return False  # two different ROM trainers are never one trainer, whatever they are called
         except (TypeError, ValueError):
             pass
+    left_parsed = parse_trainer_affordance(getattr(left, "trainer_affordance_id", None))
+    if left_parsed is not None and left_parsed != parse_trainer_affordance(getattr(right, "trainer_affordance_id", None)):
+        if parse_trainer_affordance(getattr(right, "trainer_affordance_id", None)) is not None:
+            return False
     left_map = getattr(getattr(left, "map_id", None), "value", getattr(left, "map_id", None))
     right_map = getattr(getattr(right, "map_id", None), "value", getattr(right, "map_id", None))
     left_name = str(getattr(left, "display_name", "") or "").strip().casefold()
