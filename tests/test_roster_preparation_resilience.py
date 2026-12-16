@@ -1139,3 +1139,22 @@ def test_travel_failures_on_other_objectives_or_other_errors_do_not_block_pickup
         for _ in range(6):
             assert cc._note_pickup_travel_failure(controller, RuntimeError("PICKUP_NO_STANDING_TILE")) is False
     assert not hasattr(fake_context, "campaign_blocked_objectives")
+
+
+def test_a_stalled_free_pickup_is_set_aside_by_the_soft_reset_but_preparation_is_not():
+    # Round 24: the Mt. Moon Star Piece pickup bounced between two floors for 403 selections; the soft reset forgot its failures and re-selected it.
+    fake_context = SimpleNamespace()
+    pickup = SoftResetController()
+    pickup.current_objective_id = "collect_item:MAP_MT_MOON_B2F:ground:30,26:ITEM_STAR_PIECE"
+    pickup._progress_signature = ("sig", 1)
+    with patch.object(cc, "context", fake_context):
+        assert _soft_reset(pickup, [1000.0])[0] is True
+    assert pickup.current_objective_id in fake_context.campaign_blocked_objectives
+
+    prepare = SoftResetController()
+    prepare.current_objective_id = "prepare_misty"
+    prepare._progress_signature = ("sig", 1)
+    other = SimpleNamespace()
+    with patch.object(cc, "context", other):
+        assert _soft_reset(prepare, [1000.0])[0] is True
+    assert not getattr(other, "campaign_blocked_objectives", {})

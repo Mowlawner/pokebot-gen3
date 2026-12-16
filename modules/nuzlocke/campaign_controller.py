@@ -6858,6 +6858,12 @@ class CampaignController:
             )
         )
         self._close_tactical_loop("stall_soft_reset")
+        # A pickup that is stalling the campaign is given up until the campaign makes progress: the reset below forgets the failures, so the same
+        # pickup would be selected again (round 24: 403 selections bouncing between the Mt. Moon B1F and B2F ladder for a Star Piece, then a
+        # second stall report that ended the game). Only free pickups: preparation and encounters are what a badge attempt depends on.
+        stalled = self.current_objective_id
+        if isinstance(stalled, str) and stalled.startswith("collect_item:"):
+            _set_aside_objective(self, stalled, f"{kind} stall")
         try:
             from modules.modes.campaign import clear_sticky_engagements
             from modules.nuzlocke import resource_runtime, training_ceiling
