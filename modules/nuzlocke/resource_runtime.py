@@ -5175,7 +5175,14 @@ def execute_campaign_preparation(
     tried = {original}
     try:
         if objective_id is not None and extra_trainer_maps and not carry_rule:
-            yield from _reach_gym_town_first(objective_id, extra_trainer_maps)
+            yield from _reach_gym_town_first(
+                objective_id,
+                extra_trainer_maps,
+                target_level=target_level,
+                ready_check=ready_check,
+                minimum_level=minimum_level,
+                guaranteed_check=guaranteed_check,
+            )
         if objective_id is not None:
             from .level_cap import party_near_level_cap
 
@@ -5319,12 +5326,50 @@ def _gym_town_for(gym_maps):
     return maps[-2] if len(maps) >= 2 and maps[-1] == gym else None
 
 
-def _reach_gym_town_first(objective_id, gym_maps) -> Iterator[object]:
+def _route_the_party_cannot_clear(route_maps, here, *, encounters_for=None) -> str | None:
+    """Why the whole party cannot safely get through the maps of a route (``None`` when it can).
+
+    Travel is not training (owner, round 25): the lead and the strongest members fight and the weak ones stay in the back, so a map is only
+    a problem when not even the strongest living member (with the rest of the party to rotate in) can survive its wild table. A map without
+    a table, or one the party cannot read, is not a reason to stay.
+    """
+
+    from .training_maps import rank_training_maps
+    from .wild_threat import land_encounters_for_map
+
+    encounters_for = encounters_for or land_encounters_for_map
+    living = [
+        pokemon
+        for pokemon in get_party()
+        if not getattr(pokemon, "is_egg", False) and getattr(pokemon, "current_hp", 0) > 0
+    ]
+    if not living:
+        return None
+    lead = max(
+        living, key=lambda pokemon: (int(getattr(pokemon, "level", 0)), int(getattr(pokemon, "total_hp", 0) or 0))
+    )
+    others = [pokemon for pokemon in living if pokemon is not lead]
+    for route_map in route_maps:
+        if route_map == here:
+            continue
+        table = tuple(encounters_for(route_map) or ())
+        if not table:
+            continue
+        if not rank_training_maps(lead, [(route_map, 0, table)], partners=others):
+            name = str(getattr(lead, "nickname", None) or getattr(getattr(lead, "species", None), "name", "the lead"))
+            return f"{name} (level {int(getattr(lead, 'level', 0))}) cannot survive the wild table of {route_map!r}"
+    return None
+
+
+def _reach_gym_town_first(
+    objective_id, gym_maps, *, target_level=0, ready_check=None, minimum_level=0, guaranteed_check=None
+) -> Iterator[object]:
     """Walk to the boss's gym town before any preparation (owner, round 24: Mt. Moon prep for Misty took 90 minutes of a 137-minute game).
 
-    On the way the bot only does what travel needs: trainers it can fight safely are the campaign's usual hunts, and it grinds only when the
-    party cannot safely cross a map of the route (``_require_map_the_trainee_can_train``) or the travel itself fails; preparation then runs
-    where it was planned, as before. Once in town, preparation proceeds as usual, once per objective.
+    On the way the bot fights the trainers of the route's maps when the planner rates them safe (``_extra_trainer_map_pass``: the same pass the
+    gym and its corridor get), and grinds only when the party cannot safely clear the route (``_route_the_party_cannot_clear``: judged by the
+    strongest members, not the weakest) or the travel itself fails; preparation then runs where it was planned, as before. Once in town,
+    preparation proceeds as usual, once per objective.
     """
 
     if objective_id in _gym_town_reached:
@@ -5341,23 +5386,33 @@ def _reach_gym_town_first(objective_id, gym_maps) -> Iterator[object]:
         return
     try:
         route_maps = tuple(_map_id_value(m) for m in get_world_map_graph().route(here, town).maps)
-        for route_map in route_maps:
-            if route_map != here:
-                _require_map_the_trainee_can_train(route_map)
-    except (TrainingMapUnsafe, TrainingMapUnreachable) as error:
+        blocked_by = _route_the_party_cannot_clear(route_maps, here)
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        return
+    if blocked_by is not None:
         print_always(
             lambda: (
                 f"CAMPAIGN_GYM_TOWN_SKIPPED: objective={objective_id!r} town={town!r} "
-                f"reason='the party cannot safely cross the route' error={str(error)[:160]!r} action='prepare where planned'"
+                f"reason='the party cannot safely clear the route ahead' detail={blocked_by!r} action='prepare where planned'"
             )
         )
-        return
-    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
         return
     print_always(
         lambda: f"CAMPAIGN_GYM_TOWN_FIRST: objective={objective_id!r} from={here!r} town={town!r} reason='prepare once the boss's town is reached'"
     )
     try:
+        for route_map in route_maps:
+            if route_map == town or _undefeated_trainers_on_map(route_map) <= 0:
+                continue
+            yield from _extra_trainer_map_pass(
+                route_map,
+                objective_id=objective_id,
+                target_level=target_level,
+                ready_check=ready_check,
+                minimum_level=minimum_level,
+                guaranteed_check=guaranteed_check,
+                force=False,
+            )
         yield from _travel_to_training_map(town)
     except (NavigationError, TrainingMapUnreachable, BotModeError) as error:
         print_always(
