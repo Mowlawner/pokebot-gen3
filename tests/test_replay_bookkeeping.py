@@ -128,3 +128,15 @@ def test_a_deferral_from_another_map_is_restored_on_the_map_the_replay_starts_on
     finally:
         context.campaign_restock_deferral = None
         context.campaign_restock_deferred = None
+
+
+def test_an_accepted_preparation_round_trips_so_a_replay_starts_the_captured_objective():
+    """Round 25: the capture was on defeat_misty; the replay re-mounted prepare_misty because the acceptance was not carried."""
+
+    record = {"prepare_misty": ((("Mankey", 20), ("Pidgeotto", 18)), "minimum_reached")}
+    with patch.object(context, "campaign_preparation_accepted", record, create=True):
+        data = replay_bookkeeping.snapshot()
+    assert "prepare_misty" in data["preparation_accepted"]
+    with patch.object(context, "campaign_preparation_accepted", {}, create=True):
+        replay_bookkeeping.apply(json.loads(json.dumps(data)))
+        assert context.campaign_preparation_accepted == record

@@ -147,6 +147,12 @@ def snapshot(controller=None, *, sidecar=None) -> dict:
     except Exception:
         pass
     try:
+        # An accepted preparation is what lets the planner move on to the boss; without it a replay re-mounts the preparation the capture had
+        # finished (round 25: capture on defeat_misty, replay started prepare_misty).
+        data["preparation_accepted"] = repr(dict(getattr(context, "campaign_preparation_accepted", None) or {}))
+    except Exception:
+        pass
+    try:
         from modules.map import get_map_data_for_current_position
 
         here = get_map_data_for_current_position()
@@ -248,6 +254,13 @@ def apply(data: dict, controller=None) -> None:
         parsed = _literal(data.get(name) if name in data else session_objective.get(name))
         if parsed is not None:
             setattr(context, f"campaign_{name}", _rekeyed(parsed, current_map))
+    accepted = _literal(data.get("preparation_accepted"))
+    if isinstance(accepted, dict) and accepted:
+        store = getattr(context, "campaign_preparation_accepted", None)
+        if not isinstance(store, dict):
+            store = {}
+            context.campaign_preparation_accepted = store
+        store.update(accepted)
     from modules.modes import campaign as campaign_mode
 
     now = time.monotonic()

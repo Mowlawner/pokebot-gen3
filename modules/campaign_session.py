@@ -224,6 +224,7 @@ NOT_SESSION_STATE: dict[str, str] = {
     "campaign_wild_foe_model": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_rollout_planning": "an operator opt-out read with getattr (never written by the bot)",
     "campaign_objective": "a diagnostic read of a name nothing sets (it prints None); not state",
+    "campaign_preparation_accepted": "the acceptance store (``preparation_acceptance``) keeps it by name, tied to the party it was made for; the replay bookkeeping reads and restores it",
 }
 
 
