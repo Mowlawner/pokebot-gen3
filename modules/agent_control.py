@@ -249,6 +249,35 @@ def _navigation_world_summary(world, start, goal) -> str:
 
 _ROUTE_PROBE_COOLDOWN_SECONDS = 60.0
 _route_probe_last: dict = {}
+_reprobe_thread = None
+
+
+def route_probe_in_flight() -> bool:
+    """Whether a route-cut probe is still asking which trainers block the route (the planning dead end waits for its answer)."""
+
+    return _reprobe_thread is not None and _reprobe_thread.is_alive()
+
+
+def _reprobe_without_cancellation(world, start, goal) -> None:
+    """Ask the route-cut question again on its own thread, which nothing cancels (round 25).
+
+    The first probe runs inside the cancellable navigation worker. The controller remounts the capability after each failure, which cancels
+    the worker; the probe then proves nothing, while the failed search stays cached, so the question was never asked again and a required
+    objective sat in a planning dead end with the blocking trainers known to nobody. The world is an immutable snapshot, so a late answer
+    is still true of the tiles it was asked about, and ``trainer_route_risks`` applies it only on the map it was gathered on.
+    """
+
+    global _reprobe_thread
+    import threading
+
+    if _reprobe_thread is not None and _reprobe_thread.is_alive():
+        return
+
+    def run() -> None:
+        _publish_scripted_route_evidence(world, start, goal, lambda: False)
+
+    _reprobe_thread = threading.Thread(target=run, name="nuzbot-route-reprobe", daemon=True)
+    _reprobe_thread.start()
 
 
 def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
@@ -282,6 +311,9 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
         key = (start[0], repr(target))
         now = _time.monotonic()
         if now - _route_probe_last.get(key, -_ROUTE_PROBE_COOLDOWN_SECONDS) < _ROUTE_PROBE_COOLDOWN_SECONDS:
+            print_always(
+                lambda: f"CAMPAIGN_SCRIPTED_ROUTE_PROBE_SKIPPED: goal={target!r} map={start[0]!r} reason='asked within the last {_ROUTE_PROBE_COOLDOWN_SECONDS:.0f}s'"
+            )
             return
         _route_probe_last[key] = now
         from modules.nuzlocke.scripted_route_evidence import (
@@ -308,7 +340,14 @@ def _publish_scripted_route_evidence(world, start, goal, cancel_check) -> None:
                 goal_trigger_ids=frozenset() if is_travel else frozenset({target.trigger_id}),
             )
         except ProbeInconclusive:
-            return  # a cancelled probe says nothing: keep whatever evidence stands
+            # A cancelled probe says nothing: keep whatever evidence stands, and let the next failed search ask again (round 25: the probe was
+            # cancelled by the controller's remount, the failure stayed cached and the question was never asked again for 60 s).
+            _route_probe_last.pop(key, None)
+            print_always(
+                lambda: f"CAMPAIGN_SCRIPTED_ROUTE_PROBE_INCONCLUSIVE: goal={target!r} map={start[0]!r} action='ask again on a thread the controller does not cancel'"
+            )
+            _reprobe_without_cancellation(world, start, goal)
+            return
         evidence = (
             ScriptedRouteEvidence(
                 map_id=start[0],

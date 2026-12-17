@@ -6719,6 +6719,32 @@ class CampaignController:
         if last != dead_end["signature"] or sample != dead_end["sample"]:
             self._planning_dead_end = None
             return False
+        # New information is not a stall (round 25): a route-cut probe still running, or evidence it has just published, restarts the wait, and
+        # the evidence is acted on at once instead of after the failure back-off, so the blocking trainers can be promoted and prepared for.
+        from modules.agent_control import route_probe_in_flight
+
+        evidence = getattr(context, "campaign_scripted_route", None)
+        if evidence is not None and dead_end.get("evidence") is not evidence:
+            dead_end["evidence"] = evidence
+            dead_end["since"] = active_game_seconds()
+            self._deferred_refresh_at = None
+            self._refresh_required = True
+            self._refresh_required_reason = "route_cut_evidence"
+            # The readiness the controller would reuse was computed without the evidence; ask for a fresh one.
+            invalidate = getattr(getattr(self._readiness_provider, "__self__", None), "invalidate", None)
+            if callable(invalidate):
+                invalidate("route_cut_evidence")
+            self._readiness_recheck_pending = True
+            print_always(
+                lambda: (
+                    "CAMPAIGN_PLANNING_DEAD_END_EVIDENCE: "
+                    f"objective={self.current_objective_id!r} forced={getattr(evidence, 'forced_trainer_ids', None)!r} "
+                    "action='re-plan now with the blocking trainers known'"
+                )
+            )
+            return False
+        if route_probe_in_flight() and active_game_seconds() - dead_end["since"] < 4 * _PLANNING_DEAD_END_SECONDS:
+            return False
         if dead_end["reported"] or active_game_seconds() - dead_end["since"] < _PLANNING_DEAD_END_SECONDS:
             return False
         dead_end["reported"] = True

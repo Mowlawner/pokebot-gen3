@@ -1158,3 +1158,39 @@ def test_a_stalled_free_pickup_is_set_aside_by_the_soft_reset_but_preparation_is
     with patch.object(cc, "context", other):
         assert _soft_reset(prepare, [1000.0])[0] is True
     assert not getattr(other, "campaign_blocked_objectives", {})
+
+
+def test_route_cut_evidence_restarts_the_dead_end_wait_and_forces_a_fresh_readiness():
+    """Round 25: the probe's answer arrived while the controller sat in the failure back-off with a cached readiness; the run was stopped 120 s
+    after the first failure with the blocking trainers known but never promoted."""
+
+    clock = [0.0]
+    controller, _ = _dead_end_controller(clock)
+    invalidated = []
+    controller._readiness_provider = SimpleNamespace(__self__=SimpleNamespace(invalidate=invalidated.append))
+    controller._deferred_refresh_at = 999.0
+    controller._refresh_required = False
+    evidence = SimpleNamespace(forced_trainer_ids=("trainer:(1, 3):5",))
+    clock[0] = cc._PLANNING_DEAD_END_SECONDS + 1  # past the window: it would have stopped here
+    with (
+        patch.object(cc, "active_game_seconds", lambda: clock[0]),
+        patch.object(cc.context, "campaign_scripted_route", evidence, create=True),
+        patch.object(cc, "print_always", lambda m: None),
+    ):
+        assert controller._observe_planning_dead_end() is False
+    assert controller._deferred_refresh_at is None and controller._refresh_required is True
+    assert invalidated == ["route_cut_evidence"] and controller._readiness_recheck_pending is True
+    assert controller.stopped == []
+
+
+def test_a_probe_still_asking_holds_the_dead_end_stop_back():
+    clock = [0.0]
+    controller, _ = _dead_end_controller(clock)
+    clock[0] = cc._PLANNING_DEAD_END_SECONDS + 1
+    with (
+        patch.object(cc, "active_game_seconds", lambda: clock[0]),
+        patch.object(cc.context, "campaign_scripted_route", None, create=True),
+        patch("modules.agent_control.route_probe_in_flight", return_value=True),
+    ):
+        assert controller._observe_planning_dead_end() is False
+    assert controller.stopped == []
